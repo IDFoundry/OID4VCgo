@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.20.0](https://github.com/IDFoundry/OID4VCgo/compare/sqlstore/v0.19.1...sqlstore/v0.20.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** PostgreSQL deployments using shared infrastructure should configure the tenant schema on every FAPIgo Authorization Server, resource server, and maintenance store handle. Retain role or database isolation and reconcile any records affected before upgrading.
+* **sqlstore:** Before BindRecords, verify the tenant database and run Migrate with its Sealer and SealContext to enroll its marker. CheckRecords reports any remaining unreadable records before legacy reads are disabled.
+
+### Bug Fixes
+
+* **deps:** pin FAPIgo sqlstore v0.13.1 for tenant isolation ([ace8d3f](https://github.com/IDFoundry/OID4VCgo/commit/ace8d3fc383a54f7934b4ad15c352a6ffaa98ffa))
+* **sqlstore:** bind PostgreSQL operations and record migration to the tenant ([c6b28a1](https://github.com/IDFoundry/OID4VCgo/commit/c6b28a115b2229c522eaf6ea28a535404abba56f))
+* **sqlstore:** include empty record keys in tenant binding ([c94e1fb](https://github.com/IDFoundry/OID4VCgo/commit/c94e1fbb136f42ad42d19d38754f68e4504c7417))
+
 ## [0.19.1](https://github.com/IDFoundry/OID4VCgo/compare/sqlstore/v0.19.0...sqlstore/v0.19.1) (2026-11-27)
 
 
