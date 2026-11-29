@@ -84,12 +84,24 @@ each, not a deployment template" says what it does differently.
   a key of its own. Without one, a record copied into the same table
   of another tenant's schema opens there: a database writer can move
   one user's holder keys, credentials and refresh tokens into another
-  user's wallet. To add a `SealContext` to a sealed database, deploy
-  it with `Options.ReadWithoutSealContext`, run `db.BindRecords(ctx)` per tenant over a direct connection after
-  taking a per-schema backup and recording the tenant's (table, ID)
-  inventory. Monitor `ErrRecordFormat` during binding. Verify records in each
-  tenant's context before removing the fallback. A tenant sealed in its
-  context from the first write already has bound records.
+  user's wallet. Records originally sealed without a context can be
+  migrated in place.
+
+  1. Back up each tenant's schema or SQLite file. Configure every process
+     using it with the tenant's `SealContext` and `Options.ReadWithoutSealContext`
+     so each new record is sealed with that tenant's context.
+  2. Before binding, match every legacy row's table and ID to independent
+     evidence of its owner, such as the original wallet or issuance
+     inventory. A backup taken after misrouting can contain another
+     tenant's rows. Quarantine disputed rows outside the migration set,
+     or defer that tenant's migration until ownership is established.
+  3. Run `db.BindRecords(ctx)` for that tenant, using a direct connection
+     on PostgreSQL. Investigate any `ErrRecordFormat`. Verify the migrated
+     records against the inventory using a store handle with the tenant's
+     context and `ReadWithoutSealContext` disabled. Then disable the
+     fallback on all replicas.
+
+  A tenant sealed in its context from the first write already has bound records.
   sqlstore's doc ("Secrets at rest") has the details.
 - [ ] **Rehearse recovery from a restore or lossy failover.** Before serving
   again, move allocation to new status-list URIs. Keep the old lists available
