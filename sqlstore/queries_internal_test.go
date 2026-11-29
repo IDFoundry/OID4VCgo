@@ -98,3 +98,14 @@ func TestQueriesNameMigratedTables(t *testing.T) {
 		}
 	}
 }
+
+// Every relation named by an explicitly configured handle must carry its
+// schema, including references inside subqueries and joins.
+func TestPostgresQueriesQualifyTenantTables(t *testing.T) {
+	unqualified := regexp.MustCompile(`(?i)\b(?:FROM|JOIN|UPDATE|INTO|TABLE IF NOT EXISTS)\s+oid4vc_`)
+	for name, stmt := range statements(newPostgresQueries("tenant")) {
+		if !strings.Contains(stmt, `"tenant".oid4vc_`) || unqualified.MatchString(stmt) {
+			t.Errorf("%s has a table outside the configured schema: %s", name, stmt)
+		}
+	}
+}

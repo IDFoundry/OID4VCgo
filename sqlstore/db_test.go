@@ -195,7 +195,7 @@ func TestSweepStepsAside(t *testing.T) {
 		}
 		defer other.Rollback()
 		var locked bool
-		if err := other.QueryRowContext(ctx, sqlstore.PostgresSweepLock).Scan(&locked); err != nil || !locked {
+		if err := other.QueryRowContext(ctx, sqlstore.PostgresSweepLock, "").Scan(&locked); err != nil || !locked {
 			t.Fatalf("taking the sweep lock = %v, %v", locked, err)
 		}
 		// Another schema's sweep lock is its own.

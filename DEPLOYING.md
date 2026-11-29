@@ -26,6 +26,8 @@ each, not a deployment template" says what it does differently.
   `options` can send reads and writes to another tenant. Parameter tracking,
   startup-parameter suppression and session pooling do not establish this
   boundary. Use database or role isolation on PostgreSQL 18 as well.
+  Set the OID4VCgo store’s `Options.Schema` to its existing tenant schema.
+  Configure the FAPIgo Authorization Server store separately for its version.
 - [ ] **Verify the pool cutover before restoring traffic.** Remove tenant
   `search_path` overrides from client DSNs, including those passed in
   `options`. PostgreSQL reads a role's default at login. If you reuse a
@@ -95,8 +97,10 @@ each, not a deployment template" says what it does differently.
      inventory. A backup taken after misrouting can contain another
      tenant's rows. Quarantine disputed rows outside the migration set,
      or defer that tenant's migration until ownership is established.
-  3. Run `db.BindRecords(ctx)` for that tenant, using a direct connection
-     on PostgreSQL. Investigate any `ErrRecordFormat`. Verify the migrated
+  3. On the verified tenant connection, run `db.Migrate(ctx)` with the tenant’s
+     `SealContext` to enroll its sealed marker. Run `db.BindRecords(ctx)` and
+     then `db.CheckRecords(ctx)` on a direct connection. Investigate any
+     `ErrRecordFormat` or nonzero unreadable count. Verify the migrated
      records against the inventory using a store handle with the tenant's
      context and `ReadWithoutSealContext` disabled. Then disable the
      fallback on all replicas.

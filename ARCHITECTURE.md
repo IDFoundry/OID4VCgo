@@ -1956,11 +1956,11 @@ changes whether *every* bullet below is `(done)`.
   PostgreSQL and SQLite. A module of its own so the library takes no
   driver; its tests bring `pgx` and `modernc.org/sqlite` (pure Go, so
   no cgo). One `DB` wraps a `*sql.DB` and a `Dialect`, and hands out
-  each store. Every statement is a string literal, in one `queries`
-  set per dialect (`?` or `$n` placeholders, `FOR UPDATE` on Postgres,
-  `BEGIN IMMEDIATE` on SQLite), and the migrations are written out per
-  dialect too, so no SQL is built at run time; a test checks the two
-  sets differ only in placeholders and locking. Table names are fixed
+  each store. Each dialect has a `queries` set with bound parameters
+  (`?` or `$n`), `FOR UPDATE` on Postgres and `BEGIN IMMEDIATE` on SQLite.
+  `New` qualifies PostgreSQL table references with the validated
+  `Options.Schema`. Migrations select that schema inside their transactions,
+  and both status triggers use the triggering table’s schema. Table names are fixed
   (`oid4vc_…`): deployments sharing a Postgres database keep apart by
   schema. Behind a pooler each tenant needs its own backend login role with that
   schema as its default `search_path`, or its own database. A DSN-selected

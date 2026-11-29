@@ -29,7 +29,7 @@ var PostgresMigrationLocks = []string{postgresLegacyMigrationLock, postgresMigra
 const PostgresLegacyMigrationLockExclusive = "SELECT pg_advisory_xact_lock(8028057987251922799)"
 
 // PostgresSweepLock is the statement taking Sweep's lock on the
-// current schema.
+// schema given as its argument, or the current schema when empty.
 const PostgresSweepLock = postgresSweepLock
 
 // PinsIsolation reports whether d runs every Postgres write in a READ
