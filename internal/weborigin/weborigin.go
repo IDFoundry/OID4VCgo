@@ -86,13 +86,17 @@ func isCanonical(origin string, u *url.URL) bool {
 
 // Normalize is origin as a browser serializes it: its scheme and host
 // lowercased, without a trailing "/" or the scheme's default port.
-// Anything else it carries is kept, for Check to refuse.
+// Anything else it carries is kept, for Check to refuse. Only ASCII
+// letters are lowercased: a browser serializes a non-ASCII host as
+// punycode, and Unicode case mapping would turn some non-ASCII letters
+// into ASCII ones ("İ" into "i", the Kelvin sign into "k"), naming
+// another site's origin rather than leaving one Check refuses.
 func Normalize(origin string) string {
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme == "" || u.Host == "" || (Extra(origin, u) != "" && Extra(origin, u) != "a trailing slash") {
 		return origin
 	}
-	host := strings.ToLower(u.Host)
+	host := lowerASCII(u.Host)
 	switch u.Scheme {
 	case "https":
 		host = strings.TrimSuffix(host, ":443")
@@ -100,6 +104,18 @@ func Normalize(origin string) string {
 		host = strings.TrimSuffix(host, ":80")
 	}
 	return u.Scheme + "://" + host
+}
+
+// lowerASCII is s with its ASCII letters lowercased and every other
+// byte, non-ASCII ones included, unchanged.
+func lowerASCII(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + ('a' - 'A')
+		}
+	}
+	return string(b)
 }
 
 // CheckPage checks origin is a serialized origin (Check) a page can
