@@ -7,6 +7,20 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## sqlstore after v0.19.1
+
+Deploy migration 0015 before using the updated stores. On PostgreSQL,
+set `Options.Schema` to the tenant’s existing schema and retain the
+database or backend-role isolation described in the deployment guide.
+
+If you use `BindRecords`, enroll the tenant marker first. Verify the database,
+schema and record ownership against the tenant inventory, then run `Migrate`
+with that tenant’s `Sealer` and `SealContext` on a direct connection.
+`BindRecords` authenticates the marker in every batch. Run `CheckRecords`
+after binding and reconcile unreadable rows before disabling
+`ReadWithoutSealContext`. When rotating keys, run `Migrate` with the new
+primary and previous keys to refresh the marker before retiring the old key.
+
 ## OID4VCWallet 0.46.0 → 0.47.0
 
 Built from OID4VCgo v0.91.0 (see its entry below, whose FAPIgo client

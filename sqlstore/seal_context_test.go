@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	fapistore "github.com/idfoundry/fapigo/sqlstore"
 	"github.com/idfoundry/oid4vcgo/issuer"
 	"github.com/idfoundry/oid4vcgo/sqlstore"
 	"github.com/idfoundry/oid4vcgo/walletflow"
@@ -268,12 +269,31 @@ func TestBindRecords(t *testing.T) {
 		if _, err := before.BindRecords(ctx); err == nil {
 			t.Error("BindRecords without a SealContext = nil error, want an error")
 		}
+		if _, err := migrating.BindRecords(ctx); !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("binding before enrollment: got %v, want missing tenant marker", err)
+		}
+		if err := migrating.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+		counts, err := migrating.CheckRecords(ctx)
+		if err != nil || counts["issuer_notifications"] != notifications || counts["wallet_keys"] != 1 {
+			t.Fatalf("CheckRecords before binding = %v, %v", counts, err)
+		}
 		n, err := migrating.BindRecords(ctx)
 		if want := int64(notifications + 2); n != want || err != nil {
 			t.Fatalf("BindRecords = %d, %v; want %d, nil", n, err, want)
 		}
 
 		bound := open(sqlstore.Options{SealContext: "tenant"})
+		counts, err = bound.CheckRecords(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for table, n := range counts {
+			if n != 0 {
+				t.Errorf("after binding: %s has %d unreadable records", table, n)
+			}
+		}
 		if err := read(bound); err != nil {
 			t.Fatalf("reading the bound records without ReadWithoutSealContext: %v", err)
 		}
@@ -307,8 +327,41 @@ func TestBindRecordsRefusesUnreadableRecord(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if err := d.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := d.BindRecords(ctx); !errors.Is(err, sqlstore.ErrRecordFormat) {
 			t.Fatalf("BindRecords over a record it can't open = %v, want ErrRecordFormat", err)
+		}
+	})
+}
+
+func TestMigrateRefreshesTenantMarkerAfterKeyRotation(t *testing.T) {
+	forEachDialect(t, func(t *testing.T, e *env) {
+		ctx := t.Context()
+		old, next := testSealer(t), testSealer(t)
+		e.opts = sqlstore.Options{Sealer: old, SealContext: "tenant"}
+		_, raw := e.raw()
+		open := func(sealer sqlstore.Sealer) *sqlstore.DB {
+			t.Helper()
+			d, err := sqlstore.New(raw, e.dialect, sqlstore.Options{Sealer: sealer, SealContext: "tenant"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return d
+		}
+		if _, err := open(next).CheckRecords(ctx); !errors.Is(err, sqlstore.ErrRecordFormat) {
+			t.Fatalf("new key before rotation: %v", err)
+		}
+		rotating, err := fapistore.RotatingSealer(next, old)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := open(rotating).Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := open(next).CheckRecords(ctx); err != nil {
+			t.Fatalf("new key after refreshing the marker: %v", err)
 		}
 	})
 }

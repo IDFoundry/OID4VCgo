@@ -81,8 +81,11 @@
 // # Tables and isolation
 //
 // The tables have fixed names, all starting oid4vc_ (oid4vc_issuer_nonces,
-// oid4vc_schema_migrations, ...), and every statement the stores run is
-// a constant, one set per dialect. To keep deployments, or tenants,
+// oid4vc_schema_migrations, ...). On PostgreSQL, set Options.Schema to
+// the existing tenant schema. New qualifies table references once, and
+// Migrate and Sweep use the configured schema for their locks. The two
+// status triggers update the schema that owns the triggering table.
+// To keep deployments, or tenants,
 // sharing a PostgreSQL database apart, give each a schema of its own and
 // connect as a dedicated backend login role whose default search_path
 // is that schema, or use a separate database per tenant. Keep each
@@ -285,8 +288,12 @@
 // (ErrRecordFormat otherwise): to start sealing, start from empty
 // tables. To give a sealed database a SealContext, read the records
 // sealed without one with Options.ReadWithoutSealContext while
-// BindRecords seals them in it. Run it per tenant over a direct PostgreSQL
-// connection after verifying record ownership. To change the key, use
+// BindRecords seals them in it. Verify record ownership per tenant, then run
+// Migrate with the tenant’s SealContext on a direct connection to enroll its
+// marker. BindRecords authenticates the marker in every batch. CheckRecords
+// reports per-table counts of unreadable or unbound records, including wallet
+// keys. Reconcile these counts before disabling ReadWithoutSealContext.
+// To change the key, use
 // fapigo/sqlstore's RotatingSealer, which takes this package's Sealer:
 // it seals with the first sealer it's given and opens with any. Under
 // a rolling deploy, rotate in two phases: first RotatingSealer(old,
@@ -294,7 +301,8 @@
 // RotatingSealer(new, old), which seals with it. Making the new key
 // current in one deploy leaves the instances not yet redeployed unable
 // to open what the redeployed ones seal. There is no pass here that
-// re-seals records under the new key, so keep the previous one for as
+// re-seals records under the new key. Run Migrate once all writers use the
+// new primary key to refresh the tenant marker, and keep the previous key for as
 // long as records it sealed exist. Issuer records expire and are swept, but a wallet's
 // credentials, refresh grants and keys never expire: while a wallet
 // keeps any sealed under the previous key, dropping that key makes

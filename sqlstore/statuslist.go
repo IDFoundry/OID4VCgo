@@ -141,7 +141,7 @@ func (s *StatusIndexStore) reserveEachQuery(uri string, idxs []uint64) (string, 
 		mark = "?"
 	}
 	var b strings.Builder
-	b.WriteString("INSERT INTO oid4vc_status_indices (uri, idx) VALUES ")
+	b.WriteString("INSERT INTO " + tableName(s.d.schema, "status_indices") + " (uri, idx) VALUES ")
 	args := make([]any, 1, len(idxs)+1)
 	args[0] = uri
 	for i, idx := range idxs {

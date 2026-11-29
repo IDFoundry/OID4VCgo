@@ -31,14 +31,17 @@ const bindStallLimit = 3
 // sealed without one — before the DB had it — and returns how many it
 // sealed. It's the way to move a database to a SealContext:
 //
-//  1. deploy every process using the database with SealContext set and
+//  1. verify the tenant database and its inventory, then run Migrate with
+//     the tenant’s SealContext to enroll its sealed marker;
+//  2. deploy every process using the database with SealContext set and
 //     ReadWithoutSealContext true, so they read the records sealed
 //     before and seal each record they write in the SealContext;
-//  2. run BindRecords once every process does: a record that a process
+//  3. run BindRecords once every process does: a record that a process
 //     still without the SealContext writes during a pass can land
 //     behind the pass's key-ordered cursor and stay unbound, so if any
 //     may have, run it again after;
-//  3. deploy again with ReadWithoutSealContext false, so that from
+//  4. run CheckRecords and reconcile any unreadable rows, then deploy
+//     again with ReadWithoutSealContext false, so that from
 //     then on a record sealed without the SealContext is refused.
 //
 // On PostgreSQL run it per tenant over a direct connection. Confirm both
@@ -49,6 +52,7 @@ const bindStallLimit = 3
 // SealContext under the same key, is bound to this DB's as if it were
 // its own, so run it on a database whose contents you trust.
 //
+// Each batch authenticates the marker before touching its records.
 // It reads each table in key order, a batch of records per
 // transaction, sealing each only if it hasn't changed since it was
 // read, so it's safe to run while the stores are in use; a pass that
@@ -105,13 +109,19 @@ type unboundRecord struct {
 // It returns how many it sealed, and how many it read but didn't seal
 // because they changed since.
 func (d *DB) bindPass(ctx context.Context, table string) (bound, missed int64, err error) {
-	unbound, update := d.bindStatements(table)
 	after := ""
 	for {
 		var recs []unboundRecord
 		var n int64
 		err := d.write(ctx, func(q querier) error {
-			var err error
+			schema, err := d.bindingSchema(ctx, q)
+			if err != nil {
+				return err
+			}
+			if _, err := d.readMarker(ctx, q, schema); err != nil {
+				return err
+			}
+			unbound, update := d.bindStatements(schema, table)
 			if recs, err = unboundRecords(ctx, q, unbound, after); err != nil {
 				return err
 			}
@@ -137,8 +147,8 @@ func (d *DB) bindPass(ctx context.Context, table string) (bound, missed int64, e
 // storage class in a BLOB column, so a record written as TEXT, by
 // hand, is compared as bytes only cast; PostgreSQL's bytea is bytes
 // already.
-func (d *DB) bindStatements(table string) (unbound, update string) {
-	name, batch := "oid4vc_"+table, strconv.Itoa(bindBatchSize)
+func (d *DB) bindStatements(schema, table string) (unbound, update string) {
+	name, batch := tableName(schema, table), strconv.Itoa(bindBatchSize)
 	if d.dialect == SQLite {
 		return "SELECT id, CAST(record AS BLOB) FROM " + name + " WHERE id > ? AND substr(CAST(record AS BLOB), 1, 1) = ? ORDER BY id LIMIT " + batch,
 			"UPDATE " + name + " SET record = ? WHERE id = ? AND CAST(record AS BLOB) = ?"

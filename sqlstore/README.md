@@ -146,12 +146,17 @@ binding its records to additional data of its own. Sweep each. See
   missing ones and is safe to run from several processes at once; nothing
   migrates implicitly.
 - **Isolation**: table names are fixed (`oid4vc_issuer_nonces`, …),
-  and every statement is a per-dialect constant. Deployments or tenants
+  and PostgreSQL store handles accept an explicit `Options.Schema`. Set it to
+  the existing tenant schema. Queries, migration and sweep locks, and status
+  trigger writes then select that schema for every operation. Deployments or tenants
   behind a PostgreSQL pooler each need a database or a backend login role
   whose default `search_path` selects their schema. Keep a pool per
   (database, backend role). A DSN-selected schema on a shared pool can
   cross tenant boundaries. Run `Migrate` and `BindRecords` directly against
-  each tenant's PostgreSQL database. On SQLite, use a file per tenant.
+  each tenant's PostgreSQL database. Run `Migrate` with the tenant’s
+  `SealContext` on a verified connection to enroll its sealed marker. Each
+  binding batch authenticates it. Use `CheckRecords` to count rows per table
+  that still fail to open in the tenant context. On SQLite, use a file per tenant.
   See [tenant isolation and recovery](../DEPLOYING.md#every-role-the-database).
 - **Sweeping**: stores never delete expired records. Call
   `db.Sweep(ctx, time.Now())` every few minutes, from every instance
