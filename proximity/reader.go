@@ -367,7 +367,7 @@ func (r *ReaderSession) BLEIdent() []byte { return bleIdent(r.engagement.eDevice
 func (r *ReaderSession) SessionTranscriptBytes() []byte { return r.sessionTranscriptBytes }
 
 // DocumentRequest is one document a reader asks for: its type, and its
-// elements by namespace.
+// elements by namespace. Every element declares IntentToRetain false.
 type DocumentRequest struct {
 	DocType  string
 	Elements map[string][]string
@@ -384,7 +384,7 @@ type readerRequest struct {
 // SessionEstablishment carrying EReaderKey and the encrypted
 // DeviceRequest for docType and elements (namespace → element
 // identifiers). Verify then accepts only these elements back. It is
-// EstablishmentDocuments with one document.
+// EstablishmentDocuments with one document. The reader must not retain the returned elements.
 func (r *ReaderSession) Establishment(docType string, elements map[string][]string) ([]byte, error) {
 	return r.EstablishmentDocuments([]DocumentRequest{{DocType: docType, Elements: elements}})
 }
@@ -392,7 +392,7 @@ func (r *ReaderSession) Establishment(docType string, elements map[string][]stri
 // EstablishmentDocuments is Establishment asking for several documents
 // at once, a DocRequest each, in order: at most MaxDocRequests, each of
 // a different type. VerifyDocuments then accepts any of them back, each
-// with only its own elements.
+// with only its own elements. Each declares IntentToRetain false; do not retain the data.
 func (r *ReaderSession) EstablishmentDocuments(docs []DocumentRequest) ([]byte, error) {
 	if r.closed {
 		return nil, ErrSessionClosed

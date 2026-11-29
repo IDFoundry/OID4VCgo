@@ -338,10 +338,7 @@ public struct WalletConfiguration: Codable, Sendable {
         /// ``WalletError/Code/protocolError``, the presentation answered,
         /// and a refusal has no ``WalletError/refusalRedirect``. Empty, the
         /// default, allows any
-        /// scheme but those the wallet never follows: `http`, schemes that
-        /// run code or read local data, invoke a wallet or open a system
-        /// app (`itms-services`, `tel`, `sms`, `mailto` and their like), and
-        /// ``WalletConfiguration/redirectURI``'s. A scheme that isn't one, or
+        /// scheme except the fixed list in the mobile ABI and ``WalletConfiguration/redirectURI``'s. A scheme that isn't one, or
         /// one never followed, is `invalidInput` (from OID4VCWallet 0.43.0).
         public var verifierRedirectSchemes: [String]
 

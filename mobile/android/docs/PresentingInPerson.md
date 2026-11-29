@@ -226,6 +226,8 @@ suspend fun restart(presentation: ProximityPresentation, wallet: Wallet, context
 
 ## Read as the verifier
 
+The reader declares `IntentToRetain` false for every requested element. Do not retain the returned personal data.
+
 A `ProximityReader` needs no `Wallet`: give it the IACAs whose mdocs it
 accepts, and, to sign its requests so holders see who is asking, a key
 in a `KeyStore` and its certificate chain, with the reader

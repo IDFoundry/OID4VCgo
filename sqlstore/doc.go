@@ -113,6 +113,7 @@
 //
 //	asDeps := server.Dependencies{
 //		Clients: asDB.Clients(), Transactions: asDB.Transactions(), Grants: asDB.BatchingGrants(),
+//		PushedRequestLookup: asDB.PushedRequestLookup(),
 //		Replay: asDB.Replay(), Nonces: asDB.Nonces(), Revocation: asDB.BatchingRevocation(),
 //		// ...
 //	}
@@ -365,4 +366,7 @@
 //     PgBouncer between them with the tenant isolation described above.
 //     With pgx, default_query_exec_mode=exec avoids named prepared statements.
 //   - Back up the database with the Sealer's key kept apart from it.
+//     Keep an independent journal of reservations and revocations. After a
+//     lossy restore, allocate from fresh list URIs and replay the journal
+//     before serving existing lists. See DEPLOYING.md for the recovery steps.
 package sqlstore

@@ -38,7 +38,7 @@ import kotlin.concurrent.withLock
  * (AES-256-GCM, its ID as associated data) under a key of its own,
  * wrapped by an Android Keystore key — in the TEE, or StrongBox where
  * [Options.strongBox] asks for it —
- * that, by default, works only while the device is unlocked — iOS's
+ * that, by default, requires an unlocked device on API 28 and later — iOS's
  * complete file protection. A credential is useless without its holder
  * key, which is in this device's Keystore and can't be restored
  * elsewhere; so is a record without the store's key.
@@ -77,7 +77,7 @@ public class FileCredentialStore(
 ) : CredentialStore {
     /** When records can be read and written. */
     public enum class Protection {
-        /** Only while the device is unlocked. The default. */
+        /** Unlock-bound on API 28 and later. On API 26–27 the key can work after first unlock. The default. */
         WHEN_UNLOCKED,
 
         /**
@@ -95,7 +95,7 @@ public class FileCredentialStore(
 
     /**
      * How a [FileCredentialStore] encrypts its records: by default under a key that works only
-     * while the device is unlocked.
+     * while the device is unlocked on API 28 and later. API 26–27 permits use after first unlock.
      */
     public data class Options(
         /** When records can be read and written. */
@@ -309,7 +309,7 @@ public class FileCredentialStore(
      * bytes, however long the record: its secure hardware is slow, and
      * API 28's Keymaster 3 (the LG G6's) gets a single operation of 80 KB
      * wrong, both ways. A record can still be read only while the
-     * Keystore key works: by default, while the device is unlocked.
+     * Keystore key works, which on API 26–27 can include periods after relocking.
      */
     private fun seal(id: String, record: ByteArray): ByteArray {
         val recordKey = ByteArray(KEY_BYTES).also { random.nextBytes(it) }

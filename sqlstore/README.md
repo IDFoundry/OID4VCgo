@@ -126,6 +126,8 @@ rsDB, err := fapisqlstore.New(sqlDB, fapisqlstore.Postgres, fapisqlstore.Options
 // serverresource.Options.Nonces from rsDB, issuer.Dependencies' from issuerDB.
 ```
 
+Set `server.Dependencies.PushedRequestLookup` to `asDB.PushedRequestLookup()` for the Authorization Server.
+
 A Credential Endpoint running apart from the Authorization Server takes
 its stores from `fapisqlstore.ResourceServer(asDB, rsDB)`: the server's
 revocations (as `BatchingRevocation`), replay records and access

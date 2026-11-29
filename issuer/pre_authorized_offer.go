@@ -50,6 +50,8 @@ type CreatePreAuthorizedOfferRequest struct {
 	// holder's shoulder, a forwarded link) redeems it, so OpenID4VCI
 	// §3.5 has the issuer mitigate that some other way, a short
 	// Lifetime say. It can't be set with TxCode.
+	// Wallet Attestation does not bind the offer to the intended installation.
+	// Deliver TxCode separately, including when the client is authenticated.
 	NoTxCode bool
 
 	// TxCodeDescription, OPTIONAL, tells the holder where to find the
@@ -79,6 +81,7 @@ type CreatePreAuthorizedOfferRequest struct {
 // issuing a code and calling CreateCredentialOffer separately: there,
 // an offer that asks for a Transaction Code while its record holds none
 // is redeemed without one, and a weak code is accepted.
+// Use a separately delivered Transaction Code even for an attested Wallet.
 func (iss *Issuer) CreatePreAuthorizedOffer(ctx context.Context, req CreatePreAuthorizedOfferRequest) (CredentialOfferResult, error) {
 	switch {
 	case iss.deps.PreAuthorizedCodes == nil:

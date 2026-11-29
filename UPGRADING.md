@@ -411,9 +411,8 @@ A refused request's `refusalRedirect`, and `takeRefusalRedirect()`,
 arrive before the holder has done anything but open the link: the
 wallet sends the Verifier its error itself. Ask the holder before
 opening one that isn't `https`, which opens another app and can look
-like the wallet's next step. The library now refuses a redirect that
-opens a system app (an app's install prompt or store page, a call, a
-message, the settings, a Shortcut or a map), as it refused `http`:
+like the wallet's next step. The library now refuses the specific system-handler schemes
+listed in [the mobile ABI](mobile/ABI.md), along with `http`:
 `refusalRedirect` is then nil (null), and `respond` and `decline` fail
 with `protocolError` (Kotlin's `protocol`), the presentation answered.
 
@@ -794,9 +793,11 @@ satisfying "or failing that, a name" could also carry an address
 whose `country` failed the other option's `values` filter (`DE`
 asked, `FR` sent), and the result kept it.
 
-It now takes only the claims of the options the presentation
+It now takes only selectively disclosed claims of the options the presentation
 satisfies, values filters included, as OpenID4VP 1.0 §6.4.1 has the
-Wallet send. A claim of any other option is refused as
+Wallet send. Non-selectively disclosable SD-JWT VC claims remain in the
+result even when their values fail another option. Check any value used for
+a decision. A disclosure outside the satisfied options is refused as
 `ReasonUnrequestedClaims`. A presentation that satisfies several
 options may carry each one's claims. This library's wallet sends one
 option's claims, and is unaffected. With `AllowUnrequestedClaims`,
@@ -3203,9 +3204,9 @@ instance keys used in a period, not every one ever recorded.
 - **`Config.StatusListPeriod`** is new: how long one period's lists
   hand out indices, by default `DefaultStatusListPeriod` (7 days); a
   whole number of seconds, at least `WalletAttestationTTL` and
-  `KeyAttestationTTL`, and at most a year. Changing it later stops
-  serving the old period's lists at once: the attestations naming
-  them fail status checks until they expire.
+  `KeyAttestationTTL`, and at most a year. Changing it can make a live list unavailable or reuse an
+  existing URI. Keep every replica and administrative job on the same
+  period and follow the sweep precautions in DEPLOYING.md.
 - **`Config.StatusListSize` is per list**, and a period has up to
   `MaxStatusListsPerPeriod` (64) lists, of which half of each is
   handed out: size it for the instance keys used in a period. When
@@ -3461,7 +3462,9 @@ implement, are still refused.
   offer with neither `TxCode` nor the new `NoTxCode`: without client
   authentication, whoever sees such an offer redeems it (OpenID4VCI
   §3.5). Set `NoTxCode` to offer without one deliberately, with a
-  short `Lifetime`.
+  short `Lifetime`. For both authenticated and anonymous clients, deliver a
+  Transaction Code separately. Wallet Attestation leaves the offer transferable
+  to another eligible installation.
 - **A Notification Endpoint needs a lifetime in production.** Under
   `AssuranceProduction`, New refuses `Endpoints.Notification` without
   a positive `Limits.NotificationLifetime`: each record names the

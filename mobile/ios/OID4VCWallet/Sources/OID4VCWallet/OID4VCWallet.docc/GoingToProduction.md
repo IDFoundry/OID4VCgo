@@ -466,9 +466,8 @@ ecosystem, and record why:
   the only schemes besides `https` a Verifier's redirect may have, the
   schemes of your Verifiers' apps, or `["https"]` for none. Without it,
   a Verifier under ``WalletConfiguration/VerifierTrust/roots`` can send
-  the holder to whichever app handles a scheme, but for those the
-  wallet never follows (`http`, schemes that run code or read local
-  data, invoke a wallet or open a system app).
+  the holder to whichever app handles a scheme, except the wallet's own redirect scheme and the fixed list in the mobile ABI.
+  In production, explicitly allow HTTPS and only the Verifier app schemes you trust.
 - ``WalletConfiguration/IssuerTrust/acceptMDLSignerWithoutEKU`` and
   ``ProximityReaderConfiguration/IssuerTrust/acceptMDLSignerWithoutEKU``: also
   accept a document signer certificate with no extended key usage,

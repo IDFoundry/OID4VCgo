@@ -104,6 +104,12 @@ by role.
   run `interop/*/run.sh` locally to see a failure before CI does.
 - Include tests for the behavior you're changing, not just the happy path.
 
+## Security review of releases
+
+One maintainer can author, review with AI assistance, and merge a change.
+See [the security policy](SECURITY.md#release-governance) for the review model
+and how adopters can review security changes between tags.
+
 ## Reporting a security issue
 
 Don't open a public issue or PR for a vulnerability — see

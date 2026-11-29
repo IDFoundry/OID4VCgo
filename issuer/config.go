@@ -196,7 +196,9 @@ type Config struct {
 	// (the client and subject of each issuance) and DeferredTransactions
 	// (the Credentials issued, with their claims). Whoever can read such
 	// a store, or its backups, then reads those, and can redeem the
-	// offers. Set it only where the stores are as protected as the
+	// offers. Even with sealing, the lookup reference for a stored offer can
+	// retrieve it from the Credential Offer Endpoint. Protect backups and limit
+	// read access. Set UnsealedStores only where the stores are as protected as the
 	// issuer's own signing keys; otherwise give them a Sealer
 	// (github.com/idfoundry/oid4vcgo/sqlstore's Options.Sealer, from
 	// sealing.AESGCMSealer).

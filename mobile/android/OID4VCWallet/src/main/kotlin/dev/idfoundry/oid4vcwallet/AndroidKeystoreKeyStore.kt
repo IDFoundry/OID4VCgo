@@ -145,9 +145,9 @@ public class BiometricPromptAuthenticator(
  * the TEE — or, on a device whose Keystore has no secure hardware, in
  * Keystore's software, which [securityLevel] reports and a key's
  * attestation chain shows the Wallet Provider. Each key's ID is its
- * Keystore alias after [Options.aliasPrefix]. Keys are usable only while
- * the device is unlocked, and holder keys, if
- * [Options.holderUserAuthentication], each time they sign only after
+ * Keystore alias after [Options.aliasPrefix]. On API 28 and later keys require an
+ * unlocked device. On 26–27 they may remain usable after the first unlock.
+ * If [Options.holderUserAuthentication] is set, holder keys sign only after
  * [authenticator] has authenticated the holder: the store refuses to be
  * made without one then. A key made with an attestation challenge — the
  * one the wallet's [WalletProvider.attestationChallenge] gives — carries
@@ -301,7 +301,8 @@ public class AndroidKeystoreKeyStore(
              * key asks for the holder: the app must authenticate them
              * itself (BiometricPrompt, or the keyguard) before every
              * presentation, as [holderUserAuthentication] describes.
-             * Without it, the default options fail on API 26–29.
+             * Without it, the default options fail on API 26–29. On API 26–27,
+             * a key may remain usable after the device relocks.
              */
             public fun forDevice(base: Options = Options(), sdkInt: Int = Build.VERSION.SDK_INT): Options =
                 if (sdkInt >= Build.VERSION_CODES.R) {

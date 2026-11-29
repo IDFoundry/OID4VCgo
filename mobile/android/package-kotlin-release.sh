@@ -230,6 +230,8 @@ workflow publishes every release here from
 [\`mobile/android\`](https://github.com/IDFoundry/OID4VCgo/tree/main/mobile/android).
 Issues and pull requests belong in [OID4VCgo](https://github.com/IDFoundry/OID4VCgo).
 
+Report vulnerabilities privately through the [OID4VCgo security policy](https://github.com/IDFoundry/OID4VCgo/security/policy).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
