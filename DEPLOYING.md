@@ -27,7 +27,8 @@ each, not a deployment template" says what it does differently.
   startup-parameter suppression and session pooling do not establish this
   boundary. Use database or role isolation on PostgreSQL 18 as well.
   Set the OID4VCgo store’s `Options.Schema` to its existing tenant schema.
-  Configure the FAPIgo Authorization Server store separately for its version.
+  With FAPIgo sqlstore v0.13.1 or later, set its `Options.Schema` on each
+  Authorization Server and resource server store that uses that tenant’s schema.
 - [ ] **Verify the pool cutover before restoring traffic.** Remove tenant
   `search_path` overrides from client DSNs, including those passed in
   `options`. PostgreSQL reads a role's default at login. If you reuse a

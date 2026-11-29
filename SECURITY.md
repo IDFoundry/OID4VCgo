@@ -46,6 +46,8 @@ and selecting their schemas through the client connection can read or write
 another tenant’s records. The affected sqlstore releases are OID4VCgo
 v0.1.0–v0.19.1 and FAPIgo v0.1.0–v0.13.0. Isolate tenants by database or
 backend role and reconcile earlier writes before resuming traffic.
+FAPIgo sqlstore v0.13.1 adds explicit PostgreSQL schema binding. Set
+`Options.Schema` on each FAPIgo tenant handle when upgrading.
 [Deployment and recovery procedure](DEPLOYING.md#every-role-the-database) ·
 [OID4VCgo advisory](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-xgq3-xgg6-qm5g) ·
 [FAPIgo advisory](https://github.com/IDFoundry/FAPIgo/security/advisories/GHSA-gg5c-hm54-2v4h)

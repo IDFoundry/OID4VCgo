@@ -127,6 +127,7 @@ func checkTenantSchemas(t *testing.T, raw *sql.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkFAPITenantRevocations(t, raw, schemas)
 	checkTenantStatuses(t, directA, a, b)
 	checkTenantSweep(t, schemas[0], a, b)
 }

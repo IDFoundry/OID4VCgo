@@ -9,6 +9,12 @@ CHANGELOG.md's BREAKING CHANGES sections.
 
 ## sqlstore after v0.19.1
 
+The sqlstore module and passport-vdc example now use FAPIgo sqlstore v0.13.1.
+Set the FAPIgo store’s `Options.Schema` on every PostgreSQL Authorization
+Server and resource server handle for the tenant. The empty value uses the backend
+login’s default schema. Carry the tenant setting into migration, sealing and
+sweep jobs as well. [FAPIgo v0.13.1 release](https://github.com/IDFoundry/FAPIgo/releases/tag/sqlstore/v0.13.1)
+
 Deploy migration 0015 before using the updated stores. On PostgreSQL,
 set `Options.Schema` to the tenant’s existing schema and retain the
 database or backend-role isolation described in the deployment guide.
