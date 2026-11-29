@@ -64,9 +64,19 @@ func TestNormalize(t *testing.T) {
 		"verifier.example":              "verifier.example",
 		"https://verifier.example#":     "https://verifier.example#",
 		"https://verifier.example?":     "https://verifier.example?",
+		// Non-ASCII letters are kept, for CheckPage to refuse, even
+		// those whose Unicode lowercase is ASCII.
+		"https://\u0130.example":      "https://\u0130.example",
+		"https://\u212a.example":      "https://\u212a.example",
+		"https://B\u00fcCHER.example": "https://b\u00fccher.example",
 	} {
 		if got := Normalize(in); got != want {
 			t.Errorf("Normalize(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for _, in := range []string{"https://\u0130.example", "https://\u212a.example"} {
+		if _, err := NormalizeAll([]string{in}, false); err == nil {
+			t.Errorf("NormalizeAll(%q): accepted", in)
 		}
 	}
 }
@@ -110,6 +120,7 @@ func FuzzNormalize(f *testing.F) {
 		"https://Example.COM:443/", "http://127.0.0.1:80", "https://[::1]:443", "https://a.example:8443",
 		"https://xn--bcher-kva.example", "https://bücher.example", "https://a.example:", "https://a.example:0443",
 		"https://u@a.example", "https://a.example/%2F", "https://a.example?", "https:a.example",
+		"https://\u0130.example", "https://\u212a.example", "https://EXAMPLE.\u212aOM",
 	} {
 		f.Add(s)
 	}
@@ -125,8 +136,11 @@ func FuzzNormalize(f *testing.F) {
 		if err != nil {
 			t.Fatalf("%q doesn't parse but normalized to the accepted %q", s, n)
 		}
+		// A serialized origin's host is ASCII, so the only change
+		// Normalize may make to it is lowercasing ASCII letters: plain
+		// strings.EqualFold would also equate the Kelvin sign with "k".
 		v, err := url.Parse(n)
-		if err != nil || !strings.EqualFold(u.Hostname(), v.Hostname()) {
+		if err != nil || lowerASCII(u.Hostname()) != v.Hostname() {
 			t.Fatalf("the host changed: %q -> %q", s, n)
 		}
 	})
