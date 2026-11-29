@@ -43,11 +43,11 @@ here until their fixes appear in the advisory index.
 
 | Finding | Severity | Affected deployments and versions | First release with remediation | Operator action |
 |---|---|---|---|---|
-| GAP-PG-CONCURRENCY-3 | Medium | Multi-tenant stores sharing a sealing key, sqlstore before v0.15.0 | sqlstore v0.15.0 | Use a separate sealing key or migrate each tenant to a unique SealContext over a direct connection as described in DEPLOYING.md. |
-| VER-1 | Medium | Verifiers authorizing by issuer name across co-trusted CAs, before v0.84.0 | v0.84.0 | Bind authorization to the verified issuer anchor or use RootsByVCT. |
-| F1 | Medium–High (review rating) | Android Wallet Providers relying on instance key evidence, before v0.81.0 | v0.81.0 | Persist instance key evidence facts in custom stores and renew legacy keys. |
-| F2 | Medium | App Attest Wallet Providers changing their accepted apps or development policy, before v0.81.0 | v0.81.0 | Recheck registered instances and revoke outstanding attestations as needed. |
-| F3 | Medium | Deferred issuance scoped to a credential identifier, before v0.81.0 | v0.81.0 | Persist the identifier in custom stores. Expire legacy records or use a release that refuses unmarked records. |
+| [GAP-PG-CONCURRENCY-3](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-93hc-8hjj-3j8f) | Medium | Multi-tenant stores sharing a sealing key, sqlstore v0.1.0–v0.14.x | sqlstore v0.15.0 | Use a separate sealing key or migrate each tenant to a unique SealContext over a direct connection as described in DEPLOYING.md. |
+| [VER-1](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-g7f2-mm5p-vr5x) | Medium | Verifiers authorizing by issuer name across co-trusted CAs, v0.44.0–v0.83.x | v0.84.0 | Bind authorization to the verified issuer anchor or use RootsByVCT. |
+| [F1](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-hm36-mmjx-p5gp) | Medium–High (review rating) | Android Wallet Providers relying on instance key evidence, v0.66.0–v0.80.x | v0.81.0 | Persist instance key evidence facts in custom stores and renew legacy keys. |
+| [F2](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-vmh3-6q96-5hjh) | Medium | App Attest Wallet Providers changing their accepted apps or development policy, v0.72.0–v0.80.x | v0.81.0 | Recheck registered instances and revoke outstanding attestations as needed. |
+| [F3](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-h4fg-h356-xfqm) | Medium | Deferred issuance by credential identifier, v0.2.0–v0.80.x (also the predecessor module v0.1.0) | v0.81.0 | Persist the identifier in custom stores. Expire legacy records or use v0.84.0 or later, which refuses unmarked records. |
 
 
 ## Certificate revocation
