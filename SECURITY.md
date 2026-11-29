@@ -446,7 +446,8 @@ findings from maintainers and audits, we publish a GitHub security advisory
 with the affected modules, versions, deployment conditions, severity, first
 patched version and any migration or recovery required.
 
-Proposed response targets for maintainer review (calendar days):
+We aim to acknowledge each report and provide a fix or documented mitigation
+within the following timeframes, measured in calendar days.
 
 | Severity | Acknowledge within | Target for a fix or documented mitigation |
 |---|---|---|
