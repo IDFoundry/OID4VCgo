@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.91.2](https://github.com/IDFoundry/OID4VCgo/compare/v0.91.1...v0.91.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* keep weborigin.Normalize from mapping non-ASCII hosts onto ASCII ones ([fe3bdef](https://github.com/IDFoundry/OID4VCgo/commit/fe3bdef5a01c72ec7da50b9fd706eb71b651df9a))
+
 ## [0.91.1](https://github.com/IDFoundry/OID4VCgo/compare/v0.91.0...v0.91.1) (2026-11-27)
 
 
