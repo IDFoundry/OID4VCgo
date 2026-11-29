@@ -39,6 +39,17 @@ of `28695e09`, [PR #1201](https://github.com/IDFoundry/OID4VCgo/pull/1201)
 changed the shared web-origin host validation. Record security-relevant merges
 here until their fixes appear in the advisory index.
 
+## Active advisories
+
+**High severity.** PostgreSQL tenants sharing a PgBouncer transaction pool
+and selecting their schemas through the client connection can read or write
+another tenant’s records. The affected sqlstore releases are OID4VCgo
+v0.1.0–v0.19.1 and FAPIgo v0.1.0–v0.13.0. Isolate tenants by database or
+backend role and reconcile earlier writes before resuming traffic.
+[Deployment and recovery procedure](DEPLOYING.md#every-role-the-database) ·
+[OID4VCgo advisory](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-xgq3-xgg6-qm5g) ·
+[FAPIgo advisory](https://github.com/IDFoundry/FAPIgo/security/advisories/GHSA-gg5c-hm54-2v4h)
+
 ## Fixed vulnerabilities
 
 | Finding | Severity | Affected deployments and versions | First release with remediation | Operator action |
