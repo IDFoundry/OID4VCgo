@@ -2,6 +2,7 @@ package sqlstore
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strconv"
@@ -109,7 +110,7 @@ type unboundRecord struct {
 // It returns how many it sealed, and how many it read but didn't seal
 // because they changed since.
 func (d *DB) bindPass(ctx context.Context, table string) (bound, missed int64, err error) {
-	after := ""
+	var after sql.NullString
 	for {
 		var recs []unboundRecord
 		var n int64
@@ -136,7 +137,7 @@ func (d *DB) bindPass(ctx context.Context, table string) (bound, missed int64, e
 		if len(recs) < bindBatchSize {
 			return bound, missed, nil
 		}
-		after = recs[len(recs)-1].id
+		after = sql.NullString{String: recs[len(recs)-1].id, Valid: true}
 	}
 }
 
@@ -150,16 +151,16 @@ func (d *DB) bindPass(ctx context.Context, table string) (bound, missed int64, e
 func (d *DB) bindStatements(schema, table string) (unbound, update string) {
 	name, batch := tableName(schema, table), strconv.Itoa(bindBatchSize)
 	if d.dialect == SQLite {
-		return "SELECT id, CAST(record AS BLOB) FROM " + name + " WHERE id > ? AND substr(CAST(record AS BLOB), 1, 1) = ? ORDER BY id LIMIT " + batch,
+		return "SELECT id, CAST(record AS BLOB) FROM " + name + " WHERE (?1 IS NULL OR id > ?1) AND substr(CAST(record AS BLOB), 1, 1) = ?2 ORDER BY id LIMIT " + batch,
 			"UPDATE " + name + " SET record = ? WHERE id = ? AND CAST(record AS BLOB) = ?"
 	}
-	return "SELECT id, record FROM " + name + " WHERE id > $1 AND substr(record, 1, 1) = $2 ORDER BY id LIMIT " + batch,
+	return "SELECT id, record FROM " + name + " WHERE ($1::text IS NULL OR id > $1) AND substr(record, 1, 1) = $2 ORDER BY id LIMIT " + batch,
 		"UPDATE " + name + " SET record = $1 WHERE id = $2 AND record = $3"
 }
 
 // unboundRecords runs unbound on q: the records sealed without a
-// SealContext whose keys follow after, in key order.
-func unboundRecords(ctx context.Context, q querier, unbound, after string) ([]unboundRecord, error) {
+// SealContext in key order, starting at the first row when after is null.
+func unboundRecords(ctx context.Context, q querier, unbound string, after sql.NullString) ([]unboundRecord, error) {
 	rows, err := q.QueryContext(ctx, unbound, after, []byte{recordSealed})
 	if err != nil {
 		return nil, err

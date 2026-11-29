@@ -224,6 +224,10 @@ func TestBindRecords(t *testing.T) {
 
 		// More notifications than one batch binds, a key and an instance.
 		const notifications = 250
+		// An empty string is a valid TEXT key and sorts before the first page.
+		if err := before.Notifications().Issue(ctx, "", issuer.NotificationRecord{}); err != nil {
+			t.Fatal(err)
+		}
 		for i := range notifications {
 			if err := before.Notifications().Issue(ctx, fmt.Sprintf("n%03d", i), issuer.NotificationRecord{}); err != nil {
 				t.Fatal(err)
@@ -242,7 +246,7 @@ func TestBindRecords(t *testing.T) {
 		}
 		read := func(d *sqlstore.DB) error {
 			t.Helper()
-			for _, id := range []string{"n000", "n123", fmt.Sprintf("n%03d", notifications-1)} {
+			for _, id := range []string{"", "n000", "n123", fmt.Sprintf("n%03d", notifications-1)} {
 				if _, err := d.Notifications().Get(ctx, id); err != nil {
 					return err
 				}
@@ -276,11 +280,11 @@ func TestBindRecords(t *testing.T) {
 			t.Fatal(err)
 		}
 		counts, err := migrating.CheckRecords(ctx)
-		if err != nil || counts["issuer_notifications"] != notifications || counts["wallet_keys"] != 1 {
+		if err != nil || counts["issuer_notifications"] != notifications+1 || counts["wallet_keys"] != 1 {
 			t.Fatalf("CheckRecords before binding = %v, %v", counts, err)
 		}
 		n, err := migrating.BindRecords(ctx)
-		if want := int64(notifications + 2); n != want || err != nil {
+		if want := int64(notifications + 3); n != want || err != nil {
 			t.Fatalf("BindRecords = %d, %v; want %d, nil", n, err, want)
 		}
 
