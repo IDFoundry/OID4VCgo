@@ -40,13 +40,13 @@ each, not a deployment template" says what it does differently.
   independent tenant inventory. Through isolated connections, reconcile
   each issuer's status-list reservations against independent issuance
   records, including credentials already live when the exposure began.
-  If independently revocable credentials share a list URI and index,
-  restore the reservation if missing and mark that shared
-  entry INVALID until every credential that uses it has expired. Reissue
-  each credential that should still be valid with a freshly reserved
-  index. Reapply missed status changes and verify the old and replacement
-  entries in the signed lists served to relying parties before reopening
-  issuance.
+  Restore missing reservations and reapply missed status changes while
+  traffic is stopped. After replay, mark any list URI and index shared by
+  independently revocable credentials INVALID. Keep that entry INVALID
+  until every credential using it has expired. Reissue each credential
+  that should still be valid at a freshly reserved index. Verify the old
+  and replacement entries in the signed lists served to relying parties
+  before reopening issuance.
   Reconcile the Authorization Server's successful issuances with its own
   client registrations and reapply missed grant and token revocations.
   Revoke grants and tokens issued under the wrong registration and verify
