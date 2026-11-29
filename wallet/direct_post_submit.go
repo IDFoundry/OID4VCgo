@@ -32,15 +32,15 @@ type DirectPostResult struct {
 	// MUST now send the user agent — the same-device flow's way back to
 	// the Verifier (§8.2; HAIP 1.0 §5.1 requires Wallets to follow it).
 	// It is an absolute URI: an https page, or a scheme the Verifier's
-	// own app registered. Plain http, one that runs code or reads local
-	// data (javascript:, data:, file:, Android's intent:, content: and
-	// android-app:), and one that opens a system handler rather than
-	// the Verifier's page or app (an app install or store, a call, a
-	// message, the settings, a Shortcut or a map: itms-services:,
-	// market:, tel:, sms:, mailto:, ms-settings:, shortcuts:, geo: and
-	// their like) are refused, and through a Wallet whose
-	// Config.VerifierRedirectSchemes is set, any scheme but https and
-	// those it names. Open a non-https one only through the platform's
+	// own app registered. The scheme check refuses this fixed list:
+	// http, javascript, data, file, vbscript, blob, about, intent,
+	// android-app, content, openid4vp, haip-vp, openid-credential-offer,
+	// haip-vci, mdoc-openid4vp, eudi-openid4vp, itms-services, itms-apps,
+	// itms-appss, market, ms-appinstaller, ms-windows-store, tel, facetime,
+	// facetime-audio, sms, smsto, mms, mmsto, mailto, ms-settings,
+	// shortcuts, geo, maps.
+	// Other schemes pass by default. A Wallet with Config.VerifierRedirectSchemes
+	// set accepts only https and the schemes it names. Open a non-https one only through the platform's
 	// handling of app links, never in a web view.
 	RedirectURI string
 }

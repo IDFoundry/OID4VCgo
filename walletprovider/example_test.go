@@ -18,6 +18,7 @@ import (
 // StatusListTokens has one replica sign each status list's token. The
 // lists are sized for millions of wallets, and monitoring watches how
 // many more instance keys the current period's lists take.
+// Use a durable shared StatusIndices store across replicas and restarts.
 // DEPLOYING.md has the rest of the checklist.
 func ExampleNew() {
 	var (

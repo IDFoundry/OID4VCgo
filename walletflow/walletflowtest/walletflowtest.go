@@ -196,7 +196,7 @@ type Options struct {
 	PreAuthorizedCodeOnly bool
 	// CredentialAuthorizationDetails has the Authorization Server take
 	// openid_credential authorization_details at its pushed
-	// authorization request (oid4vci.AuthorizationDetailRARDefinition),
+	// authorization request (issuer.AuthorizationDetailRARDefinition),
 	// and its consent grant each one requested with a
 	// credential_identifier it mints (OpenID4VCI 1.0 §6.2). With
 	// MdocUnscoped, a wallet requests the mdoc configuration that way.

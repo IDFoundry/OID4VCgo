@@ -180,6 +180,7 @@ notifications.
    against the MSO's status list or identifier list, or
    `WithNoStatusCheck`). `Verified.Credential()` is the document as a
    `verifier.VerifiedCredential`, for checking its status after `Verify`.
+   The reader declares `IntentToRetain` false for each element. Do not retain the data.
    To ask for several documents at once, a reader sends
    `EstablishmentDocuments` (at most `MaxDocRequests`, each of a
    different type) and passes the answer to `VerifyDocuments` (or

@@ -43,7 +43,9 @@ const RecommendedClientAttestationAlgorithm = fapi.ES256
 // Limits.MaxClientAttestationLifetime — how long a Wallet Attestation
 // stays usable is the Wallet Provider's and the ecosystem's decision,
 // which HAIP doesn't number, so it's left zero and server.New refuses
-// the Config until it's set. Server dependencies are the caller's too;
+// the Config until it's set. For SQL-backed pushed requests, set
+// server.Dependencies.PushedRequestLookup to the AS store's PushedRequestLookup().
+// Server dependencies are the caller's too;
 // for Wallet Attestations trusted by certificate chain, use
 // server.X5CAttesterChain with server.AttesterIssuerBoundToAnchor and
 // each Wallet Provider's anchor in Anchors, bound to the providers it

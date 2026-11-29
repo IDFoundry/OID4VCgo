@@ -1806,10 +1806,9 @@ changes whether *every* bullet below is `(done)`.
   redirect from it — the Verifier's reply is a 200 carrying JSON
   (§8.2), and following one would resend the response, and take the
   `redirect_uri` the user agent is sent to, from wherever it pointed.
-  That `redirect_uri` is refused when its scheme is plain http, runs
-  code or reads local data, invokes a Wallet, or opens a system handler
-  (an app's install prompt or store page, a call, a message, the
-  settings); `Config.VerifierRedirectSchemes` narrows the rest to https
+  The wallet refuses the fixed scheme list in
+  [the mobile ABI](mobile/ABI.md) (wallet.DirectPostResult documents it too).
+  Other schemes pass the default scheme check. `Config.VerifierRedirectSchemes` narrows the rest to https
   and the Verifier apps' schemes it names, in the `*Wallet` forms.
   Every parser binds the `client_id` to the chain-verified signing
   leaf in one place (`bindClientID`): its `x509_hash`, or, with
@@ -1963,7 +1962,9 @@ changes whether *every* bullet below is `(done)`.
   dialect too, so no SQL is built at run time; a test checks the two
   sets differ only in placeholders and locking. Table names are fixed
   (`oid4vc_…`): deployments sharing a Postgres database keep apart by
-  schema (`search_path`). Each table has the same four columns — `id`, `owner`,
+  schema. Behind a pooler each tenant needs its own backend login role with that
+  schema as its default `search_path`, or its own database. A DSN-selected
+  schema on a shared pool can send queries to another tenant. Each table has the same four columns — `id`, `owner`,
   `sweep_after`, `record` — plus the few a store looks rows up by (a
   pre-authorized code's `tx_code_hash` and `wrong_attempts`, a
   transaction's `key_id` and `response_code_hash`, a wallet instance's

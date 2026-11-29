@@ -116,8 +116,9 @@ type Config struct {
 	// number of seconds, at least WalletAttestationTTL and
 	// KeyAttestationTTL, so an attestation outlives its period by less
 	// than another one, and at most MaxStatusListPeriod. Changing it
-	// stops serving the lists of the old one at once: attestations
-	// naming them fail an issuer's status check until they expire.
+	// can make a live list unavailable or allow a URI to be reused.
+	// See the period-change precautions in DEPLOYING.md.
+	// Keep the period identical across replicas, sweepers and all administrative jobs.
 	StatusListPeriod time.Duration
 
 	// StatusListSize is how many indices each list has; zero means
@@ -333,8 +334,8 @@ type Config struct {
 	// Whoever can write such a store, or its backups, can then alter
 	// those unnoticed, and whoever can read it learns which instance
 	// keys belong to one instance. Set it only where the stores are as
-	// protected as the provider's own signing key (an in-memory store,
-	// which nothing else can read or write, is); otherwise give them a
+	// protected as the provider's own signing key. Memory stores lose registrations
+	// and revocations on restart. For persistent stores use a
 	// Sealer (github.com/idfoundry/oid4vcgo/sqlstore's Options.Sealer,
 	// from sealing.AESGCMSealer). RequireSealedStore refuses them all
 	// the same.
@@ -376,8 +377,10 @@ type Dependencies struct {
 	Challenges ChallengeStore
 
 	// StatusIndices keeps the status list's reserved indices and their
-	// statuses (statuslist.Allocator's Store). Durable in production:
-	// an index handed out twice links two instance keys' statuses.
+	// statuses (statuslist.Allocator's Store). In production, use durable storage
+	// shared by all replicas. New cannot verify durability. After memory loss,
+	// revoked attestations can read valid and a reused index can link two
+	// instance keys' statuses.
 	// REQUIRED.
 	StatusIndices statuslist.IndexStore
 

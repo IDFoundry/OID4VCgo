@@ -41,6 +41,8 @@ type CreateCredentialOfferRequest struct {
 }
 
 // CredentialOfferResult is returned by a successful CreateCredentialOffer.
+// Treat all fields as bearer secrets. Exclude the offer, URI, reference and
+// Credential Offer Endpoint request path from application and edge logs.
 type CredentialOfferResult struct {
 	// Offer is the Credential Offer object itself.
 	Offer oid4vci.CredentialOffer
@@ -55,7 +57,7 @@ type CredentialOfferResult struct {
 	// Reference is the opaque lookup key GetCredentialOffer accepts —
 	// set only when ByReference was requested, "" otherwise. URI
 	// already embeds this value; Reference is exposed separately for
-	// a caller that wants to log or revoke a stored offer without
+	// a caller that needs to look up a stored offer without
 	// re-parsing URI.
 	Reference string
 }

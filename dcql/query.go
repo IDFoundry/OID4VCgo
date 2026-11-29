@@ -437,9 +437,10 @@ type ClaimsQuery struct {
 	// Selected* and Satisfied*Paths twins) require one selected value to
 	// equal one of these: the Wallet's filter, and
 	// verifier.VerifyResponse's check that what it received matches the
-	// query. Under claim_sets, VerifyResponse keeps only the claims of
-	// the options a presentation satisfies, so a claim it keeps has
-	// passed its filter (unless AllowUnrequestedClaims). Validate
+	// query. Under claim_sets, an SD-JWT VC's non-selectively disclosable
+	// claims remain in the result even for unsatisfied options. Check values
+	// used for authorization; SatisfiedSDJWTVCPresentationPaths reports
+	// which paths satisfied the query. Validate
 	// refuses an integer beyond ±(2^53 − 1), and a float32 one beyond
 	// ±2^24, which wouldn't read back from JSON as themselves. A query
 	// read from JSON — by the Wallet, from the Request Object, and by

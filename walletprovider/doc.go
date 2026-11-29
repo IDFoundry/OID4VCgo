@@ -83,6 +83,10 @@
 // (ConfigurationCheck): appattest's AllowDevelopment, and an androidkey
 // StatusSource's AllowLoopback.
 //
+// Production also needs durable StatusIndices shared by all replicas.
+// New cannot verify durability. A restart with an empty status store loses
+// revocations and can issue an index twice.
+//
 // DEPLOYING.md in the repository is the checklist for running several
 // replicas: Config.Assurance, sqlstore's stores,
 // Dependencies.StatusListTokens, SweepStatusLists and sizing

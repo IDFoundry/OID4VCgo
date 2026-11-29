@@ -333,9 +333,8 @@ type Config struct {
 	// refused request's RequestRefusedError has no RedirectURI. Unset,
 	// a trusted Verifier can send the holder to whichever app handles
 	// the scheme it names, but for those the wallet never follows:
-	// plain http, schemes that run code or read local data, invoke a
-	// Wallet or open a system handler (an app store, a call, a
-	// message), and RedirectURI's. New refuses one that isn't a URI
+	// the fixed list documented on wallet.DirectPostResult.RedirectURI,
+	// and RedirectURI's scheme. New refuses one that isn't a URI
 	// scheme (RFC 3986 §3.1), and one the wallet never follows.
 	VerifierRedirectSchemes []string
 

@@ -13,9 +13,9 @@ import (
 
 // AuthorizationDetailRARDefinition declares the openid_credential
 // authorization details type (§5.1.1, RFC 9396) to fapigo's
-// extension.RARRegistry, for an Authorization Server built on
-// fapigo/server that takes authorization_details for Credentials:
-// register it in server.Config.RAR, and list
+// extension.RARRegistry for form validation and use as a RARGet key.
+// A Credential Issuer's Authorization Server registers the scope-aware
+// issuer.AuthorizationDetailRARDefinition in server.Config.RAR and lists
 // AuthorizationDetailsTypeOpenIDCredential in each Wallet's
 // RegisteredClientConfig.AuthorizationDetailsTypes. maxObjects and
 // maxBytesPerObject bound one authorization_details array, as

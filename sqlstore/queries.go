@@ -8,8 +8,8 @@ package sqlstore
 // arguments.
 //
 // Table names are fixed: on PostgreSQL, deployments sharing a database
-// keep apart with a schema each (search_path), and on SQLite with a
-// file each.
+// use a schema and backend role per tenant behind a pooler. On SQLite,
+// use a file per tenant.
 type queries struct {
 	// oid4vc_issuer_nonces: issuer.NonceStore.
 	nonceInsert, nonceSpend, nonceConsumeOwned, nonceSweep string

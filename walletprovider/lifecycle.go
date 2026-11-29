@@ -374,6 +374,10 @@ func (p *Provider) eachInstance(ctx context.Context, act func(Instance, time.Tim
 // statuses back costs it a read for each index of the keys of each
 // revoked instance last seen within that time.
 //
+// A walk may miss matching registrations made while it runs. Deploy the
+// refusal at registration and attestation on every replica first, then repeat
+// the walk until a complete pass succeeds with zero additional revocations.
+//
 // An instance it fails to revoke doesn't stop it: it goes on to the
 // next, and returns a *RevokeWhereError naming each one that failed. It
 // stops when ctx ends, when listing the instances fails, or after 100
