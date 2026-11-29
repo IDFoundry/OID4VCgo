@@ -26,14 +26,33 @@ each, not a deployment template" says what it does differently.
   `options` can send reads and writes to another tenant. Parameter tracking,
   startup-parameter suppression and session pooling do not establish this
   boundary. Use database or role isolation on PostgreSQL 18 as well.
+- [ ] **Verify the pool cutover before restoring traffic.** Remove tenant
+  `search_path` overrides from client DSNs, including those passed in
+  `options`. PostgreSQL reads a role's default at login. If you reuse a
+  login after changing its default, keep application traffic stopped and
+  drain its old backend connections (PgBouncer's `PAUSE` on the affected
+  database waits for them to close, then `RESUME` allows fresh connections).
+  Through each tenant's application pool, run
+  `SELECT current_database(), session_user, current_schema()` and check
+  all three values against that tenant's configuration.
 - [ ] **Recover earlier shared-pool deployments.** Treat prior misrouting
   as an incident. Stop affected traffic and preserve the database and an
   independent tenant inventory. Through isolated connections, reconcile
-  each schema's status-list URIs and indices and the Authorization Server's
-  issuer-scoped revocations. Reapply affected grant, token and credential
-  status revocations for the exposure window and verify the statuses served
-  to relying parties. Attribute sealed records from the inventory before
-  binding or repairing them. Successful decryption cannot prove ownership.
+  each issuer's status-list reservations against independent issuance
+  records, including credentials already live when the exposure began.
+  If independently revocable credentials share a list URI and index,
+  restore the reservation if missing and mark that shared
+  entry INVALID until every credential that uses it has expired. Reissue
+  each credential that should still be valid with a freshly reserved
+  index. Reapply missed status changes and verify the old and replacement
+  entries in the signed lists served to relying parties before reopening
+  issuance.
+  Reconcile the Authorization Server's successful issuances with its own
+  client registrations and reapply missed grant and token revocations.
+  Revoke grants and tokens issued under the wrong registration and verify
+  rejection at the resource servers. Attribute sealed records to their
+  owners from the independent inventory before binding or repairing them.
+  A record in the wrong schema can still decrypt under a shared key.
 - [ ] **Migrate first, then roll out.** Use a direct PostgreSQL connection
   for the intended tenant. Run `db.Migrate(ctx)` once, from
   one process (a deployment step, say), before the first replica of a
