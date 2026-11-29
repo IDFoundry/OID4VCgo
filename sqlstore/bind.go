@@ -41,6 +41,9 @@ const bindStallLimit = 3
 //  3. deploy again with ReadWithoutSealContext false, so that from
 //     then on a record sealed without the SealContext is refused.
 //
+// On PostgreSQL run it per tenant over a direct connection. Confirm both
+// the target schema and record ownership against an independent inventory
+// before binding. A successful pass cannot establish who owns a record.
 // It trusts what it finds: a record that a database writer copied in
 // from another tenant's tables before it ran, sealed without a
 // SealContext under the same key, is bound to this DB's as if it were

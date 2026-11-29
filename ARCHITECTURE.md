@@ -1963,7 +1963,9 @@ changes whether *every* bullet below is `(done)`.
   dialect too, so no SQL is built at run time; a test checks the two
   sets differ only in placeholders and locking. Table names are fixed
   (`oid4vc_…`): deployments sharing a Postgres database keep apart by
-  schema (`search_path`). Each table has the same four columns — `id`, `owner`,
+  schema. Behind a pooler each tenant needs its own backend login role with that
+  schema as its default `search_path`, or its own database. A DSN-selected
+  schema on a shared pool can send queries to another tenant. Each table has the same four columns — `id`, `owner`,
   `sweep_after`, `record` — plus the few a store looks rows up by (a
   pre-authorized code's `tx_code_hash` and `wrong_attempts`, a
   transaction's `key_id` and `response_code_hash`, a wallet instance's

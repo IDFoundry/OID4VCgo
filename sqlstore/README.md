@@ -28,7 +28,7 @@ sqlDB, err := sql.Open("pgx", os.Getenv("DATABASE_URL"))
 // A 32-byte key from your secret manager or KMS, never from the database.
 sealer, err := sealing.AESGCMSealer(sealingKey)
 db, err := sqlstore.New(sqlDB, sqlstore.Postgres, sqlstore.Options{Sealer: sealer})
-if err := db.Migrate(ctx); err != nil { … } // or CheckSchema, if a deployment step migrates
+if err := db.CheckSchema(ctx); err != nil { … } // run Migrate directly in the deployment step
 
 deps := issuer.Dependencies{
 	Nonces:               db.Nonces(),
@@ -145,9 +145,12 @@ binding its records to additional data of its own. Sweep each. See
   migrates implicitly.
 - **Isolation**: table names are fixed (`oid4vc_issuer_nonces`, …),
   and every statement is a per-dialect constant. Deployments or tenants
-  sharing a PostgreSQL database each get a schema, selected with
-  `search_path` (`postgres://…/db?search_path=tenant_a` with pgx);
-  on SQLite, a file each.
+  behind a PostgreSQL pooler each need a database or a backend login role
+  whose default `search_path` selects their schema. Keep a pool per
+  (database, backend role). A DSN-selected schema on a shared pool can
+  cross tenant boundaries. Run `Migrate` and `BindRecords` directly against
+  each tenant's PostgreSQL database. On SQLite, use a file per tenant.
+  See [tenant isolation and recovery](../DEPLOYING.md#every-role-the-database).
 - **Sweeping**: stores never delete expired records. Call
   `db.Sweep(ctx, time.Now())` every few minutes, from every instance
   (on PostgreSQL, a run that finds another under way stops). It sweeps

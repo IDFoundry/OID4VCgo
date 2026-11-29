@@ -17,7 +17,25 @@ each, not a deployment template" says what it does differently.
 
 - [ ] **One `sqlstore.DB` per process** over one `*sql.DB`
   (`sqlstore.New(sqlDB, sqlstore.Postgres, sqlstore.Options{Sealer: …})`).
-- [ ] **Migrate first, then roll out.** Run `db.Migrate(ctx)` once, from
+- [ ] **Isolate tenants behind a PostgreSQL pooler.** Give each tenant its
+  own database or backend login role with its own schema as the role's
+  default `search_path`. Verify that PgBouncer allocates a distinct
+  (database, backend role) pool to each tenant. A forced shared backend
+  user defeats role separation. On PostgreSQL 13–17, transaction pooling
+  with one shared role and tenant selection by DSN `search_path` or
+  `options` can send reads and writes to another tenant. Parameter tracking,
+  startup-parameter suppression and session pooling do not establish this
+  boundary. Use database or role isolation on PostgreSQL 18 as well.
+- [ ] **Recover earlier shared-pool deployments.** Treat prior misrouting
+  as an incident. Stop affected traffic and preserve the database and an
+  independent tenant inventory. Through isolated connections, reconcile
+  each schema's status-list URIs and indices and the Authorization Server's
+  issuer-scoped revocations. Reapply affected grant, token and credential
+  status revocations for the exposure window and verify the statuses served
+  to relying parties. Attribute sealed records from the inventory before
+  binding or repairing them. Successful decryption cannot prove ownership.
+- [ ] **Migrate first, then roll out.** Use a direct PostgreSQL connection
+  for the intended tenant. Run `db.Migrate(ctx)` once, from
   one process (a deployment step, say), before the first replica of a
   new release starts: one `Migrate` applies every pending migration in
   order (on PostgreSQL under an advisory lock, so two at once wait).
@@ -48,8 +66,9 @@ each, not a deployment template" says what it does differently.
   of another tenant's schema opens there: a database writer can move
   one user's holder keys, credentials and refresh tokens into another
   user's wallet. To add a `SealContext` to a sealed database, deploy
-  it with `Options.ReadWithoutSealContext`, run `db.BindRecords(ctx)`,
-  then deploy without it.
+  it with `Options.ReadWithoutSealContext`, run `db.BindRecords(ctx)` per tenant over a direct connection after
+  checking ownership against the tenant inventory, verify records in each
+  tenant's context, then deploy without the fallback.
   sqlstore's doc ("Secrets at rest") has the details.
 - [ ] **Size the connection pool.** On every replica set
   `sqlDB.SetMaxOpenConns(n)` and `sqlDB.SetMaxIdleConns(n)` to the same
@@ -59,14 +78,11 @@ each, not a deployment template" says what it does differently.
   as they're handed back and are opened again, which FAPIgo measured
   as cutting logins from 214 to 47 a second. Keep `n` × replicas, plus
   headroom, below the server's `max_connections` (less what other
-  clients use), or put PgBouncer in transaction mode in front: the
-  stores hold nothing on a connection between transactions (with pgx,
-  set PgBouncer's `max_prepared_statements`, or
-  `default_query_exec_mode=exec` in the DSN). When OID4VCgo's and
+  clients use), or use PgBouncer with the tenant isolation above.
+  With pgx, `default_query_exec_mode=exec` avoids named prepared statements. When OID4VCgo's and
   FAPIgo's stores share one `*sql.DB`, as in sqlstore's doc, one pool
   serves both; count each separate pool otherwise. sqlstore's
-  doc ("Production") and FAPIgo sqlstore's ("Performance and
-  scaling") cover it.
+  doc ("Production") covers pool sizing.
 - [ ] **Sweep from every instance.** `db.Sweep(ctx, time.Now())` deletes,
   in bounded batches, what has expired: the issuer's nonces,
   pre-authorized codes, credential offers, deferred transactions and
