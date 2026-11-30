@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -796,18 +797,20 @@ func TestNotificationStoreContract(t *testing.T, factory func() issuer.Notificat
 	t.Run("IssueAndGet", func(t *testing.T) {
 		store := factory()
 		ctx := context.Background()
-		if err := store.Issue(ctx, "notif1", issuer.NotificationRecord{Owner: contractOwner, ClientID: contractClientID}); err != nil {
+		want := issuer.NotificationRecord{
+			Owner: contractOwner, ClientID: contractClientID, Subject: "holder-1",
+			ExpiresAt: time.Now().UTC().Add(time.Hour).Truncate(time.Second),
+		}
+		if err := store.Issue(ctx, "notif1", want); err != nil {
 			t.Fatalf(msgIssueFailed, err)
 		}
 		got, err := store.Get(ctx, "notif1")
 		if err != nil {
 			t.Fatalf(msgGetFailed, err)
 		}
-		if got.ClientID != contractClientID {
-			t.Errorf("ClientID = %q, want client-1", got.ClientID)
-		}
-		if got.Owner != contractOwner {
-			t.Errorf(msgOwnerMismatch, got.Owner, contractOwner)
+		got.ExpiresAt = got.ExpiresAt.UTC()
+		if got != want {
+			t.Errorf("Get after Issue = %+v, want %+v", got, want)
 		}
 	})
 
@@ -835,16 +838,9 @@ func TestNotificationStoreContract(t *testing.T, factory func() issuer.Notificat
 	})
 }
 
-// TestDeferredTransactionStoreContract exercises seed()'s behavior
-// against DeferredTransactionStore's own documented guarantee. Unlike
-// every other contract test in this file, this one takes a seed
-// function rather than an empty-store factory: DeferredTransactionStore
-// deliberately has no Create/Store method at all (see its own doc
-// comment — creating a transaction is entirely the caller's own
-// business process, outside this interface's scope), so there is no
-// interface method this test could use to populate one itself. seed
-// must return a store containing exactly one record, keyed by
-// transactionID, equal to record.
+// TestDeferredTransactionStoreContract exercises the store's Create, Get,
+// Update and Invalidate methods. Each call to seed must return a fresh store
+// containing the supplied record under transactionID.
 func TestDeferredTransactionStoreContract(t *testing.T, seed func(t *testing.T, transactionID string, record issuer.DeferredTransactionRecord) issuer.DeferredTransactionStore) {
 	t.Helper()
 
@@ -922,42 +918,21 @@ func TestDeferredTransactionStoreContract(t *testing.T, seed func(t *testing.T, 
 	t.Run("CreateThenGet", func(t *testing.T) {
 		store := seed(t, "txn1", issuer.DeferredTransactionRecord{})
 		ctx := context.Background()
-		want := issuer.DeferredTransactionRecord{ // #nosec G101 -- a fixture credential_identifier, not a secret
-			Owner: contractOwner, ClientID: contractClientID, Status: issuer.DeferredTransactionPending,
-			CredentialConfigurationID: "pid", CredentialIdentifier: "pid-dataset-1",
-			BindingKeys: []json.RawMessage{json.RawMessage(`{"kty":"EC"}`)}, Reference: "ref-1",
-			KeyAttestations:         []string{"key-attestation-1"},
-			KeyAttestationProofType: oid4vci.ProofTypeJWT,
-			ProofKeyHeaders:         []json.RawMessage{json.RawMessage(`{"x5c":["AAAA"]}`)},
-		}
+		want := issuedContractRecord()
 		if err := store.Create(ctx, "txn2", want); err != nil {
 			t.Fatalf("Create: %v", err)
 		}
-		got, err := store.Get(ctx, "txn2")
-		if err != nil {
-			t.Fatalf(msgGetFailed, err)
-		}
-		if got.CredentialConfigurationID != "pid" || got.CredentialIdentifier != "pid-dataset-1" || got.Reference != "ref-1" || len(got.BindingKeys) != 1 || string(got.BindingKeys[0]) != `{"kty":"EC"}` ||
-			len(got.KeyAttestations) != 1 || got.KeyAttestations[0] != "key-attestation-1" ||
-			len(got.ProofKeyHeaders) != 1 || string(got.ProofKeyHeaders[0]) != `{"x5c":["AAAA"]}` {
-			t.Errorf("Get after Create = %+v, want %+v", got, want)
-		}
-		if got.Owner != want.Owner {
-			t.Errorf(msgOwnerMismatch, got.Owner, want.Owner)
-		}
+		checkDeferredRecord(t, store, "txn2", want)
 		if err := store.Create(ctx, "txn2", want); err == nil {
 			t.Error("Create reused a transaction_id")
 		}
-		byConfigurationID := issuer.DeferredTransactionRecord{
-			Owner: contractOwner, Status: issuer.DeferredTransactionPending,
-			CredentialConfigurationID: "pid", RequestedByConfigurationID: true,
-		}
+		byConfigurationID := want
+		byConfigurationID.CredentialIdentifier = ""
+		byConfigurationID.RequestedByConfigurationID = true
 		if err := store.Create(ctx, "txn3", byConfigurationID); err != nil {
 			t.Fatalf("Create: %v", err)
 		}
-		if got, err := store.Get(ctx, "txn3"); err != nil || !got.RequestedByConfigurationID {
-			t.Errorf("Get after Create = %+v, %v, want RequestedByConfigurationID kept", got, err)
-		}
+		checkDeferredRecord(t, store, "txn3", byConfigurationID)
 	})
 
 	t.Run("Update", func(t *testing.T) {
@@ -982,27 +957,32 @@ func TestDeferredTransactionStoreContract(t *testing.T, seed func(t *testing.T, 
 		if err := store.Update(ctx, "never-seeded", func(*issuer.DeferredTransactionRecord) error { return nil }); !errors.Is(err, issuer.ErrDeferredTransactionUnknown) {
 			t.Errorf("Update of an unknown transaction = %v, want issuer.ErrDeferredTransactionUnknown", err)
 		}
+	})
 
-		// An Update keeps what decides who may collect the transaction:
-		// a store that drops RequestedByConfigurationID or
-		// CredentialIdentifier releases it to a token it wasn't deferred for.
-		for id, kept := range map[string]issuer.DeferredTransactionRecord{
-			"by-configuration": {Status: issuer.DeferredTransactionPending, CredentialConfigurationID: "pid", RequestedByConfigurationID: true},
-			"by-identifier":    {Status: issuer.DeferredTransactionPending, CredentialConfigurationID: "pid", CredentialIdentifier: "pid-dataset-1"}, //nolint:gosec // a credential_identifier, not a secret
+	t.Run("UpdateKeepsRecord", func(t *testing.T) {
+		byIdentifier := issuedContractRecord()
+		byConfiguration := byIdentifier
+		byConfiguration.CredentialIdentifier = ""
+		byConfiguration.RequestedByConfigurationID = true
+		for id, want := range map[string]issuer.DeferredTransactionRecord{
+			"by-identifier": byIdentifier, "by-configuration": byConfiguration,
 		} {
-			store := seed(t, id, kept)
-			if err := store.Update(ctx, id, func(r *issuer.DeferredTransactionRecord) error {
+			pending := want
+			pending.Status = issuer.DeferredTransactionPending
+			pending.Credentials = nil
+			pending.NotificationID = ""
+			pending.ExpiresAt = want.ExpiresAt.Add(-time.Minute)
+			store := seed(t, id, pending)
+			if err := store.Update(t.Context(), id, func(r *issuer.DeferredTransactionRecord) error {
 				r.Status = issuer.DeferredTransactionIssued
+				r.Credentials = want.Credentials
+				r.NotificationID = want.NotificationID
+				r.ExpiresAt = r.ExpiresAt.Add(time.Minute)
 				return nil
 			}); err != nil {
 				t.Fatalf("Update: %v", err)
 			}
-			got, err := store.Get(ctx, id)
-			if err != nil || got.Status != issuer.DeferredTransactionIssued ||
-				got.RequestedByConfigurationID != kept.RequestedByConfigurationID || got.CredentialIdentifier != kept.CredentialIdentifier {
-				t.Errorf("after Update: %+v, %v; want RequestedByConfigurationID %v and CredentialIdentifier %q kept",
-					got, err, kept.RequestedByConfigurationID, kept.CredentialIdentifier)
-			}
+			checkDeferredRecord(t, store, id, want)
 		}
 	})
 
@@ -1025,4 +1005,35 @@ func TestDeferredTransactionStoreContract(t *testing.T, seed func(t *testing.T, 
 			t.Errorf("after %d concurrent Updates: %d credentials, %v; want %d (an Update was lost)", n, len(got.Credentials), err, n)
 		}
 	})
+}
+
+func issuedContractRecord() issuer.DeferredTransactionRecord {
+	return issuer.DeferredTransactionRecord{ // #nosec G101 -- public store-contract fixtures
+		Owner:                     contractOwner,
+		ClientID:                  contractClientID,
+		Subject:                   "holder-1",
+		Status:                    issuer.DeferredTransactionIssued,
+		Credentials:               []oid4vci.IssuedCredential{{Credential: "issued-1"}},
+		NotificationID:            "notif-1",
+		ExpiresAt:                 time.Now().UTC().Add(time.Hour).Truncate(time.Second),
+		CredentialConfigurationID: "pid",
+		CredentialIdentifier:      "pid-dataset-1",
+		BindingKeys:               []json.RawMessage{json.RawMessage(`{"kty":"EC"}`)},
+		Reference:                 "ref-1",
+		KeyAttestations:           []string{"key-attestation-1"},
+		KeyAttestationProofType:   oid4vci.ProofTypeJWT,
+		ProofKeyHeaders:           []json.RawMessage{json.RawMessage(`{"x5c":["AAAA"]}`)},
+	}
+}
+
+func checkDeferredRecord(t *testing.T, store issuer.DeferredTransactionStore, id string, want issuer.DeferredTransactionRecord) {
+	t.Helper()
+	got, err := store.Get(t.Context(), id)
+	if err != nil {
+		t.Fatalf(msgGetFailed, err)
+	}
+	got.ExpiresAt = got.ExpiresAt.UTC()
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Get(%q) = %+v, want %+v", id, got, want)
+	}
 }
