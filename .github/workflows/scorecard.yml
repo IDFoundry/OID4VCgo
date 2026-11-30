@@ -8,6 +8,9 @@
 # for that reason).
 name: scorecard
 
+# Scorecard's published-results workflow supports running without cache access.
+cache-mode: none
+
 on:
   branch_protection_rule:
   schedule:

@@ -19,12 +19,18 @@ Dir.glob(".github/workflows/*-interop.yml").each do |file|
   end
 end
 
+scorecard = workflow(".github/workflows/scorecard.yml")
+analysis = scorecard.fetch("jobs").fetch("analysis")
+validate(analysis.fetch("cache-mode", scorecard["cache-mode"]) == "none", "scorecard", "disable cache access for the Scorecard action")
+
 %w[swift kotlin].each do |platform|
   file = ".github/workflows/wallet-#{platform}-release.yml"
   config = workflow(file)
   build, publish = config.fetch("jobs").fetch_values("build", "publish")
   [build, publish].each do |job|
     validate(job.fetch("cache-mode", config["cache-mode"]) == "none", file, "release caches must be disabled")
+    validate(job.fetch("steps").none? { |s| s["uses"].to_s.match?(%r{\Aactions/cache(?:/|@)}) }, file,
+             "remove release cache actions")
   end
   validate(build["environment"].nil? && build.fetch("permissions").values.all? { |p| p == "read" }, file,
            "build job must run without publish or signing permissions")
@@ -40,9 +46,16 @@ end
     validate(gradle.one? && gradle.first.dig("with", "cache-disabled") == true, file, "disable Gradle caching")
   end
   gate = steps.index { |s| s["run"].to_s.include?("check-wallet-native-ci.rb") }
+  caches = %w[GOCACHE GOMODCACHE]
+  caches << "GRADLE_USER_HOME" if platform == "kotlin"
+  cold = steps.index do |s|
+    script = s["run"].to_s
+    caches.all? { |name| script.include?(name + '=$(mktemp -d ') } && script.include?("$GITHUB_ENV")
+  end
   verify = steps.index { |s| s["run"].to_s.include?("go mod verify") }
   package = steps.index { |s| s["run"].to_s.include?("package-#{platform}-release.sh") }
-  validate(gate && verify && package && gate < package && verify < package, file, "check native CI and modules before packaging")
+  validate(gate && cold && verify && package && cold < verify && verify < package && gate < package, file,
+           "create fresh caches and check native CI and modules before packaging")
   steps = publish.fetch("steps")
   verify = steps.index { |s| s["run"].to_s.include?("verify-wallet-provenance.sh #{platform}") }
   release = steps.index { |s| s["run"].to_s.include?("gh release create") }

@@ -31,7 +31,7 @@ on:
         description: OID4VCgo release to test (vX.Y.Z, or latest)
         default: latest
       polaris_ref:
-        description: polaris-id commit or branch to test (empty for the pinned commit)
+        description: Commit or tag from polaris-id’s default branch (empty for the reviewed pin)
         default: ''
 
 permissions:
@@ -61,8 +61,20 @@ jobs:
           # outbound calls or subprocesses added). Move it only after
           # reading the change. The weekly run takes main.
           ref: ${{ inputs.polaris_ref || (github.event.schedule == '0 8 * * 1' && 'main') || '6afe4e032687f653b9fdf3d4ee404c34ec788ebc' }}
+          # A manual override needs the default branch's history for the check below.
+          fetch-depth: ${{ inputs.polaris_ref != '' && '0' || '1' }}
           path: polaris-id
           persist-credentials: false
+
+      - name: Verify a manually selected revision is on the upstream default branch
+        if: github.event_name == 'workflow_dispatch' && inputs.polaris_ref != ''
+        working-directory: polaris-id
+        run: |
+          git remote set-head origin --auto
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/HEAD; then
+            echo "::error::Select a revision from the upstream default branch."
+            exit 1
+          fi
 
       - name: Check out the pull request's wallet
         if: github.event_name == 'pull_request'
