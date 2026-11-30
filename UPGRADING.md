@@ -60,6 +60,21 @@ after binding and reconcile unreadable rows before disabling
 `ReadWithoutSealContext`. When rotating keys, run `Migrate` with the new
 primary and previous keys to refresh the marker before retiring the old key.
 
+## Wallet Provider after v0.93.0
+
+Apply sqlstore migration 0016. Check the current status-list base URI and
+period against every existing replica and sweep job before startup. The
+first updated provider records the period. Subsequent providers check it
+at startup. Use `walletprovider.NewContext` to set a startup deadline.
+
+Production deployments must share durable stores for registered instances,
+instance keys, and status indices. The provider refuses known in-memory
+stores even with `UnsealedStores`. Existing custom stores can keep their
+current interfaces. Implement `walletprovider.StatusListPeriodStore` on
+the status index store, or provide `Dependencies.StatusListPeriods` backed by
+shared storage. sqlstore supplies the binding. Roll out the updated provider
+to all endpoints before relying on its shared revocation rules.
+
 ## OID4VCWallet 0.46.0 → 0.47.0
 
 Built from OID4VCgo v0.91.0 (see its entry below, whose FAPIgo client

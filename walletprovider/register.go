@@ -41,7 +41,10 @@ type RegisterRequest struct {
 // instance registered with, with ErrInstanceKeyRegistered
 // (InstanceStore.Create enforces both registrations, atomically): one
 // App Attest key is one instance, as Apple asks a server to refuse a
-// key ID it has seen.
+// key ID it has seen. If the shared rule store fails after Create, Register
+// returns the error and revokes the unacknowledged registration. A new
+// enrollment then needs a fresh registration key. If the verifier recorded
+// a platform credential ID, that credential must also be new.
 func (p *Provider) Register(ctx context.Context, req RegisterRequest) (Instance, error) {
 	key, err := marshalKey(req.RegistrationKey)
 	if err != nil {
@@ -89,6 +92,9 @@ func (p *Provider) Register(ctx context.Context, req RegisterRequest) (Instance,
 	if err := p.cfg.Policy.checkInstance(in); err != nil {
 		return Instance{}, err
 	}
+	if err := p.enforceRevocationRules(ctx, in, ""); err != nil {
+		return Instance{}, err
+	}
 	if in.ID, err = randomID(p.deps.Random); err != nil {
 		return Instance{}, err
 	}
@@ -101,6 +107,11 @@ func (p *Provider) Register(ctx context.Context, req RegisterRequest) (Instance,
 		return Instance{}, fmt.Errorf("walletprovider: storing the instance: %w", err)
 	}
 	in.Revision = 1
+	// A shared rule can be installed while Create is in progress, after a
+	// revocation job has already passed the new ID.
+	if err := p.enforceRevocationRules(ctx, in, StateRevoked); err != nil {
+		return Instance{}, err
+	}
 	return in, nil
 }
 

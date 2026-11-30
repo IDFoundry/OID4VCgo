@@ -377,12 +377,21 @@ type Dependencies struct {
 	Challenges ChallengeStore
 
 	// StatusIndices keeps the status list's reserved indices and their
-	// statuses (statuslist.Allocator's Store). In production, use durable storage
-	// shared by all replicas. New cannot verify durability. After memory loss,
-	// revoked attestations can read valid and a reused index can link two
-	// instance keys' statuses.
+	// statuses (statuslist.Allocator's Store). Under AssuranceProduction
+	// every replica must share a persistent store. New refuses a store that
+	// declares Durable() false. Losing reservations can make revoked attestations
+	// read valid and link two instance keys to a reused index.
 	// REQUIRED.
 	StatusIndices statuslist.IndexStore
+
+	// StatusListPeriods binds each status-list base URI to its configured period
+	// across all replicas. It defaults to StatusIndices when that store implements
+	// StatusListPeriodStore, as sqlstore does. Required in production.
+	StatusListPeriods StatusListPeriodStore
+
+	// RevocationRules supplies live refusals shared by registration, attestation
+	// and bulk revocation. Defaults to Instances when it implements the interface.
+	RevocationRules InstanceRevocationRules
 
 	// StatusListTokens, if set, shares the status lists' signed tokens
 	// between the replicas serving them (statuslist.Publisher.Tokens):
@@ -429,6 +438,11 @@ type Provider struct {
 // New returns a Provider, refusing configuration that is incomplete or
 // that would issue attestations an issuer refuses.
 func New(cfg Config, deps Dependencies) (*Provider, error) {
+	return NewContext(context.Background(), cfg, deps)
+}
+
+// NewContext constructs a provider and binds its status-list period with ctx.
+func NewContext(ctx context.Context, cfg Config, deps Dependencies) (*Provider, error) {
 	cfg = cfg.withDefaults()
 	if err := cfg.validate(); err != nil {
 		return nil, fmt.Errorf("walletprovider: config: %w", err)
@@ -461,6 +475,9 @@ func New(cfg Config, deps Dependencies) (*Provider, error) {
 		p.verifiers[kind] = v
 	}
 	if err := p.checkSigner(); err != nil {
+		return nil, fmt.Errorf("walletprovider: dependencies: %w", err)
+	}
+	if err := p.configureRevocation(ctx); err != nil {
 		return nil, fmt.Errorf("walletprovider: dependencies: %w", err)
 	}
 	p.lists.handler = http.NewServeMux()
