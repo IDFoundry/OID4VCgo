@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.21.0](https://github.com/IDFoundry/OID4VCgo/compare/sqlstore/v0.20.0...sqlstore/v0.21.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **walletprovider:** Production status indices must declare durability and share a persisted period binding. Apply sqlstore migration 0016 before starting updated replicas, or provide the equivalent binding for custom stores.
+* **issuer:** Production pre-authorized grants need shared offer storage keys or nonce keys. Roll out dual readers before switching writers and retain legacy reads through the expiry of outstanding codes and offers.
+
+### Bug Fixes
+
+* **issuer:** protect stored offer references and transaction codes ([1612848](https://github.com/IDFoundry/OID4VCgo/commit/1612848619d46f2b8ee6cca5e519328cd4f683c9))
+* **walletprovider:** enforce revocation rules across state transitions ([5642db7](https://github.com/IDFoundry/OID4VCgo/commit/5642db72673fb1e406c13c8d19490f07e470406b))
+* **walletprovider:** persist revocation rules and status-list periods ([a0eabac](https://github.com/IDFoundry/OID4VCgo/commit/a0eabac2dd8413471667e4e69482588c5ea05603))
+
 ## [0.20.0](https://github.com/IDFoundry/OID4VCgo/compare/sqlstore/v0.19.1...sqlstore/v0.20.0) (2026-11-29)
 
 
