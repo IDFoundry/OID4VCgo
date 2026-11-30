@@ -87,6 +87,11 @@ store its `RetainUntil` for `Sweep`; `List`
 walks one instance's keys on an `(instance_id, id)` index. A challenge's `Consume` is one
 `DELETE … RETURNING`.
 
+Migration 0016 binds a Wallet Provider's status-list period to its base
+URI. The instance store also persists revocation rules shared by every
+replica. Install or lift one with `SetRevocationRule` and use
+`Provider.RevokeWherePage` to apply it to previously registered instances.
+
 ```go
 deps := walletprovider.Dependencies{
 	Instances:     db.WalletProviderInstances(),

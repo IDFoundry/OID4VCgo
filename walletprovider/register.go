@@ -89,6 +89,9 @@ func (p *Provider) Register(ctx context.Context, req RegisterRequest) (Instance,
 	if err := p.cfg.Policy.checkInstance(in); err != nil {
 		return Instance{}, err
 	}
+	if err := p.enforceRevocationRules(ctx, in); err != nil {
+		return Instance{}, err
+	}
 	if in.ID, err = randomID(p.deps.Random); err != nil {
 		return Instance{}, err
 	}
@@ -101,6 +104,11 @@ func (p *Provider) Register(ctx context.Context, req RegisterRequest) (Instance,
 		return Instance{}, fmt.Errorf("walletprovider: storing the instance: %w", err)
 	}
 	in.Revision = 1
+	// A shared rule can be installed while Create is in progress, after a
+	// revocation job has already passed the new ID.
+	if err := p.enforceRevocationRules(ctx, in); err != nil {
+		return Instance{}, err
+	}
 	return in, nil
 }
 

@@ -52,6 +52,7 @@ type queries struct {
 
 	// oid4vc_walletprovider_instances: walletprovider.InstanceStore.
 	wpInstanceInsert, wpInstanceGet, wpInstanceUpdate, wpInstanceRevision, wpInstanceList string
+	wpPeriodInsert, wpPeriodGet, wpRuleInsert, wpRuleDelete, wpRuleMatch                  string
 
 	// oid4vc_walletprovider_instance_keys: walletprovider.InstanceKeyStore.
 	wpInstanceKeyInsert, wpInstanceKeyGet, wpInstanceKeyUpdate, wpInstanceKeyRevision, wpInstanceKeyList string

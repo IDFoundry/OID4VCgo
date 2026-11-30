@@ -621,21 +621,24 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
 
 ## Wallet Provider
 
-- [ ] **Share durable status storage.** Use durable `StatusIndices` shared by
-  all replicas. Production assurance checks sealing separately from durability.
-  A memory store can reuse indices and report revoked attestations as valid
-  after a restart or from another process. Use one `StatusListPeriod` across
-  every replica, sweep, revocation and transition job. Keep that period fixed
-  for the lifetime of the list namespace. Rehearse a coordinated migration
-  before changing periods. Pause sweeping before a lengthening and keep it
-  paused through three of the longer periods after a change. Avoid mixing
-  periods at rollout. If they already overlap, finish pending transitions
-  under each configuration and verify affected lists and revocations before
-  resuming normal operations.
-- [ ] **Refuse compromised instances before the bulk revocation walk.** Deploy
-  the refusal to every registration and attestation endpoint using policy or
-  an evidence verifier and rechecker. Then run `RevokeWhere`, resolve per-instance
-  errors, and repeat until a complete pass reports zero further revocations.
+- [ ] **Share durable status storage.** Every replica and administrative job
+  uses the same persistent indices and status-list period. Migrate sqlstore
+  and verify the period already in use before starting the first updated
+  replica. It binds that period to the list base URI. Later replicas and
+  sweepers refuse a conflicting configuration at startup. For a new period,
+  provision a new list namespace and keep serving and updating the old one
+  until every attestation referencing it expires.
+- [ ] **Install an incident rule before bulk revocation.** On every replica,
+  use the shared SQL instance store or configure a shared `RevocationRules`
+  implementation. For an evidence kind, app, or app version, install a
+  `walletprovider.RevocationRule` with
+  `db.WalletProviderInstances().SetRevocationRule(ctx, cfg.Identifier, rule, true)`.
+  Registration and attestation then check the same rule. Revoke existing
+  instances using `p.RevokeWherePage(ctx, batch, rule.Matches, reason)`.
+  Save the returned `After` after each call, including an error, in the
+  job's durable checkpoint for this rule. Retry from that cursor and
+  continue until `Done`. Lift the rule with `SetRevocationRule(..., false)`
+  when new registrations are safe. Previously revoked instances stay revoked.
 
 - [ ] **Stores:** `walletprovider.Dependencies{Instances:
   db.WalletProviderInstances(), InstanceKeys:
@@ -650,6 +653,8 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
     write: a provider built with it registers anyone and attests any
     key, at whatever security level it was set to report;
   - stores that don't seal their records (below);
+  - status indices that do not declare durable storage, and providers
+    without a shared status-list period binding;
   - the evidence verifiers' development settings, which each verifier
     refuses through its `CheckConfiguration`
     (`walletprovider.ConfigurationCheck`): App Attest's

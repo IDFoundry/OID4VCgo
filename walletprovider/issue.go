@@ -260,6 +260,11 @@ func (p *Provider) recordedInstanceKey(ctx context.Context, in Instance, pub cry
 // compare-and-swap against the one the verifier was given (in's), so
 // a replayed or concurrent assertion gets nothing.
 func (p *Provider) recordUse(ctx context.Context, in Instance, counter *uint64, count func(*Instance)) error {
+	// Evidence verification may take long enough for a new incident rule to
+	// have been installed since activeInstance checked it.
+	if err := p.enforceRevocationRules(ctx, in); err != nil {
+		return err
+	}
 	return p.update(ctx, in.ID, func(cur *Instance) error {
 		if err := stateError(cur.State); err != nil {
 			return err
@@ -533,6 +538,9 @@ func (p *Provider) activeInstance(ctx context.Context, id string, instanceKey cr
 	}
 	if err := stateError(in.State); err != nil {
 		p.completePending(ctx, in)
+		return Instance{}, err
+	}
+	if err := p.enforceRevocationRules(ctx, in); err != nil {
 		return Instance{}, err
 	}
 	v, err := p.verifierOf(in)
