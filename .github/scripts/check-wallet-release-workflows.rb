@@ -55,7 +55,10 @@ validate(cache_mode(scorecard, analysis) == "none", "scorecard", "disable cache 
     script = s["run"].to_s
     caches.all? { |name| script.include?(name + '=$(mktemp -d ') } && script.include?("$GITHUB_ENV")
   end
-  verify = steps.index { |s| s["run"].to_s.include?("go mod verify") }
+  verify = steps.index do |s|
+    script = s["run"].to_s
+    script.include?("go mod verify") && script.include?("git diff --exit-code -- go.mod go.sum mobile/go.mod mobile/go.sum")
+  end
   package = steps.index { |s| s["run"].to_s.include?("package-#{platform}-release.sh") }
   validate(gate && cold && verify && package && cold < verify && verify < package && gate < package, file,
            "create fresh caches and check native CI and modules before packaging")

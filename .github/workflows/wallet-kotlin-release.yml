@@ -117,8 +117,9 @@ jobs:
       - name: Verify Go dependencies before gomobile
         run: |
           for module in . mobile; do
-            (cd "$module" && go mod download all && go mod verify)
+            (cd "$module" && go mod download && go mod verify)
           done
+          git diff --exit-code -- go.mod go.sum mobile/go.mod mobile/go.sum
 
       - name: build and lay out the repository
         run: |
