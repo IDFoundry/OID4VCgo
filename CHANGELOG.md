@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.93.0](https://github.com/IDFoundry/OID4VCgo/compare/v0.92.0...v0.93.0) (2026-11-30)
+
+
+### Features
+
+* **issuer:** generate transaction codes and redact credential offer logs ([b54089f](https://github.com/IDFoundry/OID4VCgo/commit/b54089f12c925cb5707435f82adf3e352d69dbf1))
+* **issuer:** revoke pre-authorized offers and correlate fetch requests ([6be0689](https://github.com/IDFoundry/OID4VCgo/commit/6be068936d59a58577e4b6f0855331d1796ee490))
+
 ## [0.92.0](https://github.com/IDFoundry/OID4VCgo/compare/v0.91.2...v0.92.0) (2026-11-29)
 
 
