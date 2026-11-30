@@ -84,7 +84,7 @@
 // StatusSource's AllowLoopback.
 //
 // Production also needs durable StatusIndices shared by all replicas.
-// New checks the store's durability declaration and binds the configured
+// New rejects known non-durable revocation stores and binds the configured
 // status-list period in shared storage before serving. An empty status store
 // loses revocations and can issue an index twice.
 //

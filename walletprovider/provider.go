@@ -378,8 +378,8 @@ type Dependencies struct {
 
 	// StatusIndices keeps the status list's reserved indices and their
 	// statuses (statuslist.Allocator's Store). Under AssuranceProduction
-	// every replica must share a persistent store implementing Durable() bool
-	// and returning true. Losing reservations can make revoked attestations
+	// every replica must share a persistent store. New refuses a store that
+	// declares Durable() false. Losing reservations can make revoked attestations
 	// read valid and link two instance keys to a reused index.
 	// REQUIRED.
 	StatusIndices statuslist.IndexStore

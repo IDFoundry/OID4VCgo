@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -57,15 +58,129 @@ func TestRevocationRuleReadFailure(t *testing.T) {
 	h.expectState(in.ID, walletprovider.StateActive, "")
 }
 
+func TestIncidentRuleGovernsSuspendedInstances(t *testing.T) {
+	for _, action := range []string{"resume", "attest"} {
+		t.Run(action, func(t *testing.T) {
+			var blocked bool
+			h := newHarness(t, func(_ *walletprovider.Config, d *walletprovider.Dependencies) {
+				d.RevocationRules = ruleCheck(func(walletprovider.Instance) (bool, error) { return blocked, nil })
+			})
+			in, _ := h.register(kindFake)
+			key := h.newInstanceKey(in.ID, kindFake)
+			if err := h.p.Suspend(t.Context(), in.ID, "temporary hold"); err != nil {
+				t.Fatal(err)
+			}
+			blocked = true
+			var err error
+			if action == "resume" {
+				err = h.p.Resume(t.Context(), in.ID)
+			} else {
+				_, err = h.walletAttestation(in.ID, &key.PublicKey, "")
+			}
+			if !errors.Is(err, walletprovider.ErrPolicy) {
+				t.Fatalf("matched instance: %v", err)
+			}
+			h.expectStatus(statuslist.StatusInvalid, key)
+			blocked = false
+			if err := h.p.Resume(t.Context(), in.ID); !errors.Is(err, walletprovider.ErrInstanceRevoked) {
+				t.Fatalf("resume after lifting the incident rule: %v", err)
+			}
+		})
+	}
+}
+
+func TestPostCommitRuleOutageLeavesNoActiveRegistrationOrResume(t *testing.T) {
+	var outage bool
+	var calls int
+	h := newHarness(t, func(_ *walletprovider.Config, d *walletprovider.Dependencies) {
+		d.RevocationRules = ruleCheck(func(walletprovider.Instance) (bool, error) {
+			if outage {
+				calls++
+				if calls == 2 {
+					return false, errStoreHiccup
+				}
+			}
+			return false, nil
+		})
+	})
+	in, _ := h.register(kindFake)
+	key := h.newInstanceKey(in.ID, kindFake)
+	if err := h.p.Suspend(t.Context(), in.ID, "hold"); err != nil {
+		t.Fatal(err)
+	}
+	outage = true
+	if err := h.p.Resume(t.Context(), in.ID); !errors.Is(err, errStoreHiccup) {
+		t.Fatalf("resume after final lookup failed: %v", err)
+	}
+	h.expectStatus(statuslist.StatusSuspended, key)
+	calls = 0
+	if _, _, err := h.tryRegister(kindFake); !errors.Is(err, errStoreHiccup) {
+		t.Fatalf("registration after final lookup failed: %v", err)
+	}
+	page, err := h.deps.Instances.List(t.Context(), "", 3)
+	if err != nil || len(page) != 2 {
+		t.Fatalf("stored registrations %d: %v", len(page), err)
+	}
+	for _, candidate := range page {
+		if candidate.ID != in.ID && candidate.State != walletprovider.StateRevoked {
+			t.Fatalf("unacknowledged registration in state %s", candidate.State)
+		}
+	}
+}
+
+func TestResumeChecksRulesAfterPartialStatusWrite(t *testing.T) {
+	var indices failingIndices
+	var resuming bool
+	h := newHarness(t, func(cfg *walletprovider.Config, d *walletprovider.Dependencies) {
+		indices.install(cfg, d)
+		d.RevocationRules = ruleCheck(func(walletprovider.Instance) (bool, error) {
+			return resuming && indices.writes() > 0, nil
+		})
+	})
+	in, _ := h.register(kindFake)
+	first := h.newInstanceKey(in.ID, kindFake)
+	second := h.newInstanceKey(in.ID, kindFake)
+	if err := h.p.Suspend(t.Context(), in.ID, "hold"); err != nil {
+		t.Fatal(err)
+	}
+	indices.writes()
+	indices.failNext(1, 1)
+	resuming = true
+	err := h.p.Resume(t.Context(), in.ID)
+	if !errors.Is(err, errStoreHiccup) || !errors.Is(err, walletprovider.ErrPolicy) {
+		t.Fatalf("partial resume and incident rule: %v", err)
+	}
+	h.expectKeyStatusesFor(in.ID, walletprovider.StateRevoked)
+	h.expectStatus(statuslist.StatusInvalid, first, second)
+}
+
 func TestProductionStatusStorage(t *testing.T) {
 	cfg, deps := baseConfig(), baseDeps(t, &clock{t: time.Now()})
 	cfg.Assurance, cfg.UnsealedStores = walletprovider.AssuranceProduction, true
 	deps.Evidence = withoutFakes(deps.Evidence)
 	deps.StatusListPeriods = testPeriodStore{}
-	if _, err := walletprovider.New(cfg, deps); err == nil {
-		t.Fatal("accepted an in-memory status index")
+	instances, keys, indices := deps.Instances, deps.InstanceKeys, deps.StatusIndices
+	deps.Instances = struct{ walletprovider.InstanceStore }{instances}
+	deps.InstanceKeys = struct {
+		walletprovider.InstanceKeyStore
+	}{keys}
+	deps.StatusIndices = struct{ statuslist.IndexStore }{indices}
+	if _, err := walletprovider.New(cfg, deps); err != nil {
+		t.Fatalf("custom stores with a shared period binding: %v", err)
 	}
-	deps.StatusIndices = testPersistentIndices{deps.StatusIndices}
+	for name, change := range map[string]func(*walletprovider.Dependencies){
+		"Instances":    func(d *walletprovider.Dependencies) { d.Instances = instances },
+		"InstanceKeys": func(d *walletprovider.Dependencies) { d.InstanceKeys = keys },
+		"StatusIndices": func(d *walletprovider.Dependencies) {
+			d.StatusIndices = struct{ *statuslist.MemoryIndexStore }{&statuslist.MemoryIndexStore{}}
+		},
+	} {
+		copy := deps
+		change(&copy)
+		if _, err := walletprovider.New(cfg, copy); err == nil || !strings.Contains(err.Error(), name) {
+			t.Fatalf("volatile %s: %v", name, err)
+		}
+	}
 	deps.StatusListPeriods = nil
 	if _, err := walletprovider.New(cfg, deps); err == nil {
 		t.Fatal("accepted status indices with no shared period binding")

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -182,10 +183,12 @@ func TestProviderRevocationRulesMatchVerifiedEvidence(t *testing.T) {
 		ctx := t.Context()
 		s := e.db().WalletProviderInstances()
 		for _, version := range []uint64{0, ^uint64(0)} {
+			otherVersion := version ^ 1
 			in := walletprovider.Instance{Evidence: walletprovider.EvidenceSummary{Kind: "hardware", AppID: "app", AppVersion: version}}
 			for _, rule := range []walletprovider.RevocationRule{
 				{EvidenceKind: "hardware"}, {EvidenceKind: "hardware", AppID: "app"},
 				{EvidenceKind: "hardware", AppVersion: &version}, {EvidenceKind: "other"},
+				{EvidenceKind: "hardware", AppVersion: &otherVersion},
 				{EvidenceKind: "hardware", AppID: "different", AppVersion: &version},
 			} {
 				for _, active := range []bool{true, true, false, false} {
@@ -200,6 +203,38 @@ func TestProviderRevocationRulesMatchVerifiedEvidence(t *testing.T) {
 						}
 					}
 				}
+			}
+		}
+	})
+}
+
+func TestConcurrentStatusListPeriodBinding(t *testing.T) {
+	forEachDialect(t, func(t *testing.T, e *env) {
+		ctx := t.Context()
+		open := e.storage()
+		stores := []*sqlstore.StatusIndexStore{open().StatusIndices(), open().StatusIndices()}
+		periods := []time.Duration{24 * time.Hour, 48 * time.Hour}
+		const base = "https://provider.example/status"
+		start := make(chan struct{})
+		results := make([]error, len(stores))
+		var wg sync.WaitGroup
+		for i, store := range stores {
+			wg.Go(func() {
+				<-start
+				results[i] = store.BindStatusListPeriod(ctx, base, periods[i])
+			})
+		}
+		close(start)
+		wg.Wait()
+		if (results[0] == nil) == (results[1] == nil) {
+			t.Fatalf("expected one period to bind: %v", results)
+		}
+		e.closeAll()
+		reopened := open().StatusIndices()
+		for i, period := range periods {
+			err := reopened.BindStatusListPeriod(ctx, base, period)
+			if (err == nil) != (results[i] == nil) {
+				t.Fatalf("binding changed after reopening the database: %v, initially %v", err, results[i])
 			}
 		}
 	})

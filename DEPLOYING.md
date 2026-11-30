@@ -653,8 +653,8 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
     write: a provider built with it registers anyone and attests any
     key, at whatever security level it was set to report;
   - stores that don't seal their records (below);
-  - status indices that do not declare durable storage, and providers
-    without a shared status-list period binding;
+  - known non-durable instance, instance key and status index stores, and
+    providers without a shared status-list period binding;
   - the evidence verifiers' development settings, which each verifier
     refuses through its `CheckConfiguration`
     (`walletprovider.ConfigurationCheck`): App Attest's

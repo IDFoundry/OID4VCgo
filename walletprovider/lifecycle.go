@@ -44,10 +44,30 @@ func (p *Provider) Suspend(ctx context.Context, id, reason string) error {
 
 // Resume makes a suspended instance active again, the status of each of
 // its instance keys VALID. It refuses a revoked instance with
-// ErrInstanceRevoked; resuming an active one only sets the statuses
-// again.
+// ErrInstanceRevoked. A matching incident rule permanently revokes the
+// instance. If the final rule check fails, Resume restores suspension and
+// returns the error. Resuming an active instance sets its statuses again.
 func (p *Provider) Resume(ctx context.Context, id string) error {
-	return p.transition(ctx, id, StateActive, "")
+	if p.deps.RevocationRules == nil {
+		return p.transition(ctx, id, StateActive, "")
+	}
+	in, err := p.getInstance(ctx, id)
+	if err != nil {
+		return err
+	}
+	if in.State == StateRevoked {
+		return ErrInstanceRevoked
+	}
+	if err := p.enforceRevocationRules(ctx, in, ""); err != nil {
+		return err
+	}
+	transitionErr := p.transition(ctx, id, StateActive, "")
+	// A rule may have been installed during the status writes. Even a
+	// failed write can leave the instance active with some keys valid.
+	if ruleErr := p.enforceRevocationRules(ctx, in, StateSuspended); ruleErr != nil {
+		return errors.Join(transitionErr, ruleErr)
+	}
+	return transitionErr
 }
 
 // Revoke revokes an instance — the installation — for good: the

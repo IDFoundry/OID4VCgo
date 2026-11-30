@@ -32,8 +32,8 @@ const (
 	//   - Instances, InstanceKeys and Challenges stores that don't seal
 	//     their records (sealing.Store), as Config.RequireSealedStore
 	//     does at any level, unless Config.UnsealedStores accepts them;
-	//   - status indices without a durability declaration or a shared
-	//     binding for the status-list period;
+	//   - instance, instance key or status index stores declaring themselves
+	//     non-durable, and providers without a shared status-list period binding;
 	//   - an evidence verifier whose CheckConfiguration
 	//     (ConfigurationCheck) refuses this level: androidkey's, whose
 	//     Verifier fetches Google's status list through a StatusSource

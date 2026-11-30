@@ -274,6 +274,10 @@ func TestNewAssurance(t *testing.T) {
 				cfg.Assurance = c.level
 				if c.level == walletprovider.AssuranceProduction {
 					d.Evidence = withoutFakes(d.Evidence)
+					d.Instances = struct{ walletprovider.InstanceStore }{d.Instances}
+					d.InstanceKeys = struct {
+						walletprovider.InstanceKeyStore
+					}{d.InstanceKeys}
 					d.StatusIndices = testPersistentIndices{d.StatusIndices}
 					d.StatusListPeriods = testPeriodStore{}
 				}

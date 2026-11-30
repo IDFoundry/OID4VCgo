@@ -262,7 +262,7 @@ func (p *Provider) recordedInstanceKey(ctx context.Context, in Instance, pub cry
 func (p *Provider) recordUse(ctx context.Context, in Instance, counter *uint64, count func(*Instance)) error {
 	// Evidence verification may take long enough for a new incident rule to
 	// have been installed since activeInstance checked it.
-	if err := p.enforceRevocationRules(ctx, in); err != nil {
+	if err := p.enforceRevocationRules(ctx, in, ""); err != nil {
 		return err
 	}
 	return p.update(ctx, in.ID, func(cur *Instance) error {
@@ -536,12 +536,18 @@ func (p *Provider) activeInstance(ctx context.Context, id string, instanceKey cr
 	if err != nil {
 		return Instance{}, err
 	}
-	if err := stateError(in.State); err != nil {
+	stateErr := stateError(in.State)
+	if stateErr != nil {
 		p.completePending(ctx, in)
+		if in.State != StateSuspended {
+			return Instance{}, stateErr
+		}
+	}
+	if err := p.enforceRevocationRules(ctx, in, ""); err != nil {
 		return Instance{}, err
 	}
-	if err := p.enforceRevocationRules(ctx, in); err != nil {
-		return Instance{}, err
+	if stateErr != nil {
+		return Instance{}, stateErr
 	}
 	v, err := p.verifierOf(in)
 	if err != nil {

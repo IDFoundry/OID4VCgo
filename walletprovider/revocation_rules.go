@@ -48,8 +48,13 @@ func (p *Provider) configureRevocation(ctx context.Context) error {
 		d.StatusListPeriods, _ = d.StatusIndices.(StatusListPeriodStore)
 	}
 	if p.cfg.Assurance == AssuranceProduction {
-		if s, ok := d.StatusIndices.(interface{ Durable() bool }); !ok || !s.Durable() {
-			return errors.New("StatusIndices must declare Durable() true under AssuranceProduction")
+		for _, store := range []struct {
+			name  string
+			value any
+		}{{"Instances", d.Instances}, {"InstanceKeys", d.InstanceKeys}, {"StatusIndices", d.StatusIndices}} {
+			if s, ok := store.value.(interface{ Durable() bool }); ok && !s.Durable() {
+				return fmt.Errorf("%s must be durable under AssuranceProduction", store.name)
+			}
 		}
 		if d.StatusListPeriods == nil {
 			return errors.New("StatusListPeriods must bind the shared status-list period under AssuranceProduction")
@@ -61,19 +66,39 @@ func (p *Provider) configureRevocation(ctx context.Context) error {
 	return nil
 }
 
-func (p *Provider) enforceRevocationRules(ctx context.Context, in Instance) error {
+// A post-commit check supplies the state to restore if the rule store is
+// unavailable. A fresh registration's ID has not yet been returned. A resume
+// may already have published valid statuses.
+func (p *Provider) enforceRevocationRules(ctx context.Context, in Instance, onReadFailure State) error {
 	if p.deps.RevocationRules == nil {
 		return nil
 	}
+	if onReadFailure != "" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), transitionRetry)
+		defer cancel()
+	}
 	refused, err := p.deps.RevocationRules.RefusesInstance(ctx, p.cfg.Identifier, in)
 	if err != nil {
-		return fmt.Errorf("walletprovider: reading instance revocation rules: %w", err)
+		readErr := fmt.Errorf("walletprovider: reading instance revocation rules: %w", err)
+		if onReadFailure == "" {
+			return readErr
+		}
+		repair, cancel := context.WithTimeout(context.WithoutCancel(ctx), transitionRetry)
+		defer cancel()
+		rollbackErr := p.transition(repair, in.ID, onReadFailure, "could not confirm revocation rules")
+		if rollbackErr == nil || errors.Is(rollbackErr, ErrInstanceRevoked) {
+			return readErr
+		}
+		return errors.Join(readErr, fmt.Errorf("walletprovider: restoring %s after a rule lookup failed: %w", onReadFailure, rollbackErr))
 	}
 	if !refused {
 		return nil
 	}
 	if in.ID != "" {
-		if err := p.Revoke(ctx, in.ID, "matched an active revocation rule"); err != nil {
+		// Once observed, the permanent refusal outlives the client's request,
+		// as an issuer's evidence revocation does in recheckRefused.
+		if err := p.Revoke(context.WithoutCancel(ctx), in.ID, "matched an active revocation rule"); err != nil {
 			return fmt.Errorf("walletprovider: applying instance revocation rule: %w", err)
 		}
 	}

@@ -151,6 +151,9 @@ type MemoryInstanceKeyStore struct {
 	swept int
 }
 
+// Durable reports that a restart discards the keys and their status references.
+func (*MemoryInstanceKeyStore) Durable() bool { return false }
+
 var (
 	_ InstanceKeyStore            = (*MemoryInstanceKeyStore)(nil)
 	_ UnretainedInstanceKeyLister = (*MemoryInstanceKeyStore)(nil)

@@ -181,6 +181,9 @@ type MemoryInstanceStore struct {
 	instances map[string]Instance
 }
 
+// Durable reports that a restart discards registered instances.
+func (*MemoryInstanceStore) Durable() bool { return false }
+
 var _ InstanceStore = (*MemoryInstanceStore)(nil)
 
 // Get implements InstanceStore.
