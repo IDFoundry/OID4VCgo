@@ -736,7 +736,8 @@ type Dependencies struct {
 	Clock Clock
 
 	// Random is the source of cryptographically secure randomness for
-	// generating c_nonce values — ordinarily crypto/rand.Reader.
+	// generating c_nonce values, offer references and Transaction Codes.
+	// Use crypto/rand.Reader under AssuranceProduction.
 	Random io.Reader
 
 	// SDJWTSigner signs issued dc+sd-jwt credentials. Required when any

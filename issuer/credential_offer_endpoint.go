@@ -2,10 +2,12 @@ package issuer
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 
@@ -41,8 +43,10 @@ type CreateCredentialOfferRequest struct {
 }
 
 // CredentialOfferResult is returned by a successful CreateCredentialOffer.
-// Treat all fields as bearer secrets. Exclude the offer, URI, reference and
-// Credential Offer Endpoint request path from application and edge logs.
+// Its fields contain bearer secrets. Logging the result through fmt or as a
+// slog value redacts those fields. Use [CredentialOfferResult.OfferID] to
+// correlate a by-reference offer. Exclude the raw fields and Credential Offer
+// Endpoint request path from application and edge logs.
 type CredentialOfferResult struct {
 	// Offer is the Credential Offer object itself.
 	Offer oid4vci.CredentialOffer
@@ -60,6 +64,39 @@ type CredentialOfferResult struct {
 	// a caller that needs to look up a stored offer without
 	// re-parsing URI.
 	Reference string
+}
+
+// OfferID returns a logging identifier derived from the by-reference offer's
+// random lookup key. The prefix distinguishes it from a redeemable reference.
+// A by-value offer has no reference and returns the empty string.
+func (r CredentialOfferResult) OfferID() string {
+	if r.Reference == "" {
+		return ""
+	}
+	digest := sha256.Sum256([]byte(r.Reference))
+	return "sha256:" + base64.RawURLEncoding.EncodeToString(digest[:])
+}
+
+// String renders a credential offer for logs.
+func (r CredentialOfferResult) String() string {
+	if id := r.OfferID(); id != "" {
+		return "CredentialOfferResult{offer_id=" + id + "}"
+	}
+	return "CredentialOfferResult{redacted}"
+}
+
+// Format applies fmt verbs, including %#v, to the redacted representation.
+func (r CredentialOfferResult) Format(state fmt.State, verb rune) {
+	_, _ = fmt.Fprintf(state, fmt.FormatString(state, verb), r.String())
+}
+
+// LogValue records the offer ID for a by-reference offer and a redaction
+// marker for a by-value offer.
+func (r CredentialOfferResult) LogValue() slog.Value {
+	if id := r.OfferID(); id != "" {
+		return slog.GroupValue(slog.String("offer_id", id))
+	}
+	return slog.StringValue(r.String())
 }
 
 // CreateCredentialOffer builds a Credential Offer (§4.1) from req,

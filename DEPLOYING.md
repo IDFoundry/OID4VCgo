@@ -189,13 +189,16 @@ controls to the Verifier and Wallet Provider. See the
   authorization requests that allocate interaction state, and PAR and token
   requests (including the pre-authorized grant) before expensive verification.
 - [ ] **Protect pre-authorized offers.** Send a random Transaction Code over
-  a separate authenticated channel. Wallet Attestation authenticates the client
-  software and leaves the pre-authorized code transferable to another eligible
-  installation. If delivery itself authenticates the intended recipient and
-  you omit the Transaction Code, limit the code and offer to minutes. Exclude
-  offer objects, deep links, references and the Credential Offer Endpoint path
-  from application, proxy, CDN, WAF and APM logs. Restrict database and backup
-  access because a stored reference can retrieve the offer.
+  a separate authenticated channel. Generate it with `iss.GenerateTxCode(6)`
+  and pass it to `CreatePreAuthorizedOfferRequest.TxCode`. Wallet Attestation
+  authenticates the client software and leaves the pre-authorized code
+  transferable to another eligible installation. If delivery itself
+  authenticates the intended recipient and you omit the Transaction Code,
+  limit the code and offer to minutes. Exclude raw offer objects, deep links,
+  references and the Credential Offer Endpoint path from application, proxy,
+  CDN, WAF and APM logs. For a by-reference offer, log `result.OfferID()`
+  to correlate events. Restrict database and backup access because a stored
+  reference can retrieve the offer.
 
 - [ ] **Stores:** `issuer.Dependencies{Nonces: db.Nonces(),
   PreAuthorizedCodes: db.PreAuthorizedCodes(), DeferredTransactions:

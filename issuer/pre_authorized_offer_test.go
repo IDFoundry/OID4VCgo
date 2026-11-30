@@ -1,7 +1,9 @@
 package issuer_test
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +11,63 @@ import (
 	"github.com/idfoundry/oid4vcgo"
 	"github.com/idfoundry/oid4vcgo/issuer"
 )
+
+func TestGenerateTxCode(t *testing.T) {
+	deps := validDependencies(t)
+	// A six-digit draw must reject 1,000,000, then retain the leading zeroes of 7.
+	deps.Random = bytes.NewReader([]byte{0x0f, 0x42, 0x40, 0, 0, 7, 9})
+	iss := newTestIssuer(t, validConfig(t), deps)
+	if code, err := iss.GenerateTxCode(6); err != nil || code != "000007" {
+		t.Fatalf("GenerateTxCode(6) = %q, %v", code, err)
+	}
+	if code, err := iss.GenerateTxCode(1); err != nil || code != "9" {
+		t.Fatalf("GenerateTxCode(1) = %q, %v", code, err)
+	}
+	deps.Random = errReader{}
+	iss = newTestIssuer(t, validConfig(t), deps)
+	if code, err := iss.GenerateTxCode(6); code != "" || !errors.Is(err, errReadFailed) {
+		t.Errorf("entropy failure returned %q, %v", code, err)
+	}
+	for _, digits := range []int{-1, 0, 19} {
+		if _, err := iss.GenerateTxCode(digits); err == nil || errors.Is(err, errReadFailed) {
+			t.Errorf("GenerateTxCode(%d) should reject the length before reading randomness", digits)
+		}
+	}
+}
+
+func TestGenerateTxCode_Production(t *testing.T) {
+	cfg, deps := preAuthorizedCodeProductionConfig(t)
+	cfg.PreAuthorizedCodeClientAuthentication = issuer.VerifiedPreAuthorizedCode{}
+	iss := newTestIssuer(t, cfg, deps)
+	if _, err := iss.GenerateTxCode(issuer.MinProductionTxCodeLength - 1); err == nil {
+		t.Fatal("accepted a short production Transaction Code")
+	}
+	for _, digits := range []int{issuer.MinProductionTxCodeLength, 18} {
+		code, err := iss.GenerateTxCode(digits)
+		if err != nil || len(code) != digits || strings.Trim(code, "0123456789") != "" {
+			t.Fatalf("GenerateTxCode(%d) returned a non-numeric code, a wrong length, or error %v", digits, err)
+		}
+		result, err := iss.CreatePreAuthorizedOffer(t.Context(), issuer.CreatePreAuthorizedOfferRequest{
+			CredentialConfigurationIDs: []string{"IdentityCredential"}, Scopes: []string{"identity_credential"},
+			Subject: "holder-1", TxCode: code, Lifetime: time.Minute,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		grant := result.Offer.Grants.PreAuthorizedCode
+		hint := grant.TxCode
+		if hint == nil || hint.Length != digits || hint.InputMode != oid4vci.TxCodeInputModeNumeric {
+			t.Fatalf("unexpected Transaction Code hint: %+v", hint)
+		}
+		_, err = iss.RedeemPreAuthorizedCode(t.Context(), issuer.ExchangePreAuthorizedCodeRequest{
+			PreAuthorizedCode: grant.PreAuthorizedCode, TxCode: code,
+			Verified: &issuer.VerifiedTokenRequest{ClientID: "wallet-1", DPoPThumbprint: "jkt-1"},
+		})
+		if err != nil {
+			t.Fatalf("redeem with the generated Transaction Code: %v", err)
+		}
+	}
+}
 
 // The offer's tx_code comes from the stored record's Transaction Code,
 // so the PIN the Wallet asks for is the one redemption checks; the code
