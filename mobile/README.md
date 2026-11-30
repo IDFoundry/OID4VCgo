@@ -292,9 +292,20 @@ the workflow again from `main` with the same version and
 `documentation_only`: it builds and publishes only the latest
 release's documentation, from the commit that release was built from.
 
-Both release workflows run only from `main`, in the `mobile-release`
-environment. In the repository's settings (Environments →
-mobile-release), give it required reviewers, limit its deployment
+Both workflows release from `main`. Before packaging a binary, they require
+successful `mobile-ios`, `mobile-android` and `mobile-android-api26` jobs
+from CI on the release commit or its merged PR with the same tested Git tree.
+Rerun CI on that commit if the required evidence is missing or a job failed.
+
+Each build runs with fresh Go caches, verifies the root and mobile modules
+and, on Android, uses a fresh Gradle home. The publishing job runs on a
+separate runner in the `mobile-release` environment. It verifies the build
+artifact’s digest, signs the assets and verifies the platform-specific
+workflow on `refs/heads/main` before creating a release. The build job has
+read permissions and no publishing or signing credentials.
+
+In the repository’s settings (Environments → mobile-release), give the
+environment required reviewers, limit its deployment
 branches to `main`, and keep `WALLET_SWIFT_TOKEN` and
 `WALLET_KOTLIN_TOKEN` as its secrets rather than the repository's, so a
 release waits for approval and no other workflow can read the tokens.

@@ -520,8 +520,8 @@ ecosystem, and record why:
 - Ship the release AAR, which carries the release build of the Go
   library. Refuse to run on the test build, which carries an in-process
   issuer and Verifier: check `OID4VC.isTestBuild` at launch.
-- Check the AAR you ship: the release's `SHA256SUMS`, and its provenance
-  with `gh attestation verify`.
+- Check the AAR against the release’s `SHA256SUMS` and verify its signing
+  workflow with the command in [Getting started](GettingStarted.md).
 - The AAR carries its own R8 rules (`consumer-rules.pro`), which keep the
   Go library's bindings. A minified build hasn't been tested as widely
   as a debug one: test yours.

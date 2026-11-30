@@ -55,6 +55,11 @@ jobs:
       - name: coverage summary
         run: go tool cover -func=coverage.out | tail -1
 
+      - name: Test wallet release workflows and native CI policy
+        run: |
+          ruby .github/scripts/test-wallet-release.rb coverage.wallet-release.xml
+          bash .github/scripts/test-wallet-release-package.sh
+
       # A second run, in Go's own -json event format rather than
       # coverage.out, purely for SonarQube's test-execution reporting
       # (pass/fail/skip counts and duration — see
@@ -305,8 +310,14 @@ jobs:
   # cancellation across the boundary.
   mobile-ios:
     runs-on: macos-latest
+    outputs:
+      source-tree: ${{ steps.source.outputs.tree }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Record the checked-out source tree
+        id: source
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
 
       # macOS's /bin/sh and /bin/bash are bash 3.2, which misparses some
       # scripts bash 5 takes: a here-document inside $(...) whose text
@@ -523,3 +534,13 @@ jobs:
           for c in E.parse(sys.argv[1]).iter("testcase"):
               for f in c.findall("failure"): print("::error::%s.%s: %s" % (c.get("classname"), c.get("name"), (f.text or "").splitlines()[0][:400]))' "$f"
           done
+
+  # Pull requests test a synthetic merge. Expose its actual tree only after
+  # all three native jobs pass, so a release can reuse equivalent results.
+  wallet-release-tree:
+    name: wallet-release-tree/${{ needs.mobile-ios.outputs.source-tree }}
+    needs: [mobile-ios, mobile-android, mobile-android-api26]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo "All native wallet tests passed."

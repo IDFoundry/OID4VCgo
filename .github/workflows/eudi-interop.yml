@@ -62,6 +62,9 @@ concurrency:
   group: eudi-interop-${{ github.ref }}-${{ github.event.schedule || 'run' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# These jobs can run a moving upstream version or a manually selected ref.
+cache-mode: read
+
 jobs:
   verifier:
     runs-on: ubuntu-latest
