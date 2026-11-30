@@ -509,11 +509,16 @@ Ship the release build of `Mobile`, which the package links by default.
 Refuse to run on the test build, which carries an in-process issuer and
 Verifier: check ``OID4VC/isTestBuild`` at launch.
 
-Check the framework you ship: Swift Package Manager checks
-`Mobile.xcframework.zip` against the checksum in the release's
-`Package.swift`; check that against the release's `SHA256SUMS`, and its
-provenance with `gh attestation verify Mobile.xcframework.zip --repo
-IDFoundry/OID4VCgo`.
+Swift Package Manager checks `Mobile.xcframework.zip` against the checksum
+in the release’s `Package.swift`. Check the release’s `SHA256SUMS` and verify
+the framework’s signing workflow.
+
+```sh
+gh attestation verify Mobile.xcframework.zip \
+  --repo IDFoundry/OID4VCgo \
+  --signer-workflow IDFoundry/OID4VCgo/.github/workflows/wallet-swift-release.yml \
+  --source-ref refs/heads/main --deny-self-hosted-runners
+```
 
 ### A document provider extension
 

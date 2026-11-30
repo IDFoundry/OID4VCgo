@@ -41,6 +41,9 @@ concurrency:
   group: polaris-interop-${{ github.ref }}-${{ github.event.schedule || 'run' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# These jobs can run a moving upstream version or a manually selected ref.
+cache-mode: read
+
 jobs:
   interop:
     # sqlstore's releases (sqlstore/vX.Y.Z) aren't the wallet's.

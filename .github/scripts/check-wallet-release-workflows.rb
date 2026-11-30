@@ -1,0 +1,67 @@
+#!/usr/bin/env ruby
+# These workflows consume external source and also build binary distributions.
+# Validate their effective cache settings and the trust boundary between jobs.
+require "yaml"
+
+def validate(condition, location, message)
+  abort "#{location}: #{message}" unless condition
+end
+
+def workflow(path)
+  YAML.safe_load_file(path, aliases: true)
+end
+
+Dir.glob(".github/workflows/*-interop.yml").each do |file|
+  config = workflow(file)
+  config.fetch("jobs").each do |name, job|
+    mode = job.fetch("cache-mode", config["cache-mode"])
+    validate(%w[read none].include?(mode), "#{file} #{name}", "upstream jobs require read-only or disabled caches")
+  end
+end
+
+%w[swift kotlin].each do |platform|
+  file = ".github/workflows/wallet-#{platform}-release.yml"
+  config = workflow(file)
+  build, publish = config.fetch("jobs").fetch_values("build", "publish")
+  [build, publish].each do |job|
+    validate(job.fetch("cache-mode", config["cache-mode"]) == "none", file, "release caches must be disabled")
+  end
+  validate(build["environment"].nil? && build.fetch("permissions").values.all? { |p| p == "read" }, file,
+           "build job must run without publish or signing permissions")
+  validate(!build.to_s.include?("secrets."), file, "build job uses a secret")
+  validate(publish["environment"] == "mobile-release" && Array(publish["needs"]).include?("build"), file,
+           "protected publication must depend on the build")
+  steps = build.fetch("steps")
+  actions = steps.select { |s| s.key?("uses") }
+  go = actions.select { |s| s["uses"].start_with?("actions/setup-go@") }
+  validate(go.one? && go.first.dig("with", "cache") == false, file, "disable setup-go caching")
+  if platform == "kotlin"
+    gradle = actions.select { |s| s["uses"].start_with?("gradle/actions/setup-gradle@") }
+    validate(gradle.one? && gradle.first.dig("with", "cache-disabled") == true, file, "disable Gradle caching")
+  end
+  gate = steps.index { |s| s["run"].to_s.include?("check-wallet-native-ci.rb") }
+  verify = steps.index { |s| s["run"].to_s.include?("go mod verify") }
+  package = steps.index { |s| s["run"].to_s.include?("package-#{platform}-release.sh") }
+  validate(gate && verify && package && gate < package && verify < package, file, "check native CI and modules before packaging")
+  steps = publish.fetch("steps")
+  verify = steps.index { |s| s["run"].to_s.include?("verify-wallet-provenance.sh #{platform}") }
+  release = steps.index { |s| s["run"].to_s.include?("gh release create") }
+  validate(verify && release && verify < release, file, "verify this platform's provenance before publication")
+
+  docs = [file]
+  if platform == "swift"
+    docs += ["mobile/ios/package-swift-release.sh", *Dir.glob("mobile/ios/**/*.docc/GoingToProduction.md")]
+  else
+    docs += ["mobile/android/package-kotlin-release.sh", "mobile/android/docs/GettingStarted.md"]
+  end
+  docs.each do |doc|
+    commands = File.read(doc).gsub(/\\\s*\n\s*/, " ").scan(/gh attestation verify [^\n`]+/)
+    validate(!commands.empty?, doc, "missing consumer verification command")
+    commands.each do |cmd|
+      signer = "IDFoundry/OID4VCgo/.github/workflows/wallet-#{platform}-release.yml"
+      validate(cmd.include?("--signer-workflow #{signer}") && cmd.include?("--source-ref refs/heads/main") &&
+               cmd.include?("--deny-self-hosted-runners"), doc, "consumer verification must pin the signer and source")
+    end
+  end
+end
+puts "Wallet release workflow policy passed"

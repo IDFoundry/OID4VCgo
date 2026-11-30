@@ -12,10 +12,17 @@ stores for the first two; the Wallet Provider is your backend.
 
 Download `oid4vcwallet-<version>.aar` from a
 [release](https://github.com/IDFoundry/OID4VCgo-wallet-kotlin/releases)
-into your app module's `libs/`, check it (the release's `SHA256SUMS`,
-and `gh attestation verify oid4vcwallet-<version>.aar --repo IDFoundry/OID4VCgo`),
-and add it with the libraries it uses, at the versions the release's
-README lists (its POM's dependencies):
+into your app module's `libs/`. Check the release’s `SHA256SUMS`. Set
+`VERSION` to the downloaded release and verify its signing workflow.
+
+```sh
+gh attestation verify "oid4vcwallet-$VERSION.aar" \
+  --repo IDFoundry/OID4VCgo \
+  --signer-workflow IDFoundry/OID4VCgo/.github/workflows/wallet-kotlin-release.yml \
+  --source-ref refs/heads/main --deny-self-hosted-runners
+```
+
+Add the AAR with the libraries and versions listed in the release README.
 
 ```
 dependencies {

@@ -164,7 +164,7 @@ $DEPLINES
 
 Check the download against the release's \`SHA256SUMS\`
 (\`sha256sum -c SHA256SUMS\`), and its provenance with the GitHub CLI:
-\`gh attestation verify oid4vcwallet-$VERSION.aar --repo IDFoundry/OID4VCgo\`.
+\`gh attestation verify oid4vcwallet-$VERSION.aar --repo IDFoundry/OID4VCgo --signer-workflow IDFoundry/OID4VCgo/.github/workflows/wallet-kotlin-release.yml --source-ref refs/heads/main --deny-self-hosted-runners\`.
 
 In-person presentation over Bluetooth needs Bluetooth permissions,
 which the library's manifest adds to your app's: request

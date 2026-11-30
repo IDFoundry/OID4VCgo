@@ -16,12 +16,9 @@
 # workflow) from main.
 #
 # Uses a fine-grained personal access token secret (WALLET_KOTLIN_TOKEN)
-# with Contents read and write on OID4VCgo-wallet-kotlin only: the
-# default GITHUB_TOKEN can't write to another repository. The token
-# reaches only the steps that publish, never the build, and no checkout
-# keeps it. The job runs in the mobile-release environment: give it
-# required reviewers and limit it to main in the repository's settings
-# (Environments), and keep the token as its secret.
+# with Contents read and write on OID4VCgo-wallet-kotlin only.
+# Builds run with read permissions on a fresh runner. The separate publishing
+# job uses the mobile-release environment to attest and publish the bundle.
 name: wallet-kotlin-release
 
 on:
@@ -34,20 +31,26 @@ on:
 permissions:
   contents: read
 
+cache-mode: none
+
+env:
+  VERSION: ${{ inputs.version }}
+  REPO: IDFoundry/OID4VCgo-wallet-kotlin
+
 concurrency:
   group: wallet-kotlin-release
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
-    environment: mobile-release
     permissions:
+      actions: read
       contents: read
-      id-token: write # the provenance attestation
-      attestations: write
+      pull-requests: read
+    outputs:
+      artifact-id: ${{ steps.bundle.outputs.artifact-id }}
+      source-sha: ${{ steps.source.outputs.sha }}
     env:
-      VERSION: ${{ inputs.version }}
-      REPO: IDFoundry/OID4VCgo-wallet-kotlin
       NDK_VERSION: "30.0.16248370"
     steps:
       - name: only from main
@@ -61,6 +64,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # the release notes list the commits since the previous release's
 
+      - name: Require native CI for the release tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ruby .github/scripts/check-wallet-native-ci.rb
+
       - name: check the version is new
         env:
           GH_TOKEN: ${{ github.token }}
@@ -70,18 +78,29 @@ jobs:
             echo "::error::$REPO already has release $VERSION"; exit 1
           fi
 
+      - name: Record build source
+        id: source
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: IDFoundry/OID4VCgo-wallet-kotlin
-          token: ${{ secrets.WALLET_KOTLIN_TOKEN }}
           persist-credentials: false
           path: wallet-kotlin
+
+      - name: Create fresh build caches
+        run: |
+          {
+            echo "GOCACHE=$(mktemp -d "$RUNNER_TEMP/wallet-go-build.XXXXXX")"
+            echo "GOMODCACHE=$(mktemp -d "$RUNNER_TEMP/wallet-go-mod.XXXXXX")"
+            echo "GRADLE_USER_HOME=$(mktemp -d "$RUNNER_TEMP/wallet-gradle.XXXXXX")"
+          } >> "$GITHUB_ENV"
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: mobile/go.mod
           check-latest: true
-          cache-dependency-path: mobile/go.sum
+          cache: false
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -89,9 +108,17 @@ jobs:
           java-version: "21"
 
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-disabled: true
 
       - name: install the NDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > /dev/null
+
+      - name: Verify Go dependencies before gomobile
+        run: |
+          for module in . mobile; do
+            (cd "$module" && go mod download all && go mod verify)
+          done
 
       - name: build and lay out the repository
         run: |
@@ -133,11 +160,68 @@ jobs:
           set -o pipefail
           sha256sum "oid4vcwallet-$VERSION.aar" "oid4vcwallet-$VERSION-sources.jar" | tee SHA256SUMS
 
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - name: Stage documentation
+        run: |
+          mkdir "$RUNNER_TEMP/wallet-release"
+          mv "$RUNNER_TEMP/docs" "$RUNNER_TEMP/wallet-release/"
+
+      - name: Stage package changes and release assets
+        run: bash .github/scripts/wallet-release-package.sh stage wallet-kotlin
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: bundle
+        with:
+          name: wallet-kotlin-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wallet-release
+          include-hidden-files: true # the documentation includes .nojekyll
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: mobile-release
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      SOURCE_SHA: ${{ needs.build.outputs.source-sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: ${{ runner.temp }}/wallet-release
+          merge-multiple: true
+          digest-mismatch: error
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: IDFoundry/OID4VCgo-wallet-kotlin
+          persist-credentials: false
+          path: wallet-kotlin
+
+      - name: Check staged files against the build
+        run: bash .github/scripts/wallet-release-package.sh apply wallet-kotlin
+
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            ${{ runner.temp }}/assets/oid4vcwallet-${{ inputs.version }}.aar
-            ${{ runner.temp }}/assets/oid4vcwallet-${{ inputs.version }}-sources.jar
+            ${{ runner.temp }}/wallet-release/assets/oid4vcwallet-${{ inputs.version }}.aar
+            ${{ runner.temp }}/wallet-release/assets/oid4vcwallet-${{ inputs.version }}-sources.jar
+
+      - name: Verify artifact signer and source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          assets="$RUNNER_TEMP/wallet-release/assets"
+          bash .github/scripts/verify-wallet-provenance.sh kotlin "$BUNDLE" "$assets/oid4vcwallet-$VERSION.aar" "$assets/oid4vcwallet-$VERSION-sources.jar"
 
       - name: commit, tag and release
         working-directory: wallet-kotlin
@@ -153,15 +237,15 @@ jobs:
           {
             echo "Built from [IDFoundry/OID4VCgo@${GITHUB_SHA:0:7}](https://github.com/IDFoundry/OID4VCgo/commit/$GITHUB_SHA)."
             echo
-            tail -1 "$RUNNER_TEMP/summary.txt"
+            tail -1 "$RUNNER_TEMP/wallet-release/summary.txt"
             echo
             echo "Check a download with \`sha256sum -c SHA256SUMS\`, and its provenance with"
-            echo "\`gh attestation verify oid4vcwallet-$VERSION.aar --repo IDFoundry/OID4VCgo\`."
+            echo "\`gh attestation verify oid4vcwallet-$VERSION.aar --repo IDFoundry/OID4VCgo --signer-workflow IDFoundry/OID4VCgo/.github/workflows/wallet-kotlin-release.yml --source-ref refs/heads/main --deny-self-hosted-runners\`."
             echo
-            cat "$RUNNER_TEMP/whats-new.md"
+            cat "$RUNNER_TEMP/wallet-release/whats-new.md"
           } > "$RUNNER_TEMP/notes.md"
-          gh release create "$VERSION" "$RUNNER_TEMP/assets/oid4vcwallet-$VERSION.aar" "$RUNNER_TEMP/assets/oid4vcwallet-$VERSION-sources.jar" \
-            "$RUNNER_TEMP/assets/SHA256SUMS" \
+          gh release create "$VERSION" "$RUNNER_TEMP/wallet-release/assets/oid4vcwallet-$VERSION.aar" "$RUNNER_TEMP/wallet-release/assets/oid4vcwallet-$VERSION-sources.jar" \
+            "$RUNNER_TEMP/wallet-release/assets/SHA256SUMS" \
             --repo "$REPO" --target "$(git rev-parse HEAD)" --title "OID4VCWallet $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md"
 
@@ -172,7 +256,7 @@ jobs:
           mkdir "$RUNNER_TEMP/published"
           cd "$RUNNER_TEMP/published"
           gh release download "$VERSION" --repo "$REPO"
-          sha256sum -c "$RUNNER_TEMP/assets/SHA256SUMS"
+          sha256sum -c "$RUNNER_TEMP/wallet-release/assets/SHA256SUMS"
 
       - name: publish the API reference
         env:
@@ -186,7 +270,7 @@ jobs:
           git remote add origin "https://github.com/$REPO.git"
           if git fetch -q --depth 1 origin gh-pages; then git reset -q --hard FETCH_HEAD; fi
           rm -rf "$VERSION" latest
-          cp -R "$RUNNER_TEMP/docs/$VERSION" "$RUNNER_TEMP/docs/latest" "$RUNNER_TEMP/docs/index.html" "$RUNNER_TEMP/docs/.nojekyll" .
+          cp -R "$RUNNER_TEMP/wallet-release/docs/$VERSION" "$RUNNER_TEMP/wallet-release/docs/latest" "$RUNNER_TEMP/wallet-release/docs/index.html" "$RUNNER_TEMP/wallet-release/docs/.nojekyll" .
           git add -A
           git commit -q -m "API reference for OID4VCWallet $VERSION from IDFoundry/OID4VCgo@$GITHUB_SHA"
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
