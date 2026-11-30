@@ -1,5 +1,7 @@
 package dev.idfoundry.oid4vcwallet
 
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.content.pm.SigningInfo
@@ -69,6 +71,47 @@ class DigitalCredentialsCallerTest {
     }
 
     private fun wrong(bytes: ByteArray): ByteArray = bytes.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() }
+
+    @Test
+    fun providerActivityChecksItsCallerBeforeReadingTheRequest() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val launcher = instrumentation.startActivitySync(
+            Intent(context, CallerTestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        val monitor = instrumentation.addMonitor(ProviderTestActivity::class.java.name, null, false)
+        var provider: ProviderTestActivity? = null
+        try {
+            instrumentation.runOnMainSync {
+                @Suppress("DEPRECATION")
+                launcher.startActivityForResult(Intent(context, ProviderTestActivity::class.java), 1)
+            }
+            val activity = instrumentation.waitForMonitorWithTimeout(monitor, 10_000) as? ProviderTestActivity
+                ?: throw AssertionError("The provider activity did not start")
+            provider = activity
+            assertEquals(pkg, activity.callingPackage)
+            val allowed = DigitalCredentials.CredentialManagerApp(pkg, listOf(sha256))
+            var result: DigitalCredentials.Request? = null
+            var refusedReads = -1
+            var allowedReads = -1
+            instrumentation.runOnMainSync {
+                val before = activity.intentReads
+                result = DigitalCredentials.request(activity, "")
+                refusedReads = activity.intentReads - before
+                val afterRefusal = activity.intentReads
+                DigitalCredentials.request(activity, "", listOf(allowed))
+                allowedReads = activity.intentReads - afterRefusal
+            }
+            assertNull(result)
+            assertEquals("ordinary caller's intent was read", 0, refusedReads)
+            assertTrue("explicitly trusted caller's intent was never read", allowedReads > 0)
+        } finally {
+            instrumentation.removeMonitor(monitor)
+            instrumentation.runOnMainSync {
+                provider?.finish()
+                launcher.finish()
+            }
+        }
+    }
 
     @Test
     fun anAppIsNotCredentialManagerByDefault() {
