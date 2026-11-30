@@ -7,6 +7,39 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Credential Issuer after v0.93.0
+
+By-reference offers now use a digest as their store key. An issuer with
+production pre-authorized grants needs stable `Dependencies.OfferStorageKeys`
+or `Dependencies.NonceKeys` shared by all replicas. The former uses its own
+keyring. The latter derives separate offer keys from the nonce keys. Keep
+the keys outside the database and its backups. Fresh installations can
+leave `LegacyOfferStorage` nil.
+
+1. For a rolling upgrade, install the same keys on every new replica. Set
+   `LegacyOfferStorage{Write: true, ReadUntil: deadline}` on those replicas
+   while v0.93.0 processes are still serving requests. Choose an absolute
+   deadline that covers the rollout and the longest outstanding offer and
+   pre-authorized code lifetimes after the final legacy write. Extend the
+   deadline on all replicas before it expires if the rollout takes longer.
+   A legacy writer refuses to issue an offer or code that would outlive it.
+2. Once all readers are upgraded, clear `Write` everywhere and keep the
+   same deadline. New records use the protected format. During this phase
+   roll back only to a reader that understands that format. An outstanding
+   legacy offer can still be fetched, redeemed or cancelled.
+3. After the deadline, remove `LegacyOfferStorage`. Expire old backups
+   according to the deployment's retention policy. An unsealed offer
+   record contains the full grant and needs equivalent access controls.
+
+For subsequent key rotation, first deploy the new key as a secondary on
+every replica, then make it primary. Retain the previous key until the
+last code it protected has expired. When deriving keys from nonce keys,
+use the longer of the offer/code and nonce retention windows. Custom
+stores persist opaque lookup keys as supplied. A protected offer key uses
+49 ASCII characters, including the `offer:` prefix. Widen any column or
+validator limited to a 43-character bearer reference. Tools addressing records
+directly can use `issuer.CredentialOfferStoreKey(reference)`.
+
 ## sqlstore after v0.19.1
 
 The sqlstore module and passport-vdc example now use FAPIgo sqlstore v0.13.1.

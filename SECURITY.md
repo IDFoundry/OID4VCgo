@@ -174,8 +174,10 @@ trust anchor.
 - **Pre-authorized offers.** Someone who obtains an offer or its reference
   can redeem it with an eligible wallet unless a separate Transaction Code
   is required. Deliver that code independently. Protect offer URLs, endpoint
-  paths, logs and backups as bearer secrets. A database reader with a live
-  offer and its Transaction Code hash can check a short code offline.
+  paths, logs and backups as bearer secrets. Protect unsealed offer bodies.
+  Legacy storage exposes live references and uses a Transaction Code verifier
+  keyed by the grant code. Complete the [offer storage migration](UPGRADING.md#credential-issuer-after-v0930)
+  and restrict access to backups from before the cutover.
 
 These are risks the library documents rather than closes: most because
 closing them is up to a party it doesn't control, the rest because

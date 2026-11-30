@@ -133,7 +133,13 @@ func (iss *Issuer) CreatePreAuthorizedOffer(ctx context.Context, req CreatePreAu
 	if err := iss.storePreAuthorizedCode(ctx, code, req.TxCode, record); err != nil {
 		return CredentialOfferResult{}, fmt.Errorf("issuer: create pre-authorized offer: store code: %w", err)
 	}
-	return iss.createCredentialOffer(ctx, offerReq)
+	result, err := iss.createCredentialOffer(ctx, offerReq)
+	if err != nil {
+		// An offer store may have committed before returning an error.
+		// Retire the code even when that store's outcome is uncertain.
+		return CredentialOfferResult{}, errors.Join(err, iss.invalidateOfferCode(ctx, code))
+	}
+	return result, nil
 }
 
 // IssuePreAuthorizedCode stores record for a pre-authorized_code the
@@ -170,13 +176,24 @@ func (iss *Issuer) IssuePreAuthorizedCode(ctx context.Context, code, txCode stri
 // once kept its Owner, and invalidates a code whose Owner it lost.
 func (iss *Issuer) storePreAuthorizedCode(ctx context.Context, code, txCode string, record PreAuthorizedCodeRecord) error {
 	record.Owner = iss.storeOwner()
-	record.TxCodeHash = txCodeHash(code, txCode)
-	key := preAuthorizedCodeKey(record.Owner, code)
+	legacy, err := iss.legacyOfferWrite(record.ExpiresAt)
+	if err != nil {
+		return err
+	}
+	var secret []byte
+	if len(iss.deps.OfferStorageKeys) != 0 && !legacy {
+		secret = iss.deps.OfferStorageKeys[0]
+	}
+	key, verifier, err := iss.offerCodeKeys(secret, code, txCode)
+	if err != nil {
+		return err
+	}
+	record.TxCodeHash = verifier
 	store := iss.deps.PreAuthorizedCodes
 	if err := store.Issue(ctx, key, record); err != nil {
 		return err
 	}
-	err := iss.checkOwnerKept(&iss.preAuthorizedOwner, store, func() (string, error) {
+	err = iss.checkOwnerKept(&iss.preAuthorizedOwner, store, func() (string, error) {
 		// Consume with an accept that refuses reads the record and
 		// leaves the code as it was, no attempt counted.
 		var owner string

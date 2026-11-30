@@ -22,6 +22,13 @@ func TestNonceStoreContract(t *testing.T) {
 	})
 }
 
+func TestIssuerOfferStoreMigration(t *testing.T) {
+	forEachDialect(t, func(t *testing.T, e *env) {
+		d := e.db()
+		issuertest.TestOfferStoreMigration(t, d.CredentialOffers(), d.PreAuthorizedCodes())
+	})
+}
+
 func TestPreAuthorizedCodeStoreContract(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, e *env) {
 		issuertest.TestPreAuthorizedCodeStoreContract(t, func() issuer.PreAuthorizedCodeStore { return e.db().PreAuthorizedCodes() })

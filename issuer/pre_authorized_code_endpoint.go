@@ -620,8 +620,7 @@ func (iss *Issuer) preAuthorizedBinding(req ExchangePreAuthorizedCodeRequest) (V
 func (iss *Issuer) consumePreAuthorizedCode(ctx context.Context, req ExchangePreAuthorizedCodeRequest, accept func(PreAuthorizedCodeRecord) error) (PreAuthorizedCodeRecord, error) {
 	var refused error
 	accepted := false
-	key := preAuthorizedCodeKey(iss.storeOwner(), req.PreAuthorizedCode)
-	record, wrongAttempts, err := iss.deps.PreAuthorizedCodes.Consume(ctx, key, txCodeHash(req.PreAuthorizedCode, req.TxCode), iss.cfg.Limits.MaxTxCodeAttempts, func(r PreAuthorizedCodeRecord) error {
+	record, wrongAttempts, key, err := iss.consumeOfferCode(ctx, req.PreAuthorizedCode, req.TxCode, func(r PreAuthorizedCodeRecord) error {
 		if !iss.owns(r.Owner) {
 			// The key is bound to this Issuer, so only a store that
 			// changed or dropped Owner gets here.

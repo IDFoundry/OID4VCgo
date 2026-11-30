@@ -94,11 +94,7 @@ func (iss *Issuer) CredentialOfferIDFromRequest(r *http.Request) string {
 		return ""
 	}
 	reference, err := url.PathUnescape(segment)
-	if err != nil || len(reference) != size {
-		return ""
-	}
-	raw, err := base64.RawURLEncoding.Strict().DecodeString(reference)
-	if err != nil || len(raw) != credentialOfferReferenceEntropyBytes {
+	if err != nil || !validOfferReference(reference) {
 		return ""
 	}
 	return CredentialOfferResult{Reference: reference}.OfferID()
@@ -177,11 +173,19 @@ func (iss *Issuer) createCredentialOfferByReference(ctx context.Context, offer o
 		return CredentialOfferResult{}, fmt.Errorf("issuer: create credential offer: %w", err)
 	}
 
-	now := iss.deps.Clock.Now()
+	expires := iss.deps.Clock.Now().Add(iss.cfg.Limits.CredentialOfferLifetime)
+	legacy, err := iss.legacyOfferWrite(expires)
+	if err != nil {
+		return CredentialOfferResult{}, err
+	}
+	storeKey := CredentialOfferStoreKey(reference)
+	if legacy {
+		storeKey = reference
+	}
 	if err := iss.deps.CredentialOffers.Store(ctx, CredentialOfferRecord{
-		Reference: reference,
+		Reference: storeKey,
 		Offer:     offer,
-		ExpiresAt: now.Add(iss.cfg.Limits.CredentialOfferLifetime),
+		ExpiresAt: expires,
 	}); err != nil {
 		return CredentialOfferResult{}, fmt.Errorf("issuer: create credential offer: persist offer: %w", err)
 	}
@@ -218,7 +222,7 @@ func (iss *Issuer) GetCredentialOffer(ctx context.Context, reference string) (oi
 	if iss.deps.CredentialOffers == nil {
 		return oid4vci.CredentialOffer{}, fmt.Errorf("issuer: get credential offer: credential offers are not configured")
 	}
-	record, err := iss.deps.CredentialOffers.Get(ctx, reference)
+	record, err := iss.storedOffer(ctx, reference)
 	if err != nil {
 		return oid4vci.CredentialOffer{}, fmt.Errorf("issuer: get credential offer: %w", err)
 	}
@@ -242,7 +246,7 @@ func (iss *Issuer) RevokeCredentialOffer(ctx context.Context, reference string) 
 	if reference == "" {
 		return fmt.Errorf("issuer: revoke credential offer: a reference is required")
 	}
-	record, err := iss.deps.CredentialOffers.Get(ctx, reference)
+	record, err := iss.storedOffer(ctx, reference)
 	if err != nil {
 		return fmt.Errorf("issuer: revoke credential offer: %w", err)
 	}
@@ -253,8 +257,7 @@ func (iss *Issuer) RevokeCredentialOffer(ctx context.Context, reference string) 
 	if grants == nil || grants.AuthorizationCode != nil || grants.PreAuthorizedCode == nil || grants.PreAuthorizedCode.PreAuthorizedCode == "" {
 		return fmt.Errorf("issuer: revoke credential offer: a pre-authorized code must be the only grant")
 	}
-	key := preAuthorizedCodeKey(iss.storeOwner(), grants.PreAuthorizedCode.PreAuthorizedCode)
-	if err := iss.deps.PreAuthorizedCodes.Invalidate(ctx, key); err != nil {
+	if err := iss.invalidateOfferCode(ctx, grants.PreAuthorizedCode.PreAuthorizedCode); err != nil {
 		return fmt.Errorf("issuer: revoke credential offer: %w", err)
 	}
 	return nil
