@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name="dev.idfoundry.oid4vcwallet.CallerTestActivity" android:exported="false" />
+        <activity android:name="dev.idfoundry.oid4vcwallet.ProviderTestActivity" android:exported="true" />
+    </application>
+</manifest>
