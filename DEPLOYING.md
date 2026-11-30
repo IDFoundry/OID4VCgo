@@ -202,7 +202,9 @@ controls to the Verifier and Wallet Provider. See the
   `iss.RevokeCredentialOffer(ctx, result.Reference)` while the offer record
   is still stored. This invalidates the code even if a wallet already fetched
   it. Revoke any tokens already issued at the Authorization Server. Restrict
-  database and backup access because a stored reference can retrieve the offer.
+  access to unsealed offer bodies, old-format databases and backups. Keep
+  the issuer's offer storage keys outside the database and share them across
+  replicas. [Offer storage and rolling upgrades](UPGRADING.md#credential-issuer-after-v0930)
 
 - [ ] **Stores:** `issuer.Dependencies{Nonces: db.Nonces(),
   PreAuthorizedCodes: db.PreAuthorizedCodes(), DeferredTransactions:

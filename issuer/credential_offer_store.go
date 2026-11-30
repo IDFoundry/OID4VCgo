@@ -10,8 +10,8 @@ import (
 // CredentialOfferRecord is what CredentialOfferStore.Store persists for
 // one Credential Offer issued by reference (§4.1.3).
 type CredentialOfferRecord struct {
-	// Reference is the opaque lookup key — the last path segment of
-	// the credential_offer_uri CreateCredentialOffer returned.
+	// Reference is the opaque lookup key. New records use CredentialOfferStoreKey
+	// applied to the bearer reference. Persist this field exactly as supplied.
 	Reference string
 
 	Offer oid4vci.CredentialOffer

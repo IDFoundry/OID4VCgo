@@ -40,6 +40,11 @@ jobs:
       - name: go build
         run: go build ./...
 
+      - name: Issuer offer storage in FIPS-only mode
+        env:
+          GODEBUG: fips140=only
+        run: go test -count=1 -run '^TestOfferStorageFIPSOnly$' ./issuer
+
       # -coverpkg=./..., not the bare default: Go's default coverage
       # only credits a package for lines exercised by its OWN _test.go
       # files, not lines exercised indirectly through another

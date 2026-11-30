@@ -708,7 +708,8 @@ type Dependencies struct {
 	// it doesn't hold: first deploy the new key after the old one
 	// ([old, new]) everywhere, then put it first ([new, old]), and drop
 	// the old key once NonceLifetime has passed since the last replica
-	// took the second step.
+	// took the second step. When NonceKeys also supplies OfferStorageKeys,
+	// retain old keys through the last pre-authorized code's expiry as well.
 	//
 	// A spent c_nonce's record outlives the nonce by 5 minutes, and a
 	// store may forget it then. That margin is how far the clock that
@@ -798,6 +799,19 @@ type Dependencies struct {
 	// (§4.1.3). Required when Config.CredentialOfferEndpoint is set.
 	CredentialOffers CredentialOfferStore
 
+	// OfferStorageKeys protect Transaction Code verifiers and the lookup keys
+	// of pre-authorized codes. Use 32 or more random bytes per key, shared by
+	// all replicas and kept outside the store and its backups. The first key
+	// writes records and every configured key reads them. When omitted, New
+	// derives dedicated keys from NonceKeys. Pre-authorized flows require
+	// one of these sources in production or when LegacyOfferStorage is set.
+	// See UPGRADING.md for rotation.
+	OfferStorageKeys [][]byte
+
+	// LegacyOfferStorage permits a bounded rolling upgrade from v0.93.0.
+	// Leave it nil on new installations.
+	LegacyOfferStorage *LegacyOfferStorage
+
 	// DeferredTransactions persists Deferred Issuance transactions
 	// (§9). Required when Config.Endpoints.DeferredCredential is set.
 	DeferredTransactions DeferredTransactionStore
@@ -875,6 +889,7 @@ func New(cfg Config, deps Dependencies) (*Issuer, error) {
 		deps.Clock = systemClock{}
 	}
 	errs = append(errs, validateConfig(cfg)...)
+	errs = append(errs, configureOfferStorage(cfg, &deps))
 	errs = append(errs,
 		validateOptionalEndpointDependencies(cfg, deps),
 		validatePreAuthorizedCodeDependencies(cfg, deps),
