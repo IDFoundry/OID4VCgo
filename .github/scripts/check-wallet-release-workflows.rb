@@ -11,24 +11,27 @@ def workflow(path)
   YAML.safe_load_file(path, aliases: true)
 end
 
+def cache_mode(config, job)
+  job.fetch("cache-mode") { config["cache-mode"] }
+end
+
 Dir.glob(".github/workflows/*-interop.yml").each do |file|
   config = workflow(file)
   config.fetch("jobs").each do |name, job|
-    mode = job.fetch("cache-mode", config["cache-mode"])
-    validate(%w[read none].include?(mode), "#{file} #{name}", "upstream jobs require read-only or disabled caches")
+    validate(%w[read none].include?(cache_mode(config, job)), "#{file} #{name}", "upstream jobs require read-only or disabled caches")
   end
 end
 
 scorecard = workflow(".github/workflows/scorecard.yml")
 analysis = scorecard.fetch("jobs").fetch("analysis")
-validate(analysis.fetch("cache-mode", scorecard["cache-mode"]) == "none", "scorecard", "disable cache access for the Scorecard action")
+validate(cache_mode(scorecard, analysis) == "none", "scorecard", "disable cache access for the Scorecard action")
 
 %w[swift kotlin].each do |platform|
   file = ".github/workflows/wallet-#{platform}-release.yml"
   config = workflow(file)
   build, publish = config.fetch("jobs").fetch_values("build", "publish")
   [build, publish].each do |job|
-    validate(job.fetch("cache-mode", config["cache-mode"]) == "none", file, "release caches must be disabled")
+    validate(cache_mode(config, job) == "none", file, "release caches must be disabled")
     validate(job.fetch("steps").none? { |s| s["uses"].to_s.match?(%r{\Aactions/cache(?:/|@)}) }, file,
              "remove release cache actions")
   end

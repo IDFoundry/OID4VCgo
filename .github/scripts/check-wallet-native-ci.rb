@@ -12,6 +12,13 @@ class WalletNativeCI
     @get_pages = get_pages
   end
 
+  def self.release_tree(sha)
+    output, status = Open3.capture2("git", "rev-parse", "HEAD", "HEAD^{tree}")
+    head, tree = output.lines.map(&:chomp)
+    abort "The checkout differs from the dispatched commit" unless status.success? && head == sha && tree
+    tree
+  end
+
   def passing_run(sha, tree)
     push = find_run(sha, "push", JOBS)
     return push if push
@@ -57,11 +64,7 @@ end
 
 if $PROGRAM_NAME == __FILE__
   sha = ENV.fetch("GITHUB_SHA")
-  tree, status = Open3.capture2("git", "rev-parse", "HEAD^{tree}")
-  abort "Cannot read the release tree" unless status.success?
-  head, status = Open3.capture2("git", "rev-parse", "HEAD")
-  abort "The checkout differs from the dispatched commit" unless status.success? && head.strip == sha
-  tree = tree.strip
+  tree = WalletNativeCI.release_tree(sha)
 
   checker = WalletNativeCI.new(ENV.fetch("GITHUB_REPOSITORY")) do |path|
     output, status = Open3.capture2("gh", "api", "--paginate", "--slurp", path)

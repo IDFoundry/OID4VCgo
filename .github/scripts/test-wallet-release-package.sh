@@ -30,8 +30,8 @@ git clone -q publish moved
 git -C moved -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m changed
 if bash "$script" apply moved; then echo "Accepted changed package base" >&2; exit 1; fi
 bash "$script" apply publish
-test -x publish/new
-test ! -e publish/old
+[[ -x publish/new ]]
+[[ ! -e publish/old ]]
 cmp build/binary publish/binary
-test "$(git -C build write-tree)" = "$(git -C publish write-tree)"
+[[ $(git -C build write-tree) == "$(git -C publish write-tree)" ]]
 echo "Wallet package transfer checks passed"

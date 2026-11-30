@@ -55,6 +55,11 @@ jobs:
       - name: coverage summary
         run: go tool cover -func=coverage.out | tail -1
 
+      - name: Test wallet release workflows and native CI policy
+        run: |
+          ruby .github/scripts/test-wallet-release.rb coverage.wallet-release.xml
+          bash .github/scripts/test-wallet-release-package.sh
+
       # A second run, in Go's own -json event format rather than
       # coverage.out, purely for SonarQube's test-execution reporting
       # (pass/fail/skip counts and duration — see
@@ -144,12 +149,6 @@ jobs:
       # matrix entry (in any module) would only ever run its seeds.
       - name: Fuzz matrix lists every fuzz target
         run: .github/scripts/check-fuzz-matrix.sh
-
-      - name: Check wallet release workflows and native CI policy
-        run: |
-          ruby .github/scripts/check-wallet-release-workflows.rb
-          ruby .github/scripts/test-wallet-native-ci.rb
-          bash .github/scripts/test-wallet-release-package.sh
 
   # examples/passport-vdc is its own Go module (it depends on gmrtd,
   # which the library must not), so the root jobs' ./... never reaches
