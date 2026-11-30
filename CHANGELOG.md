@@ -5,7 +5,7 @@
 
 ### ⚠ BREAKING CHANGES
 
-* **walletprovider:** Production status indices must declare durability and share a persisted period binding. Apply sqlstore migration 0016 before starting updated replicas, or provide the equivalent binding for custom stores.
+* **walletprovider:** Production wallet providers must share durable stores for instances, instance keys and status indices, and persist one status-list period per base URI. Custom stores may omit `Durable()`. With sqlstore, apply migration 0016 before starting updated replicas. With custom storage, supply a shared `walletprovider.StatusListPeriodStore`.
 * **issuer:** Production pre-authorized grants need shared offer storage keys or nonce keys. Roll out dual readers before switching writers and retain legacy reads through the expiry of outstanding codes and offers.
 
 ### Bug Fixes
