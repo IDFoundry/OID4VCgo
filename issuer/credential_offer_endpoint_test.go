@@ -1,8 +1,13 @@
 package issuer_test
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -14,6 +19,52 @@ import (
 	"github.com/idfoundry/oid4vcgo"
 	"github.com/idfoundry/oid4vcgo/issuer"
 )
+
+func TestCredentialOfferResult_RedactsLogs(t *testing.T) {
+	iss := newTestIssuer(t, validConfig(t), validDependencies(t))
+	for _, byReference := range []bool{false, true} {
+		result, err := iss.CreateCredentialOffer(t.Context(), issuer.CreateCredentialOfferRequest{
+			CredentialConfigurationIDs: []string{"IdentityCredential"}, ByReference: byReference,
+			Grants: &oid4vci.Grants{PreAuthorizedCode: &oid4vci.GrantPreAuthorizedCode{PreAuthorizedCode: "private-offer-code"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantID := ""
+		wantText := "CredentialOfferResult{redacted}"
+		if byReference {
+			digest := sha256.Sum256([]byte(result.Reference))
+			wantID = "sha256:" + base64.RawURLEncoding.EncodeToString(digest[:])
+			wantText = "CredentialOfferResult{offer_id=" + wantID + "}"
+			if _, err := iss.GetCredentialOffer(t.Context(), wantID); err == nil {
+				t.Fatal("the logging identifier retrieved the offer")
+			}
+		}
+		if result.OfferID() != wantID {
+			t.Fatal("wrong logging identifier")
+		}
+		for _, value := range []any{result, &result} {
+			for _, format := range []string{"%v", "%+v", "%#v", "%q", "%x", "%d"} {
+				if fmt.Sprintf(format, value) != fmt.Sprintf(format, wantText) {
+					t.Errorf("byReference=%t, format %s did not use the redacted representation", byReference, format)
+				}
+			}
+			var buf bytes.Buffer
+			slog.New(slog.NewJSONHandler(&buf, nil)).Info("created", "offer", value)
+			var logged struct{ Offer json.RawMessage }
+			if err := json.Unmarshal(buf.Bytes(), &logged); err != nil {
+				t.Fatal(err)
+			}
+			wantJSON, _ := json.Marshal(wantText)
+			if byReference {
+				wantJSON, _ = json.Marshal(map[string]string{"offer_id": wantID})
+			}
+			if !bytes.Equal(logged.Offer, wantJSON) {
+				t.Errorf("byReference=%t, structured log did not use the redacted representation", byReference)
+			}
+		}
+	}
+}
 
 func newTestIssuer(t *testing.T, cfg issuer.Config, deps issuer.Dependencies) *issuer.Issuer {
 	t.Helper()

@@ -2,8 +2,10 @@ package issuer
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
+	"math/big"
 	"slices"
 	"time"
 	"unicode/utf8"
@@ -39,7 +41,8 @@ type CreatePreAuthorizedOfferRequest struct {
 	// TxCode, when set, is the Transaction Code (a PIN) the holder must
 	// enter to redeem the code, sent to them out of band. The offer's
 	// tx_code object is derived from it: numeric input mode when it's
-	// all digits, and its length.
+	// all digits, and its length. [Issuer.GenerateTxCode] generates a
+	// numeric code for separate delivery to the holder.
 	TxCode string
 
 	// NoTxCode declares that the offer deliberately asks for no
@@ -224,6 +227,32 @@ const (
 	MaxProductionPreAuthorizedLifetime = 7 * 24 * time.Hour
 	MaxProductionTxCodeAttempts        = 10
 )
+
+// GenerateTxCode draws a uniformly random numeric Transaction Code with the
+// requested number of digits, including any leading zeroes, from
+// Dependencies.Random. Pass it as CreatePreAuthorizedOfferRequest.TxCode and
+// deliver it to the holder through a separate authenticated channel.
+// The generator accepts 1 to 18 digits. Under AssuranceProduction the minimum
+// is MinProductionTxCodeLength.
+func (iss *Issuer) GenerateTxCode(digits int) (string, error) {
+	minimum := 1
+	if iss.cfg.Assurance == AssuranceProduction {
+		minimum = MinProductionTxCodeLength
+	}
+	const maxDigits = 18 // 10^18 is the largest power of ten that fits in int64.
+	if digits < minimum || digits > maxDigits {
+		return "", fmt.Errorf("issuer: generate tx_code: digits must be between %d and %d", minimum, maxDigits)
+	}
+	limit := int64(1)
+	for range digits {
+		limit *= 10
+	}
+	n, err := rand.Int(iss.deps.Random, big.NewInt(limit))
+	if err != nil {
+		return "", fmt.Errorf("issuer: generate tx_code: %w", err)
+	}
+	return fmt.Sprintf("%0*d", digits, n.Int64()), nil
+}
 
 // checkPreAuthorizedGrant refuses a pre-authorized offer whose code's
 // token wouldn't grant what it offers, by scope or credential
