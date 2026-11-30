@@ -59,6 +59,17 @@ func TestOfferStoreMigration(t *testing.T, offers issuer.CredentialOfferStore, c
 	writers := start(&issuer.LegacyOfferStorage{ReadUntil: now.Add(2 * time.Hour)})
 	expired := start(&issuer.LegacyOfferStorage{ReadUntil: now.Add(-time.Minute), Write: true})
 	final := start(nil)
+	otherConfig := cfg
+	otherID, err := fapi.ParseIssuerURL("https://other-issuer.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherConfig.Issuer = otherID
+	deps.LegacyOfferStorage = &issuer.LegacyOfferStorage{ReadUntil: now.Add(2 * time.Hour)}
+	other, err := issuer.New(otherConfig, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
 	redeem := func(iss *issuer.Issuer, code string) error {
 		t.Helper()
 		_, err := iss.RedeemPreAuthorizedCode(ctx, issuer.ExchangePreAuthorizedCodeRequest{
@@ -69,6 +80,9 @@ func TestOfferStoreMigration(t *testing.T, offers issuer.CredentialOfferStore, c
 	}
 	for i, f := range fixtures {
 		ref := f.Offer.Reference
+		if _, err := other.GetCredentialOffer(ctx, ref); err == nil {
+			t.Fatal("another issuer sharing the store read a legacy offer")
+		}
 		for _, reader := range []*issuer.Issuer{expired, final} {
 			if _, err := reader.GetCredentialOffer(ctx, ref); err == nil {
 				t.Fatal("read a legacy record outside the migration window")
@@ -115,6 +129,9 @@ func TestOfferStoreMigration(t *testing.T, offers issuer.CredentialOfferStore, c
 		t.Fatal(err)
 	}
 	raw := newOffer.Reference
+	if _, err := other.GetCredentialOffer(ctx, raw); err == nil {
+		t.Fatal("another issuer sharing the store read a protected offer")
+	}
 	storeKey := issuer.CredentialOfferStoreKey(raw)
 	if _, err := offers.Get(ctx, raw); err == nil {
 		t.Fatal("protected record persisted under the wire reference")

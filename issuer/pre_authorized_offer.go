@@ -130,14 +130,15 @@ func (iss *Issuer) CreatePreAuthorizedOffer(ctx context.Context, req CreatePreAu
 	if req.CredentialIdentifiers {
 		record.CredentialConfigurationIDs = req.CredentialConfigurationIDs
 	}
-	if err := iss.storePreAuthorizedCode(ctx, code, req.TxCode, record); err != nil {
+	storedKey, err := iss.storePreAuthorizedCode(ctx, code, req.TxCode, record)
+	if err != nil {
 		return CredentialOfferResult{}, fmt.Errorf("issuer: create pre-authorized offer: store code: %w", err)
 	}
 	result, err := iss.createCredentialOffer(ctx, offerReq)
 	if err != nil {
 		// An offer store may have committed before returning an error.
 		// Retire the code even when that store's outcome is uncertain.
-		return CredentialOfferResult{}, errors.Join(err, iss.invalidateOfferCode(ctx, code))
+		return CredentialOfferResult{}, iss.discardStoredCode(ctx, storedKey, err)
 	}
 	return result, nil
 }
@@ -164,7 +165,7 @@ func (iss *Issuer) IssuePreAuthorizedCode(ctx context.Context, code, txCode stri
 	case record.TxCodeHash != "":
 		return errors.New("issuer: issue pre-authorized code: pass the Transaction Code as txCode, not record.TxCodeHash")
 	}
-	if err := iss.storePreAuthorizedCode(ctx, code, txCode, record); err != nil {
+	if _, err := iss.storePreAuthorizedCode(ctx, code, txCode, record); err != nil {
 		return fmt.Errorf("issuer: issue pre-authorized code: %w", err)
 	}
 	return nil
@@ -173,12 +174,13 @@ func (iss *Issuer) IssuePreAuthorizedCode(ctx context.Context, code, txCode stri
 // storePreAuthorizedCode stores record, owned by this Issuer, under
 // code's key, with txCode's hash as its TxCodeHash. Under
 // AssuranceProduction it reads the record back, until the store has
-// once kept its Owner, and invalidates a code whose Owner it lost.
-func (iss *Issuer) storePreAuthorizedCode(ctx context.Context, code, txCode string, record PreAuthorizedCodeRecord) error {
+// once kept its Owner, and invalidates a code whose Owner it lost. It
+// returns the exact storage key for rollback if offer publication fails.
+func (iss *Issuer) storePreAuthorizedCode(ctx context.Context, code, txCode string, record PreAuthorizedCodeRecord) (string, error) {
 	record.Owner = iss.storeOwner()
 	legacy, err := iss.legacyOfferWrite(record.ExpiresAt)
 	if err != nil {
-		return err
+		return "", err
 	}
 	var secret []byte
 	if len(iss.deps.OfferStorageKeys) != 0 && !legacy {
@@ -186,12 +188,12 @@ func (iss *Issuer) storePreAuthorizedCode(ctx context.Context, code, txCode stri
 	}
 	key, verifier, err := iss.offerCodeKeys(secret, code, txCode)
 	if err != nil {
-		return err
+		return "", err
 	}
 	record.TxCodeHash = verifier
 	store := iss.deps.PreAuthorizedCodes
 	if err := store.Issue(ctx, key, record); err != nil {
-		return err
+		return "", err
 	}
 	err = iss.checkOwnerKept(&iss.preAuthorizedOwner, store, func() (string, error) {
 		// Consume with an accept that refuses reads the record and
@@ -207,10 +209,20 @@ func (iss *Issuer) storePreAuthorizedCode(ctx context.Context, code, txCode stri
 		return owner, nil
 	})
 	if err != nil {
-		_ = store.Invalidate(ctx, key) // best effort: the code was never handed out
-		return err
+		return "", iss.discardStoredCode(ctx, key, err)
 	}
-	return nil
+	return key, nil
+}
+
+// discardStoredCode rolls back a successful Issue even if the request ended
+// before the subsequent offer write or ownership check returned.
+func (iss *Issuer) discardStoredCode(ctx context.Context, key string, cause error) error {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := iss.deps.PreAuthorizedCodes.Invalidate(cleanup, key); err != nil {
+		return errors.Join(cause, fmt.Errorf("issuer: retire code after failed write: %w", err))
+	}
+	return cause
 }
 
 // errReadBack is what storePreAuthorizedCode's read-back refuses the

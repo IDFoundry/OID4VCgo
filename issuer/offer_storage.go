@@ -36,8 +36,8 @@ func configureOfferStorage(cfg Config, deps *Dependencies) error {
 	if fromNonce {
 		keys = deps.NonceKeys
 	}
-	if len(keys) == 0 && cfg.Assurance == AssuranceProduction && deps.PreAuthorizedCodes != nil {
-		return errors.New("issuer: dependencies: pre_authorized_codes needs offer_storage_keys or nonce_keys under AssuranceProduction")
+	if deps.PreAuthorizedCodes != nil && len(keys) == 0 && (cfg.Assurance == AssuranceProduction || deps.LegacyOfferStorage != nil) {
+		return errors.New("issuer: dependencies: pre_authorized_codes requires offer_storage_keys or nonce_keys for production and for legacy storage migration")
 	}
 	if len(keys) > MaxNonceKeys {
 		return fmt.Errorf("issuer: dependencies: offer storage accepts at most %d keys", MaxNonceKeys)
@@ -87,16 +87,22 @@ func CredentialOfferStoreKey(reference string) string {
 func (iss *Issuer) storedOffer(ctx context.Context, reference string) (CredentialOfferRecord, error) {
 	store := iss.deps.CredentialOffers
 	record, err := store.Get(ctx, CredentialOfferStoreKey(reference))
-	if err == nil || !iss.legacyOfferReads() || ctx.Err() != nil || !validOfferReference(reference) {
-		return record, err
+	if err != nil {
+		if !iss.legacyOfferReads() || ctx.Err() != nil || !validOfferReference(reference) {
+			return CredentialOfferRecord{}, err
+		}
+		// The original store contract has no sentinel for an unknown offer.
+		// Preserve both errors if neither lookup succeeds during the migration.
+		var legacyErr error
+		record, legacyErr = store.Get(ctx, reference)
+		if legacyErr != nil {
+			return CredentialOfferRecord{}, errors.Join(err, legacyErr)
+		}
 	}
-	// The original store contract has no sentinel for an unknown offer.
-	// Preserve both errors if neither lookup succeeds during the migration.
-	legacy, legacyErr := store.Get(ctx, reference)
-	if legacyErr == nil {
-		return legacy, nil
+	if record.Offer.CredentialIssuer != iss.storeOwner() {
+		return CredentialOfferRecord{}, errors.New("offer does not belong to this issuer")
 	}
-	return CredentialOfferRecord{}, errors.Join(err, legacyErr)
+	return record, nil
 }
 
 func validOfferReference(reference string) bool {

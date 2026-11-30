@@ -250,9 +250,6 @@ func (iss *Issuer) RevokeCredentialOffer(ctx context.Context, reference string) 
 	if err != nil {
 		return fmt.Errorf("issuer: revoke credential offer: %w", err)
 	}
-	if record.Offer.CredentialIssuer != iss.storeOwner() {
-		return fmt.Errorf("issuer: revoke credential offer: offer does not belong to this issuer")
-	}
 	grants := record.Offer.Grants
 	if grants == nil || grants.AuthorizationCode != nil || grants.PreAuthorizedCode == nil || grants.PreAuthorizedCode.PreAuthorizedCode == "" {
 		return fmt.Errorf("issuer: revoke credential offer: a pre-authorized code must be the only grant")

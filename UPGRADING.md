@@ -9,12 +9,12 @@ CHANGELOG.md's BREAKING CHANGES sections.
 
 ## Credential Issuer after v0.93.0
 
-By-reference offers now use a digest as their store key. An issuer with
-production pre-authorized grants needs stable `Dependencies.OfferStorageKeys`
-or `Dependencies.NonceKeys` shared by all replicas. The former uses its own
-keyring. The latter derives separate offer keys from the nonce keys. Keep
-the keys outside the database and its backups. Fresh installations can
-leave `LegacyOfferStorage` nil.
+By-reference offers now use a digest as their store key. For pre-authorized
+grants, production deployments and deployments using `LegacyOfferStorage`
+need stable `Dependencies.OfferStorageKeys` or `Dependencies.NonceKeys`
+shared by all replicas. The former uses its own keyring. The latter derives
+separate offer keys from the nonce keys. Keep the keys outside the database
+and its backups. Fresh installations can leave `LegacyOfferStorage` nil.
 
 1. For a rolling upgrade, install the same keys on every new replica. Set
    `LegacyOfferStorage{Write: true, ReadUntil: deadline}` on those replicas

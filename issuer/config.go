@@ -803,8 +803,9 @@ type Dependencies struct {
 	// of pre-authorized codes. Use 32 or more random bytes per key, shared by
 	// all replicas and kept outside the store and its backups. The first key
 	// writes records and every configured key reads them. When omitted, New
-	// derives dedicated keys from NonceKeys. Production pre-authorized flows
-	// require keys from one of these sources. See UPGRADING.md for rotation.
+	// derives dedicated keys from NonceKeys. Pre-authorized flows require
+	// one of these sources in production or when LegacyOfferStorage is set.
+	// See UPGRADING.md for rotation.
 	OfferStorageKeys [][]byte
 
 	// LegacyOfferStorage permits a bounded rolling upgrade from v0.93.0.

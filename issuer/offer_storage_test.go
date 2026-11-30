@@ -2,6 +2,7 @@ package issuer_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/fips140"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -101,6 +102,23 @@ func TestOfferStorageConfiguration(t *testing.T) {
 	}
 }
 
+func TestOfferStorageMigrationRequiresKeysInDevelopment(t *testing.T) {
+	cfg, deps := preAuthorizedCodeProductionConfig(t)
+	cfg.Assurance = issuer.AssuranceDevelopment
+	deps.OfferStorageKeys = nil
+	if _, err := issuer.New(cfg, deps); err != nil {
+		t.Fatalf("development issuer without a migration: %v", err)
+	}
+	deps.LegacyOfferStorage = &issuer.LegacyOfferStorage{ReadUntil: time.Now().Add(time.Hour)}
+	if _, err := issuer.New(cfg, deps); err == nil {
+		t.Fatal("accepted a migration without a key for protected pre-authorized codes")
+	}
+	deps.OfferStorageKeys = [][]byte{[]byte("0123456789abcdefghijklmnopqrstuv")}
+	if _, err := issuer.New(cfg, deps); err != nil {
+		t.Fatalf("development issuer with a migration key: %v", err)
+	}
+}
+
 func TestOfferStorageDerivedKeysAcrossReplicas(t *testing.T) {
 	key := []byte("0123456789abcdefghijklmnopqrstuv")
 	codes := newFakePreAuthorizedCodeStore()
@@ -147,5 +165,52 @@ func TestOfferStorageFailedWriteRetiresCode(t *testing.T) {
 	})
 	if !errors.Is(err, offers.storeErr) || len(f.codes.issued) != 0 {
 		t.Fatalf("failed offer write left %d codes: %v", len(f.codes.issued), err)
+	}
+}
+
+type cancelAfterOfferWrite struct {
+	*fakeCredentialOfferStore
+	cancel context.CancelFunc
+}
+
+func (s cancelAfterOfferWrite) Store(ctx context.Context, record issuer.CredentialOfferRecord) error {
+	if err := s.fakeCredentialOfferStore.Store(ctx, record); err != nil {
+		return err
+	}
+	s.cancel()
+	return ctx.Err()
+}
+
+type cleanupCodeStore struct {
+	*fakePreAuthorizedCodeStore
+	invalidations int
+}
+
+func (s *cleanupCodeStore) Invalidate(ctx context.Context, key string) error {
+	s.invalidations++
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		return errors.New("code cleanup needs a deadline")
+	}
+	return s.fakePreAuthorizedCodeStore.Invalidate(ctx, key)
+}
+
+func TestCancelledOfferPublicationRetiresOnlyItsStoredCode(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	codes := &cleanupCodeStore{fakePreAuthorizedCodeStore: newFakePreAuthorizedCodeStore()}
+	offers := cancelAfterOfferWrite{newFakeCredentialOfferStore(), cancel}
+	f := newPreAuthorizedCodeFixtureWith(t, func(_ *issuer.Config, d *issuer.Dependencies) {
+		d.CredentialOffers, d.PreAuthorizedCodes = offers, codes
+		d.OfferStorageKeys = [][]byte{[]byte("0123456789abcdefghijklmnopqrstuv"), []byte("another high entropy test value!")}
+	})
+	_, err := f.iss.CreatePreAuthorizedOffer(ctx, issuer.CreatePreAuthorizedOfferRequest{
+		CredentialConfigurationIDs: []string{"IdentityCredential"}, Scopes: []string{"identity_credential"},
+		Subject: "holder", Lifetime: time.Minute, ByReference: true,
+	})
+	if !errors.Is(err, context.Canceled) || len(offers.records) != 1 || codes.invalidations != 1 || len(codes.issued) != 0 {
+		t.Fatalf("canceled publication: %d offers, %d invalidations, %d grants, err %v", len(offers.records), codes.invalidations, len(codes.issued), err)
 	}
 }
