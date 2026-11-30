@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -73,6 +74,52 @@ func newTestIssuer(t *testing.T, cfg issuer.Config, deps issuer.Dependencies) *i
 		t.Fatalf("New: %v", err)
 	}
 	return iss
+}
+
+func TestCredentialOfferIDFromRequest(t *testing.T) {
+	cfg := validConfig(t)
+	cfg.CredentialOfferEndpoint = mustEndpointURL(t, testIssuer+"/tenant/offers/")
+	iss := newTestIssuer(t, cfg, validDependencies(t))
+	result, err := iss.CreateCredentialOffer(t.Context(), issuer.CreateCredentialOfferRequest{
+		CredentialConfigurationIDs: []string{"IdentityCredential"}, ByReference: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := result.Reference
+	for _, path := range []string{
+		"/tenant/offers/" + ref,
+		"/tenant/offers/" + ref + "?view=wallet",
+		fmt.Sprintf("/tenant/offers/%%%02X%s", ref[0], ref[1:]),
+	} {
+		if id := iss.CredentialOfferIDFromRequest(httptest.NewRequest(http.MethodGet, path, nil)); id != result.OfferID() {
+			t.Error("fetch and creation have different logging identifiers")
+		}
+	}
+	for _, path := range []string{
+		"/other/" + ref, "/tenant/offers-extra/" + ref, "/tenant/offers/", "/tenant/offers/" + ref + "/",
+		"/tenant/offers/invalid", "/tenant/offers/" + result.OfferID(), "/tenant/offers/" + ref[:42] + "B",
+		"/tenant/offers/" + ref[:42] + "%2F", "/tenant%2Foffers/" + ref,
+	} {
+		if id := iss.CredentialOfferIDFromRequest(httptest.NewRequest(http.MethodGet, path, nil)); id != "" {
+			t.Error("reported a logging identifier for a different or malformed path")
+		}
+	}
+	// Correlation is available to a handler even before any lookup succeeds.
+	cfg.CredentialOfferEndpoint = mustEndpointURL(t, testIssuer)
+	otherStore := validDependencies(t)
+	otherStore.CredentialOffers = newFakeCredentialOfferStore()
+	atRoot := newTestIssuer(t, cfg, otherStore)
+	if id := atRoot.CredentialOfferIDFromRequest(httptest.NewRequest(http.MethodGet, "/"+ref, nil)); id != result.OfferID() {
+		t.Error("root endpoint could not correlate a request without a stored offer")
+	}
+	withoutEndpoint := validConfig(t)
+	withoutEndpoint.CredentialOfferEndpoint = fapi.URL{}
+	other := newTestIssuer(t, withoutEndpoint, validDependencies(t))
+	if other.CredentialOfferIDFromRequest(httptest.NewRequest(http.MethodGet, "/"+ref, nil)) != "" ||
+		iss.CredentialOfferIDFromRequest(nil) != "" || iss.CredentialOfferIDFromRequest(&http.Request{}) != "" {
+		t.Error("reported an identifier without a request URL or a configured endpoint")
+	}
 }
 
 func decodeOfferURI(t *testing.T, uri, param string) oid4vci.CredentialOffer {
