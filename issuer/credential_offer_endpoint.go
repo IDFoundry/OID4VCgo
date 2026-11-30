@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/idfoundry/oid4vcgo"
 )
@@ -75,6 +76,32 @@ func (r CredentialOfferResult) OfferID() string {
 	}
 	digest := sha256.Sum256([]byte(r.Reference))
 	return "sha256:" + base64.RawURLEncoding.EncodeToString(digest[:])
+}
+
+// CredentialOfferIDFromRequest returns the same logging identifier as
+// [CredentialOfferResult.OfferID] for a request to this issuer's configured
+// Credential Offer Endpoint. It returns "" for other paths and malformed
+// references. It uses only the URL path and does not look up the offer.
+func (iss *Issuer) CredentialOfferIDFromRequest(r *http.Request) string {
+	if r == nil || r.URL == nil || iss.cfg.CredentialOfferEndpoint.IsZero() {
+		return ""
+	}
+	base := iss.cfg.CredentialOfferEndpoint.URL()
+	prefix := strings.TrimSuffix(base.JoinPath().EscapedPath(), "/") + "/"
+	segment, ok := strings.CutPrefix(r.URL.EscapedPath(), prefix)
+	size := base64.RawURLEncoding.EncodedLen(credentialOfferReferenceEntropyBytes)
+	if !ok || len(segment) < size || len(segment) > 3*size {
+		return ""
+	}
+	reference, err := url.PathUnescape(segment)
+	if err != nil || len(reference) != size {
+		return ""
+	}
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(reference)
+	if err != nil || len(raw) != credentialOfferReferenceEntropyBytes {
+		return ""
+	}
+	return CredentialOfferResult{Reference: reference}.OfferID()
 }
 
 // String renders a credential offer for logs.
@@ -199,6 +226,38 @@ func (iss *Issuer) GetCredentialOffer(ctx context.Context, reference string) (oi
 		return oid4vci.CredentialOffer{}, fmt.Errorf("issuer: get credential offer: reference has expired")
 	}
 	return record.Offer, nil
+}
+
+// RevokeCredentialOffer invalidates the outstanding code of this issuer's
+// by-reference offer when the pre-authorized code is its only grant. It also
+// invalidates the code in copies a wallet already fetched.
+// Pass [CredentialOfferResult.Reference]. The offer record must still be in the
+// store, even if its fetch lifetime has ended. Repeating the call is safe.
+// Fetches can still return the offer until it expires. Tokens already issued
+// have their own revocation lifecycle at the Authorization Server.
+func (iss *Issuer) RevokeCredentialOffer(ctx context.Context, reference string) error {
+	if iss.deps.CredentialOffers == nil || iss.deps.PreAuthorizedCodes == nil {
+		return fmt.Errorf("issuer: revoke credential offer: offer and pre-authorized code stores are required")
+	}
+	if reference == "" {
+		return fmt.Errorf("issuer: revoke credential offer: a reference is required")
+	}
+	record, err := iss.deps.CredentialOffers.Get(ctx, reference)
+	if err != nil {
+		return fmt.Errorf("issuer: revoke credential offer: %w", err)
+	}
+	if record.Offer.CredentialIssuer != iss.storeOwner() {
+		return fmt.Errorf("issuer: revoke credential offer: offer does not belong to this issuer")
+	}
+	grants := record.Offer.Grants
+	if grants == nil || grants.AuthorizationCode != nil || grants.PreAuthorizedCode == nil || grants.PreAuthorizedCode.PreAuthorizedCode == "" {
+		return fmt.Errorf("issuer: revoke credential offer: a pre-authorized code must be the only grant")
+	}
+	key := preAuthorizedCodeKey(iss.storeOwner(), grants.PreAuthorizedCode.PreAuthorizedCode)
+	if err := iss.deps.PreAuthorizedCodes.Invalidate(ctx, key); err != nil {
+		return fmt.Errorf("issuer: revoke credential offer: %w", err)
+	}
+	return nil
 }
 
 // WriteCredentialOfferJSON writes offer as a Credential Offer Object
