@@ -197,11 +197,34 @@ binding its records to additional data of its own. Sweep each. See
 
 ## Versions
 
-sqlstore is released with the root module it requires; upgrade the two
-together, then run `Migrate` once (see [UPGRADING.md](../UPGRADING.md)).
+The table lists the root release tagged with each sqlstore release and
+the minimum root version in that sqlstore release's `go.mod`. Run
+`Migrate` once after upgrading the modules. [Upgrade guide](../UPGRADING.md)
+
+When upgrading a Wallet Provider to v0.95.0, select both modules
+explicitly. The root version required by sqlstore v0.21.0 predates the
+status-list retirement fix. [Wallet Provider deployment checklist](../DEPLOYING.md#wallet-provider)
+
+```sh
+go get github.com/idfoundry/oid4vcgo@v0.95.0 github.com/idfoundry/oid4vcgo/sqlstore@v0.21.0
+```
 
 | sqlstore | Released with | Requires oid4vcgo | Migrations |
 |---|---|---|---|
+| v0.21.0 | v0.94.0 | v0.93.1-0.20261130172842-5b5f3819e7fe | 0001–0016 |
+| v0.20.0 | v0.92.0 | v0.82.0 | 0001–0015 |
+| v0.19.1 | v0.91.1 | v0.82.0 | 0001–0014 |
+| v0.19.0 | v0.91.0 | v0.82.0 | 0001–0014 |
+| v0.18.0 | v0.89.0 | v0.82.0 | 0001–0014 |
+| v0.17.0 | v0.87.0 | v0.82.0 | 0001–0014 |
+| v0.16.0 | v0.85.0 | v0.82.0 | 0001–0014 |
+| v0.15.0 | v0.84.0 | v0.82.0 | 0001–0014 |
+| v0.14.0 | v0.82.0 | v0.82.0 | 0001–0014 |
+| v0.13.1 | v0.81.0 | v0.76.0 | 0001–0014 |
+| v0.13.0 | v0.80.0 | v0.76.0 | 0001–0014 |
+| v0.12.2 | v0.79.0 | v0.76.0 | 0001–0014 |
+| v0.12.1 | v0.77.0 | v0.76.0 | 0001–0014 |
+| v0.12.0 | v0.76.0 | v0.76.0 | 0001–0014 |
 | v0.11.1 | v0.75.3 | v0.73.0 | 0001–0014 |
 | v0.11.0 | v0.74.0 | v0.73.0 | 0001–0014 |
 | v0.10.0 | v0.73.0 | v0.73.0 | 0001–0014 |
