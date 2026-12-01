@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/idfoundry/fapigo/server"
+	"github.com/idfoundry/fapigo/storage"
 
 	oid4vci "github.com/idfoundry/oid4vcgo"
 	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
@@ -50,6 +51,34 @@ func productionTestConfig(t *testing.T, kaCAPEM string) Config {
 	}
 	cfg.KeyAttestation = &conformanceconfig.KeyAttestationConfig{TrustAnchorPEM: kaCAPEM}
 	return cfg
+}
+
+func TestProductionSetup_LooksUpPushedRequest(t *testing.T) {
+	b, err := newProductionBackend(productionTestConfig(t, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var deps server.Dependencies
+	if _, err := b.authorizationServer(&server.Config{}, &deps, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if deps.PushedRequestLookup == nil {
+		t.Fatal("production authorization server has no pushed request lookup")
+	}
+	now := time.Now()
+	record := storage.NewPARRecord{
+		Reference: "par-reference", ClientID: "wallet", Request: json.RawMessage(`{"scope":"openid"}`), ExpiresAt: now.Add(time.Minute),
+	}
+	if err := deps.Transactions.CreatePAR(t.Context(), record); err != nil {
+		t.Fatal(err)
+	}
+	got, err := deps.PushedRequestLookup.LookupPushedRequest(t.Context(), storage.LookupPushedRequestTransaction{Reference: record.Reference, Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ClientID != record.ClientID || !got.ExpiresAt.Equal(record.ExpiresAt) {
+		t.Errorf("lookup = %+v, want client %q and expiry %s", got, record.ClientID, record.ExpiresAt)
+	}
 }
 
 // buildKeyAttestationJWT builds a Key Attestation JWT (OpenID4VCI 1.0
