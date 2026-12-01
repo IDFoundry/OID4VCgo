@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -59,6 +60,7 @@ type cacheServer struct {
 
 	mu       sync.Mutex
 	ttl      *int64
+	jwtTTL   json.Number   // optional wire spelling of a JWT ttl
 	expIn    time.Duration // zero: no exp
 	statuses []uint8
 	lst      string // when set, the lst served in place of statuses'
@@ -97,6 +99,7 @@ func (s *cacheServer) serve(w http.ResponseWriter, r *http.Request) {
 	s.fetches.Add(1)
 	s.mu.Lock()
 	gate, failing, ttl, expIn, statuses, lst := s.gate, s.failing, s.ttl, s.expIn, s.statuses, s.lst
+	jwtTTL := s.jwtTTL
 	etag, cacheControl, held := s.etag, s.cacheControl, s.signed[r.URL.Path+" "+r.Header.Get("Accept")]
 	s.mu.Unlock()
 	if cacheControl != "" {
@@ -145,6 +148,9 @@ func (s *cacheServer) serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", CWTTokenMediaType)
 		_, _ = w.Write(token)
 		return
+	}
+	if jwtTTL != "" {
+		claims.Additional = map[string]any{"ttl": jwtTTL}
 	}
 	token, err := IssueTokenX5C(s.leafKey, jose.ES256, claims, []*x509.Certificate{s.leaf})
 	if err != nil {
@@ -256,6 +262,25 @@ func TestCache_Expiry(t *testing.T) {
 			s.wantFetches(t, 2, "at expiry")
 		})
 	}
+}
+
+func TestCache_JWTFractionalTTL(t *testing.T) {
+	s := newCacheServer(t)
+	s.set(func(s *cacheServer) { s.jwtTTL = "1.99999999999999999999" })
+	c := s.checker(NewCache(CacheOptions{Now: s.clock.Now}))
+	s.check(t, c, "/l", 0, false)
+	s.clock.Add(time.Second - time.Nanosecond)
+	s.check(t, c, "/l", 0, false)
+	s.wantFetches(t, 1, "within the first whole second")
+	s.clock.Add(time.Nanosecond)
+	s.check(t, c, "/l", 0, false)
+	s.wantFetches(t, 2, "at the whole-second cutoff")
+
+	s.set(func(s *cacheServer) { s.jwtTTL = "0.5" })
+	for range 2 {
+		s.check(t, c, "/short", 0, false)
+	}
+	s.wantFetches(t, 4, "two checks with a subsecond ttl")
 }
 
 // Each hit is verified with the calling Checker's own trust: a token

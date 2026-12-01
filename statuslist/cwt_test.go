@@ -113,6 +113,7 @@ func TestVerifyTokenCWT_TypAndTTL(t *testing.T) {
 		// folds to "s" in Unicode, not here.
 		"typ with a long s": {sign("application/\u017ftatuslist+cwt", nil), false},
 		"ttl 0":             {sign(CWTTokenMediaType, 0), false},
+		"fractional ttl":    {sign(CWTTokenMediaType, 1.5), false},
 	} {
 		if _, err := VerifyTokenCWT(tc.token, &key.PublicKey, cose.ES256, VerifyOptions{UnboundSigner: AnyListSigner}); (err == nil) != tc.ok {
 			t.Errorf("%s: %v", name, err)
