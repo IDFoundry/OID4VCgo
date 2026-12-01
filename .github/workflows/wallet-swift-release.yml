@@ -175,10 +175,12 @@ jobs:
           set -o pipefail
           shasum -a 256 Mobile.xcframework.zip | tee SHA256SUMS
 
+      # DocC names files after symbols, such as attestKey(_:clientDataHash:).json,
+      # and artifact paths can't contain ':', so the site travels as a tar.
       - name: Stage documentation
         run: |
           mkdir "$RUNNER_TEMP/wallet-release"
-          mv "$RUNNER_TEMP/docs" "$RUNNER_TEMP/wallet-release/"
+          tar -C "$RUNNER_TEMP" -cf "$RUNNER_TEMP/wallet-release/docs.tar" docs
 
       - name: Stage package changes and release assets
         if: ${{ !inputs.documentation_only }}
@@ -189,7 +191,7 @@ jobs:
         with:
           name: wallet-swift-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/wallet-release
-          include-hidden-files: true # the documentation includes .nojekyll
+          include-hidden-files: true
           if-no-files-found: error
 
   publish:
@@ -215,6 +217,11 @@ jobs:
           path: ${{ runner.temp }}/wallet-release
           merge-multiple: true
           digest-mismatch: error
+
+      - name: Unpack documentation
+        run: |
+          tar -C "$RUNNER_TEMP/wallet-release" -xf "$RUNNER_TEMP/wallet-release/docs.tar"
+          rm "$RUNNER_TEMP/wallet-release/docs.tar"
 
       - name: Confirm the documentation still belongs to the latest release
         if: ${{ inputs.documentation_only }}
