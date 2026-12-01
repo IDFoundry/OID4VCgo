@@ -244,8 +244,8 @@ var keyStatus = map[State]statuslist.StatusType{
 }
 
 // setKeyStatuses sets the status of each instance key of the instance
-// id to status: at its Status and PreviousStatus, on the lists still
-// served. It returns at the first write that fails.
+// id to status, at its Status and PreviousStatus on any list a replica
+// may still serve. It returns at the first write that fails.
 func (p *Provider) setKeyStatuses(ctx context.Context, id string, status statuslist.StatusType) error {
 	now := p.now()
 	after := ""
@@ -287,8 +287,7 @@ func mayHaveLiveAttestations(in Instance, now time.Time) bool {
 
 // statusesSet reports whether the status of each instance key of the
 // instance id is status, at its Status and PreviousStatus on the lists
-// still served: the statuses a transition to it sets (setKeyStatuses),
-// read back.
+// a replica may still serve, as setKeyStatuses writes them.
 func (p *Provider) statusesSet(ctx context.Context, id string, status statuslist.StatusType, now time.Time) (bool, error) {
 	after := ""
 	for {
@@ -298,10 +297,13 @@ func (p *Provider) statusesSet(ctx context.Context, id string, status statuslist
 		}
 		for _, k := range page {
 			for _, ref := range []statuslist.StatusListRef{k.Status, k.PreviousStatus} {
-				if start, _, ok := p.parseList(ref.URI); !ok || !p.served(start, now) {
+				start, _, ok := p.parseList(ref.URI)
+				if !ok || !p.tracksList(start, now) {
 					continue
 				}
 				switch got, err := p.deps.StatusIndices.Status(ctx, ref.URI, ref.Idx); {
+				case p.alreadyRetired(ctx, ref.URI, start, now, err):
+					continue
 				case err != nil:
 					return false, fmt.Errorf("walletprovider: reading an instance key's status: %w", err)
 				case got != status:

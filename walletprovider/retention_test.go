@@ -181,8 +181,8 @@ func (h *harness) sweep(want int) {
 }
 
 // TestSweepStatusLists: SweepStatusLists deletes every list of the
-// periods before those served, walking back until maxEmptyPeriods
-// periods in a row have none, and leaves the served ones; run again, it
+// periods before the one kept for slower replicas, walking back until
+// maxEmptyPeriods periods in a row have none. Run again, it
 // finds nothing. A key whose index was on a deleted list moves on its
 // next use, and revoking its instance passes the list by.
 func TestSweepStatusLists(t *testing.T) {
@@ -190,29 +190,30 @@ func TestSweepStatusLists(t *testing.T) {
 	ctx := context.Background()
 	in, _ := h.register(kindStrongBox)
 	key := h.newInstanceKey(in.ID, kindStrongBox)
-	for range 3 {
+	for range 4 {
 		h.toNextPeriod()
 	}
 	cur, p := h.periodStart(), int64(h.period()/time.Second)
-	// The key's list is list 0 of the oldest period not served.
-	h.reserveOn(cur-3*p, 1, 2)
+	// The key's list is list 0 of the most recent period safe to retire.
+	h.reserveOn(cur-4*p, 1, 2)
 	// Only an established instance's list: a period's lists aren't all
 	// filled from list 0.
-	h.reserveOn(cur-4*p, establishedList)
-	h.reserveOn(cur-5*p, 0)
-	h.reserveOn(cur-13*p, 0) // after seven empty periods
-	h.reserveOn(cur-22*p, 0) // after eight: not reached
+	h.reserveOn(cur-5*p, establishedList)
+	h.reserveOn(cur-6*p, 0)
+	h.reserveOn(cur-14*p, 0) // after seven empty periods
+	h.reserveOn(cur-23*p, 0) // after eight: not reached
+	h.reserveOn(cur-3*p, 0)  // a slower replica can still serve it
 	h.reserveOn(cur-2*p, 0)  // served
 	h.reserveOn(cur, 0)
 	h.reserveOn(cur+p, 0)
 
 	h.sweep(6)
-	for _, start := range []int64{cur - 3*p, cur - 5*p, cur - 13*p} {
+	for _, start := range []int64{cur - 4*p, cur - 6*p, cur - 14*p} {
 		h.expectReserved(start, 0, 0)
 	}
-	h.expectReserved(cur-3*p, 2, 0)
-	h.expectReserved(cur-4*p, establishedList, 0)
-	for _, start := range []int64{cur - 22*p, cur - 2*p, cur, cur + p} {
+	h.expectReserved(cur-4*p, 2, 0)
+	h.expectReserved(cur-5*p, establishedList, 0)
+	for _, start := range []int64{cur - 23*p, cur - 3*p, cur - 2*p, cur, cur + p} {
 		h.expectReserved(start, 0, 1)
 	}
 	h.sweep(0)
@@ -252,7 +253,7 @@ func TestSweepStatusListsResumes(t *testing.T) {
 		withRetention(c, d)
 		d.StatusIndices = store
 	})
-	start := h.periodStart() - 3*int64(h.period()/time.Second)
+	start := h.periodStart() - 4*int64(h.period()/time.Second)
 	store.uri = listURI(start, 1)
 	h.reserveOn(start, 0, 1, 2)
 	if n, err := h.p.SweepStatusLists(context.Background()); err == nil || n != 1 {

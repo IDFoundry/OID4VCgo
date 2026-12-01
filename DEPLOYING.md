@@ -924,7 +924,11 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
   runs at once are safe): it deletes
   retired periods' list indices and gives instance keys recorded
   before retention existed their `RetainUntil`. `db.Sweep` then
-  deletes keys past it.
+  deletes keys past it. Budget storage for one extra period after a
+  replica stops serving a list. During this period, faster replicas
+  continue recording revocations for slower ones. Synchronize all
+  replica and maintenance clocks and keep their maximum offset plus
+  relying parties’ expiry leeway below one `StatusListPeriod`.
 - [ ] **`Config.InstanceKeyRetention`:** at least as long as an
   issuance may go unused and still be refreshed (90 days by default).
 - [ ] **Evidence verifiers:** Android Key Attestation

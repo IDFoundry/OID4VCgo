@@ -69,14 +69,15 @@ func TestStatusListRotation(t *testing.T) {
 		t.Fatalf("two periods on, status %+v, record %+v; want on %s, previous %+v", ref, twice, listURI(h.periodStart(), establishedList), moved.Status)
 	}
 
-	// Three periods on: nothing names the old indices any more.
+	// Four periods on, every replica can retire the old indices.
+	h.toNextPeriod()
 	h.toNextPeriod()
 	h.toNextPeriod()
 	h.toNextPeriod()
 	ref = walletAttestation()
 	again := h.instanceKey(&key.PublicKey)
 	if ref != again.Status || again.Status.URI != listURI(h.periodStart(), establishedList) || again.PreviousStatus != (statuslist.StatusListRef{}) {
-		t.Fatalf("three periods on, status %+v, record %+v; want on %s, no previous", ref, again, listURI(h.periodStart(), establishedList))
+		t.Fatalf("four periods on, status %+v, record %+v; want on %s, no previous", ref, again, listURI(h.periodStart(), establishedList))
 	}
 
 	// A Key Attestation moves the key too.
@@ -280,6 +281,42 @@ func TestStatusListsServed(t *testing.T) {
 	}
 }
 
+// retireAfterSnapshot completes a retirement between a publisher reading
+// the statuses and checking that its snapshot can still be signed.
+type retireAfterSnapshot struct {
+	statuslist.MemoryIndexStore
+	retire bool
+}
+
+func (s *retireAfterSnapshot) Statuses(ctx context.Context, uri string, size int) ([]uint8, error) {
+	values, err := s.MemoryIndexStore.Statuses(ctx, uri, size)
+	if err != nil || !s.retire {
+		return values, err
+	}
+	return values, s.Delete(ctx, uri)
+}
+
+func TestStatusListsRequireReservationsAtSigning(t *testing.T) {
+	store := &retireAfterSnapshot{}
+	h := newHarness(t, func(_ *walletprovider.Config, deps *walletprovider.Dependencies) {
+		deps.StatusIndices = store
+	})
+	start := h.periodStart()
+	h.reserveOn(start, 0)
+	path := strings.TrimPrefix(listURI(start, 0), statusBase)
+	if code, _ := h.getStatusList(path, statuslist.TokenMediaType); code != http.StatusOK {
+		t.Fatalf("initial status list returned %d", code)
+	}
+	store.retire = true
+	h.clock.advance(walletprovider.DefaultStatusListTTL + time.Second)
+	if code, _ := h.getStatusList(path, statuslist.TokenMediaType); code != http.StatusInternalServerError {
+		t.Fatalf("signing a retired snapshot returned %d, want 500", code)
+	}
+	if code, _ := h.getStatusList(path, statuslist.TokenMediaType); code != http.StatusNotFound {
+		t.Fatalf("looking up the retired list returned %d, want 404", code)
+	}
+}
+
 // countingIndices counts Reserved calls.
 type countingIndices struct {
 	statuslist.MemoryIndexStore
@@ -323,13 +360,13 @@ func TestStatusListsEmptyCached(t *testing.T) {
 	in, _ := h.register(kindStrongBox)
 	h.newInstanceKey(in.ID, kindStrongBox)
 	before := idx.calls()
-	get(0, http.StatusOK, before+1)
+	get(0, http.StatusOK, before+2) // handler lookup and signing snapshot
 
-	get(1, http.StatusNotFound, before+2)
+	get(1, http.StatusNotFound, before+3)
 	h.reserveOn(start, 1)
-	get(1, http.StatusNotFound, before+2)
+	get(1, http.StatusNotFound, before+3)
 	h.clock.advance(time.Second)
-	get(1, http.StatusOK, before+3)
+	get(1, http.StatusOK, before+5)
 }
 
 // TestStatusListsMountedAtBaseURI: StatusLists mounted as the example

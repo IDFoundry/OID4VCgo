@@ -556,10 +556,10 @@ changes whether *every* bullet below is `(done)`.
     least three periods, 90 days by default), after which the store
     may delete it (sqlstore's `Sweep` does): a key used again after
     that is a new key, needing evidence. `Provider.SweepStatusLists`
-    deletes the lists of the periods no longer served through
-    `statuslist.IndexStore.Delete`, walking back until eight periods
-    in a row have none, a period's last list first so a failed sweep
-    is finished by the next. A record naming a deleted list is fine:
+    keeps the oldest period a slower replica may still serve, then
+    deletes retired lists through `statuslist.IndexStore.Delete`.
+    It walks back until eight consecutive periods are empty. A later
+    sweep finishes any interrupted deletion. A record naming a deleted list is fine:
     the list isn't served, so status changes pass it by and the key
     moves on its next use. The same sweep gives a key recorded before
     retention the `RetainUntil` its last use would have set, when the

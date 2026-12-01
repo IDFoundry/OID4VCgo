@@ -40,8 +40,8 @@ type InstanceKey struct {
 
 	// Status is the key's index on one of the provider's status lists,
 	// the one attestations name, and PreviousStatus the one it had
-	// before it last moved to a later period's lists, kept while that
-	// list is served, as attestations may still name it, or the zero
+	// before it last moved to a later period's lists, kept while a
+	// replica may still serve that list, or the zero
 	// StatusListRef.
 	Status         statuslist.StatusListRef
 	PreviousStatus statuslist.StatusListRef
@@ -66,7 +66,9 @@ type InstanceKey struct {
 
 	// RetainUntil is when the store may delete the record: the start of
 	// Status's period plus Config.InstanceKeyRetention, set each time
-	// the provider records or moves the key. By then no live
+	// the provider records or moves the key. A renewal that keeps an
+	// earlier index extends a short retention from the renewal's period
+	// so every replica can still revoke the attestation. By then no live
 	// attestation names the key, nor will, but a later request for it
 	// finds it unknown. Zero, as in a record from before retention,
 	// keeps it until it moves, or until Provider.SweepStatusLists gives
