@@ -164,6 +164,7 @@ func (b *productionBackend) authorizationServer(srvCfg *server.Config, deps *ser
 	}
 	deps.Clients, deps.ClientKeys = b.asDB.Clients(), clientKeys
 	deps.Transactions, deps.Grants = b.asDB.Transactions(), b.asDB.BatchingGrants()
+	deps.PushedRequestLookup = b.asDB.PushedRequestLookup()
 	deps.Replay, deps.Revocation = b.asDB.Replay(), b.asDB.BatchingRevocation()
 	deps.Keys, deps.AccessTokens = b.signingKeys, accessTokens
 	deps.Audit = auditLog{}
