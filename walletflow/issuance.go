@@ -481,12 +481,12 @@ func (s *Issuance) CompleteAuthorization(ctx context.Context, redirect string) e
 			s.step = stepClosed
 			return err
 		}
-		s.resource = s.client.ProtectedResource(r.Tokens)
-		s.accessToken = r.Tokens.AccessToken
 		if s.identifiers, err = credentialIdentifiers(r.Tokens.AuthorizationDetails); err != nil {
 			s.step = stepClosed
 			return fmt.Errorf("walletflow: token response: %w", err)
 		}
+		s.resource = s.client.ProtectedResource(r.Tokens)
+		s.accessToken = r.Tokens.AccessToken
 		if r.Tokens.HasRefreshToken {
 			s.refreshToken = r.Tokens.RefreshToken
 		}
@@ -571,9 +571,12 @@ func (s *Issuance) RedeemPreAuthorizedCode(ctx context.Context, txCode string) e
 	if s.tokenType, err = s.w.tokenType(token.TokenType); err != nil {
 		return err
 	}
+	if s.identifiers, err = identifiersByConfiguration(token.AuthorizationDetails); err != nil {
+		s.step = stepClosed
+		return fmt.Errorf("walletflow: token response: %w", err)
+	}
 	s.resource = s.w.resourceClient(token.AccessToken, s.tokenType, s.dpopKey)
 	s.accessToken = token.AccessToken
-	s.identifiers = identifiersByConfiguration(token.AuthorizationDetails)
 	if s.w.cfg.RequestRefresh {
 		// An Authorization Server may issue a refresh token for this
 		// grant too: there's no scope to ask for one with, so it's the
@@ -796,7 +799,7 @@ func credentialIdentifiers(raw json.RawMessage) (map[string][]string, error) {
 	if err := strictjson.Unmarshal(raw, &details); err != nil {
 		return nil, fmt.Errorf("authorization_details: %w", err)
 	}
-	return identifiersByConfiguration(details), nil
+	return identifiersByConfiguration(details)
 }
 
 // identifiersByConfiguration maps each configuration an
@@ -804,7 +807,7 @@ func credentialIdentifiers(raw json.RawMessage) (map[string][]string, error) {
 // credential_identifiers it granted (OpenID4VCI 1.0 §6.2). Details of
 // any other type are ignored, as are unrecognized fields (§6.2: the
 // Wallet MUST ignore them).
-func identifiersByConfiguration(details []oid4vci.AuthorizationDetail) map[string][]string {
+func identifiersByConfiguration(details []oid4vci.AuthorizationDetail) (map[string][]string, error) {
 	var ids map[string][]string
 	total := 0
 	for _, d := range details {
@@ -818,31 +821,31 @@ func identifiersByConfiguration(details []oid4vci.AuthorizationDetail) map[strin
 			// Each is a Credential Request, with its own nonce, holder
 			// keys and key attestation: an offer, which anyone can make,
 			// mustn't make the wallet generate keys without bound.
-			if id == "" || slices.Contains(ids[d.CredentialConfigurationID], id) ||
-				len(ids[d.CredentialConfigurationID]) >= maxIdentifiersPerConfiguration || total >= maxIdentifiers {
+			if id == "" || slices.Contains(ids[d.CredentialConfigurationID], id) {
 				continue
+			}
+			if len(ids[d.CredentialConfigurationID]) == maxIdentifiersPerConfiguration {
+				return nil, fmt.Errorf("authorization_details: more than %d credential identifiers for one configuration", maxIdentifiersPerConfiguration)
+			}
+			if total == MaxCredentialRequests {
+				return nil, fmt.Errorf("authorization_details: more than %d credential identifiers in total", MaxCredentialRequests)
 			}
 			ids[d.CredentialConfigurationID] = append(ids[d.CredentialConfigurationID], id)
 			total++
 		}
 	}
-	return ids
+	return ids, nil
 }
 
-// maxIdentifiersPerConfiguration and maxIdentifiers bound the
-// credential_identifiers an issuance requests: a household's datasets
-// fit, a flood doesn't. The rest are not requested.
-const (
-	maxIdentifiersPerConfiguration = 16
-	maxIdentifiers                 = 32
-)
+// maxIdentifiersPerConfiguration bounds the distinct datasets granted for one configuration.
+const maxIdentifiersPerConfiguration = 16
 
 // MaxCredentialRequests is the most Credential Requests one issuance
 // makes, each with its own nonce, holder keys and key attestation: an
 // offer, which anyone can make, mustn't make the wallet generate keys
 // without bound. An offer naming more credentials is refused, and so
 // is an issuance whose token grants more credential_identifiers than
-// fit, before requesting any.
+// fit (16 distinct identifiers per configuration, 32 in total), before requesting any.
 const MaxCredentialRequests = 32
 
 // maxConsecutiveRefusals is how many Credential Requests in a row an

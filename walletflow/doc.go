@@ -6,6 +6,9 @@
 // fapigo/client step by step so an app can stop at each point that needs
 // the holder: to show an offer, open the issuer's authorization page,
 // ask for a PIN, or choose what to disclose.
+// An issuance accepts at most 16 distinct credential identifiers per
+// configuration and 32 in total. An oversized grant is refused before
+// the wallet requests any credentials.
 //
 // The app supplies the platform: a KeyStore whose keys never leave it
 // (secure hardware on a phone: walletflow only asks a Key to sign a
