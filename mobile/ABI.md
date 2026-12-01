@@ -1147,10 +1147,14 @@ Steps, in order: `Offer`; then `BeginAuthorization` and
 |---|---|
 | `Offer()` | `{"credential_issuer", "issuer_name", "issuer_logo", "grant", "tx_code": {"input_mode", "length", "description"}, "credentials": [{"configuration_id", "format", "vct", "doctype", "name", "description", "logo", "background_color", "text_color"}]}`, with display metadata as in a summary |
 | `BeginAuthorization(op)` | the authorization URL, to open in `ASWebAuthenticationSession` (iOS) or an Auth Tab, falling back to a Custom Tab (Android) |
-| `CompleteAuthorization(op, redirect)` | the redirect back to `redirect_uri`, whole or just its query. It's used up whatever happens: after a failure, start again with `BeginAuthorization` |
+| `CompleteAuthorization(op, redirect)` | the redirect back to `redirect_uri`, whole or just its query. After a failed token exchange, start again with `BeginAuthorization`. An oversized token response ends this issuance as described below |
 | `RedeemPreAuthorizedCode(op, txCode)` | the PIN, `""` if `tx_code` is absent; a wrong one is `protocol` and can be retried |
 | `RequestCredentials(op)` | `{"credentials": [summary], "deferred": [pending], "failed": [{"configuration_id", "code", "detail"}]}`. A failed one was refused for good, or failed the wallet's checks, and doesn't hold up the rest; only when nothing was obtained is a refusal an error |
 | `Close()` | deletes the issuance's instance key, and its DPoP key unless a pending deferred credential still polls with it |
+
+Both grant flows accept at most 16 distinct credential identifiers per configuration
+and 32 in total. An oversized token response ends the issuance before any
+credential request. Start a new issuance with a smaller grant.
 
 A **pending** deferred credential is `{"id", "credential_issuer",
 "configuration_id", "interval_seconds", "deferred_at",

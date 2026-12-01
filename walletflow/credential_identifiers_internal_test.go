@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/idfoundry/oid4vcgo"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/idfoundry/oid4vcgo"
 )
 
 // A Token Response's credential_identifiers are kept per configuration,
@@ -165,22 +166,28 @@ func TestRefreshIdentifier(t *testing.T) {
 // and only up to a bound, per configuration and in all: each is a
 // request with its own holder keys and key attestation.
 func TestIdentifiersByConfiguration_Bounded(t *testing.T) {
-	many := func(prefix string, n int) []string {
-		var out []string
-		for i := range n {
-			out = append(out, fmt.Sprintf("%s-%d", prefix, i))
-		}
-		return out
-	}
 	detail := func(config string, ids ...string) oid4vci.AuthorizationDetail {
 		return oid4vci.AuthorizationDetail{Type: oid4vci.AuthorizationDetailsTypeOpenIDCredential, CredentialConfigurationID: config, CredentialIdentifiers: ids}
 	}
-	ids := identifiersByConfiguration([]oid4vci.AuthorizationDetail{detail("pid", "a", "a", "b", "")})
-	if !slices.Equal(ids["pid"], []string{"a", "b"}) {
-		t.Errorf("duplicates and empties: %v", ids["pid"])
+	pid, mdl := numbered("p", 16), numbered("m", 16)
+	atLimit := []oid4vci.AuthorizationDetail{detail("pid", pid...), detail("mdl", mdl...), detail("pid", pid[0], "")}
+	got, err := identifiersByConfiguration(atLimit)
+	if err != nil || !slices.Equal(got["pid"], pid) || !slices.Equal(got["mdl"], mdl) {
+		t.Fatalf("grant at both limits = %v, %v", got, err)
 	}
-	ids = identifiersByConfiguration([]oid4vci.AuthorizationDetail{detail("pid", many("p", 1000)...), detail("mdl", many("m", 1000)...), detail("x", many("x", 10)...)})
-	if len(ids["pid"]) != maxIdentifiersPerConfiguration || len(ids["mdl"]) != maxIdentifiersPerConfiguration || len(ids["x"]) != 0 {
-		t.Errorf("per configuration %d, %d, then %d; want %d, %d and none past %d in all", len(ids["pid"]), len(ids["mdl"]), len(ids["x"]), maxIdentifiersPerConfiguration, maxIdentifiersPerConfiguration, maxIdentifiers)
+	for _, tc := range []struct {
+		name  string
+		grant []oid4vci.AuthorizationDetail
+		want  string
+	}{
+		{"per configuration", []oid4vci.AuthorizationDetail{detail("pid", pid...), detail("pid", "one-more")}, "16 credential identifiers for one configuration"},
+		{"total", append(atLimit, detail("third", "one-more")), "32 credential identifiers in total"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := identifiersByConfiguration(tc.grant)
+			if got != nil || err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("oversized grant = %v, %v, want no identifiers and %q", got, err, tc.want)
+			}
+		})
 	}
 }
