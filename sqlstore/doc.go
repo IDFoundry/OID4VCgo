@@ -292,7 +292,9 @@
 // Migrate with the tenant’s SealContext on a direct connection to enroll its
 // marker. BindRecords authenticates the marker in every batch. CheckRecords
 // reports per-table counts of unreadable or unbound records, including wallet
-// keys. Reconcile these counts before disabling ReadWithoutSealContext.
+// keys. A tenant administrator can use CheckRecordIDs to look up the rows
+// behind these counts. Reconcile them before disabling ReadWithoutSealContext,
+// which closes the binding window.
 // To change the key, use
 // fapigo/sqlstore's RotatingSealer, which takes this package's Sealer:
 // it seals with the first sealer it's given and opens with any. Under

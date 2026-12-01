@@ -99,12 +99,19 @@ each, not a deployment template" says what it does differently.
      tenant's rows. Quarantine disputed rows outside the migration set,
      or defer that tenant's migration until ownership is established.
   3. On the verified tenant connection, run `db.Migrate(ctx)` with the tenant’s
-     `SealContext` to enroll its sealed marker. Run `db.BindRecords(ctx)` and
-     then `db.CheckRecords(ctx)` on a direct connection. Investigate any
-     `ErrRecordFormat` or nonzero unreadable count. Verify the migrated
+     `SealContext` to enroll its sealed marker. With `ReadWithoutSealContext`
+     enabled, run `db.BindRecords(ctx)` on that direct connection. Repeat the
+     pass after the last legacy writer stops. Run `db.CheckRecords(ctx)`.
+     Tenant administrators can use `db.CheckRecordIDs(ctx, visit)` to identify
+     rows behind a nonzero count and compare their IDs to the independent
+     inventory. Keep the IDs in restricted recovery records. Verify the migrated
      records against the inventory using a store handle with the tenant's
      context and `ReadWithoutSealContext` disabled. Then disable the
      fallback on all replicas.
+
+  Earlier backups still hold records in the old format. Investigate any
+  newly observed legacy row after the migration against the inventory before
+  opening another migration window.
 
   A tenant sealed in its context from the first write already has bound records.
   sqlstore's doc ("Secrets at rest") has the details.

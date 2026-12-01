@@ -62,9 +62,9 @@ func checkTenantSchemas(t *testing.T, raw *sql.DB) {
 	t.Helper()
 	ctx := t.Context()
 	sealer := testSealer(t)
-	open := func(schema, tenant string) *sqlstore.DB {
+	open := func(schema, tenant string, migrating bool) *sqlstore.DB {
 		t.Helper()
-		d, err := sqlstore.New(raw, sqlstore.Postgres, sqlstore.Options{Schema: schema, Sealer: sealer, SealContext: tenant})
+		d, err := sqlstore.New(raw, sqlstore.Postgres, sqlstore.Options{Schema: schema, Sealer: sealer, SealContext: tenant, ReadWithoutSealContext: migrating})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -76,7 +76,7 @@ func checkTenantSchemas(t *testing.T, raw *sql.DB) {
 		if _, err := postgres.ExecContext(ctx, "CREATE SCHEMA "+schema); err != nil {
 			t.Fatal(err)
 		}
-		before := open(schema, "")
+		before := open(schema, "", false)
 		// Upgrade existing tables, triggers and legacy records.
 		if err := sqlstore.MigrateTo(ctx, before, 14); err != nil {
 			t.Fatal(err)
@@ -84,7 +84,7 @@ func checkTenantSchemas(t *testing.T, raw *sql.DB) {
 		if err := before.Notifications().Issue(ctx, "same-id", issuer.NotificationRecord{Owner: schema}); err != nil {
 			t.Fatal(err)
 		}
-		bound := open(schema, "tenant-"+schema)
+		bound := open(schema, "tenant-"+schema, true)
 		if err := bound.Migrate(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -93,11 +93,10 @@ func checkTenantSchemas(t *testing.T, raw *sql.DB) {
 		}
 		stores = append(stores, bound)
 	}
-	a, b := stores[0], stores[1]
-	if err := open(postgresRun+"missing", "").Migrate(ctx); err == nil {
+	if err := open(postgresRun+"missing", "", false).Migrate(ctx); err == nil {
 		t.Fatal("Migrate accepted an absent tenant schema")
 	}
-	mismatched := open(schemas[1], "tenant-"+schemas[0])
+	mismatched := open(schemas[1], "tenant-"+schemas[0], true)
 	if n, err := mismatched.BindRecords(ctx); n != 0 || !errors.Is(err, sqlstore.ErrRecordFormat) {
 		t.Fatalf("mismatched tenant marker: %d, %v", n, err)
 	}
@@ -112,7 +111,9 @@ func checkTenantSchemas(t *testing.T, raw *sql.DB) {
 		if n, err := d.BindRecords(ctx); err != nil || n != 1 {
 			t.Fatalf("%s binding: %d, %v", schemas[i], n, err)
 		}
+		stores[i] = open(schemas[i], "tenant-"+schemas[i], false)
 	}
+	a, b := stores[0], stores[1]
 	for i, d := range stores {
 		got, err := d.Notifications().Get(ctx, "same-id")
 		if err != nil || got.Owner != schemas[i] {

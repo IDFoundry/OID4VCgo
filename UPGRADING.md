@@ -22,6 +22,15 @@ Callers can make this change before upgrading. A new production offer
 with both fields empty fails at creation. Previously issued offers
 continue to redeem according to their original terms.
 
+## SQL store after v0.21.1
+
+Set `Options.ReadWithoutSealContext` on the administrator's handle during a
+verified tenant migration before calling `BindRecords`. The method now returns
+an error on a handle with the fallback disabled, even when every row is already
+bound. Use `CheckRecords` for a read-only integrity check after the migration.
+Use `CheckRecordIDs` to compare affected IDs against the tenant's restricted
+inventory. Existing sealed data and the tenant marker use the same format.
+
 ## Credential Issuer after v0.93.0
 
 By-reference offers now use a digest as their store key. For pre-authorized

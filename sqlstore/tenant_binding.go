@@ -82,6 +82,21 @@ func (d *DB) readMarker(ctx context.Context, q querier, schema string) ([]byte, 
 // It checks wallet holder keys as well as credentials. It authenticates the
 // tenant marker, reads one consistent snapshot, and makes no changes.
 func (d *DB) CheckRecords(ctx context.Context) (map[string]int64, error) {
+	return d.CheckRecordIDs(ctx, nil)
+}
+
+// CheckRecordIDs performs CheckRecords and calls visit once for each row
+// counted, with its store table and record ID. A nil visit collects only
+// counts. It streams the IDs within the same read-only snapshot. An error
+// from visit stops the scan and is returned to the caller. A callback may
+// have received some IDs before an error occurs.
+//
+// Use it on an authorized tenant administrator's connection. IDs can
+// identify a holder or contain a protocol handle. Keep them with the
+// tenant's restricted recovery inventory. The check cannot establish the
+// owner of an unreadable record. Keep the callback short and avoid querying
+// the same connection pool from within it.
+func (d *DB) CheckRecordIDs(ctx context.Context, visit func(table, id string) error) (map[string]int64, error) {
 	if d.sealContext == "" {
 		return nil, errors.New("sqlstore: check records: the DB has no SealContext")
 	}
@@ -103,7 +118,7 @@ func (d *DB) CheckRecords(ctx context.Context) (map[string]int64, error) {
 	}
 	counts := make(map[string]int64, len(sealedTables))
 	for _, table := range sealedTables {
-		n, err := d.checkTableRecords(ctx, tx, schema, table)
+		n, err := d.checkTableRecords(ctx, tx, schema, table, visit)
 		if err != nil {
 			return nil, fmt.Errorf("sqlstore: check records in %s: %w", table, err)
 		}
@@ -115,7 +130,7 @@ func (d *DB) CheckRecords(ctx context.Context) (map[string]int64, error) {
 	return counts, nil
 }
 
-func (d *DB) checkTableRecords(ctx context.Context, q querier, schema, table string) (int64, error) {
+func (d *DB) checkTableRecords(ctx context.Context, q querier, schema, table string, visit func(table, id string) error) (int64, error) {
 	rows, err := q.QueryContext(ctx, "SELECT id, record FROM "+tableName(schema, table))
 	if err != nil {
 		return 0, err
@@ -128,12 +143,16 @@ func (d *DB) checkTableRecords(ctx context.Context, q querier, schema, table str
 		if err := rows.Scan(&id, &stored); err != nil {
 			return 0, err
 		}
-		if len(stored) == 0 || stored[0] != recordSealedInContext {
-			unreadable++
-			continue
+		if len(stored) > 0 && stored[0] == recordSealedInContext {
+			if _, err := d.sealer.Open(stored[1:], recordAD(d.sealContext, table, id)); err == nil {
+				continue
+			}
 		}
-		if _, err := d.sealer.Open(stored[1:], recordAD(d.sealContext, table, id)); err != nil {
-			unreadable++
+		unreadable++
+		if visit != nil {
+			if err := visit(table, id); err != nil {
+				return 0, err
+			}
 		}
 	}
 	return unreadable, rows.Err()
