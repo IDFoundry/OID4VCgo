@@ -19,7 +19,7 @@ import (
 )
 
 // EKU is the extended key usage of an mdoc reader authentication
-// certificate (ISO/IEC 18013-5 Annex B.1.7: 1.0.18013.5.1.6).
+// certificate (OID 1.0.18013.5.1.6, ISO/IEC 18013-5:2021 Annex B.1.7).
 var EKU = certchain.ReaderAuthenticationEKU
 
 // RequireEKU is a Trust.LeafPolicy refusing a reader certificate

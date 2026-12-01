@@ -98,10 +98,9 @@ type VerifyOptions struct {
 	// be; zero means a minute.
 	MaxClockSkew time.Duration
 
-	// RequireExp refuses a token without exp. draft-14 leaves exp
-	// optional; ISO/IEC 18013-5 §12.3.6.3 has it present in an mdoc's
-	// revocation list ("The exp claim shall be present").
-	// Checker.Check sets it for the CWT form.
+	// RequireExp makes the exp claim mandatory. Checker.Check enables it for
+	// CWT revocation lists under ISO/IEC 18013-5 2nd-ed CD §12.3.6.3.
+	// Token Status List draft-14 otherwise leaves exp optional.
 	RequireExp bool
 
 	// X5ChainProtectedOnly has CheckCWTX5Chain read the signer's

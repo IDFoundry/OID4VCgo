@@ -36,6 +36,9 @@ fact.
   `identifierlist`), and interoperability with an independent
   implementation (Multipaz; Safari for `org-iso-mdoc`). Say in the PR
   which of these a change was checked against.
+- Describe ISO/IEC requirements in your own words and cite the edition
+  and clause. Check source comments as well as documentation for quoted
+  standards text before opening a PR.
 - A change that depends on FAPIgo behavior belonging to `server`/`client`/
   `keys`/`storage` (not this repo) — most notably Wallet Attestation client
   authentication — belongs in FAPIgo itself; see ARCHITECTURE.md for the

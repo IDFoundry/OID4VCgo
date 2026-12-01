@@ -13,7 +13,7 @@ import "time"
 // day, every mdoc issued on one UTC day carries the same three values.
 //
 // The rounded signed time can be up to a day before now, and ISO/IEC
-// 18013-5 §9.3.1 has it fall within the Document Signer certificate's
+// 18013-5:2021 §9.3.1 has it fall within the Document Signer certificate's
 // validity, so that certificate's NotBefore must not be after the
 // start of the day it signs on: issue it backdated by more than a day
 // (internal/conformancecert's mdocCertificateBackdate does, by 25
