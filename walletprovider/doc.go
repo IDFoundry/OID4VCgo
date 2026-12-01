@@ -192,8 +192,8 @@
 // the start of the period it was last used in (InstanceKey.RetainUntil),
 // and then the InstanceKeyStore may delete it, as sqlstore's DB.Sweep
 // does: a key used again after that needs evidence, as a new one does.
-// Provider.SweepStatusLists deletes the lists of the periods no longer
-// served; run it periodically. It also gives the instance keys recorded
+// Provider.SweepStatusLists keeps one extra period for slower replicas,
+// then retires the lists. Run it periodically. It also gives keys recorded
 // before retention a RetainUntil, when the InstanceKeyStore can list
 // them (UnretainedInstanceKeyLister, as sqlstore's can). The single
 // list of v0.67.0 and before, at the old Config.StatusListURI, is no

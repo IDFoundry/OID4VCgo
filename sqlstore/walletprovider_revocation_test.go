@@ -44,7 +44,7 @@ func newRevocationFleet(t *testing.T) *revocationFleet {
 		}},
 	}
 	f.deps = walletprovider.Dependencies{
-		Signer: signer, Chain: []*x509.Certificate{cert}, Clock: func() time.Time { return f.now }, Random: rand.Reader,
+		Signer: signer, Chain: []*x509.Certificate{cert}, Random: rand.Reader,
 		Evidence: []walletprovider.EvidenceVerifier{walletprovidertest.FakeVerifier{Result: walletprovider.VerifiedEvidence{AppID: "wallet.test", AppVersion: 7}}},
 	}
 	return f
@@ -61,6 +61,7 @@ func (f *revocationFleet) start(t *testing.T, db *sqlstore.DB) *walletprovider.P
 
 func (f *revocationFleet) stores(db *sqlstore.DB) walletprovider.Dependencies {
 	d := f.deps
+	d.Clock = func() time.Time { return f.now }
 	d.Instances, d.InstanceKeys, d.Challenges = db.WalletProviderInstances(), db.WalletProviderInstanceKeys(), db.WalletProviderChallenges()
 	d.StatusIndices, d.StatusListTokens = db.StatusIndices(), db.StatusListTokens()
 	return d
@@ -104,7 +105,7 @@ func (f *revocationFleet) checkPublishedStatus(t *testing.T, p *walletprovider.P
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status list GET %d", rec.Code)
 	}
-	got, _, err := statuslist.Check(rec.Body.String(), f.deps.Signer.Public(), oid4vci.ES256, ref, statuslist.VerifyOptions{Now: f.deps.Clock})
+	got, _, err := statuslist.Check(rec.Body.String(), f.deps.Signer.Public(), oid4vci.ES256, ref, statuslist.VerifyOptions{Now: func() time.Time { return f.now }})
 	if err != nil || got != want {
 		t.Fatalf("signed status %d, want %d: %v", got, want, err)
 	}
@@ -146,7 +147,7 @@ func TestProviderRevocationSurvivesReplicaRestartAndSweep(t *testing.T) {
 		}
 		f.checkPublishedStatus(t, second, ref, statuslist.StatusInvalid)
 		period := int64(f.cfg.StatusListPeriod / time.Second)
-		retired := fmt.Sprintf("%s/%d/0", f.cfg.StatusListBaseURI, (f.now.Unix()/period-3)*period)
+		retired := fmt.Sprintf("%s/%d/0", f.cfg.StatusListBaseURI, (f.now.Unix()/period-4)*period)
 		if err := two.StatusIndices().Reserve(ctx, retired, 0); err != nil {
 			t.Fatal(err)
 		}
@@ -204,6 +205,55 @@ func TestProviderRevocationRulesMatchVerifiedEvidence(t *testing.T) {
 					}
 				}
 			}
+		}
+	})
+}
+
+func TestProviderStatusListRetirementAcrossReplicas(t *testing.T) {
+	forEachDialect(t, func(t *testing.T, e *env) {
+		ctx := t.Context()
+		open := e.storage()
+		writer, reader := open(), open()
+		fast := newRevocationFleet(t)
+		fast.cfg.StatusListPeriod = walletprovider.DefaultKeyAttestationTTL
+		period := fast.cfg.StatusListPeriod
+		boundary := fast.now.Truncate(period).Add(period)
+		fast.now = boundary.Add(time.Second)
+		slow := *fast
+		slow.now = boundary.Add(-time.Second)
+		sweeper, server := fast.start(t, writer), slow.start(t, reader)
+		ref := statuslist.StatusListRef{URI: fmt.Sprintf("%s/%d/0", fast.cfg.StatusListBaseURI, boundary.Add(-3*period).Unix()), Idx: 1}
+		indices := writer.StatusIndices()
+		if err := indices.Reserve(ctx, ref.URI, ref.Idx); err != nil {
+			t.Fatal(err)
+		}
+		if err := indices.SetStatus(ctx, ref.URI, ref.Idx, statuslist.StatusInvalid); err != nil {
+			t.Fatal(err)
+		}
+		slow.checkPublishedStatus(t, server, ref, statuslist.StatusInvalid)
+		if n, err := sweeper.SweepStatusLists(ctx); err != nil || n != 0 {
+			t.Fatalf("sweep while the other replica serves the list = %d, %v", n, err)
+		}
+		slow.checkPublishedStatus(t, server, ref, statuslist.StatusInvalid)
+
+		fast.now = fast.now.Add(period)
+		if n, err := sweeper.SweepStatusLists(ctx); err != nil || n != 1 {
+			t.Fatalf("sweep after the retention margin = %d, %v", n, err)
+		}
+		// A previously active replica returning with its old cache must
+		// see the retirement before serving or regenerating a token.
+		path := strings.TrimPrefix(ref.URI, fast.cfg.StatusListBaseURI)
+		for _, media := range []string{statuslist.TokenMediaType, statuslist.CWTTokenMediaType} {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Header.Set("Accept", media)
+			rec := httptest.NewRecorder()
+			server.StatusLists().ServeHTTP(rec, req)
+			if rec.Code != http.StatusNotFound {
+				t.Errorf("retired list (%s) = %d, want 404", media, rec.Code)
+			}
+		}
+		if _, ok, err := reader.StatusListTokens().Token(ctx, ref.URI, statuslist.FormJWT); err != nil || ok {
+			t.Fatalf("stored token after retirement = %t, %v", ok, err)
 		}
 	})
 }

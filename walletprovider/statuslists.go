@@ -105,14 +105,34 @@ func (p *Provider) list(startText, nText string) (int64, int, bool) {
 	return start, n, true
 }
 
-// served reports whether the lists of the period starting at start are
-// served at now. A live attestation names the current period's list or
-// the previous one's, since it outlives its period by less than
-// another; one period more each way allows for the clocks of the
-// processes serving the provider to disagree.
+// served reports whether this replica serves the period starting at start.
+// A renewal during a full period can keep the preceding period's index,
+// so a live attestation may name either of the two preceding periods.
+// A replica whose clock is ahead can already be using the next period.
 func (p *Provider) served(start int64, now time.Time) bool {
 	cur := p.periodStart(now)
 	return start >= cur-2*p.period() && start <= cur+p.period()
+}
+
+// oldestTrackedPeriod includes the oldest list a replica one period behind
+// can still serve. Revocations must reach it before it can be swept.
+func (p *Provider) oldestTrackedPeriod(now time.Time) int64 {
+	return p.periodStart(now) - 3*p.period()
+}
+
+func (p *Provider) tracksList(start int64, now time.Time) bool {
+	return p.served(start, now) || start == p.oldestTrackedPeriod(now)
+}
+
+// alreadyRetired handles the extra period during a rolling upgrade. An
+// older sweeper may have removed the whole list. A missing index in a
+// list that still has reservations remains a store error.
+func (p *Provider) alreadyRetired(ctx context.Context, uri string, start int64, now time.Time, err error) bool {
+	if start != p.oldestTrackedPeriod(now) || !errors.Is(err, statuslist.ErrIndexNotReserved) {
+		return false
+	}
+	n, err := p.deps.StatusIndices.Reserved(ctx, uri)
+	return err == nil && n == 0
 }
 
 // allocateStatus reserves an index on a list of the period now is in
@@ -393,8 +413,8 @@ func (l *statusLists) filledBefore(start int64, from, n int) {
 // moving it there first if it's on an earlier period's list or on no
 // period's (a record from before lists had periods): a fresh index, the
 // old Status kept as PreviousStatus while an attestation naming it may
-// be live, that is, while its list is served, and a RetainUntil from
-// the current period's start. Should the current period's lists be
+// be live on any replica, and a RetainUntil from the current period's
+// start. Should the current period's lists be
 // full, a key on the previous period's list keeps its index there,
 // unmoved, even once the instance has used up its quota, which keeping
 // it takes none of: that list is served until every attestation naming
@@ -430,20 +450,27 @@ func (p *Provider) inCurrentPeriod(ctx context.Context, ik InstanceKey, now time
 		// keeping the previous period's index takes none of it.
 		err = p.quotaOrListsFull(ctx, ik.InstanceID, cur, err)
 	}
-	switch {
-	case errors.Is(err, statuslist.ErrListsFull) && p.onPreviousPeriod(ik.Status, cur):
+	keep := errors.Is(err, statuslist.ErrListsFull) && p.onPreviousPeriod(ik.Status, cur)
+	if keep {
 		p.logger().LogAttrs(context.WithoutCancel(ctx), slog.LevelWarn,
 			"walletprovider: the current period's status lists are full: a recorded instance key keeps its previous period's index",
 			slog.String("instance", ik.InstanceID), slog.String("list", ik.Status.URI))
-		return ik, nil
-	case err != nil:
+	} else if err != nil {
 		return InstanceKey{}, err
 	}
 	for range maxUpdateAttempts {
+		// A renewal on the previous period's index needs its key until
+		// every replica can retire the list. Most keys already live longer.
+		if keep && !ik.RetainUntil.Before(time.Unix(cur+3*p.period(), 0)) {
+			return ik, nil
+		}
 		moved := ik
-		moved.Status, moved.PreviousStatus, moved.RetainUntil = ref, statuslist.StatusListRef{}, p.retainUntil(cur)
-		if start, _, ok := p.parseList(ik.Status.URI); ok && p.served(start, now) {
-			moved.PreviousStatus = ik.Status
+		moved.RetainUntil = p.retainUntil(cur)
+		if !keep {
+			moved.Status, moved.PreviousStatus = ref, statuslist.StatusListRef{}
+			if start, _, ok := p.parseList(ik.Status.URI); ok && p.tracksList(start, now) {
+				moved.PreviousStatus = ik.Status
+			}
 		}
 		// A record swept meanwhile (InstanceKeyRetention) is refused as
 		// a key never recorded is.
@@ -514,14 +541,16 @@ func (p *Provider) onPreviousPeriod(ref statuslist.StatusListRef, cur int64) boo
 	return ok && start == cur-p.period()
 }
 
-// setStatus sets the status at ref, if its list is served: no live
-// attestation names another.
+// setStatus updates any list that this or a slower replica may still serve.
 func (p *Provider) setStatus(ctx context.Context, ref statuslist.StatusListRef, status statuslist.StatusType, now time.Time) error {
 	start, _, ok := p.parseList(ref.URI)
-	if !ok || !p.served(start, now) {
+	if !ok || !p.tracksList(start, now) {
 		return nil
 	}
 	if err := p.allocator(start, 0, MaxStatusListsPerPeriod).SetStatus(ctx, ref, status); err != nil {
+		if p.alreadyRetired(ctx, ref.URI, start, now, err) {
+			return nil
+		}
 		return fmt.Errorf("walletprovider: setting an instance key's status to %v: %w", status, err)
 	}
 	p.lists.invalidate(ref.URI)
@@ -541,7 +570,8 @@ const maxEmptyPeriods = 8
 // they do every list no longer served. Without it, every list of every
 // period stays in the IndexStore for good.
 //
-// It walks back from the period before the oldest one served, and
+// It keeps one period beyond the oldest one served locally for replicas
+// whose clocks lag. It walks back from the period before that, and
 // stops after maxEmptyPeriods periods in a row with no list, counting
 // the reserved indices of each of a period's lists. Run it periodically — daily, say — from
 // any instance; it's safe to run from several at once, or again after
@@ -563,9 +593,7 @@ func (p *Provider) SweepStatusLists(ctx context.Context) (int, error) {
 	}
 	period := p.period()
 	deleted, empty := 0, 0
-	// The oldest period served starts two periods before the current
-	// one (served).
-	for start := p.periodStart(p.now()) - 3*period; empty < maxEmptyPeriods; start -= period {
+	for start := p.oldestTrackedPeriod(p.now()) - period; empty < maxEmptyPeriods; start -= period {
 		n, err := p.deleteLists(ctx, start)
 		deleted += n
 		switch {
@@ -676,9 +704,6 @@ func (p *Provider) publisher(ctx context.Context, startText, nText string) (*sta
 		return nil, false, nil
 	}
 	uri := p.listURI(start, n)
-	if pub := p.lists.get(uri); pub != nil {
-		return pub, true, nil
-	}
 	if p.lists.knownEmpty(uri, now) {
 		return nil, false, nil
 	}
@@ -690,12 +715,37 @@ func (p *Provider) publisher(ctx context.Context, startText, nText string) (*sta
 		p.lists.foundEmpty(uri, now)
 		return nil, false, nil
 	}
+	// A cached Publisher can outlive the reservations on another replica.
+	if pub := p.lists.get(uri); pub != nil {
+		return pub, true, nil
+	}
 	return p.lists.add(uri, servedList{start: start, pub: &statuslist.Publisher{
 		URI: uri, Signer: p.deps.Signer, Chain: p.deps.Chain,
-		Statuses: p.allocator(start, 0, MaxStatusListsPerPeriod).Statuses(uri), Bits: statuslist.Bits2,
+		Statuses: p.listStatuses(start, uri), Bits: statuslist.Bits2,
 		Lifetime: p.cfg.StatusListLifetime, TTL: p.cfg.StatusListTTL, Now: p.now,
 		Tokens: p.deps.StatusListTokens,
 	}}, func(start int64) bool { return p.served(start, now) }), true, nil
+}
+
+// listStatuses reads a snapshot for signing. An empty index store returns
+// VALID for every slot, so check that the list still exists after the read.
+func (p *Provider) listStatuses(start int64, uri string) func(context.Context) ([]uint8, error) {
+	read := p.allocator(start, 0, MaxStatusListsPerPeriod).Statuses(uri)
+	return func(ctx context.Context) ([]uint8, error) {
+		values, err := read(ctx)
+		if err != nil {
+			return nil, err
+		}
+		n, err := p.deps.StatusIndices.Reserved(ctx, uri)
+		if err != nil {
+			return nil, fmt.Errorf("walletprovider: checking reservations of %s: %w", uri, err)
+		}
+		if n == 0 {
+			p.lists.foundEmpty(uri, p.now())
+			return nil, fmt.Errorf("walletprovider: status list %s has no reservations", uri)
+		}
+		return values, nil
+	}
 }
 
 // knownEmpty reports whether the list at uri was found with no index
@@ -713,6 +763,12 @@ func (l *statusLists) knownEmpty(uri string, now time.Time) bool {
 func (l *statusLists) foundEmpty(uri string, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if cached, ok := l.publishers[uri]; ok {
+		// A refresh that finds the list retired must not fall back to a
+		// previously signed token, including one in the other wire format.
+		cached.pub.Invalidate()
+		delete(l.publishers, uri)
+	}
 	for u, until := range l.empty {
 		if !now.Before(until) {
 			delete(l.empty, u)
