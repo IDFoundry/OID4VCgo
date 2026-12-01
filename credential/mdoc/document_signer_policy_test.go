@@ -14,7 +14,7 @@ import (
 // document signer's (a reader authentication certificate's, say),
 // doesn't sign mdocs. By default neither does one without an extended
 // key usage (a revocation list signer's, say, which ISO/IEC 18013-5
-// Annex B.1.7 lets go without), which LenientDocumentSignerPolicy
+// 2nd-ed CD Annex B.1.7 lets go without), which LenientDocumentSignerPolicy
 // accepts.
 func TestDefaultDocumentSignerPolicy(t *testing.T) {
 	readerAuth := asn1.ObjectIdentifier{1, 0, 18013, 5, 1, 6}

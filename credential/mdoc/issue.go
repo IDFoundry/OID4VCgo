@@ -21,7 +21,8 @@ import (
 // Request use to select it.
 const CredentialFormat = "mso_mdoc" //nolint:gosec // an OID4VCI format identifier, not a credential
 
-// maxDigestID is §12.3.4's bound: "The value shall be smaller than 2^31."
+// maxDigestID is the exclusive upper bound for digest IDs
+// (ISO/IEC 18013-5 2nd-ed CD §12.3.4).
 const maxDigestID = 1 << 31
 
 // MaxDecoys bounds Claims.Decoys for one namespace. Decoys only need to
@@ -121,10 +122,9 @@ func validateIssueInputs(signer crypto.Signer, claims Claims, opts IssueOptions)
 	return validateX5Chain(signer, claims, opts)
 }
 
-// normalizeValidity puts claims' validity times in UTC with whole
-// seconds, as ISO/IEC 18013-5 §9.1.2.4 has the MSO's tdate values
-// encoded, before their order is checked: two times within one second
-// would otherwise pass validFrom < validUntil and encode as equal.
+// normalizeValidity rounds MSO timestamps down to whole seconds in UTC
+// (ISO/IEC 18013-5:2021 §9.1.2.4). Checking the order after rounding
+// catches a validity interval that would encode with equal endpoints.
 func normalizeValidity(claims Claims) Claims {
 	norm := func(t time.Time) time.Time { return t.UTC().Truncate(time.Second) }
 	claims.Signed, claims.ValidFrom, claims.ValidUntil = norm(claims.Signed), norm(claims.ValidFrom), norm(claims.ValidUntil)
@@ -150,11 +150,8 @@ func validateClaims(claims Claims) error {
 	if claims.Signed.IsZero() || claims.ValidFrom.IsZero() || claims.ValidUntil.IsZero() {
 		return fmt.Errorf("mdoc: Claims.Signed, ValidFrom and ValidUntil are required")
 	}
-	// §12.3.4: "The timestamp of validFrom shall be equal or later than
-	// the signed element" / "The value of the validUntil element shall
-	// be later than the validFrom element" — found in a repo-wide
-	// spec-comprehensiveness review; previously only each timestamp's
-	// own IsZero() was checked, not their relative ordering.
+	// The validity interval may start at signing time or later, and must
+	// have positive duration (ISO/IEC 18013-5 2nd-ed CD §12.3.4).
 	if claims.ValidFrom.Before(claims.Signed) {
 		return fmt.Errorf("mdoc: Claims.ValidFrom must not be before Claims.Signed")
 	}
@@ -215,18 +212,14 @@ func validateX5Chain(signer crypto.Signer, claims Claims, opts IssueOptions) err
 	if err != nil {
 		return fmt.Errorf("mdoc: parse IssueOptions.X5Chain[0]: %w", err)
 	}
-	// §12.3.4: "The value of the validUntil element shall be equal or
-	// earlier than the value of the notAfter element in the leaf
-	// certificate in the x5chain element of the IssuerAuth structure."
+	// Reject a ValidUntil later than the Document Signer certificate's NotAfter
+	// (ISO/IEC 18013-5 2nd-ed CD §12.3.4).
 	if claims.ValidUntil.After(leaf.NotAfter) {
 		return fmt.Errorf("mdoc: Claims.ValidUntil (%s) must not be after IssueOptions.X5Chain[0]'s own NotAfter (%s)", claims.ValidUntil, leaf.NotAfter)
 	}
-	// §9.3.1: the signed time must fall within the Document Signer
-	// certificate's validity, which a reader checks — signed before its
-	// NotBefore (RoundedValidity's start of the UTC day, under a
-	// certificate issued later that day) or after its NotAfter is an
-	// mdoc every reader refuses. ValidFrom is never before Signed
-	// (validateClaims), so it can't be before NotBefore either.
+	// The signing time must also fall within the certificate's validity
+	// (ISO/IEC 18013-5:2021 §9.3.1). Rounding to midnight can put Signed
+	// before NotBefore when the certificate was issued later that day.
 	if claims.Signed.Before(leaf.NotBefore) || claims.Signed.After(leaf.NotAfter) {
 		return fmt.Errorf("mdoc: Claims.Signed (%s) must be within IssueOptions.X5Chain[0]'s own validity (%s to %s); with RoundedValidity, issue the certificate backdated by more than a day", claims.Signed, leaf.NotBefore, leaf.NotAfter)
 	}
@@ -297,8 +290,8 @@ func Issue(signer crypto.Signer, alg oid4vci.COSEAlg, claims Claims, opts IssueO
 		return IssuerSigned{}, fmt.Errorf("mdoc: encode MobileSecurityObjectBytes: %w", err)
 	}
 
-	// §12.3.4: "The external_aad field used in the Sig_structure shall
-	// be a bytestring of size zero."
+	// Sign the encoded MSO with empty external AAD
+	// (ISO/IEC 18013-5 2nd-ed CD §12.3.4).
 	issuerAuth, err := cose.Sign(
 		alg, signer,
 		cose.Headers{KID: opts.KeyID},
@@ -325,9 +318,8 @@ func issueNameSpaces(
 	rawItems = make(map[string][]cbor.RawMessage, len(claimed))
 	valueDigests = make(map[string]DigestIDs, len(claimed))
 	for namespace, elements := range claimed {
-		// §8.1: "Doctype, NameSpace and DataElementIdentifier shall
-		// not be empty strings" — found in a repo-wide
-		// spec-comprehensiveness review.
+		// Check both the namespace name and each element identifier for
+		// empty strings (ISO/IEC 18013-5 2nd-ed CD §8.1).
 		if namespace == "" {
 			return nil, nil, nil, fmt.Errorf("mdoc: namespace must not be an empty string")
 		}

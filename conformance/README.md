@@ -41,12 +41,12 @@ The DC API (`dc_api.jwt`) variants are not certified. The Wallet's
 are run against the local suite with a scripted browser stand-in (see
 above), which certification would not cover.
 
-Later releases are checked against the same test plans by the
-[OID4VCI](../.github/workflows/oid4vci-conformance.yml) and
-[OID4VP](../.github/workflows/oid4vp-conformance.yml) conformance
-workflows, which run daily and on demand. Those runs, and the per-role
-write-ups below, are the self-run work that produced the evidence for
-these certifications, not a substitute for them.
+The [OID4VCI](../.github/workflows/oid4vci-conformance.yml) and
+[OID4VP](../.github/workflows/oid4vp-conformance.yml) workflows run
+the pinned OIDF suite daily on `main` and on demand on a selected branch.
+To check a release candidate, dispatch both workflows on the release PR's
+branch. Verify that both runs passed on the current head commit before
+tagging. Each run records the suite version and per-role results.
 
 The certified binaries run at development assurance:
 `cmd/conformance-issuer` builds its `issuer` and FAPIgo `server` with

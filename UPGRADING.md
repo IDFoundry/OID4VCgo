@@ -4003,7 +4003,8 @@ run `SealRecords` once to re-seal the older records.
   `mdoc.MDLDocumentSignerEKU` (1.0.18013.5.1.2, ISO/IEC 18013-5 Annex
   B.1.4), including one with no extended key usage at all. Before, such
   a certificate was accepted, so a revocation list signer's certificate,
-  whose extended key usage Annex B.1.7 makes optional, could sign mdocs.
+  whose extended key usage is optional in ISO/IEC 18013-5 2nd-ed CD
+  Annex B.1.7, could sign mdocs.
   It also refuses one reached only through an intermediate whose
   extended key usage excludes it. Ask your issuers for document signer
   certificates with the extended key usage. To keep accepting document

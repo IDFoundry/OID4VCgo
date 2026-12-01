@@ -26,7 +26,7 @@
 [![Code Smells](https://sonarcloud.io/api/project_badges/measure?project=IDFoundry_OID4VCgo&metric=code_smells)](https://sonarcloud.io/summary/new_code?id=IDFoundry_OID4VCgo)
 [![Technical Debt](https://sonarcloud.io/api/project_badges/measure?project=IDFoundry_OID4VCgo&metric=sqale_index)](https://sonarcloud.io/summary/new_code?id=IDFoundry_OID4VCgo)
 
-**OpenID Certified™ OpenID4VCI 1.0 + OpenID4VP 1.0, under the HAIP 1.0 profile, for Go.**
+**OID4VCgo 0.12.0 is OpenID Certified™ for OpenID4VCI 1.0 and OpenID4VP 1.0 under HAIP 1.0.**
 
 OID4VCgo is a sister library to [FAPIgo](https://github.com/IDFoundry/FAPIgo),
 targeting the full [OpenID4VC High Assurance Interoperability Profile
@@ -71,11 +71,11 @@ overrides of FAPI 2.0.
 > `credential/mdoc`, `statuslist`, `identifierlist`, `certrevocation`, `attestation`,
 > `dcql`, `oid4vpmdoc`, `mdocdcapi`, `proximity`, `registration`,
 > `haip`, `storage`, `walletprovider` — and the
-> separate `mobile` module are implemented and tested. All four roles
-> were OpenID Certified as 0.12.0 (see above), and every later release
-> is checked against the same OIDF test plans by the daily conformance
-> workflows. The OpenID4VP wallet harness is also run on each pull
-> request, daily, and on each release, against [polaris-oid4vp](conformance/README.md#interop-with-polaris-oid4vp),
+> separate `mobile` module are implemented and tested. The OpenID4VCI
+> and OpenID4VP conformance workflows run daily on `main` and on demand.
+> Maintainers check a release candidate by dispatching both suites on
+> the release PR's head commit. The OpenID4VP wallet harness also runs
+> on each pull request, daily, and on each release against [polaris-oid4vp](conformance/README.md#interop-with-polaris-oid4vp),
 > an independent verifier, with negative controls the OIDF suite lacks;
 > and OID4VCgo runs the same way against the [EUDI](conformance/README.md#interop-with-the-eudi-reference-verifier)
 > reference Verifier, wallet library and PID Issuer, [walt.id](conformance/README.md#interop-with-waltid)'s

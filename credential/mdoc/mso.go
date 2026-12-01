@@ -89,9 +89,9 @@ type IdentifierListRef struct {
 	Certificate []byte `cbor:"certificate,omitempty"`
 }
 
-// validate checks r's id and uri are set, as §12.3.6.4's
-// IdentifierListInfo requires, and that its certificate, only when
-// present, is one (§12.3.6.2: "it shall contain a certificate").
+// validate requires an identifier and a URI. When a certificate is
+// supplied, it must parse as DER-encoded X.509 (ISO/IEC 18013-5
+// 2nd-ed CD §12.3.6.2 and §12.3.6.4).
 func (r *IdentifierListRef) validate() error {
 	if len(r.ID) == 0 {
 		return fmt.Errorf("mdoc: Claims.IdentifierList.ID is required")
@@ -107,21 +107,14 @@ func (r *IdentifierListRef) validate() error {
 	return nil
 }
 
-// StatusListRef is the MSO's own "status_list" element (§12.3.6.2,
-// §12.3.6.5): draft-ietf-oauth-status-list's own StatusListInfo
-// {idx, uri} — the same logical pointer statuslist.StatusListRef
-// represents, kept as this package's own independent type rather than
-// importing that package (this package never imports statuslist —
-// resolving what to do with a status pointer, including actually
-// fetching and checking the referenced list, is entirely the caller's
-// job, the same split credential/sdjwtvc.Claims.Status already draws)
-// — plus this section's own optional Certificate: a DER certificate
-// containing the public key that signed the top-level certificate in
-// the MSO revocation list's own x5chain, the mdoc reader's trust
-// anchor for that chain when present. Absent means the MSO revocation
-// list's top-level certificate must instead be signed by whatever
-// certificate signed the MSO's own IssuerAuth x5chain certificate (the
-// IACA certificate, for an mDL).
+// StatusListRef identifies an entry in a Token Status List by index and
+// URI. The caller fetches the list and verifies its signature (ISO/IEC
+// 18013-5 2nd-ed CD §12.3.6.2 and §12.3.6.5).
+//
+// Certificate optionally supplies a DER-encoded X.509 trust anchor for
+// the list signer's chain. If omitted, the CA that issued the Document
+// Signer certificate must also have signed the top certificate in the
+// list signer's chain. For an mDL, that CA is the IACA.
 //
 // §12.3.6.5 requires the status list an mdoc references to use one bit
 // per status (bits = 1). Neither Issue, which sees only this reference,
@@ -192,13 +185,9 @@ type KeyAuthorizations struct {
 	DataElements map[string][]string `cbor:"dataElements,omitempty"`
 }
 
-// validate checks the two §12.3.4 constraints this type's own doc
-// comment already describes but nothing previously enforced: "If the
-// KeyAuthorizations map is present, it shall not be empty" (a nil
-// *KeyAuthorizations is fine — DeviceKeyInfo.KeyAuthorizations is
-// itself optional — but a present, empty one is not), and a namespace
-// listed in NameSpaces must not also appear as a key in DataElements
-// — found in a repo-wide spec-comprehensiveness review.
+// validate checks a present KeyAuthorizations (ISO/IEC 18013-5 2nd-ed
+// CD §12.3.4). It needs at least one entry. A namespace granted in full
+// cannot also have element-specific grants.
 func (k *KeyAuthorizations) validate() error {
 	if len(k.NameSpaces) == 0 && len(k.DataElements) == 0 {
 		return fmt.Errorf("mdoc: KeyAuthorizations must not be empty if present")
@@ -221,10 +210,9 @@ type ValidityInfo struct {
 	ExpectedUpdate *time.Time `cbor:"expectedUpdate,omitempty"`
 }
 
-// check refuses a ValidityInfo without signed, validFrom or validUntil,
-// all three required (§9.1.2.4, §12.3.4), or whose validUntil isn't
-// later than its validFrom: a missing timestamp decodes as the zero
-// time, which would otherwise read as valid since year 1.
+// check requires signed, validFrom and validUntil, and checks that
+// validUntil is later than validFrom (ISO/IEC 18013-5:2021 §9.1.2.4
+// and 2nd-ed CD §12.3.4). A missing timestamp decodes as Go's zero time.
 func (v ValidityInfo) check() error {
 	if v.Signed.IsZero() || v.ValidFrom.IsZero() || v.ValidUntil.IsZero() {
 		return fmt.Errorf("mdoc: MSO validityInfo must have signed, validFrom and validUntil")

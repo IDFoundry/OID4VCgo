@@ -24,8 +24,8 @@ const (
 )
 
 // ecCurves are the EC2 curves this package supports, by COSE curve
-// identifier. ISO/IEC 18013-5's brainpool curves (§9.1.5.2) aren't in
-// Go's standard library, and aren't among them.
+// identifier. Go's standard library lacks the brainpool curves listed
+// in ISO/IEC 18013-5:2021 §9.1.5.2.
 var ecCurves = map[int64]elliptic.Curve{
 	coseCrvP256: elliptic.P256(),
 	coseCrvP384: elliptic.P384(),

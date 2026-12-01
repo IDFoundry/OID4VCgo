@@ -109,6 +109,14 @@ List, in code and documentation, are those of the pinned drafts
 (draft-13 and draft-14), unless another draft is named alongside them.
 Later drafts renumber sections.
 
+For ISO/IEC 18013-5, cite the edition with the clause number. The first
+edition (2021) defines the mdoc format profiled by HAIP. The
+`credential/mdoc` package uses the second-edition CD ballot resolution
+draft dated 2025-09-14 for its MSO references, including the optional
+MSO revocation mechanisms. The numbering differs between editions.
+For example, Annex B.1.7 covers reader certificates in the 2021 edition
+and revocation list signer certificates in the second-edition CD.
+
 One later SD-JWT VC addition is implemented ahead of HAIP: draft-19
 §2.2.2.2's `aka_vcts`, the other types a credential is of. It's
 optional, and draft-13 permits a claim it doesn't define. An Issuer can

@@ -40,13 +40,10 @@ type Publisher struct {
 	Signer crypto.Signer
 	Chain  []*x509.Certificate
 
-	// Identifiers returns the identifiers of every revoked MSO the list
-	// covers. REQUIRED. A revoked MSO's identifier must keep being
-	// returned until that MSO's validUntil has passed: ISO/IEC 18013-5
-	// §12.3.6.1 has a revocation be permanent, and "as long as the MSO
-	// is still considered valid according to the validUntil element, no
-	// MSO revocation list shall be issued that indicates a different
-	// status than revoked".
+	// Identifiers supplies the IDs of revoked MSOs covered by this list.
+	// The callback is required. Keep returning each revoked ID through
+	// the MSO's validUntil. Removing it earlier would make the MSO appear
+	// valid again (ISO/IEC 18013-5 2nd-ed CD §12.3.6.1).
 	Identifiers func(ctx context.Context) ([][]byte, error)
 
 	// Lifetime is how long a token is valid (its exp); zero means one

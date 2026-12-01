@@ -15,9 +15,9 @@ import (
 	"github.com/idfoundry/oid4vcgo/verifier"
 )
 
-// A revocation list signer's certificate, which ISO/IEC 18013-5 Annex
-// B.1.7 lets go without an extended key usage, can't sign mdocs that
-// X5ChainIssuerKeyResolver accepts: by default a document signer needs
+// A revocation list signer's certificate may omit its extended key
+// usage (ISO/IEC 18013-5 2nd-ed CD Annex B.1.7). It cannot sign mdocs
+// that X5ChainIssuerKeyResolver accepts: by default a document signer needs
 // the mDL document signer's (Annex B.1.4), so the list signer's online
 // key isn't also a credential-forging one. mdoc.LenientDocumentSignerPolicy
 // is the explicit opt-in for document signers issued without one.

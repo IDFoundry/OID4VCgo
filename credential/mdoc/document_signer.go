@@ -46,8 +46,8 @@ const documentSignerName = "the document signer certificate"
 // Annex B.1.4 requires of a document signer certificate. Chain
 // validation alone would accept the other end-entity certificates an
 // IACA issues (Annex B): a reader authentication certificate, or a
-// revocation list signer's, whose extended key usage Annex B.1.7 makes
-// optional, so whose key, online to sign lists, could otherwise sign
+// revocation list signer's, whose extended key usage the second-edition
+// CD makes optional (Annex B.1.7), so its online key could otherwise sign
 // mdocs too. It refuses the certificate, too, when every verified path
 // in chains (leaf first) has an intermediate CA whose extended key
 // usage lists neither MDLDocumentSignerEKU nor anyExtendedKeyUsage.
@@ -99,9 +99,9 @@ func init() { certchain.RegisterNonSeparating(LenientDocumentSignerPolicy) }
 // anchor (IACA) last; it returns the one the checks passed on:
 //
 //   - the IACA's countryName equals the DS's, and so does
-//     stateOrProvinceName when both carry one (§9.3.3);
+//     stateOrProvinceName when both carry one (ISO/IEC 18013-5:2021 §9.3.3);
 //   - the MSO was signed within the DS certificate's validity
-//     (§9.3.1);
+//     (ISO/IEC 18013-5:2021 §9.3.1);
 //   - an issuing_country disclosed in the mDL, ISO/IEC 23220-2 or EU
 //     PID namespace matches the DS's countryName, and an
 //     issuing_jurisdiction the DS's stateOrProvinceName when the DS

@@ -6,10 +6,11 @@
 // Holder/presentation side. Both are built on internal/cose the way
 // credential/sdjwtvc is built on internal/jose.
 //
-// Citations throughout this package are to the CD ballot resolution
-// draft of ISO/IEC 18013-5's second edition (dated 2025-09-14) — see
-// SPECIFICATIONS.md and ARCHITECTURE.md for why that document, not yet
-// the paywalled published text, is this package's primary source.
+// For the MSO and device authentication, this package follows the clause
+// numbering of the ISO/IEC 18013-5 second-edition CD ballot resolution
+// draft dated 2025-09-14. That draft also defines the optional MSO status
+// mechanisms implemented here. References to the 2021 edition name it
+// explicitly. See SPECIFICATIONS.md for the editions used by each flow.
 //
 // # Scope
 //
@@ -49,9 +50,9 @@
 // 6). DeviceMac takes the three NIST curves, with the device key and
 // the reader's ephemeral key on the same one, since MAC authentication
 // requires ECDH, which Ed25519 keys don't support (see deriveEMacKey).
-// ISO/IEC 18013-5 also lists the brainpool curves and Ed448 (§9.1.2.4,
-// §9.1.5.2), which Go's standard library doesn't implement: a key on
-// one is refused.
+// ISO/IEC 18013-5:2021 also lists brainpool curves and Ed448 (§9.1.2.4
+// and §9.1.5.2). Go's standard library does not implement them, so this
+// package refuses those keys.
 //
 // # Building a namespace/data-element tree
 //

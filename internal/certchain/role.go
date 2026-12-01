@@ -15,7 +15,7 @@ var (
 	// id-mdl-kp-mdlDS, 1.0.18013.5.1.2).
 	MDLDocumentSignerEKU = asn1.ObjectIdentifier{1, 0, 18013, 5, 1, 2}
 	// ReaderAuthenticationEKU is an mdoc reader authentication
-	// certificate's (Annex B.1.7: 1.0.18013.5.1.6).
+	// certificate's EKU (OID 1.0.18013.5.1.6, ISO/IEC 18013-5:2021 Annex B.1.7).
 	ReaderAuthenticationEKU = asn1.ObjectIdentifier{1, 0, 18013, 5, 1, 6}
 )
 
