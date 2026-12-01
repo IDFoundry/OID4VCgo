@@ -137,14 +137,22 @@ func (p *Provider) updateForTransition(ctx context.Context, id string, fn func(*
 		if !time.Now().Before(deadline) {
 			return fmt.Errorf("walletprovider: updating instance: %w after %d attempts", ErrConflict, attempt)
 		}
-		wait := time.NewTimer(pause/2 + rand.N(pause/2+1)) //nolint:gosec // G404: jitter, which needn't be unpredictable
-		select {
-		case <-ctx.Done():
-			wait.Stop()
-			return fmt.Errorf("walletprovider: updating instance: %w", context.Cause(ctx))
-		case <-wait.C:
+		if err := waitTransitionRetry(ctx, pause); err != nil {
+			return fmt.Errorf("walletprovider: updating instance: %w", err)
 		}
 		pause = min(2*pause, transitionPauseMax)
+	}
+}
+
+// waitTransitionRetry pauses between half the bound and the bound.
+func waitTransitionRetry(ctx context.Context, bound time.Duration) error {
+	wait := time.NewTimer(bound/2 + rand.N(bound/2+1)) //nolint:gosec // G404: jitter, which needn't be unpredictable
+	defer wait.Stop()
+	select {
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	case <-wait.C:
+		return nil
 	}
 }
 
@@ -341,7 +349,7 @@ func (p *Provider) eachInstance(ctx context.Context, act func(Instance, time.Tim
 	now := p.now()
 	after := ""
 	for {
-		page, err := p.deps.Instances.List(ctx, after, listPageSize)
+		page, err := p.listTransitionInstances(ctx, after, listPageSize)
 		if err != nil {
 			return n, failed, fmt.Errorf("walletprovider: listing instances: %w", err)
 		}
@@ -447,23 +455,12 @@ func (p *Provider) RevokeWhere(ctx context.Context, match func(Instance) bool, r
 // It walks the whole store (InstanceStore.List). An instance it fails
 // to finish doesn't stop it: it goes on to the next, and returns a
 // *FinishTransitionsError naming each one that failed. It stops when
-// ctx ends, when listing the instances fails, or after 100 failures.
-// What it didn't finish is left for the next run.
+// ctx ends, when listing the instances still fails after bounded retries,
+// or after 100 failures. For a job that saves its progress between runs,
+// use FinishTransitionsPage.
 func (p *Provider) FinishTransitions(ctx context.Context) (int, error) {
 	finished, failed, stop := p.eachInstance(ctx, func(in Instance, now time.Time) (bool, error) {
-		if in.State == StateActive || p.statusesFinished(ctx, in, now) {
-			return false, nil
-		}
-		switch fresh, err := p.getInstance(ctx, in.ID); {
-		case errors.Is(err, ErrInstanceNotFound):
-			return false, nil
-		case err != nil:
-			return false, err
-		case fresh.State == StateActive:
-			return false, nil
-		default:
-			return true, p.settle(ctx, in.ID, fresh.State)
-		}
+		return p.finishTransition(ctx, in, now)
 	})
 	if len(failed) == 0 && stop == nil {
 		return finished, nil
