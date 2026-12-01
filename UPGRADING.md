@@ -77,8 +77,40 @@ to all endpoints before relying on its shared revocation rules.
 
 ## OID4VCWallet 0.46.0 → 0.47.0
 
-Built from OID4VCgo v0.91.0 (see its entry below, whose FAPIgo client
-changes reach the mobile libraries); the gomobile ABI is still 16.
+Built from OID4VCgo v0.95.0 (see the v0.91.0 entry below, whose
+FAPIgo client changes reach the mobile libraries); the gomobile ABI is
+still 16.
+
+### Readers can declare which elements they retain (Swift, Kotlin)
+
+A proximity reader request used to declare `IntentToRetain` false for
+every element, with no way to say otherwise. A reader that keeps data
+can now declare it per element, and the holder sees each flag before
+consent.
+
+- **What to change:** nothing, for a reader that keeps nothing: a
+  request built from element names still declares every flag false. A
+  reader that retains data must now say so: on iOS, build the
+  `DocumentRequest` with `init(docType:intentToRetain:)`, mapping each
+  namespace to its identifiers and their flags; on Android, pass a
+  `DocumentRequestWithRetention` (namespace to identifier to flag).
+- **Kotlin:** `ProximityReader.start` and `startFromNfc` now take
+  `List<RequestedDocument>`, which both `DocumentRequest` and
+  `DocumentRequestWithRetention` implement. Source passing a
+  `List<DocumentRequest>` still compiles, but code compiled against
+  0.46.0 must be rebuilt.
+- **ABI:** `Request`'s `elementsJSON` takes, per namespace, either the
+  list of identifiers or a map of identifiers to flags (additive within
+  ABI 16).
+
+### Oversized credential identifier grants end the issuance
+
+A token response may grant at most 16 distinct credential identifiers
+per credential configuration and 32 in total, in both grant flows. A
+larger grant now ends the issuance before any credential request.
+
+- **What to change:** nothing, unless an issuer you use grants more;
+  then start a new issuance with a smaller grant.
 
 ### In-person engagements advertise extended request support (Swift, Kotlin)
 
