@@ -934,8 +934,8 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
   An older sweeper can delete a list that a slower replica still serves.
   Resume sweeping on upgraded binaries, which can sweep concurrently. Route
   status changes, including suspensions and revocations, to upgraded
-  replicas while versions coexist. For this rollout with sqlstore,
-  select the root module at v0.95.0 and sqlstore at v0.21.0.
+  replicas while versions coexist. sqlstore v0.21.1 requires the fixed root
+  module. If you stay on sqlstore v0.21.0, select OID4VCgo v0.95.0 explicitly.
   [SQL module versions](sqlstore/README.md#versions)
 - [ ] **`Config.InstanceKeyRetention`:** at least as long as an
   issuance may go unused and still be refreshed (90 days by default).
