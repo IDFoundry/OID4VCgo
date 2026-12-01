@@ -92,8 +92,8 @@ PoP's age to 5 minutes.
 
 | Spec | Pinned by | Draft |
 |---|---|---|
-| [Token Status List (TSL)][statuslist] | HAIP 1.0 §9.4 (overriding OID4VCI 1.0 §14.7's draft-12), Appendix D/E `status` claim | `draft-ietf-oauth-status-list-14` (2025-12-10) |
-| ISO/IEC 18013-5 second edition §12.3.6.4 — identifier list (an mdoc's `status.identifier_list`), its Annex D.6 example; [RFC 9360][x5chain] x5chain | — (`identifierlist`; outside HAIP, which names only Token Status List) | CD ballot resolution draft |
+| [Token Status List (TSL)][statuslist] | HAIP 1.0 §9.4 (overriding OID4VCI 1.0 §14.7's draft-12), OID4VCI Appendices D and E (attestation `status`). An SD-JWT VC with `status` must include `status_list` under [HAIP §6.1][haip-sdjwt-status]. | `draft-ietf-oauth-status-list-14` (2025-12-10) |
+| ISO/IEC 18013-5 second edition §12.3.6.4 — identifier list (an mdoc's `status.identifier_list`), Annex D.6 example and [RFC 9360][x5chain] `x5chain` | [HAIP §5.3.1][haip-mdoc-status] requires a second-edition mechanism if the issuer includes MSO revocation. `identifierlist` implements the identifier list option. | CD ballot resolution draft |
 
 HAIP 1.0 §9.4 pins SD-JWT VC draft-13 and Token Status List draft-14,
 and states that its versions "overwrite the versions previously
@@ -416,6 +416,8 @@ ARCHITECTURE.md for the package layout.
 [oid4vci]: https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html
 [oid4vp]: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
 [haip]: https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html
+[haip-mdoc-status]: https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0-final.html#section-5.3.1
+[haip-sdjwt-status]: https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0-final.html#section-6.1
 [fapi2]: https://openid.net/specs/fapi-security-profile-2_0.html
 [dpop]: https://www.rfc-editor.org/rfc/rfc9449.html
 [par]: https://www.rfc-editor.org/rfc/rfc9126.html

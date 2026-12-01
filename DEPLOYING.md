@@ -920,15 +920,23 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
   call, including on error. The next call resumes at the first unfinished
   instance. After `Done`, reset the cursor for the next periodic sweep so
   it picks up transitions on instances already visited.
-- [ ] **Run `SweepStatusLists` daily** (from any instance, or several:
-  runs at once are safe): it deletes
-  retired periods' list indices and gives instance keys recorded
+- [ ] **Run `SweepStatusLists` daily.** It deletes retired periods'
+  list indices and gives instance keys recorded
   before retention existed their `RetainUntil`. `db.Sweep` then
   deletes keys past it. Budget storage for one extra period after a
   replica stops serving a list. During this period, faster replicas
   continue recording revocations for slower ones. Synchronize all
   replica and maintenance clocks and keep their maximum offset plus
   relying parties’ expiry leeway below one `StatusListPeriod`.
+
+  Before rolling out v0.95.0 to replicas that share status indices,
+  pause `SweepStatusLists` on every older replica and maintenance job.
+  An older sweeper can delete a list that a slower replica still serves.
+  Resume sweeping on upgraded binaries, which can sweep concurrently. Route
+  status changes, including suspensions and revocations, to upgraded
+  replicas while versions coexist. For this rollout with sqlstore,
+  select the root module at v0.95.0 and sqlstore at v0.21.0.
+  [SQL module versions](sqlstore/README.md#versions)
 - [ ] **`Config.InstanceKeyRetention`:** at least as long as an
   issuance may go unused and still be refreshed (90 days by default).
 - [ ] **Evidence verifiers:** Android Key Attestation
