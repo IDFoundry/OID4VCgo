@@ -30,6 +30,15 @@ func TestExpiry(t *testing.T) {
 	}
 }
 
+func TestSubsecondTTLWithFutureIat(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	c := New(Options{Now: func() time.Time { return now }})
+	v := Verified{Iat: now.Add(time.Second).Unix(), TTL: ptr(0)}
+	if c.expiry(v, now, nil).After(now) || c.storedUsable(v) {
+		t.Error("a subsecond ttl allowed reuse without a fresh token")
+	}
+}
+
 // A token already expired when its fetch finished isn't stored, and a
 // failed verification returns its error.
 func TestCheck_NotStored(t *testing.T) {

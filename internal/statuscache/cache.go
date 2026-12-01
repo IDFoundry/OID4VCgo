@@ -304,10 +304,7 @@ func (c *Cache) storedUsable(v Verified) bool {
 		return true
 	}
 	iat := time.Unix(v.Iat, 0)
-	limit := iat.Add(c.opts.MaxAge)
-	if v.TTL != nil && *v.TTL > 0 && v.Iat <= math.MaxInt64-*v.TTL {
-		limit = earlier(limit, time.Unix(v.Iat+*v.TTL, 0))
-	}
+	limit := v.limitByTTL(iat.Add(c.opts.MaxAge))
 	return c.opts.Now().Before(limit)
 }
 
@@ -587,10 +584,24 @@ func (c *Cache) expiry(v Verified, at time.Time, maxAge *time.Duration) time.Tim
 	if v.Exp != nil {
 		expires = earlier(expires, time.Unix(*v.Exp, 0))
 	}
-	if v.TTL != nil && *v.TTL > 0 && v.Iat <= math.MaxInt64-*v.TTL {
-		expires = earlier(expires, time.Unix(v.Iat+*v.TTL, 0))
+	return v.limitByTTL(expires)
+}
+
+// limitByTTL also bounds an unauthenticated stored token on a 304. A
+// positive JWT ttl below one second is reported as zero whole seconds.
+// It cannot be reused even if its iat is slightly ahead of our clock.
+func (v Verified) limitByTTL(deadline time.Time) time.Time {
+	if v.TTL == nil {
+		return deadline
 	}
-	return expires
+	ttl := *v.TTL
+	if ttl <= 0 {
+		return time.Time{}
+	}
+	if v.Iat > math.MaxInt64-ttl {
+		return deadline
+	}
+	return earlier(deadline, time.Unix(v.Iat+ttl, 0))
 }
 
 func earlier(a, b time.Time) time.Time {
