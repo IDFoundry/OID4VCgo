@@ -103,8 +103,11 @@ manifest ".binaryTarget(name: \"Mobile\", url: \"https://github.com/$REPO/releas
 `OID4VCWallet`: the Swift package of [OID4VCgo](https://github.com/IDFoundry/OID4VCgo)'s
 mobile wallet, for iOS 15+ and macOS 13+. It receives credentials over
 OpenID4VCI 1.0 and presents them over OpenID4VP 1.0, under HAIP 1.0, with
-SD-JWT VC and ISO mdoc credentials. OID4VCgo is OpenID Certified for
-those roles. It also presents an mdoc to Safari's Digital Credentials API
+SD-JWT VC and ISO mdoc credentials. The OID4VCgo 0.12.0 Go wallet
+harnesses are OpenID Certified for those roles over links at development assurance.
+[Certification scope](https://github.com/IDFoundry/OID4VCgo/blob/main/conformance/README.md#oidf-certification)
+
+The Swift wallet also presents an mdoc to Safari's Digital Credentials API
 (`org-iso-mdoc`, from an iOS document provider extension), and in person
 over Bluetooth (ISO/IEC 18013-5), as the holder or as the reader,
 engaged by a QR code. NFC engagement is in the Kotlin library only:

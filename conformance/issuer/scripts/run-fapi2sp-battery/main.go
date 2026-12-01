@@ -282,21 +282,28 @@ var haipPlanBattery = append(slices.Clone(haipBattery), keyAttestationSignatureT
 // production doesn't offer.
 var productionBattery = haipPlanBattery
 
+type selectedBattery struct {
+	modules []string
+	// scope explains why a subset omits known modules covered in the
+	// full HAIP run. An empty scope means the complete plan is expected.
+	scope string
+}
+
 // planFor is the suite plan, module battery and plan variant the flags
 // select. -production picks productionBattery only for the sd_jwt_vc,
 // immediate-issuance runs: with -credential-format mdoc or -deferred it
 // drives vciBattery like the development runs, against the production
 // setup prepareIssuer configures whatever the battery.
-func planFor(credentialFormat, proofTypeHint, encryption string, deferred, basePlan, production bool) (planName string, battery []string, planVariant map[string]string) {
+func planFor(credentialFormat, proofTypeHint, encryption string, deferred, basePlan, production bool) (planName string, battery selectedBattery, planVariant map[string]string) {
 	planName = "oid4vci-1_0-issuer-haip-test-plan"
-	battery = haipPlanBattery
+	battery.modules = haipPlanBattery
 	switch {
 	case credentialFormat == "mdoc", deferred:
-		battery = vciBattery
+		battery = selectedBattery{vciBattery, "this run covers credential issuance"}
 	case proofTypeHint == "attestation":
-		battery = keyAttestationBattery
+		battery = selectedBattery{keyAttestationBattery, "this run covers key-attestation proofs"}
 	case production:
-		battery = productionBattery
+		battery.modules = productionBattery
 	}
 	planVariant = map[string]string{"credential_format": credentialFormat} //nolint:gosec // a suite variant selector value, not a credential
 	if basePlan {
@@ -308,7 +315,7 @@ func planFor(credentialFormat, proofTypeHint, encryption string, deferred, baseP
 		// itself pins for the equivalent modules, just fapi_profile=vci
 		// instead of vci_haip (confirmed live).
 		planName = "oid4vci-1_0-issuer-test-plan"
-		battery = baseBattery
+		battery = selectedBattery{modules: baseBattery}
 		planVariant["client_auth_type"] = "client_attestation"
 		planVariant["sender_constrain"] = "dpop"
 		planVariant["fapi_request_method"] = "unsigned"
@@ -434,6 +441,10 @@ func main() {
 	runs, missing := batteryRuns(modules, battery)
 	outcomes := make([]string, len(runs))
 	for i, r := range runs {
+		if r.omitted != "" {
+			outcomes[i] = r.omitted
+			continue
+		}
 		log.Printf("--- %s ---", r.key)
 		outcomes[i] = runModule(httpClient, runCfg, r.module.TestModule, r.module.Variant)
 		log.Printf("%s: %s", r.key, outcomes[i])
@@ -475,43 +486,47 @@ func main() {
 // or nil when it isn't one of them.
 func happyFlowVariant(runs []batteryRun) map[string]string {
 	for _, r := range runs {
-		if r.module.TestModule == happyFlowTestName && r.module.Variant["vci_credential_encryption"] != "encrypted" {
+		if r.omitted == "" && r.module.TestModule == happyFlowTestName && r.module.Variant["vci_credential_encryption"] != "encrypted" {
 			return r.module.Variant
 		}
 	}
 	return nil
 }
 
-// batteryRun is one module instance of the plan this binary drives:
-// the plan's own entry, and the name its result is reported under.
+// batteryRun represents a distinct listed module, including an explanation
+// for a module outside the configured battery.
 type batteryRun struct {
-	module conformancesuite.PlanModule
-	key    string
+	module  conformancesuite.PlanModule
+	key     string
+	omitted string
 }
 
-// batteryRuns is every entry of the plan's module list whose testName
-// battery holds, in the plan's order, each under its moduleKey, and
-// the battery's testNames the plan doesn't list at all. A testName the
+// batteryRuns accounts for each unique module instance in plan order
+// and returns expected names absent from the plan. A testName the
 // plan lists under several variants is driven under each: the HAIP
 // plan lists happy-flow and fail-unknown-credential-configuration under
 // vci_credential_encryption=plain and again under encrypted. Only an
 // entry repeating an earlier one's key is dropped.
-func batteryRuns(modules []conformancesuite.PlanModule, battery []string) (runs []batteryRun, missing []string) {
+func batteryRuns(modules []conformancesuite.PlanModule, battery selectedBattery) (runs []batteryRun, missing []string) {
 	listed := make(map[string]bool, len(modules))
 	seen := make(map[string]bool, len(modules))
 	for _, m := range modules {
 		listed[m.TestModule] = true
-		if !slices.Contains(battery, m.TestModule) {
-			continue
-		}
 		key := moduleKey(m.TestModule, m.Variant)
 		if seen[key] {
 			continue
 		}
 		seen[key] = true
-		runs = append(runs, batteryRun{module: m, key: key})
+		run := batteryRun{module: m, key: key}
+		if !slices.Contains(battery.modules, m.TestModule) {
+			run.omitted = "ERROR: the suite lists this module, but the issuer driver has no run for it"
+			if battery.scope != "" && (slices.Contains(haipPlanBattery, m.TestModule) || strings.HasPrefix(m.TestModule, "fapi2-security-profile-final-")) {
+				run.omitted = "OUT OF SCOPE (" + battery.scope + ", reported by the full HAIP run)"
+			}
+		}
+		runs = append(runs, run)
 	}
-	for _, name := range battery {
+	for _, name := range battery.modules {
 		if !listed[name] {
 			missing = append(missing, name)
 		}
@@ -717,10 +732,13 @@ func runModule(httpClient *http.Client, cfg runModuleConfig, testName string, va
 	// REVIEW outranks WARNING in a module's result, so a screenshot-gated
 	// module's warnings only show in its log; and a WARNING result
 	// passes only with the one warning knownSuiteWarnings expects of it.
-	if result == "REVIEW" || result == "WARNING" {
+	if result == "REVIEW" || result == "WARNING" || result == "SKIPPED" {
 		entries, err := conformancesuite.FetchModuleLog(httpClient, cfg.apiBase, module.ID)
 		if err != nil {
 			return "ERROR: fetch module log: " + err.Error() + moduleSuffix(cfg.apiBase, module.ID)
+		}
+		if result == "SKIPPED" {
+			return status + "=" + result + " (" + skipReason(entries) + ")" + moduleSuffix(cfg.apiBase, module.ID)
 		}
 		allowed := knownSuiteWarnings(moduleKey(testName, variant), cfg.deferred)
 		if unexpected := conformancesuite.UnexpectedLogEntries(entries, allowed...); len(unexpected) > 0 {
@@ -728,6 +746,15 @@ func runModule(httpClient *http.Client, cfg runModuleConfig, testName string, va
 		}
 	}
 	return status + "=" + result + moduleSuffix(cfg.apiBase, module.ID)
+}
+
+func skipReason(entries []conformancesuite.LogEntry) string {
+	for _, e := range entries {
+		if msg := strings.Join(strings.Fields(e.Msg), " "); msg != "" && (strings.EqualFold(e.Result, "SKIPPED") || strings.Contains(strings.ToLower(msg), "skip")) {
+			return msg
+		}
+	}
+	return "suite supplied no skip reason in the module log"
 }
 
 // happyFlowEncryptedKey is the encrypted happy-flow entry's moduleKey.

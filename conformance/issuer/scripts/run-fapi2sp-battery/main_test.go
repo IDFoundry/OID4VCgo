@@ -31,7 +31,7 @@ func TestBatteryRuns(t *testing.T) {
 		{TestModule: "fapi2-security-profile-final-happy-flow"}, // not in this battery
 	}
 	battery := []string{metadataTestName, happyFlowTestName, unknownConfig, unsupportedEnc, discovery, "oid4vci-1_0-issuer-batch-issuance"}
-	runs, missing := batteryRuns(modules, battery)
+	runs, missing := batteryRuns(modules, selectedBattery{modules: battery})
 	keys := make([]string, 0, len(runs))
 	for _, r := range runs {
 		keys = append(keys, r.key)
@@ -44,6 +44,7 @@ func TestBatteryRuns(t *testing.T) {
 		unknownConfig + " [encrypted]",
 		unsupportedEnc + " [encrypted]",
 		discovery,
+		"fapi2-security-profile-final-happy-flow",
 	}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("keys = %q, want %q", keys, want)
@@ -53,6 +54,24 @@ func TestBatteryRuns(t *testing.T) {
 	}
 	if !slices.Equal(missing, []string{"oid4vci-1_0-issuer-batch-issuance"}) {
 		t.Errorf("missing = %q", missing)
+	}
+	if !strings.HasPrefix(runs[len(runs)-1].omitted, "ERROR:") {
+		t.Fatal("full run omitted a suite module without an error")
+	}
+}
+
+func TestSubsetReportsPlanModules(t *testing.T) {
+	battery := selectedBattery{modules: keyAttestationBattery, scope: "key attestation"}
+	modules := []conformancesuite.PlanModule{
+		{TestModule: "fapi2-security-profile-final-happy-flow"},
+		{TestModule: "oid4vci-1_0-issuer-future-module"},
+	}
+	runs, _ := batteryRuns(modules, battery)
+	if len(runs) != 2 || !strings.HasPrefix(runs[0].omitted, "OUT OF SCOPE") || !strings.HasPrefix(runs[1].omitted, "ERROR:") {
+		t.Fatalf("subset outcomes: %+v", runs)
+	}
+	if reason := skipReason([]conformancesuite.LogEntry{{Msg: "Skip because no refresh token was issued."}}); reason != "Skip because no refresh token was issued." {
+		t.Fatalf("suite skip reason = %q", reason)
 	}
 }
 
@@ -74,7 +93,8 @@ func TestPlanFor_VCIBattery(t *testing.T) {
 		{"production deferred", "sd_jwt_vc", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			planName, battery, variant := planFor(tc.format, "jwt", "plain", tc.deferred, false, tc.production)
+			planName, selected, variant := planFor(tc.format, "jwt", "plain", tc.deferred, false, tc.production)
+			battery := selected.modules
 			if planName != "oid4vci-1_0-issuer-haip-test-plan" {
 				t.Errorf("plan = %q", planName)
 			}
@@ -101,13 +121,13 @@ func TestPlanFor_VCIBattery(t *testing.T) {
 // TestPlanFor_DefaultBatteries checks the runs vciBattery doesn't
 // change keep their batteries.
 func TestPlanFor_DefaultBatteries(t *testing.T) {
-	if _, b, _ := planFor("sd_jwt_vc", "jwt", "plain", false, false, false); len(b) != 61 || !slices.Contains(b, keyAttestationSignatureTestName) {
-		t.Errorf("haip battery has %d modules, want the plan's 61 with %s", len(b), keyAttestationSignatureTestName)
+	if _, b, _ := planFor("sd_jwt_vc", "jwt", "plain", false, false, false); b.scope != "" || len(b.modules) != 61 || !slices.Contains(b.modules, keyAttestationSignatureTestName) {
+		t.Errorf("haip battery has %d modules, want the plan's 61 with %s", len(b.modules), keyAttestationSignatureTestName)
 	}
-	if _, b, _ := planFor("sd_jwt_vc", "jwt", "plain", false, false, true); len(b) != 61 {
-		t.Errorf("production battery has %d modules, want 61", len(b))
+	if _, b, _ := planFor("sd_jwt_vc", "jwt", "plain", false, false, true); b.scope != "" || len(b.modules) != 61 {
+		t.Errorf("production battery has %d modules, want 61", len(b.modules))
 	}
-	if _, b, _ := planFor("sd_jwt_vc", "attestation", "plain", false, false, false); !slices.Equal(b, keyAttestationBattery) {
+	if _, b, _ := planFor("sd_jwt_vc", "attestation", "plain", false, false, false); b.scope == "" || !slices.Equal(b.modules, keyAttestationBattery) {
 		t.Errorf("attestation battery = %v", b)
 	}
 }
