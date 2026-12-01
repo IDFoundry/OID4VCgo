@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.95.0](https://github.com/IDFoundry/OID4VCgo/compare/v0.94.0...v0.95.0) (2026-12-01)
+
+
+### Features
+
+* **proximity:** declare per-element retention in reader requests ([f40cf1c](https://github.com/IDFoundry/OID4VCgo/commit/f40cf1c04c33ca791206888ef4d2e452c332a0b3))
+* **walletprovider:** resume interrupted transition cleanup ([1c8d313](https://github.com/IDFoundry/OID4VCgo/commit/1c8d3138accc895d1d25e219afbb255757deea58))
+
+
+### Bug Fixes
+
+* **conformance-issuer:** use the SQL pushed request lookup ([6b21dd5](https://github.com/IDFoundry/OID4VCgo/commit/6b21dd5948876d57d50b0eca0d27bc82ab6a0ab0))
+* **statuslist:** accept positive JSON numbers for JWT TTLs ([bce06a7](https://github.com/IDFoundry/OID4VCgo/commit/bce06a7ce65518d2f938f621045e32e3126ec538))
+* **statuslist:** accept positive JSON numbers for JWT TTLs ([40a5e36](https://github.com/IDFoundry/OID4VCgo/commit/40a5e36a46f2c4a0e0f72362a064cf4fb22d9739))
+* **walletflow:** refuse oversized credential identifier grants ([8aac2ee](https://github.com/IDFoundry/OID4VCgo/commit/8aac2ee9d22d61365e23707b03b86ce5ab15fd2f))
+* **walletprovider:** preserve revocation across status-list retirement ([beb0c6e](https://github.com/IDFoundry/OID4VCgo/commit/beb0c6eec9937d73c641cc12aec49671dc834ed0))
+* **walletprovider:** preserve revocation across status-list retirement ([b081fd9](https://github.com/IDFoundry/OID4VCgo/commit/b081fd92da1d9f08fabcb892643918536f78a437))
+
 ## [0.94.0](https://github.com/IDFoundry/OID4VCgo/compare/v0.93.0...v0.94.0) (2026-11-30)
 
 
