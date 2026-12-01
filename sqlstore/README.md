@@ -201,9 +201,14 @@ The table lists the root release tagged with each sqlstore release and
 the minimum root version in that sqlstore release's `go.mod`. Run
 `Migrate` once after upgrading the modules. [Upgrade guide](../UPGRADING.md)
 
-When upgrading a Wallet Provider to v0.95.0, select both modules
-explicitly. The root version required by sqlstore v0.21.0 predates the
-status-list retirement fix. [Wallet Provider deployment checklist](../DEPLOYING.md#wallet-provider)
+sqlstore v0.21.1 requires OID4VCgo v0.95.0, which preserves Wallet Provider
+revocations across status-list retirement. [Wallet Provider deployment checklist](../DEPLOYING.md#wallet-provider)
+
+```sh
+go get github.com/idfoundry/oid4vcgo/sqlstore@v0.21.1
+```
+
+If you stay on sqlstore v0.21.0, select the fixed root version explicitly.
 
 ```sh
 go get github.com/idfoundry/oid4vcgo@v0.95.0 github.com/idfoundry/oid4vcgo/sqlstore@v0.21.0
@@ -211,6 +216,7 @@ go get github.com/idfoundry/oid4vcgo@v0.95.0 github.com/idfoundry/oid4vcgo/sqlst
 
 | sqlstore | Released with | Requires oid4vcgo | Migrations |
 |---|---|---|---|
+| v0.21.1 | — (a patch) | v0.95.0 | 0001–0016 |
 | v0.21.0 | v0.94.0 | v0.93.1-0.20261130172842-5b5f3819e7fe | 0001–0016 |
 | v0.20.0 | v0.92.0 | v0.82.0 | 0001–0015 |
 | v0.19.1 | v0.91.1 | v0.82.0 | 0001–0014 |
