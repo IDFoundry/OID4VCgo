@@ -1,6 +1,7 @@
 package proximity
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
 	"fmt"
@@ -15,6 +16,24 @@ import (
 // The document types of a request for several documents: an mDL, a
 // photo ID and a payment credential, each issued under its own IACA.
 var multiTypes = []string{mDL, "org.iso.23220.photoid.1", "org.example.payment.1"}
+
+func TestExplicitFalseRetentionPreservesRequestBytes(t *testing.T) {
+	legacy, err := encodeDeviceRequest(mDL, map[string][]string{
+		mDLNS: {"given_name", "family_name", "given_name"}, "unused": nil,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	explicit, err := encodeDeviceRequestDocuments([]DocumentRequestWithRetention{{
+		DocType: mDL, Elements: map[string]map[string]bool{mDLNS: {"family_name": false, "given_name": false}},
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(legacy, explicit) {
+		t.Fatalf("all-false request differs from the name-list request: %x != %x", explicit, legacy)
+	}
+}
 
 // multiFlow is an established session whose reader asked for docTypes,
 // given_name and family_name each, and the requests as the holder

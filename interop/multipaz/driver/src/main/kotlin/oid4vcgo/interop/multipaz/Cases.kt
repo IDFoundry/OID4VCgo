@@ -112,6 +112,7 @@ class Cases(
                 val r = goReader(mac)
                 r.error ?: when {
                     holder.lastReaderTrusted != true -> "Multipaz didn't trust OID4VCgo's reader"
+                    holder.lastRetention != REQUESTED -> "retention flags at consent: ${holder.lastRetention}"
                     r.string("device_auth") != auth -> "device authentication was ${r.string("device_auth")}"
                     r.claims.keys != REQUESTED.keys.map { "$NAMESPACE/$it" }.toSet() -> "disclosed ${r.claims.keys}"
                     else -> null
@@ -219,6 +220,7 @@ class Cases(
      */
     private suspend fun goReader(mac: Boolean, trust: String = "mpz"): Reply {
         holder.lastReaderTrusted = null
+        holder.lastRetention = null
         val eDeviceKey = Crypto.createEcPrivateKey(EcCurve.P256)
         val deviceEngagement = engagement(eDeviceKey.publicKey)
         val encoded = Cbor.encode(deviceEngagement.toDataItem())

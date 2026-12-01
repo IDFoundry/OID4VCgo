@@ -10,6 +10,7 @@ import org.multipaz.documenttype.knowntypes.DrivingLicense
 import org.multipaz.documenttype.knowntypes.EUPersonalID
 import org.multipaz.mdoc.credential.MdocCredential
 import org.multipaz.presentment.SimplePresentmentSource
+import org.multipaz.request.MdocRequestedClaim
 import org.multipaz.request.TrustedRequesterIdentity
 import org.multipaz.prompt.promptModelSilentConsent
 import org.multipaz.securearea.SecureAreaRepository
@@ -43,6 +44,9 @@ class Holder private constructor(
     /** Whether the last reader the holder was asked by was trusted. */
     var lastReaderTrusted: Boolean? = null
 
+    /** The mdoc retention flags received by the holder at consent. */
+    var lastRetention: Map<String, Boolean>? = null
+
     /**
      * The holder's [SimplePresentmentSource]: consent is given to
      * everything asked, and [mac] prefers deviceMac.
@@ -62,7 +66,12 @@ class Holder private constructor(
             lastReaderTrusted = trusted != null
             trusted
         },
-        showConsentPromptFn = ::promptModelSilentConsent,
+        showConsentPromptFn = { requester, identity, consent, documents, focus ->
+            val selection = promptModelSilentConsent(requester, identity, consent, documents, focus)
+            lastRetention = selection?.matches?.flatMap { it.claims.keys }
+                ?.filterIsInstance<MdocRequestedClaim>()?.associate { it.dataElementName to it.intentToRetain }
+            selection
+        },
         preferSignatureToKeyAgreement = !mac,
         domainsMdocSignature = listOf(DOMAIN_SIGNATURE),
         domainsMdocKeyAgreement = listOf(DOMAIN_MAC),

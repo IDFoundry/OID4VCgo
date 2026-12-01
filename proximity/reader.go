@@ -368,9 +368,31 @@ func (r *ReaderSession) SessionTranscriptBytes() []byte { return r.sessionTransc
 
 // DocumentRequest is one document a reader asks for: its type, and its
 // elements by namespace. Every element declares IntentToRetain false.
+// Use DocumentRequestWithRetention to declare retention per element.
 type DocumentRequest struct {
 	DocType  string
 	Elements map[string][]string
+}
+
+// DocumentRequestWithRetention is one document a reader asks for. Elements
+// maps each namespace and element identifier to its IntentToRetain flag
+// (ISO/IEC 18013-5 §8.3.2.1.2.1). Only request retention for data the
+// verifier intends to keep.
+type DocumentRequestWithRetention struct {
+	DocType  string
+	Elements map[string]map[string]bool
+}
+
+func (d DocumentRequest) withoutRetention() DocumentRequestWithRetention {
+	elements := make(map[string]map[string]bool, len(d.Elements))
+	for ns, names := range d.Elements {
+		flags := make(map[string]bool, len(names))
+		for _, name := range names {
+			flags[name] = false
+		}
+		elements[ns] = flags
+	}
+	return DocumentRequestWithRetention{DocType: d.DocType, Elements: elements}
 }
 
 // readerRequest is a DocumentRequest as the reader checks the answer
@@ -394,18 +416,44 @@ func (r *ReaderSession) Establishment(docType string, elements map[string][]stri
 // a different type. VerifyDocuments then accepts any of them back, each
 // with only its own elements. Each declares IntentToRetain false; do not retain the data.
 func (r *ReaderSession) EstablishmentDocuments(docs []DocumentRequest) ([]byte, error) {
+	if err := r.canRequest(len(docs)); err != nil {
+		return nil, err
+	}
+	requests := make([]DocumentRequestWithRetention, len(docs))
+	for i, d := range docs {
+		requests[i] = d.withoutRetention()
+	}
+	return r.establishDocuments(requests)
+}
+
+// EstablishmentDocumentsWithRetention builds a SessionEstablishment for one
+// or more documents with per-element retention flags. Document order, reader
+// authentication and response verification follow EstablishmentDocuments.
+// The holder sees the flags before deciding what to disclose.
+func (r *ReaderSession) EstablishmentDocumentsWithRetention(docs []DocumentRequestWithRetention) ([]byte, error) {
+	if err := r.canRequest(len(docs)); err != nil {
+		return nil, err
+	}
+	return r.establishDocuments(docs)
+}
+
+func (r *ReaderSession) canRequest(count int) error {
 	if r.closed {
-		return nil, ErrSessionClosed
+		return ErrSessionClosed
 	}
 	if r.sent {
-		return nil, fmt.Errorf("proximity: SessionEstablishment already sent")
+		return fmt.Errorf("proximity: SessionEstablishment already sent")
 	}
-	if len(docs) == 0 {
-		return nil, fmt.Errorf("proximity: request at least one document")
+	if count == 0 {
+		return fmt.Errorf("proximity: request at least one document")
 	}
-	if len(docs) > MaxDocRequests {
-		return nil, fmt.Errorf("proximity: %d documents requested, over %d", len(docs), MaxDocRequests)
+	if count > MaxDocRequests {
+		return fmt.Errorf("proximity: %d documents requested, over %d", count, MaxDocRequests)
 	}
+	return nil
+}
+
+func (r *ReaderSession) establishDocuments(docs []DocumentRequestWithRetention) ([]byte, error) {
 	requests := make([]readerRequest, 0, len(docs))
 	for i, d := range docs {
 		for _, prev := range docs[:i] {

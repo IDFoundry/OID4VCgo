@@ -65,7 +65,8 @@ func TestExtendedRequestSupport_EndToEnd(t *testing.T) {
 				if est, err = reader.establishment(req); err != nil {
 					t.Fatal(err)
 				}
-				reader.requests = []readerRequest{{docType: mDL, requested: newRequestedSet(elements)}}
+				doc := DocumentRequest{DocType: mDL, Elements: elements}
+				reader.requests = []readerRequest{{docType: mDL, requested: newRequestedSet(doc.withoutRetention().Elements)}}
 			} else if est, err = reader.Establishment(mDL, elements); err != nil {
 				t.Fatal(err)
 			}
