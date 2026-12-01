@@ -1095,6 +1095,7 @@ public class ProximityReader(configuration: ProximityReaderConfiguration, keySto
 
     /** A document a reader asks for, using name lists or explicit retention flags. */
     public sealed interface RequestedDocument {
+        /** The document type the holder is asked to present. */
         public val docType: String
     }
 
@@ -1107,8 +1108,10 @@ public class ProximityReader(configuration: ProximityReaderConfiguration, keySto
     public data class DocumentRequest(override val docType: String, val elements: Map<String, List<String>>) : RequestedDocument
 
     /**
-     * Requests the elements in [elements], keyed by namespace and identifier.
-     * The holder sees each boolean retention flag before consent.
+     * Requests elements with the retention flags the holder sees before consent.
+     *
+     * @property docType The requested document type.
+     * @property elements Maps each namespace and element identifier to whether the reader intends to retain that element.
      */
     public data class DocumentRequestWithRetention(
         override val docType: String,
