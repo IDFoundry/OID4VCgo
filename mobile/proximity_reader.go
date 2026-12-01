@@ -497,16 +497,18 @@ func (p *ProximityReaderSession) Engagement() string {
 }
 
 // Request builds the request for docType's elements, elementsJSON a
-// JSON object of namespace → [element identifiers], and returns
+// JSON object keyed by namespace. Each value is a list of identifiers
+// (all IntentToRetain false) or an object mapping identifiers to their
+// boolean IntentToRetain flags. Request returns
 // {"abi", "send"}: send the base64 "send", the SessionEstablishment,
 // once connected and State is 0x01. A reader key in a KeyStore that
 // requires user presence prompts now. Once per session.
 func (p *ProximityReaderSession) Request(docType, elementsJSON string) (string, error) {
-	var elements map[string][]string
+	var elements readerElements
 	if err := json.Unmarshal([]byte(elementsJSON), &elements); err != nil {
 		return "", newError(CodeInvalidInput, fmt.Errorf("elements: %w", err))
 	}
-	return p.request([]proximity.DocumentRequest{{DocType: docType, Elements: elements}})
+	return p.request([]proximity.DocumentRequestWithRetention{{DocType: docType, Elements: elements}})
 }
 
 // RequestDocuments is Request asking for several documents at once:
@@ -517,26 +519,64 @@ func (p *ProximityReaderSession) RequestDocuments(requestsJSON string) (string, 
 	dec := json.NewDecoder(strings.NewReader(requestsJSON))
 	dec.DisallowUnknownFields()
 	var in []struct {
-		DocType  string              `json:"doctype"`
-		Elements map[string][]string `json:"elements"`
+		DocType  string         `json:"doctype"`
+		Elements readerElements `json:"elements"`
 	}
 	if err := dec.Decode(&in); err != nil {
 		return "", newError(CodeInvalidInput, fmt.Errorf("requests: %w", err))
 	}
-	docs := make([]proximity.DocumentRequest, 0, len(in))
+	docs := make([]proximity.DocumentRequestWithRetention, 0, len(in))
 	for _, d := range in {
-		docs = append(docs, proximity.DocumentRequest{DocType: d.DocType, Elements: d.Elements})
+		docs = append(docs, proximity.DocumentRequestWithRetention{DocType: d.DocType, Elements: d.Elements})
 	}
 	return p.request(docs)
 }
 
-func (p *ProximityReaderSession) request(docs []proximity.DocumentRequest) (string, error) {
+// readerElements accepts the name-list and per-element boolean forms
+// independently in each namespace.
+type readerElements map[string]map[string]bool
+
+func (e *readerElements) UnmarshalJSON(data []byte) error {
+	var namespaces map[string]json.RawMessage
+	if err := json.Unmarshal(data, &namespaces); err != nil {
+		return err
+	}
+	elements := make(readerElements, len(namespaces))
+	for ns, raw := range namespaces {
+		flags := make(map[string]bool)
+		if raw[0] == '{' {
+			var values map[string]*bool
+			if err := json.Unmarshal(raw, &values); err != nil {
+				return fmt.Errorf("namespace %q: %w", ns, err)
+			}
+			for name, flag := range values {
+				if flag == nil {
+					return fmt.Errorf("namespace %q element %q needs a boolean retention flag", ns, name)
+				}
+				flags[name] = *flag
+			}
+		} else {
+			var names []string
+			if err := json.Unmarshal(raw, &names); err != nil {
+				return fmt.Errorf("namespace %q: %w", ns, err)
+			}
+			for _, name := range names {
+				flags[name] = false
+			}
+		}
+		elements[ns] = flags
+	}
+	*e = elements
+	return nil
+}
+
+func (p *ProximityReaderSession) request(docs []proximity.DocumentRequestWithRetention) (string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.asked || p.stopped {
 		return "", newError(CodeWrongStep, errors.New("the request was already sent"))
 	}
-	msg, err := p.s.EstablishmentDocuments(docs)
+	msg, err := p.s.EstablishmentDocumentsWithRetention(docs)
 	if err != nil {
 		var mobileErr *Error
 		if errors.As(err, &mobileErr) {

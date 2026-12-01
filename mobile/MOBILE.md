@@ -1601,6 +1601,10 @@ Decisions taken 2026-10-06 (tracked in [#482](https://github.com/IDFoundry/OID4V
 
 ### Phase 10 findings: the reader binding
 
+- Within ABI 16 the reader accepts a boolean retention flag for each
+  requested element. The name-list form still declares every flag false.
+  Both native SDKs send the flags in the document request. The holder
+  exposes them in its existing consent model.
 - **Standalone:** `NewProximityReader(configJSON, keys)` needs no
   wallet: the IACAs it accepts, and optionally its key, in the app's
   KeyStore, and certificate chain for reader authentication. It checks

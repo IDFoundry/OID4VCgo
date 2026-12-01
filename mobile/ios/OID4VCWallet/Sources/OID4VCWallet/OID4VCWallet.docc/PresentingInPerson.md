@@ -197,7 +197,16 @@ func restart(_ presentation: ProximityPresentation, wallet: Wallet) async throws
 
 ### Read as the verifier
 
-The reader declares `IntentToRetain` false for every requested element. Do not retain the returned personal data.
+Requests made with lists of element names declare `IntentToRetain` false for every
+element. To retain selected elements, pass a document with explicit flags to
+`start(qrCode:documents:timeouts:)`. The holder sees them before consent.
+
+```swift
+let document = ProximityReader.DocumentRequest(
+    docType: "org.iso.18013.5.1.mDL",
+    intentToRetain: ["org.iso.18013.5.1": ["family_name": true, "given_name": false]]
+)
+```
 
 A ``ProximityReader`` needs no ``Wallet``: give it the IACAs whose
 mdocs it accepts, and, to sign its requests so holders see who is

@@ -414,7 +414,13 @@ func (p *peer) readerStart(ctx context.Context, req request) (reply, error) {
 	if err != nil {
 		return reply{}, err
 	}
-	msg, err := p.reader.Establishment(docType, map[string][]string{nameSpace: requested})
+	retention := make(map[string]bool, len(requested))
+	for _, name := range requested {
+		retention[name] = name == "family_name"
+	}
+	msg, err := p.reader.EstablishmentDocumentsWithRetention([]proximity.DocumentRequestWithRetention{{
+		DocType: docType, Elements: map[string]map[string]bool{nameSpace: retention},
+	}})
 	return reply{Send: encode(msg)}, err
 }
 

@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -116,7 +117,12 @@ func TestSessions_ProximityReader(t *testing.T) {
 	if _, err := s.Request("", `{}`); code(err) != CodeInvalidInput {
 		t.Errorf("an empty request: %v, want %s", err, CodeInvalidInput)
 	}
-	req, err := s.Request("org.example.test.1", `{"org.example.test.1": ["family_name", "given_name"]}`)
+	for _, invalid := range []string{`{"ns":{"name":null}}`, `{"ns":{"name":"true"}}`, `{"ns":true}`} {
+		if _, err := s.Request("org.example.test.1", invalid); code(err) != CodeInvalidInput {
+			t.Fatalf("Request(%s) = %v, want %s", invalid, err, CodeInvalidInput)
+		}
+	}
+	req, err := s.Request("org.example.test.1", `{"org.example.test.1": {"family_name":false, "given_name":true}}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,8 +136,15 @@ func TestSessions_ProximityReader(t *testing.T) {
 	if ev.Event != "request" {
 		t.Fatalf("holder: %+v", ev)
 	}
-	if got := decode[struct{ Reader struct{ Status, Name string } }](t, holder.Request()).Reader; got.Status != "trusted" || got.Name != "Test Shop" {
-		t.Errorf("the holder sees the reader as %+v", got)
+	consent := decode[struct {
+		Reader    struct{ Status, Name string }
+		Documents []mdocDocumentJSON
+	}](t, holder.Request())
+	if consent.Reader.Status != "trusted" || consent.Reader.Name != "Test Shop" {
+		t.Errorf("the holder sees the reader as %+v", consent.Reader)
+	}
+	if len(consent.Documents) != 1 || !slices.Contains(consent.Documents[0].Elements, mdocElementJSON{"org.example.test.1", "given_name", true}) {
+		t.Fatalf("signed retention declaration missing from consent: %+v", consent.Documents)
 	}
 	out, err := holder.Respond(NewOperation(0), 0, mdocID, `[["org.example.test.1","family_name"]]`)
 	if err != nil {
