@@ -4,8 +4,8 @@ github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
 github.com/fxamacker/cbor/v2 v2.10.0 h1:HVF3T5vYwLqO81ebPirWEPNv2SMrUMD3HLnKgEr6uWE=
 github.com/fxamacker/cbor/v2 v2.10.0/go.mod h1:uSwlToFuT9BZAKRxxVm3qQC8DR4tlWl7D6pf20iRYH4=
-github.com/gmrtd/gmrtd v1.10.0 h1:q5u82ie4/KIRcIiuiip0JXuUqRIIiOBENZ47BgabA18=
-github.com/gmrtd/gmrtd v1.10.0/go.mod h1:mZ/14rGL1aB7N2nfOro1lllyiAsIpINZzHgu0WcB+JY=
+github.com/gmrtd/gmrtd v1.11.3 h1:EfwTGzrsN//EB0Ws2hz3Wa65GcEqdid0ehgu9DV5iiI=
+github.com/gmrtd/gmrtd v1.11.3/go.mod h1:mZ/14rGL1aB7N2nfOro1lllyiAsIpINZzHgu0WcB+JY=
 github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50 h1:PlNWJRxu5APSV0pWqfIsZ0qt9OOGHSWfZQ4zvx+WgWs=
 github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50/go.mod h1:yUo1AMMpsPIDFGuwDK8nLcf8+vvAd5l2O6JDZ6hpwrM=
 github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=

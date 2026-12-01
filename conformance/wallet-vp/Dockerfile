@@ -1,7 +1,7 @@
 # Builds cmd/conformance-wallet-vp for the docker-compose setup in
 # this directory. Build context is the repo root (../.. from here) —
 # mirrors conformance/verifier/Dockerfile exactly.
-FROM golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f AS build
+FROM golang:1.26.11@sha256:6e59e17a20f13c102e49d82dffab66d41cffe6c266b225d82794328aea859ab5 AS build
 WORKDIR /src
 COPY . .
 RUN CGO_ENABLED=0 go build -o /out/conformance-wallet-vp ./cmd/conformance-wallet-vp
