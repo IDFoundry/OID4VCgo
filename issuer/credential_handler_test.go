@@ -35,6 +35,7 @@ type credentialHandlerRun struct {
 	tokens   *fakeTokens
 	prepared *issuer.Grant
 	outcome  []bool
+	errs     []error
 }
 
 func newCredentialHandler(t *testing.T, f credentialEndpointFixture, prepareErr error) (http.Handler, *credentialHandlerRun) {
@@ -53,6 +54,7 @@ func newCredentialHandler(t *testing.T, f credentialEndpointFixture, prepareErr 
 			req.SDJWTClaims = testSDJWTClaims()
 			return func(issued bool) { run.outcome = append(run.outcome, issued) }, nil
 		},
+		OnError: func(_ *http.Request, err error) { run.errs = append(run.errs, err) },
 	})
 	if err != nil {
 		t.Fatalf("CredentialHandler: %v", err)
@@ -117,6 +119,38 @@ func TestCredentialHandler_Issues(t *testing.T) {
 	}
 	if len(run.outcome) != 1 || !run.outcome[0] {
 		t.Errorf("done called with %v, want [true]", run.outcome)
+	}
+	if len(run.errs) != 0 {
+		t.Errorf("OnError called with %v for an issued credential", run.errs)
+	}
+}
+
+// TestCredentialHandler_OnError: the error the handler answers with
+// reaches OnError, from the token check, parsing, and issuing.
+func TestCredentialHandler_OnError(t *testing.T) {
+	expired := errors.New("expired")
+	failed := errors.New("database down")
+	for name, tc := range map[string]struct {
+		tokenErr, prepareErr error
+		body                 func(credentialEndpointFixture) string
+		want                 func(error) bool
+	}{
+		"access token": {tokenErr: expired, body: func(credentialEndpointFixture) string { return "{}" }, want: func(err error) bool { return errors.Is(err, expired) }},
+		"malformed request": {body: func(credentialEndpointFixture) string { return "[]" }, want: func(err error) bool {
+			var e *issuer.Error
+			return errors.As(err, &e) && e.Code() == issuer.ErrorInvalidCredentialRequest
+		}},
+		"Prepare failure": {prepareErr: failed, body: func(f credentialEndpointFixture) string { return sdjwtCredentialRequestBody(t, f) }, want: func(err error) bool { return errors.Is(err, failed) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newCredentialEndpointFixture(t)
+			h, run := newCredentialHandler(t, f, tc.prepareErr)
+			run.tokens.err = tc.tokenErr
+			postCredentialRequest(t, h, tc.body(f))
+			if len(run.errs) != 1 || !tc.want(run.errs[0]) {
+				t.Errorf("OnError called with %v, want the error the response answers", run.errs)
+			}
+		})
 	}
 }
 
