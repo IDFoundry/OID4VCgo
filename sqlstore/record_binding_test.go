@@ -2,6 +2,7 @@ package sqlstore_test
 
 import (
 	"bytes"
+	"encoding/binary"
 	"testing"
 
 	"github.com/idfoundry/oid4vcgo/issuer"
@@ -23,19 +24,31 @@ func (s *recordBindingSealer) Seal(plain, ad []byte) ([]byte, error) {
 
 func TestStoreRecordBindings(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, e *env) {
-		for _, tenant := range []string{"", "tenant-for-binding-test"} {
-			t.Run(map[bool]string{true: "scoped", false: "legacy"}[tenant != ""], func(t *testing.T) {
+		for _, tc := range []struct{ name, tenant string }{
+			{"legacy", ""}, {"scoped", "tenant-for-binding-test"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
 				ctx := t.Context()
 				sealer := &recordBindingSealer{Sealer: testSealer(t)}
-				e.opts = sqlstore.Options{SealContext: tenant, Sealer: sealer}
+				e.opts = sqlstore.Options{SealContext: tc.tenant, Sealer: sealer}
 				d := e.db()
 				check := func(table, id string, err error) {
 					t.Helper()
 					if err != nil {
 						t.Fatalf("write to %s: %v", table, err)
 					}
-					if !bytes.Contains(sealer.binding, []byte(table)) || !bytes.HasSuffix(sealer.binding, []byte(id)) ||
-						(tenant != "" && !bytes.Contains(sealer.binding, []byte(tenant))) {
+					expected := []byte("oid4vcgo sqlstore record v1\x00" + table + "\x00" + id)
+					if tc.tenant != "" {
+						var scoped bytes.Buffer
+						scoped.WriteString("oid4vcgo sqlstore record v2")
+						for _, part := range []string{tc.tenant, table, id} {
+							length := binary.BigEndian.AppendUint32(nil, uint32(len(part))) //nolint:gosec // Test fixture strings are short.
+							scoped.Write(length)
+							scoped.WriteString(part)
+						}
+						expected = scoped.Bytes()
+					}
+					if !bytes.Equal(sealer.binding, expected) {
 						t.Fatalf("%s did not seal with its table, record ID and configured tenant", table)
 					}
 					sealer.binding = nil
