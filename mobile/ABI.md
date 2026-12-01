@@ -1258,6 +1258,21 @@ returns a `Presentation`, answered with the same steps, except:
 
 ## MdocPresentation
 
+For an mDL, each requested document may include `age_attestations`, keyed
+first by credential ID and then by the requested ISO age identifier. An
+answer such as `{"identifier":"age_over_21","value":true}` is the actual
+issuer-signed element available for consent. An empty object means the
+credential cannot answer that question. Display the question, the signed
+identifier and its value. Pass the signed identifier to `Respond` only
+when the holder agrees to disclose it. A presentation may omit an age
+question. The in-person presentation uses the same shape.
+
+Before the platform releases an Annex C request,
+`Wallet.MdocAgeAttestations(credentialID, elementsJSON)` accepts the same
+array of namespace/identifier pairs and returns `{"abi", "answers"}` for
+that candidate. Compare the preview with the released request and chosen
+credential before sharing. Both additions are available within ABI 16.
+
 An mdoc asked for over the Digital Credentials API as `org-iso-mdoc`
 (ISO/IEC TS 18013-7 Annex C): what iOS hands a document provider
 extension. `Wallet.StartMdocPresentation(op, requestData, origin)`

@@ -14,6 +14,7 @@ import (
 	"github.com/fxamacker/cbor/v2"
 
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"
+	"github.com/idfoundry/oid4vcgo/internal/mdlage"
 	"github.com/idfoundry/oid4vcgo/internal/readerauth"
 	"github.com/idfoundry/oid4vcgo/internal/weborigin"
 )
@@ -275,6 +276,9 @@ func checkRequestParams(p RequestParams) error {
 // checkDocumentRequest refuses a document request without a type or an
 // element, or with an unnamed namespace or element.
 func checkDocumentRequest(d DocumentRequest) error {
+	if err := mdlage.CheckRequest(d.DocType, d.Elements); err != nil {
+		return fmt.Errorf("mdocdcapi: %w", err)
+	}
 	if d.DocType == "" {
 		return errors.New("mdocdcapi: DocType is required")
 	}

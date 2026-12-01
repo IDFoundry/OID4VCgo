@@ -15,13 +15,17 @@ extension MdocPresentation {
         /// Whether the holder was told presenting it would be linkable
         /// (``CredentialSummary/linkableHere``).
         public let toldLinkable: Bool
+        /// Age identifiers and signed values the consent screen displayed.
+        /// Nil preserves exact-element consent for callers without a preview.
+        public let ageAttestations: [String: AgeAttestation]?
 
         /// What the holder agreed to for one document.
-        public init(doctype: String, elements: [Element], credentialID: String, toldLinkable: Bool) {
+        public init(doctype: String, elements: [Element], credentialID: String, toldLinkable: Bool, ageAttestations: [String: AgeAttestation]? = nil) {
             self.doctype = doctype
             self.elements = elements
             self.credentialID = credentialID
             self.toldLinkable = toldLinkable
+            self.ageAttestations = ageAttestations
         }
     }
 
@@ -95,6 +99,17 @@ extension MdocPresentation.Request {
             }
             if credential.linkableHere == true, !s.toldLinkable {
                 throw MdocPresentation.RequestChanged(reason: .linkable(doctype: s.doctype))
+            }
+            let doc = documents[index]
+            if let shownAges = s.ageAttestations {
+                guard shownAges == (doc.ageAttestations?[s.credentialID] ?? [:]) else {
+                    throw MdocPresentation.RequestChanged(reason: .credential(doctype: s.doctype))
+                }
+                let disclosures = s.elements.compactMap { doc.disclosure(for: $0, credentialID: s.credentialID) }
+                guard !disclosures.isEmpty else {
+                    throw MdocPresentation.RequestChanged(reason: .document(doctype: s.doctype))
+                }
+                return MdocPresentation.Answer(document: index, credentialID: s.credentialID, elements: disclosures)
             }
             return MdocPresentation.Answer(document: index, credentialID: s.credentialID, elements: s.elements)
         }

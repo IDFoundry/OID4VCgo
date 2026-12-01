@@ -316,6 +316,24 @@ func TestTransactions_MdocDCAPIWithheldElements(t *testing.T) {
 	}
 }
 
+func TestTransactionsMdocAgeAnswer(t *testing.T) {
+	f := newMdocTxFixture(t, mdocTxOptions{})
+	begun, err := f.txs.BeginMdocDCAPI(t.Context(), verifier.MdocDCAPIRequest{
+		DocType: mdocDocType, Elements: map[string]map[string]bool{mdocNS: {"age_over_17": false}},
+	}, testBinding, dcapiOrigin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := f.txs.HandleMdocDCAPIResponse(t.Context(), begun.ID, testBinding, f.answer(begun, dcapiOrigin, [2]string{mdocNS, "age_over_18"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	vc := view.Result.Credentials[0]
+	if len(vc.Withheld) != 0 || vc.Claims[mdocNS].(map[string]any)["age_over_18"] != true {
+		t.Fatalf("claims %v, withheld %v", vc.Claims, vc.Withheld)
+	}
+}
+
 func TestTransactions_MdocDCAPIRefusals(t *testing.T) {
 	f := newMdocTxFixture(t, mdocTxOptions{})
 	ctx := context.Background()

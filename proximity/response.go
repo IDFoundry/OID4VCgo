@@ -11,6 +11,7 @@ import (
 	oid4vci "github.com/idfoundry/oid4vcgo"
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"
 	"github.com/idfoundry/oid4vcgo/internal/cose"
+	"github.com/idfoundry/oid4vcgo/internal/mdlage"
 	"github.com/idfoundry/oid4vcgo/internal/mdocresponse"
 	"github.com/idfoundry/oid4vcgo/oid4vpmdoc"
 )
@@ -95,7 +96,7 @@ func buildDocument(issuerSigned mdoc.IssuerSigned, docType string, holder crypto
 // checkAnswer refuses elements req didn't request, and an mdoc that
 // isn't of req's docType.
 func checkAnswer(req DocRequest, issuerSigned mdoc.IssuerSigned, elements [][2]string) error {
-	if err := checkRequested(req, elements); err != nil {
+	if err := checkRequested(req, issuerSigned, elements); err != nil {
 		return err
 	}
 	if held, err := mdocresponse.UnverifiedDocType(issuerSigned, MaxMessageBytes); err != nil {
@@ -167,15 +168,22 @@ func BuildDocumentMAC(req DocRequest, issuerSigned mdoc.IssuerSigned, holder Key
 
 // checkRequested refuses an empty disclosure, and any element req
 // doesn't request.
-func checkRequested(req DocRequest, elements [][2]string) error {
+func checkRequested(req DocRequest, issuerSigned mdoc.IssuerSigned, elements [][2]string) error {
 	if req.DocType == "" {
 		return fmt.Errorf("proximity: build DeviceResponse: no document request")
 	}
 	if len(elements) == 0 {
 		return fmt.Errorf("proximity: build DeviceResponse: no element to disclose")
 	}
+	names := map[string]bool{}
+	for _, pair := range req.Elements {
+		if pair[0] == mdlage.Namespace {
+			names[pair[1]] = true
+		}
+	}
+	age := mdlage.Resolve(req.DocType, names, mdlage.SignedValues(issuerSigned))
 	for _, e := range elements {
-		if !slices.Contains(req.Elements, e) {
+		if !age.Allows(e[0], e[1], slices.Contains(req.Elements, e)) {
 			return fmt.Errorf("proximity: build DeviceResponse: %s/%s wasn't requested", e[0], e[1])
 		}
 	}

@@ -1833,7 +1833,32 @@ public class MdocPresentation internal constructor(private val handle: MobileMdo
          * [elements].
          */
         @SerialName("request_info") val requestInfo: ProximityPresentation.DocumentRequestInfo? = null,
-    )
+        /** Signed age answers by credential ID and requested age identifier. */
+        @SerialName("age_attestations") val ageAttestations: Map<String, Map<String, AgeAttestation>> = emptyMap(),
+    ) {
+        // Keep the JVM constructor and copy methods used by 0.47.0 clients.
+        @Deprecated("Binary compatibility", level = DeprecationLevel.HIDDEN)
+        public constructor(doctype: String, elements: List<Element>, credentials: List<CredentialSummary> = emptyList(),
+                           requestInfo: ProximityPresentation.DocumentRequestInfo? = null) :
+            this(doctype, elements, credentials, requestInfo, emptyMap())
+
+        @Deprecated("Binary compatibility", level = DeprecationLevel.HIDDEN)
+        public fun copy(doctype: String = this.doctype, elements: List<Element> = this.elements,
+                        credentials: List<CredentialSummary> = this.credentials,
+                        requestInfo: ProximityPresentation.DocumentRequestInfo? = this.requestInfo): Document =
+            Document(doctype, elements, credentials, requestInfo, ageAttestations)
+
+        /** The actual element available for this question, or null if no signed age answers it. */
+        public fun disclosure(element: Element, credentialId: String): Element? {
+            if (element.namespace != "org.iso.18013.5.1") return element
+            val age = ageAttestations[credentialId]?.get(element.identifier) ?: return element
+            return age.identifier?.let { element.copy(identifier = it) }
+        }
+    }
+
+    /** Both fields are absent when the credential has no qualifying statement. */
+    @Serializable
+    public data class AgeAttestation(val identifier: String? = null, val value: Boolean? = null)
 
     /** One requested element. */
     @Serializable

@@ -14,6 +14,7 @@ import (
 	"github.com/idfoundry/oid4vcgo/internal/b64url"
 	"github.com/idfoundry/oid4vcgo/internal/certchain"
 	"github.com/idfoundry/oid4vcgo/internal/cose"
+	"github.com/idfoundry/oid4vcgo/internal/mdlage"
 	"github.com/idfoundry/oid4vcgo/internal/mdocresponse"
 	"github.com/idfoundry/oid4vcgo/internal/weborigin"
 	"github.com/idfoundry/oid4vcgo/oid4vpmdoc"
@@ -532,11 +533,12 @@ func verifyDocument(ctx context.Context, p VerifyParams, chains *verifier.Respon
 	if err := mdoc.CheckKeyAuthorizations(doc.DeviceSigned.NameSpaces, mso.KeyAuthorizations); err != nil {
 		return Verified{}, fmt.Errorf("mdocdcapi: %w", err)
 	}
-	if err := checkRequested(mso.NameSpaces, req.Elements); err != nil {
+	age := mdlage.Resolve(req.DocType, req.Elements[mdlage.Namespace], mso.NameSpaces[mdlage.Namespace])
+	if err := checkRequested(mso.NameSpaces, req.Elements, age); err != nil {
 		return Verified{}, err
 	}
 	verified := Verified{
-		DocType: mso.DocType, NameSpaces: mso.NameSpaces, Missing: missing(mso.NameSpaces, req.Elements), ValidityInfo: mso.ValidityInfo,
+		DocType: mso.DocType, NameSpaces: mso.NameSpaces, Missing: missing(mso.NameSpaces, req.Elements, age), ValidityInfo: mso.ValidityInfo,
 		IssuerChain: issuerChain, IssuerAnchor: issuerAnchor, Status: mso.Status,
 	}
 	if p.IssuerAuthorized != nil {
@@ -557,10 +559,11 @@ func verifyDocument(ctx context.Context, p VerifyParams, chains *verifier.Respon
 
 // checkRequested refuses a disclosed element that wasn't requested: a
 // document provider must disclose no more than was asked.
-func checkRequested(disclosed map[string]map[string]any, requested map[string]map[string]bool) error {
+func checkRequested(disclosed map[string]map[string]any, requested map[string]map[string]bool, age mdlage.Answers) error {
 	for ns, elements := range disclosed {
 		for el := range elements {
-			if _, ok := requested[ns][el]; !ok {
+			_, ok := requested[ns][el]
+			if !age.Allows(ns, el, ok) {
 				return fmt.Errorf("mdocdcapi: the document disclosed %s/%s, which wasn't requested", ns, el)
 			}
 		}
@@ -570,12 +573,14 @@ func checkRequested(disclosed map[string]map[string]any, requested map[string]ma
 
 // missing are the requested elements not disclosed, by namespace,
 // sorted; nil when every one was.
-func missing(disclosed map[string]map[string]any, requested map[string]map[string]bool) map[string][]string {
+func missing(disclosed map[string]map[string]any, requested map[string]map[string]bool, age mdlage.Answers) map[string][]string {
 	var out map[string][]string
 	for ns, elements := range requested {
 		for el := range elements {
-			if _, ok := disclosed[ns][el]; ok {
-				continue
+			if id := age.Identifier(ns, el); id != "" {
+				if _, ok := disclosed[ns][id]; ok {
+					continue
+				}
 			}
 			if out == nil {
 				out = map[string][]string{}

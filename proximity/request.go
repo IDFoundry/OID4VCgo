@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"fmt"
 	"github.com/idfoundry/oid4vcgo/internal/identifier"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/fxamacker/cbor/v2"
 
+	"github.com/idfoundry/oid4vcgo/internal/mdlage"
 	"github.com/idfoundry/oid4vcgo/internal/strictcbor"
 )
 
@@ -266,6 +268,9 @@ func parseDocRequest(dr wireDocRequest) (DocRequest, error) {
 	if len(typed) == 0 {
 		return DocRequest{}, fmt.Errorf("ItemsRequest has no nameSpaces: %w", ErrCBORValidation)
 	}
+	if err := mdlage.CheckRequest(items.DocType, typed); err != nil {
+		return DocRequest{}, fmt.Errorf("%w: %w", ErrCBORValidation, err)
+	}
 	requested := 0
 	for _, elements := range typed {
 		requested += len(elements)
@@ -427,6 +432,9 @@ func encodeDocRequest(docType string, elements map[string]map[string]bool, sign 
 	if docType == "" {
 		return wireDocRequest{}, fmt.Errorf("proximity: docType is required")
 	}
+	if err := mdlage.CheckRequest(docType, elements); err != nil {
+		return wireDocRequest{}, fmt.Errorf("proximity: %w", err)
+	}
 	nameSpaces := map[string]map[string]bool{}
 	for ns, els := range elements {
 		if len(els) == 0 {
@@ -458,25 +466,24 @@ func encodeDocRequest(docType string, elements map[string]map[string]bool, sign 
 }
 
 // requestedSet is the [namespace, element] pairs a request asked for.
-type requestedSet map[[2]string]bool
+type requestedSet map[string]map[string]bool
 
 func newRequestedSet(elements map[string]map[string]bool) requestedSet {
 	set := requestedSet{}
 	for ns, els := range elements {
-		for el := range els {
-			set[[2]string{ns, el}] = true
-		}
+		set[ns] = maps.Clone(els)
 	}
 	return set
 }
 
 // unrequested lists, sorted, the elements in nameSpaces that set
 // doesn't contain.
-func (set requestedSet) unrequested(nameSpaces map[string]map[string]interface{}) []string {
+func (set requestedSet) unrequested(nameSpaces map[string]map[string]interface{}, age mdlage.Answers) []string {
 	var extra []string
 	for ns, els := range nameSpaces {
 		for el := range els {
-			if !set[[2]string{ns, el}] {
+			_, ok := set[ns][el]
+			if !age.Allows(ns, el, ok) {
 				extra = append(extra, ns+"/"+el)
 			}
 		}
