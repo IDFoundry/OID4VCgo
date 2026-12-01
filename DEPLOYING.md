@@ -915,6 +915,11 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
   run tries them again. It leaves active instances alone: one a racing
   `Suspend` left with `SUSPENDED` statuses is refused by issuers until
   you `Resume` it again.
+  For a large store, use `p.FinishTransitionsPage(ctx, after, limit)`.
+  Start with an empty cursor and save the returned `After` after each
+  call, including on error. The next call resumes at the first unfinished
+  instance. After `Done`, reset the cursor for the next periodic sweep so
+  it picks up transitions on instances already visited.
 - [ ] **Run `SweepStatusLists` daily** (from any instance, or several:
   runs at once are safe): it deletes
   retired periods' list indices and gives instance keys recorded
