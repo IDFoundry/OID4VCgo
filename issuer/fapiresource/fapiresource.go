@@ -90,10 +90,13 @@ func (v *Verifier) Verify(r *http.Request, endpoint *url.URL) (issuer.Grant, err
 		client = issuer.KnownClientID(authCtx.ClientID)
 	}
 	grant := issuer.Grant{
-		Subject:   authCtx.InternalSubject,
-		DPoPNonce: authCtx.NextDPoPNonce,
+		Subject:     authCtx.InternalSubject,
+		GrantID:     authCtx.GrantID(),
+		CodeGrantID: authCtx.CodeGrantID(),
+		DPoPNonce:   authCtx.NextDPoPNonce,
 		Authorized: issuer.AuthorizedRequest{
-			ClientIdentity: client, Subject: authCtx.InternalSubject, Scopes: authCtx.Scopes,
+			AuthorizationServer: authCtx.Issuer,
+			ClientIdentity:      client, Subject: authCtx.InternalSubject, Scopes: authCtx.Scopes,
 			// Never nil, so the Issuer always checks it.
 			Audience: append([]string{}, authCtx.Audience...),
 		},

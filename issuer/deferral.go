@@ -131,7 +131,7 @@ func (iss *Issuer) startDeferral(ctx context.Context, auth AuthorizedRequest, co
 		}
 	}
 	record := DeferredTransactionRecord{
-		Owner:    iss.storeOwner(),
+		Owner: iss.storeOwner(), AuthorizationServer: iss.authorizationServerID(auth.AuthorizationServer),
 		ClientID: auth.ClientID(), Subject: auth.Subject, Status: DeferredTransactionPending,
 		CredentialConfigurationID: configID, CredentialIdentifier: identifier,
 		RequestedByConfigurationID: identifier == "",
@@ -147,7 +147,7 @@ func (iss *Issuer) startDeferral(ctx context.Context, auth AuthorizedRequest, co
 	}
 	if err := iss.checkOwnerKept(&iss.deferredOwner, iss.deps.DeferredTransactions, func() (string, error) {
 		saved, err := iss.deps.DeferredTransactions.Get(ctx, transactionID)
-		return saved.Owner, err
+		return iss.storedGrantOwner(saved.Owner, saved.AuthorizationServer, record.AuthorizationServer, err)
 	}); err != nil {
 		// Without its Owner the record is unknown to every Issuer
 		// under AssuranceProduction, and lapses unanswered.
@@ -252,7 +252,7 @@ func (iss *Issuer) issueDeferredCredential(ctx context.Context, transactionID st
 	// subject, as an immediate issuance's is: a client_id alone names a
 	// whole wallet solution under HAIP, not one holder. Its access token
 	// was checked, audience included, when the transaction was created.
-	notificationID, err := iss.notificationIDFor(ctx, record.ClientID, record.Subject)
+	notificationID, err := iss.notificationIDFor(ctx, record.AuthorizationServer, record.ClientID, record.Subject)
 	if err != nil {
 		return record.ClientID, fmt.Errorf("issuer: issue deferred credential: %w", err)
 	}
@@ -620,7 +620,7 @@ func (iss *Issuer) requireDeferredStore() error {
 // and, as unknown (ErrDeferredTransactionUnknown), one that isn't this
 // Issuer's.
 func (iss *Issuer) checkPending(record DeferredTransactionRecord) error {
-	if !iss.owns(record.Owner) {
+	if !iss.owns(record.Owner) || iss.authorizationServerID(record.AuthorizationServer) == "" {
 		return fmt.Errorf("issuer: deferred transaction: %w", ErrDeferredTransactionUnknown)
 	}
 	if record.Status != DeferredTransactionPending || iss.deferredExpired(record) {
@@ -642,17 +642,8 @@ func (iss *Issuer) deferredExpired(record DeferredTransactionRecord) bool {
 	return !iss.deps.Clock.Now().Before(record.ExpiresAt)
 }
 
-// deferredOwner reports whether auth may poll record: it's the client,
-// and the subject, the transaction was created for.
-func deferredOwner(record DeferredTransactionRecord, auth AuthorizedRequest) bool {
-	if record.ClientID != "" && auth.ClientID() != record.ClientID {
-		return false
-	}
-	return record.Subject == "" || auth.Subject == record.Subject
-}
-
 // deferredAuthorized reports whether auth may poll record: it's
-// record's owner (deferredOwner), and, §9, the access token is still
+// record's owner, and, §9, the access token is still
 // "valid for the issuance of the Credential(s) previously requested":
 // resolved as the Credential Endpoint resolves the request the
 // transaction was deferred for. For one by credential_identifier
@@ -669,7 +660,7 @@ func deferredOwner(record DeferredTransactionRecord, auth AuthorizedRequest) boo
 // and v0.83.0 kept for such records, let a token for another dataset
 // collect it.
 func (iss *Issuer) deferredAuthorized(record DeferredTransactionRecord, auth AuthorizedRequest) bool {
-	if !deferredOwner(record, auth) {
+	if !iss.matchesGrantOwner(record.AuthorizationServer, record.ClientID, record.Subject, auth) {
 		return false
 	}
 	id := record.CredentialConfigurationID

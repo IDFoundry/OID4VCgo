@@ -22,6 +22,30 @@ Callers can make this change before upgrading. A new production offer
 with both fields empty fails at creation. Previously issued offers
 continue to redeem according to their original terms.
 
+## Credential Issuer grant identity after v0.95.0
+
+Key holder lookups in `Prepare` by `grant.Authorized.AuthorizationServer`
+and `grant.Subject`. The FAPIgo adapter supplies the verified token issuer.
+It also supplies `GrantID` and `CodeGrantID` when the authorization server
+includes them. Scope either grant identifier to that server.
+
+If you implement `AccessTokenVerifier`, set
+`AuthorizedRequest.AuthorizationServer` from the verified token or its
+trusted resolver. Use the same field for direct Credential Issuer calls.
+With one authorization server, an omitted value resolves to that server.
+With several, each request needs its verified server identifier.
+
+Custom deferred and notification stores must preserve the new
+`AuthorizationServer` field. The built-in SQL stores persist it in the
+existing record. If the same single server owned all outstanding records,
+they remain usable during the upgrade.
+
+For a multi-server deployment, stop creating new deferred transactions
+and notification IDs, then drain or expire outstanding records on the old
+deployment. Upgrade every reader, writer and custom store before resuming
+traffic. Follow the same drain if changing the authorization-server set
+would make the origin of older records uncertain.
+
 ## SQL store after v0.21.1
 
 Set `Options.ReadWithoutSealContext` on the administrator's handle during a

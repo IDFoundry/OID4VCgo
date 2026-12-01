@@ -75,6 +75,7 @@ func TestVerifyRefusesMissingToken(t *testing.T) {
 // naming clientID, addressed to audience and carrying claims.
 type certBoundTokens struct {
 	cert     *x509.Certificate
+	issuerID string
 	clientID string
 	audience []string
 	claims   map[string]json.RawMessage
@@ -83,7 +84,7 @@ type certBoundTokens struct {
 func (c certBoundTokens) ResolveAccessToken(context.Context, resource.ResolveAccessTokenRequest) (resource.ResolvedAccessToken, error) {
 	sum := sha256.Sum256(c.cert.Raw)
 	return resource.ResolvedAccessToken{
-		Subject: "holder-1", ClientID: c.clientID, Scopes: []string{"pid"}, Claims: c.claims, Audience: c.audience,
+		Issuer: c.issuerID, Subject: "holder-1", ClientID: c.clientID, Scopes: []string{"pid"}, Claims: c.claims, Audience: c.audience,
 		ExpiresAt: time.Now().Add(time.Hour), Key: "token-1",
 		Thumbprint: base64.RawURLEncoding.EncodeToString(sum[:]), SenderConstrain: storage.SenderConstrainMTLS,
 	}, nil
@@ -120,11 +121,18 @@ func TestVerifyMapsTheToken(t *testing.T) {
 	}
 
 	details := `[{"type":"openid_credential","credential_configuration_id":"pid","dataset":42},{"type":"other","claims":{"label":"custom"}}]`
-	grant, err := verify(certBoundTokens{cert: cert, clientID: "wallet-1", audience: []string{"https://issuer.example.com"}, claims: map[string]json.RawMessage{"authorization_details": json.RawMessage(details)}})
+	grant, err := verify(certBoundTokens{
+		cert: cert, issuerID: "https://as.example.com", clientID: "wallet-1", audience: []string{"https://issuer.example.com"},
+		claims: map[string]json.RawMessage{
+			"authorization_details": json.RawMessage(details),
+			"grant_id":              json.RawMessage(`"approval-1"`), "code_grant_id": json.RawMessage(`"exchange-1"`),
+		},
+	})
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
-	if grant.Subject != "holder-1" || grant.Authorized.Subject != "holder-1" || grant.Authorized.ClientIdentity != issuer.KnownClientID("wallet-1") ||
+	if grant.GrantID != "approval-1" || grant.CodeGrantID != "exchange-1" || grant.Authorized.AuthorizationServer != "https://as.example.com" ||
+		grant.Subject != "holder-1" || grant.Authorized.Subject != "holder-1" || grant.Authorized.ClientIdentity != issuer.KnownClientID("wallet-1") ||
 		len(grant.Authorized.Scopes) != 1 || len(grant.Authorized.AuthorizationDetails) != 2 ||
 		grant.Authorized.AuthorizationDetails[0].CredentialConfigurationID != "pid" ||
 		string(grant.Authorized.AuthorizationDetails[0].AdditionalFields["dataset"]) != "42" ||
@@ -142,6 +150,9 @@ func TestVerifyMapsTheToken(t *testing.T) {
 	}
 	if grant.Authorized.Audience == nil || len(grant.Authorized.Audience) != 0 {
 		t.Errorf("Audience without an aud = %#v, want empty, not nil", grant.Authorized.Audience)
+	}
+	if grant.GrantID != "" || grant.CodeGrantID != "" || grant.Authorized.AuthorizationServer != "" {
+		t.Errorf("unexpected identity fields for token without them: %+v", grant)
 	}
 
 	if _, err := verify(certBoundTokens{cert: cert, clientID: "wallet-1", claims: map[string]json.RawMessage{"authorization_details": json.RawMessage(`{"not":"a list"}`)}}); err == nil {

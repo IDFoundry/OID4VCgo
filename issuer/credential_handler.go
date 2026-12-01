@@ -44,8 +44,15 @@ type AccessTokenVerifier interface {
 type Grant struct {
 	// Subject is who the token was issued for — for a token minted by
 	// ExchangePreAuthorizedCode, the redeemed PreAuthorizedCodeRecord's
-	// Subject. Look up what to issue by it.
+	// Subject. Look it up within Authorized.AuthorizationServer.
 	Subject string
+
+	// GrantID is an application-assigned grant identifier, when the AS
+	// supplies one. CodeGrantID identifies a particular authorization
+	// across refreshed access tokens when the AS provides that claim.
+	// Both identifiers are scoped to Authorized.AuthorizationServer.
+	GrantID     string
+	CodeGrantID string
 
 	// Authorized is checked against the Credential Request by
 	// RequestCredential. Its Subject must be Subject.
@@ -85,7 +92,8 @@ type CredentialHandlerConfig struct {
 	// with that error; any other error is a 500 whose detail the Wallet
 	// never sees. REQUIRED.
 	//
-	// Look up what to issue by grant.Subject. req.CredentialIdentifier,
+	// Look up what to issue by grant.Authorized.AuthorizationServer and
+	// grant.Subject together. req.CredentialIdentifier,
 	// when set, has been found among the access token's
 	// authorization_details, which only says the Authorization Server
 	// granted it: if it names a dataset beyond its configuration, look
@@ -151,6 +159,7 @@ func (iss *Issuer) serveCredential(w http.ResponseWriter, r *http.Request, cfg C
 	}
 	var done func(issued bool)
 	prepare := func(ctx context.Context, req *CredentialRequest) error {
+		grant.Authorized.AuthorizationServer = iss.authorizationServerID(grant.Authorized.AuthorizationServer)
 		d, err := cfg.Prepare(ctx, grant, req)
 		if err != nil {
 			return fmt.Errorf("issuer: credential handler: prepare: %w", err)
@@ -438,6 +447,7 @@ func (iss *Issuer) resolvePending(ctx context.Context, resolving *sync.Map, gran
 		return nil
 	}
 	defer resolving.Delete(transactionID)
+	grant.Authorized.AuthorizationServer = iss.authorizationServerID(grant.Authorized.AuthorizationServer)
 	if err := resolve(ctx, grant, transactionID, record); err != nil && !errors.Is(err, ErrDeferredTransactionResolved) {
 		return err
 	}

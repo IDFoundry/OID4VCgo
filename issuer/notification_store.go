@@ -26,6 +26,10 @@ type NotificationRecord struct {
 	// accepted only under AssuranceDevelopment.
 	Owner string
 
+	// AuthorizationServer is the verified token issuer that scopes the
+	// client and subject. Persist it on every new notification record.
+	AuthorizationServer string `json:",omitempty"`
+
 	// ClientID binds this notification_id to the client the
 	// Credential(s) it identifies were issued to.
 	// When set, RequestNotification rejects a request whose

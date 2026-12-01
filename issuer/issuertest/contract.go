@@ -798,7 +798,7 @@ func TestNotificationStoreContract(t *testing.T, factory func() issuer.Notificat
 		store := factory()
 		ctx := context.Background()
 		want := issuer.NotificationRecord{
-			Owner: contractOwner, ClientID: contractClientID, Subject: "holder-1",
+			Owner: contractOwner, AuthorizationServer: "https://as.example.com", ClientID: contractClientID, Subject: "holder-1",
 			ExpiresAt: time.Now().UTC().Add(time.Hour).Truncate(time.Second),
 		}
 		if err := store.Issue(ctx, "notif1", want); err != nil {
@@ -1010,6 +1010,7 @@ func TestDeferredTransactionStoreContract(t *testing.T, seed func(t *testing.T, 
 func issuedContractRecord() issuer.DeferredTransactionRecord {
 	return issuer.DeferredTransactionRecord{ // #nosec G101 -- public store-contract fixtures
 		Owner:                     contractOwner,
+		AuthorizationServer:       "https://as.example.com",
 		ClientID:                  contractClientID,
 		Subject:                   "holder-1",
 		Status:                    issuer.DeferredTransactionIssued,
