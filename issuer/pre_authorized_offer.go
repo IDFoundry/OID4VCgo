@@ -46,15 +46,11 @@ type CreatePreAuthorizedOfferRequest struct {
 	TxCode string
 
 	// NoTxCode declares that the offer deliberately asks for no
-	// Transaction Code. Under AssuranceProduction with
-	// AnonymousPreAuthorizedCode, which authenticates no client,
-	// CreatePreAuthorizedOffer requires TxCode or NoTxCode: without a
-	// Transaction Code, whoever sees the offer (a QR code over the
-	// holder's shoulder, a forwarded link) redeems it, so OpenID4VCI
-	// §3.5 has the issuer mitigate that some other way, a short
-	// Lifetime say. It can't be set with TxCode.
-	// Wallet Attestation does not bind the offer to the intended installation.
-	// Deliver TxCode separately, including when the client is authenticated.
+	// Transaction Code. Under AssuranceProduction, set either TxCode
+	// or NoTxCode for every offer, including offers for authenticated
+	// clients. Wallet Attestation authenticates the client software.
+	// Deliver TxCode separately to the intended holder. When waiving it,
+	// protect delivery of the offer itself (OpenID4VCI §3.5, §13.6).
 	NoTxCode bool
 
 	// TxCodeDescription, OPTIONAL, tells the holder where to find the
@@ -304,8 +300,8 @@ func (iss *Issuer) checkPreAuthorizedGrant(req CreatePreAuthorizedOfferRequest) 
 	if req.TxCode != "" && utf8.RuneCountInString(req.TxCode) < MinProductionTxCodeLength {
 		return fmt.Errorf("tx_code must be at least %d characters under AssuranceProduction", MinProductionTxCodeLength)
 	}
-	if _, anonymous := iss.cfg.PreAuthorizedCodeClientAuthentication.(AnonymousPreAuthorizedCode); anonymous && req.TxCode == "" && !req.NoTxCode {
-		return errors.New("tx_code is required under AssuranceProduction with AnonymousPreAuthorizedCode, which authenticates no client: whoever sees the offer could redeem it (OpenID4VCI §3.5); set no_tx_code to offer without one deliberately")
+	if req.TxCode == "" && !req.NoTxCode {
+		return errors.New("set tx_code or explicitly set no_tx_code under AssuranceProduction")
 	}
 	if req.Lifetime > MaxProductionPreAuthorizedLifetime {
 		return fmt.Errorf("lifetime %s is over the %s allowed under AssuranceProduction", req.Lifetime, MaxProductionPreAuthorizedLifetime)
