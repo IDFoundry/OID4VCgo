@@ -40,6 +40,11 @@ jobs:
       - name: go build
         run: go build ./...
 
+      - name: Issuer offer storage in FIPS-only mode
+        env:
+          GODEBUG: fips140=only
+        run: go test -count=1 -run '^TestOfferStorageFIPSOnly$' ./issuer
+
       # -coverpkg=./..., not the bare default: Go's default coverage
       # only credits a package for lines exercised by its OWN _test.go
       # files, not lines exercised indirectly through another
@@ -54,6 +59,11 @@ jobs:
 
       - name: coverage summary
         run: go tool cover -func=coverage.out | tail -1
+
+      - name: Test wallet release workflows and native CI policy
+        run: |
+          ruby .github/scripts/test-wallet-release.rb coverage.wallet-release.xml
+          bash .github/scripts/test-wallet-release-package.sh
 
       # A second run, in Go's own -json event format rather than
       # coverage.out, purely for SonarQube's test-execution reporting
@@ -85,7 +95,7 @@ jobs:
       # whole reason this step exists.
       - name: SonarQube Scan
         if: steps.sonar.outputs.available == 'true'
-        uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
@@ -219,7 +229,10 @@ jobs:
         run: go vet ./...
 
       - name: go test (race, SQLite and PostgreSQL)
-        run: go test -race ./...
+        run: go test -race -timeout 30m ./...
+
+      - name: Tenant isolation on PostgreSQL 17 and 18 through PgBouncer
+        run: ../.github/scripts/test-sqlstore-tenant-pools.sh
 
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
@@ -302,8 +315,14 @@ jobs:
   # cancellation across the boundary.
   mobile-ios:
     runs-on: macos-latest
+    outputs:
+      source-tree: ${{ steps.source.outputs.tree }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Record the checked-out source tree
+        id: source
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
 
       # macOS's /bin/sh and /bin/bash are bash 3.2, which misparses some
       # scripts bash 5 takes: a here-document inside $(...) whose text
@@ -520,3 +539,13 @@ jobs:
           for c in E.parse(sys.argv[1]).iter("testcase"):
               for f in c.findall("failure"): print("::error::%s.%s: %s" % (c.get("classname"), c.get("name"), (f.text or "").splitlines()[0][:400]))' "$f"
           done
+
+  # Pull requests test a synthetic merge. Expose its actual tree only after
+  # all three native jobs pass, so a release can reuse equivalent results.
+  wallet-release-tree:
+    name: wallet-release-tree/${{ needs.mobile-ios.outputs.source-tree }}
+    needs: [mobile-ios, mobile-android, mobile-android-api26]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo "All native wallet tests passed."

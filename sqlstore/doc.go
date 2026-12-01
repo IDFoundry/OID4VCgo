@@ -81,15 +81,21 @@
 // # Tables and isolation
 //
 // The tables have fixed names, all starting oid4vc_ (oid4vc_issuer_nonces,
-// oid4vc_schema_migrations, ...), and every statement the stores run is
-// a constant, one set per dialect. To keep deployments, or tenants,
+// oid4vc_schema_migrations, ...). On PostgreSQL, set Options.Schema to
+// the existing tenant schema. New qualifies table references once, and
+// Migrate and Sweep use the configured schema for their locks. The two
+// status triggers update the schema that owns the triggering table.
+// To keep deployments, or tenants,
 // sharing a PostgreSQL database apart, give each a schema of its own and
-// point its connections at it with search_path — in a pgx DSN,
-// postgres://…/db?search_path=tenant_a, or
-// options=-csearch_path=tenant_a in a key/value one — or a role whose
-// default search_path is that schema. Migrate creates the tables in the
-// connection's current schema. On SQLite, use a file each. Schemas and
-// files keep tenants' stores apart, not their records from a database
+// connect as a dedicated backend login role whose default search_path
+// is that schema, or use a separate database per tenant. Keep each
+// (database, backend role) pool exclusive to one tenant. A pooler that
+// forces all clients onto a single backend role defeats role isolation.
+// With PgBouncer transaction pooling on PostgreSQL 17 and earlier,
+// selecting the schema by DSN search_path or options can route a read
+// or write to another tenant. Use the same isolation on PostgreSQL 18.
+// Run Migrate directly against PostgreSQL as the intended tenant role.
+// On SQLite, use a file each. Schemas and files keep tenants' stores apart, not their records from a database
 // writer: where tenants' DBs share a Sealer key, give each its own
 // Options.SealContext (see Secrets at rest).
 //
@@ -110,6 +116,7 @@
 //
 //	asDeps := server.Dependencies{
 //		Clients: asDB.Clients(), Transactions: asDB.Transactions(), Grants: asDB.BatchingGrants(),
+//		PushedRequestLookup: asDB.PushedRequestLookup(),
 //		Replay: asDB.Replay(), Nonces: asDB.Nonces(), Revocation: asDB.BatchingRevocation(),
 //		// ...
 //	}
@@ -146,7 +153,7 @@
 //     version in its own schema_migrations table and, on Postgres, takes
 //     an advisory lock key of its own, so they migrate in either order,
 //     or at once.
-//   - Isolation: a Postgres schema (search_path), or a SQLite file,
+//   - Isolation: a tenant database, role-selected schema, or SQLite file
 //     holds both, as it holds either alone. On SQLite, which FAPIgo's
 //     stores don't declare CrossInstanceConsistent, a production
 //     server.Config sets Deployment to server.DeploymentSingleInstance.
@@ -281,7 +288,12 @@
 // (ErrRecordFormat otherwise): to start sealing, start from empty
 // tables. To give a sealed database a SealContext, read the records
 // sealed without one with Options.ReadWithoutSealContext while
-// BindRecords seals them in it. To change the key, use
+// BindRecords seals them in it. Verify record ownership per tenant, then run
+// Migrate with the tenant’s SealContext on a direct connection to enroll its
+// marker. BindRecords authenticates the marker in every batch. CheckRecords
+// reports per-table counts of unreadable or unbound records, including wallet
+// keys. Reconcile these counts before disabling ReadWithoutSealContext.
+// To change the key, use
 // fapigo/sqlstore's RotatingSealer, which takes this package's Sealer:
 // it seals with the first sealer it's given and opens with any. Under
 // a rolling deploy, rotate in two phases: first RotatingSealer(old,
@@ -289,7 +301,8 @@
 // RotatingSealer(new, old), which seals with it. Making the new key
 // current in one deploy leaves the instances not yet redeployed unable
 // to open what the redeployed ones seal. There is no pass here that
-// re-seals records under the new key, so keep the previous one for as
+// re-seals records under the new key. Run Migrate once all writers use the
+// new primary key to refresh the tenant marker, and keep the previous key for as
 // long as records it sealed exist. Issuer records expire and are swept, but a wallet's
 // credentials, refresh grants and keys never expire: while a wallet
 // keeps any sealed under the previous key, dropping that key makes
@@ -358,10 +371,10 @@
 //     reopened), with SetConnMaxLifetime and SetConnMaxIdleTime set,
 //     so the pools of every replica, and FAPIgo's if separate, stay
 //     below the server's max_connections, or put a pooler such as
-//     PgBouncer between them. The stores hold nothing
-//     on a connection between transactions (Migrate's advisory lock is
-//     a transaction's), so transaction pooling serves them; with
-//     PgBouncer, set max_prepared_statements for pgx's prepared
-//     statements.
+//     PgBouncer between them with the tenant isolation described above.
+//     With pgx, default_query_exec_mode=exec avoids named prepared statements.
 //   - Back up the database with the Sealer's key kept apart from it.
+//     Keep an independent journal of reservations and revocations. After a
+//     lossy restore, allocate from fresh list URIs and replay the journal
+//     before serving existing lists. See DEPLOYING.md for the recovery steps.
 package sqlstore

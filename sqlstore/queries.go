@@ -2,14 +2,13 @@ package sqlstore
 
 // queries are every statement the stores run, written out for one
 // dialect: sqliteQueries with ? placeholders, postgresQueries with $n,
-// each with its dialect's own locking (Postgres's FOR UPDATE). Every one
-// is a string literal, so no statement is built at run time; a
-// test checks the two sets name the same tables and take the same
-// arguments.
+// each with its dialect's own locking (Postgres's FOR UPDATE). New
+// qualifies PostgreSQL table references with the validated Options.Schema.
+// A test checks that both dialects use the same tables and arguments.
 //
 // Table names are fixed: on PostgreSQL, deployments sharing a database
-// keep apart with a schema each (search_path), and on SQLite with a
-// file each.
+// use a schema and backend role per tenant behind a pooler. On SQLite,
+// use a file per tenant.
 type queries struct {
 	// oid4vc_issuer_nonces: issuer.NonceStore.
 	nonceInsert, nonceSpend, nonceConsumeOwned, nonceSweep string
@@ -53,6 +52,7 @@ type queries struct {
 
 	// oid4vc_walletprovider_instances: walletprovider.InstanceStore.
 	wpInstanceInsert, wpInstanceGet, wpInstanceUpdate, wpInstanceRevision, wpInstanceList string
+	wpPeriodInsert, wpPeriodGet, wpRuleInsert, wpRuleDelete, wpRuleMatch                  string
 
 	// oid4vc_walletprovider_instance_keys: walletprovider.InstanceKeyStore.
 	wpInstanceKeyInsert, wpInstanceKeyGet, wpInstanceKeyUpdate, wpInstanceKeyRevision, wpInstanceKeyList string

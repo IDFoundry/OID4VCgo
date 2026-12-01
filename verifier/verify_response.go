@@ -214,7 +214,7 @@ type VerifyResponseRequest struct {
 	// have sent the option it chose. None counts when the query lists
 	// no claims (§6.4.1: then only the claims that aren't selectively
 	// disclosable are presented); an SD-JWT VC's claims that aren't
-	// selectively disclosable are always accepted, and so is a
+	// selectively disclosable are always accepted without a values filter, and so is a
 	// disclosure an array index selects anywhere in that array, since a
 	// presentation's indices count only the elements it discloses. With
 	// AllowUnrequestedClaims, a claim outside every satisfied option is

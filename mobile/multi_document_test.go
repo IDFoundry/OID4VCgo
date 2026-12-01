@@ -3,6 +3,7 @@
 package mobile
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -47,19 +48,20 @@ func TestSessions_ProximityRespondDocuments(t *testing.T) {
 	}
 	req, err := s.RequestDocuments(`[
 		{"doctype": "org.example.test.1", "elements": {"org.example.test.1": ["family_name"]}},
-		{"doctype": "org.example.test.2", "elements": {"org.example.test.2": ["family_name", "given_name"]}}]`)
+		{"doctype": "org.example.test.2", "elements": {"org.example.test.2": {"family_name": true, "given_name": false}}}]`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if ev := decode[proximityEvent](t, holder.HandleMessage(NewOperation(0), sent(t, decode[struct{ Send string }](t, req).Send))); ev.Event != "request" {
 		t.Fatalf("holder: %+v", ev)
 	}
-	if got := decode[struct {
-		Documents []struct {
-			DocType string `json:"doctype"`
-		}
-	}](t, holder.Request()).Documents; len(got) != 2 {
-		t.Fatalf("the holder sees %d documents, want 2", len(got))
+	requested := decode[struct{ Documents []mdocDocumentJSON }](t, holder.Request()).Documents
+	if len(requested) != 2 ||
+		!slices.Equal(requested[0].Elements, []mdocElementJSON{{"org.example.test.1", "family_name", false}}) ||
+		len(requested[1].Elements) != 2 ||
+		!slices.Contains(requested[1].Elements, mdocElementJSON{"org.example.test.2", "family_name", true}) ||
+		!slices.Contains(requested[1].Elements, mdocElementJSON{"org.example.test.2", "given_name", false}) {
+		t.Fatalf("holder consent elements = %+v", requested)
 	}
 
 	for name, tc := range map[string]struct {

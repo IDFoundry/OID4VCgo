@@ -395,13 +395,14 @@ func cborHeader(raw []byte, major byte) (n uint64, indefinite bool, rest []byte,
 // elements are encoded sorted, so the same request always gives the
 // same bytes.
 func encodeDeviceRequest(docType string, elements map[string][]string, sign func(itemsRequestBytes []byte) ([]byte, error)) ([]byte, error) {
-	return encodeDeviceRequestDocuments([]DocumentRequest{{DocType: docType, Elements: elements}}, sign)
+	doc := DocumentRequest{DocType: docType, Elements: elements}
+	return encodeDeviceRequestDocuments([]DocumentRequestWithRetention{doc.withoutRetention()}, sign)
 }
 
 // encodeDeviceRequestDocuments is encodeDeviceRequest with a DocRequest
 // for each of docs, in order, each signed by sign over its own
 // ItemsRequestBytes.
-func encodeDeviceRequestDocuments(docs []DocumentRequest, sign func(itemsRequestBytes []byte) ([]byte, error)) ([]byte, error) {
+func encodeDeviceRequestDocuments(docs []DocumentRequestWithRetention, sign func(itemsRequestBytes []byte) ([]byte, error)) ([]byte, error) {
 	requests := make([]wireDocRequest, 0, len(docs))
 	for _, d := range docs {
 		doc, err := encodeDocRequest(d.DocType, d.Elements, sign)
@@ -422,7 +423,7 @@ func encodeDeviceRequestDocuments(docs []DocumentRequest, sign func(itemsRequest
 
 // encodeDocRequest builds one DocRequest, as encodeDeviceRequest
 // describes.
-func encodeDocRequest(docType string, elements map[string][]string, sign func(itemsRequestBytes []byte) ([]byte, error)) (wireDocRequest, error) {
+func encodeDocRequest(docType string, elements map[string]map[string]bool, sign func(itemsRequestBytes []byte) ([]byte, error)) (wireDocRequest, error) {
 	if docType == "" {
 		return wireDocRequest{}, fmt.Errorf("proximity: docType is required")
 	}
@@ -431,11 +432,7 @@ func encodeDocRequest(docType string, elements map[string][]string, sign func(it
 		if len(els) == 0 {
 			continue
 		}
-		m := map[string]bool{}
-		for _, el := range els {
-			m[el] = false
-		}
-		nameSpaces[ns] = m
+		nameSpaces[ns] = els
 	}
 	if len(nameSpaces) == 0 {
 		return wireDocRequest{}, fmt.Errorf("proximity: request at least one element")
@@ -463,10 +460,10 @@ func encodeDocRequest(docType string, elements map[string][]string, sign func(it
 // requestedSet is the [namespace, element] pairs a request asked for.
 type requestedSet map[[2]string]bool
 
-func newRequestedSet(elements map[string][]string) requestedSet {
+func newRequestedSet(elements map[string]map[string]bool) requestedSet {
 	set := requestedSet{}
 	for ns, els := range elements {
-		for _, el := range els {
+		for el := range els {
 			set[[2]string{ns, el}] = true
 		}
 	}

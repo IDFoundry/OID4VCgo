@@ -141,6 +141,9 @@ Then, in your app's Info.plist and capabilities:
 - The App Attest capability, for `HttpWalletProvider`.
 - `NSBluetoothAlwaysUsageDescription`, for in-person presentation.
 
+To verify the downloaded framework, run
+`gh attestation verify Mobile.xcframework.zip --repo IDFoundry/OID4VCgo --signer-workflow IDFoundry/OID4VCgo/.github/workflows/wallet-swift-release.yml --source-ref refs/heads/main --deny-self-hosted-runners`.
+
 ## Use
 
 ```swift
@@ -201,6 +204,8 @@ workflow publishes every release here from
 [`mobile/ios`](https://github.com/IDFoundry/OID4VCgo/tree/main/mobile/ios),
 README included. Issues and pull requests belong in
 [OID4VCgo](https://github.com/IDFoundry/OID4VCgo).
+
+Report vulnerabilities privately through the [OID4VCgo security policy](https://github.com/IDFoundry/OID4VCgo/security/policy).
 
 ## License
 

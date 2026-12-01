@@ -56,7 +56,7 @@ class MultiDocumentTest {
             holder.qrCode,
             listOf(
                 ProximityReader.DocumentRequest(DOC_TYPE_1, mapOf(DOC_TYPE_1 to listOf("family_name"))),
-                ProximityReader.DocumentRequest(DOC_TYPE_2, mapOf(DOC_TYPE_2 to listOf("family_name", "given_name"))),
+                ProximityReader.DocumentRequestWithRetention(DOC_TYPE_2, mapOf(DOC_TYPE_2 to mapOf("family_name" to true, "given_name" to false))),
             ),
             timeouts, readerEnd,
         )
@@ -78,6 +78,8 @@ class MultiDocumentTest {
         val (holder, reader) = start(s)
         val request = awaitRequest(holder)
         assertEquals(listOf(DOC_TYPE_1, DOC_TYPE_2), request.documents.map { it.doctype })
+        assertEquals(listOf(false), request.documents[0].elements.map { it.retain })
+        assertEquals(mapOf("family_name" to true, "given_name" to false), request.documents[1].elements.associate { it.identifier to it.retain })
 
         val responded = holder.respond(
             listOf(

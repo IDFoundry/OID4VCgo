@@ -3,6 +3,7 @@ package sqlstore_test
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -144,4 +145,34 @@ func TestSharesADatabaseWithFAPIgoSQLStore(t *testing.T) {
 			}
 		}
 	})
+}
+
+// checkFAPITenantRevocations runs the Authorization Server on the same
+// database connection and tenant schemas as the credential issuer. The
+// direct and PgBouncer tests call it before checking signed status lists.
+func checkFAPITenantRevocations(t *testing.T, raw *sql.DB, schemas []string) {
+	t.Helper()
+	ctx := t.Context()
+	var servers []*fapisqlstore.DB
+	for _, schema := range schemas {
+		d, err := fapisqlstore.New(raw, fapisqlstore.Postgres, fapisqlstore.Options{Schema: schema})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+		servers = append(servers, d)
+	}
+	const grant = "shared-grant-id"
+	if err := servers[0].Revocation().Revoke(ctx, grant, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{0, 1, 0} {
+		want := i == 0
+		got, err := servers[i].Revocation().IsRevoked(ctx, grant)
+		if err != nil || got != want {
+			t.Fatalf("FAPIgo grant in schema %s: revoked = %v, %v; want %v", schemas[i], got, err, want)
+		}
+	}
 }

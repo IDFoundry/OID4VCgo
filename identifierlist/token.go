@@ -23,10 +23,9 @@ import (
 	"github.com/idfoundry/oid4vcgo/statuslist"
 )
 
-// MediaType is the media type an identifier list is served and
-// requested as (ISO/IEC 18013-5 §12.3.6.4: its content-type "shall be
-// “application/identifierlist+cwt”"), and the COSE "typ" header (label
-// 16, RFC 9596) IssueToken sets by default.
+// MediaType identifies an MSO identifier list in HTTP requests and
+// responses (ISO/IEC 18013-5 2nd-ed CD §12.3.6.4). IssueToken also
+// uses it as the default COSE typ header value (label 16, RFC 9596).
 const MediaType = "application/identifierlist+cwt"
 
 // BareTyp is MediaType without its "application/" prefix. It isn't
@@ -107,9 +106,8 @@ type TokenClaims struct {
 	// Iat is when the list was signed, in seconds since 1970. REQUIRED.
 	Iat int64
 
-	// Exp is when the list stops being valid. REQUIRED (ISO/IEC
-	// 18013-5 §12.3.6.3: "The exp claim shall be present"): IssueToken
-	// and VerifyToken refuse a token without one.
+	// Exp is the list's expiry in seconds since 1970. Both IssueToken
+	// and VerifyToken require it (ISO/IEC 18013-5 2nd-ed CD §12.3.6.3).
 	Exp *int64
 
 	// TTL, if set, is how long a Relying Party may cache the list, in
@@ -528,8 +526,8 @@ func parseClaims(raw []byte) (TokenClaims, *int64, error) {
 		}
 		claims.TTL = &ttl
 	}
-	// §12.3.6.4: "The StatusList claim shall not be present in the CWT
-	// claims set".
+	// An identifier list uses its own CWT claim. Reject a status_list
+	// claim here (ISO/IEC 18013-5 2nd-ed CD §12.3.6.4).
 	if _, ok := decoded[cwtClaimStatusList]; ok {
 		return TokenClaims{}, nil, errors.New("identifierlist: CWT carries a status_list claim (ISO/IEC 18013-5 §12.3.6.4)")
 	}

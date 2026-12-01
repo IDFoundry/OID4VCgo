@@ -116,8 +116,9 @@ type Config struct {
 	// number of seconds, at least WalletAttestationTTL and
 	// KeyAttestationTTL, so an attestation outlives its period by less
 	// than another one, and at most MaxStatusListPeriod. Changing it
-	// stops serving the lists of the old one at once: attestations
-	// naming them fail an issuer's status check until they expire.
+	// can make a live list unavailable or allow a URI to be reused.
+	// See the period-change precautions in DEPLOYING.md.
+	// Keep the period identical across replicas, sweepers and all administrative jobs.
 	StatusListPeriod time.Duration
 
 	// StatusListSize is how many indices each list has; zero means
@@ -333,8 +334,8 @@ type Config struct {
 	// Whoever can write such a store, or its backups, can then alter
 	// those unnoticed, and whoever can read it learns which instance
 	// keys belong to one instance. Set it only where the stores are as
-	// protected as the provider's own signing key (an in-memory store,
-	// which nothing else can read or write, is); otherwise give them a
+	// protected as the provider's own signing key. Memory stores lose registrations
+	// and revocations on restart. For persistent stores use a
 	// Sealer (github.com/idfoundry/oid4vcgo/sqlstore's Options.Sealer,
 	// from sealing.AESGCMSealer). RequireSealedStore refuses them all
 	// the same.
@@ -376,10 +377,21 @@ type Dependencies struct {
 	Challenges ChallengeStore
 
 	// StatusIndices keeps the status list's reserved indices and their
-	// statuses (statuslist.Allocator's Store). Durable in production:
-	// an index handed out twice links two instance keys' statuses.
+	// statuses (statuslist.Allocator's Store). Under AssuranceProduction
+	// every replica must share a persistent store. New refuses a store that
+	// declares Durable() false. Losing reservations can make revoked attestations
+	// read valid and link two instance keys to a reused index.
 	// REQUIRED.
 	StatusIndices statuslist.IndexStore
+
+	// StatusListPeriods binds each status-list base URI to its configured period
+	// across all replicas. It defaults to StatusIndices when that store implements
+	// StatusListPeriodStore, as sqlstore does. Required in production.
+	StatusListPeriods StatusListPeriodStore
+
+	// RevocationRules supplies live refusals shared by registration, attestation
+	// and bulk revocation. Defaults to Instances when it implements the interface.
+	RevocationRules InstanceRevocationRules
 
 	// StatusListTokens, if set, shares the status lists' signed tokens
 	// between the replicas serving them (statuslist.Publisher.Tokens):
@@ -426,6 +438,11 @@ type Provider struct {
 // New returns a Provider, refusing configuration that is incomplete or
 // that would issue attestations an issuer refuses.
 func New(cfg Config, deps Dependencies) (*Provider, error) {
+	return NewContext(context.Background(), cfg, deps)
+}
+
+// NewContext constructs a provider and binds its status-list period with ctx.
+func NewContext(ctx context.Context, cfg Config, deps Dependencies) (*Provider, error) {
 	cfg = cfg.withDefaults()
 	if err := cfg.validate(); err != nil {
 		return nil, fmt.Errorf("walletprovider: config: %w", err)
@@ -458,6 +475,9 @@ func New(cfg Config, deps Dependencies) (*Provider, error) {
 		p.verifiers[kind] = v
 	}
 	if err := p.checkSigner(); err != nil {
+		return nil, fmt.Errorf("walletprovider: dependencies: %w", err)
+	}
+	if err := p.configureRevocation(ctx); err != nil {
 		return nil, fmt.Errorf("walletprovider: dependencies: %w", err)
 	}
 	p.lists.handler = http.NewServeMux()

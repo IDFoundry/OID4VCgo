@@ -5,6 +5,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
+	"math"
 	"testing"
 	"time"
 
@@ -47,6 +48,9 @@ func TestIssueVerifyToken(t *testing.T) {
 	if got.Sub != claims.Sub {
 		t.Errorf("Sub = %q, want %q", got.Sub, claims.Sub)
 	}
+	if got.TTL != nil {
+		t.Errorf("omitted ttl = %v, want nil", *got.TTL)
+	}
 	if got.StatusList.Bits != Bits1 {
 		t.Errorf("Bits = %d, want 1", got.StatusList.Bits)
 	}
@@ -56,6 +60,59 @@ func TestIssueVerifyToken(t *testing.T) {
 	}
 	if status != 1 {
 		t.Errorf("status[1] = %d, want 1", status)
+	}
+}
+
+func TestVerifyToken_JWTTTL(t *testing.T) {
+	key := testKey(t)
+	sl, err := New(Bits1, []uint8{0}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	verify := func(literal string) (*int64, error) {
+		t.Helper()
+		payload, err := json.Marshal(map[string]any{
+			"sub": "https://example.com/list", "iat": time.Now().Unix(),
+			"status_list": sl, "ttl": json.RawMessage(literal),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		token, err := jose.Sign(jose.ES256, key, map[string]any{"typ": TokenTyp}, payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := VerifyToken(token, &key.PublicKey, jose.ES256, VerifyOptions{})
+		return got.TTL, err
+	}
+	for literal, want := range map[string]int64{
+		"43200":                  43200,
+		"43200.0":                43200,
+		"4.32e4":                 43200,
+		"0.0432E+6":              43200,
+		"43200.5":                43200,
+		"199e-2":                 1,
+		"1.99999999999999999999": 1,
+		"0.99999999999999999999": 0,
+		"1e-400":                 0,
+		"1e-2147483649":          0,
+		"9007199254740993":       9007199254740993,
+		"9223372036854775807.0":  math.MaxInt64,
+		"9223372036854775808":    math.MaxInt64,
+		"1e400":                  math.MaxInt64,
+		"1e2147483648":           math.MaxInt64,
+	} {
+		got, err := verify(literal)
+		if err != nil || got == nil {
+			t.Errorf("ttl %s: want %d, got %v (%v)", literal, want, got, err)
+		} else if *got != want {
+			t.Errorf("ttl %s = %d, want %d", literal, *got, want)
+		}
+	}
+	for _, literal := range []string{"0", "0.00e4", "-0.1", `"42"`, "null", "true"} {
+		if _, err := verify(literal); err == nil {
+			t.Errorf("accepted ttl %s", literal)
+		}
 	}
 }
 

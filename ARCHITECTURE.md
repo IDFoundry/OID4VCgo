@@ -556,10 +556,10 @@ changes whether *every* bullet below is `(done)`.
     least three periods, 90 days by default), after which the store
     may delete it (sqlstore's `Sweep` does): a key used again after
     that is a new key, needing evidence. `Provider.SweepStatusLists`
-    deletes the lists of the periods no longer served through
-    `statuslist.IndexStore.Delete`, walking back until eight periods
-    in a row have none, a period's last list first so a failed sweep
-    is finished by the next. A record naming a deleted list is fine:
+    keeps the oldest period a slower replica may still serve, then
+    deletes retired lists through `statuslist.IndexStore.Delete`.
+    It walks back until eight consecutive periods are empty. A later
+    sweep finishes any interrupted deletion. A record naming a deleted list is fine:
     the list isn't served, so status changes pass it by and the key
     moves on its next use. The same sweep gives a key recorded before
     retention the `RetainUntil` its last use would have set, when the
@@ -1806,10 +1806,9 @@ changes whether *every* bullet below is `(done)`.
   redirect from it — the Verifier's reply is a 200 carrying JSON
   (§8.2), and following one would resend the response, and take the
   `redirect_uri` the user agent is sent to, from wherever it pointed.
-  That `redirect_uri` is refused when its scheme is plain http, runs
-  code or reads local data, invokes a Wallet, or opens a system handler
-  (an app's install prompt or store page, a call, a message, the
-  settings); `Config.VerifierRedirectSchemes` narrows the rest to https
+  The wallet refuses the fixed scheme list in
+  [the mobile ABI](mobile/ABI.md) (wallet.DirectPostResult documents it too).
+  Other schemes pass the default scheme check. `Config.VerifierRedirectSchemes` narrows the rest to https
   and the Verifier apps' schemes it names, in the `*Wallet` forms.
   Every parser binds the `client_id` to the chain-verified signing
   leaf in one place (`bindClientID`): its `x509_hash`, or, with
@@ -1957,13 +1956,15 @@ changes whether *every* bullet below is `(done)`.
   PostgreSQL and SQLite. A module of its own so the library takes no
   driver; its tests bring `pgx` and `modernc.org/sqlite` (pure Go, so
   no cgo). One `DB` wraps a `*sql.DB` and a `Dialect`, and hands out
-  each store. Every statement is a string literal, in one `queries`
-  set per dialect (`?` or `$n` placeholders, `FOR UPDATE` on Postgres,
-  `BEGIN IMMEDIATE` on SQLite), and the migrations are written out per
-  dialect too, so no SQL is built at run time; a test checks the two
-  sets differ only in placeholders and locking. Table names are fixed
+  each store. Each dialect has a `queries` set with bound parameters
+  (`?` or `$n`), `FOR UPDATE` on Postgres and `BEGIN IMMEDIATE` on SQLite.
+  `New` qualifies PostgreSQL table references with the validated
+  `Options.Schema`. Migrations select that schema inside their transactions,
+  and both status triggers use the triggering table’s schema. Table names are fixed
   (`oid4vc_…`): deployments sharing a Postgres database keep apart by
-  schema (`search_path`). Each table has the same four columns — `id`, `owner`,
+  schema. Behind a pooler each tenant needs its own backend login role with that
+  schema as its default `search_path`, or its own database. A DSN-selected
+  schema on a shared pool can send queries to another tenant. Each table has the same four columns — `id`, `owner`,
   `sweep_after`, `record` — plus the few a store looks rows up by (a
   pre-authorized code's `tx_code_hash` and `wrong_attempts`, a
   transaction's `key_id` and `response_code_hash`, a wallet instance's

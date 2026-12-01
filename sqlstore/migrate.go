@@ -88,8 +88,11 @@ func SchemaVersion() int { return len(migrations) }
 //
 // Nothing migrates implicitly: run it from a deployment step, or at
 // startup before serving, as the database's schema owner. On
-// PostgreSQL the tables are created in the connection's current schema
-// (the first in its search_path). On SQLite, it refuses a database
+// PostgreSQL the tables are created in Options.Schema when set, or in
+// the connection’s current schema. With a SealContext, Migrate enrolls
+// or authenticates the tenant marker and seals it under the active key.
+// Verify the target tenant and its inventory before initial enrollment.
+// On SQLite, it refuses a database
 // that isn't in WAL mode, as CheckSchema does: open it with
 // journal_mode(WAL) in its DSN (see the package documentation). On
 // PostgreSQL, it reads the database's default isolation level: where
@@ -107,6 +110,32 @@ func (d *DB) Migrate(ctx context.Context) error {
 			return fmt.Errorf("sqlstore: migrate: %w", err)
 		}
 	}
+	if d.sealContext != "" {
+		if err := d.write(ctx, func(q querier) error { return d.enrollMarker(ctx, q) }); err != nil {
+			return fmt.Errorf("sqlstore: migrate tenant marker: %w", err)
+		}
+	}
+	return nil
+}
+
+// pinSchema sets the namespace for historical migration DDL and schema-based
+// locks for this transaction only. PostgreSQL skips a missing or inaccessible
+// search_path entry, so verify the effective schema before issuing any DDL.
+func (d *DB) pinSchema(ctx context.Context, q querier) error {
+	if d.schema == "" {
+		return nil
+	}
+	const setPath = "SELECT pg_catalog.set_config('search_path', pg_catalog.quote_ident($1) || ', pg_temp', true)"
+	if _, err := q.ExecContext(ctx, setPath, d.schema); err != nil {
+		return err
+	}
+	var valid bool
+	if err := q.QueryRowContext(ctx, "SELECT pg_catalog.current_schema()::text IS NOT DISTINCT FROM $1", d.schema).Scan(&valid); err != nil {
+		return err
+	}
+	if !valid {
+		return fmt.Errorf("sqlstore: schema %q is unavailable", d.schema)
+	}
 	return nil
 }
 
@@ -115,6 +144,9 @@ func (d *DB) migrate(ctx context.Context, q querier, m migration) error {
 	statements := m.sqlite
 	if d.dialect == Postgres {
 		statements = m.postgres
+		if err := d.pinSchema(ctx, q); err != nil {
+			return err
+		}
 		// Serializes concurrent Migrates of the schema, before either
 		// creates a table, always taking the two locks in this order so
 		// none deadlocks.

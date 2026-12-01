@@ -37,7 +37,7 @@ type ReaderTrust struct {
 }
 
 // ReaderAuthenticationEKU is the extended key usage of an mdoc reader
-// authentication certificate (Annex B.1.7: 1.0.18013.5.1.6).
+// authentication certificate (OID 1.0.18013.5.1.6, ISO/IEC 18013-5:2021 Annex B.1.7).
 var ReaderAuthenticationEKU = readerauth.EKU
 
 // RequireReaderAuthenticationEKU is a ReaderTrust.LeafPolicy refusing a

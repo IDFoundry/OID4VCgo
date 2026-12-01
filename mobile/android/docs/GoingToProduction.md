@@ -11,8 +11,13 @@ services on loopback addresses are refused. The rest is the app's.
 
 ## Keys and storage
 
+Use a minimum SDK of 28 if keys or encrypted records must become unavailable
+when the screen locks. On API 26–27 the Keystore cannot enforce
+`setUnlockedDeviceRequired`: keys can remain usable after the first unlock
+until reboot. Per-use holder authentication has a separate API 30 requirement.
+
 - Keep `AndroidKeystoreKeyStore`'s defaults: keys in StrongBox where the
-  device has it, else the TEE, usable only while the device is unlocked,
+  device has it, else the TEE, unlock-bound on API 28 and later,
   and holder keys asking for the holder's fingerprint or screen lock
   each time they sign, through `BiometricPromptAuthenticator`. That
   needs Android 11 (API 30) and a secure lock screen.
@@ -31,7 +36,7 @@ services on loopback addresses are refused. The rest is the app's.
   path that doesn't ask presents without the holder: the check is the
   app's code, not the key.
 - Use `FileCredentialStore`: each record encrypted under a Keystore key
-  that works only while the device is unlocked, out of backups. The key
+  that is unlock-bound on API 28 and later, out of backups. The key
   is in the TEE unless `Options.strongBox` asks for StrongBox, which is
   several times slower on every record read and write;
   `keySecurityLevel()` says where it is, to check or log.
@@ -484,8 +489,8 @@ ecosystem, and record why:
   `https` a Verifier's redirect may have, the schemes of your Verifiers'
   apps, or `listOf("https")` for none. Without it, a Verifier under
   `verifiers.roots` can send the holder to whichever app handles a
-  scheme, but for those the wallet never follows (`http`, schemes that
-  run code or read local data, invoke a wallet or open a system app).
+  scheme, except the wallet's own redirect scheme and the fixed list in the mobile ABI.
+  In production, explicitly allow HTTPS and only the Verifier app schemes you trust.
 - `issuers.acceptMDLSignerWithoutEKU`, on a `WalletConfiguration` and a
   `ProximityReaderConfiguration`: also accepts a document signer
   certificate with no extended key usage, which the default check
@@ -515,8 +520,8 @@ ecosystem, and record why:
 - Ship the release AAR, which carries the release build of the Go
   library. Refuse to run on the test build, which carries an in-process
   issuer and Verifier: check `OID4VC.isTestBuild` at launch.
-- Check the AAR you ship: the release's `SHA256SUMS`, and its provenance
-  with `gh attestation verify`.
+- Check the AAR against the release’s `SHA256SUMS` and verify its signing
+  workflow with the command in [Getting started](GettingStarted.md).
 - The AAR carries its own R8 rules (`consumer-rules.pro`), which keep the
   Go library's bindings. A minified build hasn't been tested as widely
   as a debug one: test yours.

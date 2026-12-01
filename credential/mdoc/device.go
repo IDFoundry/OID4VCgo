@@ -161,17 +161,9 @@ func UnmarshalDeviceSignedMax(data []byte, maxBytes int) (DeviceSigned, error) {
 // #6.24(bstr .cbor DeviceAuthentication)) — the detached content both
 // DeviceSignature and DeviceMac authenticate.
 //
-// sessionTranscriptBytes is SessionTranscriptBytes (§12.7.1:
-// #6.24(bstr .cbor SessionTranscript)) — an opaque, caller-supplied
-// value; see the package doc comment for why building SessionTranscript
-// itself (DeviceEngagement, EReaderKey, Handover) is out of scope here.
-// This function unwraps its outer tag 24 to embed the bare
-// SessionTranscript value where DeviceAuthentication's own CDDL
-// requires it unwrapped — SessionTranscriptBytes' other use, as an
-// HKDF salt input in deriveEMacKey, uses the tag-24-wrapped form
-// directly instead. (§12.7.1's own note: "This document uses both
-// SessionTranscript and SessionTranscriptBytes in cryptographic
-// structures.")
+// The caller supplies SessionTranscriptBytes for its presentation flow.
+// DeviceAuthentication embeds the inner CBOR value, while deriveEMacKey
+// hashes the tagged bytes as supplied (ISO/IEC 18013-5 2nd-ed CD §12.7.1).
 func deviceAuthenticationBytes(sessionTranscriptBytes []byte, docType string, deviceNameSpacesBytes []byte) ([]byte, error) {
 	var sessionTranscript cbor.RawMessage
 	if err := unwrapTag24(sessionTranscriptBytes, &sessionTranscript); err != nil {
@@ -223,8 +215,8 @@ func SignDeviceSignature(
 		return DeviceSigned{}, err
 	}
 
-	// §12.4.6: "The 'external_aad' fields shall be a bytestring of
-	// size zero."
+	// Sign DeviceAuthenticationBytes as detached content with empty external
+	// AAD (ISO/IEC 18013-5 2nd-ed CD §12.4.6).
 	sig, err := cose.SignDetached(alg, signer, cose.Headers{}, cose.Headers{}, authBytes, []byte{})
 	if err != nil {
 		return DeviceSigned{}, fmt.Errorf("mdoc: sign DeviceSignature: %w", err)
@@ -310,7 +302,8 @@ func ComputeDeviceMACFromSharedSecret(
 // ComputeDeviceMACFromSharedSecret's shared end: the detached
 // COSE_Mac0 under EMacKey key.
 func deviceMACWithKey(key, nameSpacesBytes, authBytes []byte, nameSpaces map[string]map[string]interface{}) (DeviceSigned, error) {
-	// §12.4.5: "The external_aad field...shall be a bytestring of size zero."
+	// Use detached DeviceAuthenticationBytes and empty external AAD for the
+	// MAC (ISO/IEC 18013-5 2nd-ed CD §12.4.5).
 	mac0, err := cose.ComputeMAC(key, cose.Headers{}, cose.Headers{}, authBytes, []byte{})
 	if err != nil {
 		return DeviceSigned{}, fmt.Errorf("mdoc: compute DeviceMac: %w", err)
@@ -347,17 +340,13 @@ func VerifyDeviceMAC(
 	return nil
 }
 
-// deriveEMacKey computes §12.4.5's EMacKey: ECKA-DH (BSI TR-03111) —
-// which, for the NIST curves this package supports, is exactly Go's
-// crypto/ecdh Unified Model shared secret (the SEC1 x-coordinate) —
-// between priv and peerPub, then HKDF-SHA256 (RFC 5869, internal/hkdf)
-// with salt=SHA-256(sessionTranscriptBytes), info="EMacKey", L=32
-// octets, whatever the curve. The two keys must be on one curve,
-// P-256, P-384 or P-521: §12.4.5's own NOTE says MAC authentication
-// "can only be used when the mdoc authentication key and the mdoc
-// reader ephemeral key use the same curve." Ed25519 keys have no
-// standard ECDH counterpart, so MAC authentication isn't available for
-// them here.
+// deriveEMacKey performs ECDH with the device and reader keys
+// (ISO/IEC 18013-5 2nd-ed CD §12.4.5, BSI TR-03111). Both keys must
+// use the same NIST curve, P-256, P-384 or P-521. For those curves,
+// crypto/ecdh returns the shared secret as the x-coordinate.
+// HKDF-SHA256 (RFC 5869) derives a 32-byte key using the SHA-256 hash
+// of SessionTranscriptBytes as salt and "EMacKey" as info. This package
+// uses Ed25519 only for signatures.
 func deriveEMacKey(priv *ecdsa.PrivateKey, peerPub *ecdsa.PublicKey, sessionTranscriptBytes []byte) ([]byte, error) {
 	if _, ok := coseCurveID(priv.Curve); !ok || priv.Curve != peerPub.Curve {
 		return nil, fmt.Errorf("mdoc: DeviceMac requires two keys on one of P-256, P-384 and P-521 (got %s and %s)", curveName(priv.Curve), curveName(peerPub.Curve))
@@ -388,15 +377,11 @@ func eMacKeyFromSharedSecret(z, sessionTranscriptBytes []byte) ([]byte, error) {
 	return key, nil
 }
 
-// CheckKeyAuthorizations implements §12.8.2 step 1: every data element
-// (or its whole namespace) disclosed in a DeviceSigned's NameSpaces
-// must be covered by the mdoc authentication key's KeyAuthorizations,
-// from the already-verified MSO's DeviceKeyInfo (§12.3.4) — "if any
-// data elements are returned as part of DeviceSigned, verify that all
-// those data elements or their namespace are included in the
-// keyAuthorizations map in the DeviceKeyInfo map in the MSO." A nil
-// auth (KeyAuthorizations absent) authorizes nothing, so any non-empty
-// deviceNameSpaces is rejected in that case.
+// CheckKeyAuthorizations checks the device-signed elements against the
+// permissions in the verified MSO's DeviceKeyInfo (ISO/IEC 18013-5
+// 2nd-ed CD §12.3.4 and §12.8.2 step 1). The issuer can authorize an
+// entire namespace or individual elements in it. With nil auth, only
+// namespaces containing no elements pass.
 func CheckKeyAuthorizations(deviceNameSpaces map[string]map[string]interface{}, auth *KeyAuthorizations) error {
 	for namespace, elements := range deviceNameSpaces {
 		if len(elements) == 0 {

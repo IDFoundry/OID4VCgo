@@ -466,9 +466,8 @@ ecosystem, and record why:
   the only schemes besides `https` a Verifier's redirect may have, the
   schemes of your Verifiers' apps, or `["https"]` for none. Without it,
   a Verifier under ``WalletConfiguration/VerifierTrust/roots`` can send
-  the holder to whichever app handles a scheme, but for those the
-  wallet never follows (`http`, schemes that run code or read local
-  data, invoke a wallet or open a system app).
+  the holder to whichever app handles a scheme, except the wallet's own redirect scheme and the fixed list in the mobile ABI.
+  In production, explicitly allow HTTPS and only the Verifier app schemes you trust.
 - ``WalletConfiguration/IssuerTrust/acceptMDLSignerWithoutEKU`` and
   ``ProximityReaderConfiguration/IssuerTrust/acceptMDLSignerWithoutEKU``: also
   accept a document signer certificate with no extended key usage,
@@ -510,11 +509,16 @@ Ship the release build of `Mobile`, which the package links by default.
 Refuse to run on the test build, which carries an in-process issuer and
 Verifier: check ``OID4VC/isTestBuild`` at launch.
 
-Check the framework you ship: Swift Package Manager checks
-`Mobile.xcframework.zip` against the checksum in the release's
-`Package.swift`; check that against the release's `SHA256SUMS`, and its
-provenance with `gh attestation verify Mobile.xcframework.zip --repo
-IDFoundry/OID4VCgo`.
+Swift Package Manager checks `Mobile.xcframework.zip` against the checksum
+in the release’s `Package.swift`. Check the release’s `SHA256SUMS` and verify
+the framework’s signing workflow.
+
+```sh
+gh attestation verify Mobile.xcframework.zip \
+  --repo IDFoundry/OID4VCgo \
+  --signer-workflow IDFoundry/OID4VCgo/.github/workflows/wallet-swift-release.yml \
+  --source-ref refs/heads/main --deny-self-hosted-runners
+```
 
 ### A document provider extension
 

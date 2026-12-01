@@ -235,6 +235,9 @@ type PreAuthorizedCodeClientAuthentication interface {
 // and lists the grant in fapigo/server's Config.AdditionalGrantTypes.
 // Behind a proxy that terminates TLS, test for the client certificate
 // the proxy forwards instead of r.TLS.
+// Advertise pre-authorized_grant_anonymous_access_supported: true in AS metadata.
+// The access-token adapter must accept an empty client ID, as opaque access tokens
+// can. FAPIgo JWT access tokens require a client ID and subject.
 type AnonymousPreAuthorizedCode struct{}
 
 func (AnonymousPreAuthorizedCode) isPreAuthorizedCodeClientAuthentication() {
@@ -307,6 +310,8 @@ func (AnonymousPreAuthorizedCode) isPreAuthorizedCodeClientAuthentication() {
 // configure the server to accept the authorization_details it mints, as
 // its doc comment says: otherwise a Wallet that sends
 // authorization_details spends its code on an error.
+// Wallet Attestation authenticates the redeeming client. Any eligible installation
+// holding the offer can redeem it unless a separate Transaction Code is required.
 type VerifiedPreAuthorizedCode struct{}
 
 func (VerifiedPreAuthorizedCode) isPreAuthorizedCodeClientAuthentication() {
@@ -386,6 +391,7 @@ type VerifiedTokenRequest struct {
 // never round-trips a self-contained token's own claims back out of
 // itself, so the result carries the same value independently rather
 // than relying on the caller to decode its own freshly issued token.
+// A minting failure after consumption leaves the pre-authorized code spent.
 func (iss *Issuer) ExchangePreAuthorizedCode(ctx context.Context, req ExchangePreAuthorizedCodeRequest) (ExchangePreAuthorizedCodeResult, error) {
 	// clientID stays "" unless VerifiedPreAuthorizedCode authenticated
 	// the client (AuditEvent.ClientID's own "" convention).
@@ -497,7 +503,7 @@ type RedeemedPreAuthorizedCode struct {
 // is set (§6.1.1 lets a Wallet send them). fapigo/server's
 // IssueAccessToken and IssueRefreshToken refuse authorization_details
 // unless Config.RAR registers the openid_credential type
-// (oid4vci.AuthorizationDetailRARDefinition), 6 deep so that it takes
+// (issuer.AuthorizationDetailRARDefinition), 6 deep so that it takes
 // the claims this accepts and mints, and the
 // client's registration lists it in AuthorizationDetailsTypes. An
 // embedder that doesn't configure that must refuse a Token Request
@@ -614,8 +620,7 @@ func (iss *Issuer) preAuthorizedBinding(req ExchangePreAuthorizedCodeRequest) (V
 func (iss *Issuer) consumePreAuthorizedCode(ctx context.Context, req ExchangePreAuthorizedCodeRequest, accept func(PreAuthorizedCodeRecord) error) (PreAuthorizedCodeRecord, error) {
 	var refused error
 	accepted := false
-	key := preAuthorizedCodeKey(iss.storeOwner(), req.PreAuthorizedCode)
-	record, wrongAttempts, err := iss.deps.PreAuthorizedCodes.Consume(ctx, key, txCodeHash(req.PreAuthorizedCode, req.TxCode), iss.cfg.Limits.MaxTxCodeAttempts, func(r PreAuthorizedCodeRecord) error {
+	record, wrongAttempts, key, err := iss.consumeOfferCode(ctx, req.PreAuthorizedCode, req.TxCode, func(r PreAuthorizedCodeRecord) error {
 		if !iss.owns(r.Owner) {
 			// The key is bound to this Issuer, so only a store that
 			// changed or dropped Owner gets here.

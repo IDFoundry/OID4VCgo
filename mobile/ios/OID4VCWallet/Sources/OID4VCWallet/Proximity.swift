@@ -1018,20 +1018,41 @@ public final class ProximityReader: @unchecked Sendable {
         try start(qrCode: qrCode, documents: [DocumentRequest(docType: docType, elements: elements)], timeouts: timeouts)
     }
 
-    /// One document a reader asks for: its `docType`, and its `elements`
-    /// (namespace → identifiers).
+    /// One document a reader asks for, with optional per-element retention.
     public struct DocumentRequest: Sendable, Encodable {
         public let docType: String
         public let elements: [String: [String]]
+        /// Namespace and element identifier to retention intent. When nil,
+        /// every requested element declares false.
+        public let intentToRetain: [String: [String: Bool]]?
 
-        /// A document request.
+        /// Requests elements without retaining them.
         public init(docType: String, elements: [String: [String]]) {
             self.docType = docType
             self.elements = elements
+            self.intentToRetain = nil
+        }
+
+        /// Requests exactly the elements in `intentToRetain`. The holder
+        /// sees which elements the reader intends to keep before consent.
+        public init(docType: String, intentToRetain: [String: [String: Bool]]) {
+            self.docType = docType
+            self.elements = intentToRetain.mapValues { $0.keys.sorted() }
+            self.intentToRetain = intentToRetain
         }
 
         enum CodingKeys: String, CodingKey {
             case docType = "doctype", elements
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(docType, forKey: .docType)
+            if let intentToRetain {
+                try container.encode(intentToRetain, forKey: .elements)
+            } else {
+                try container.encode(elements, forKey: .elements)
+            }
         }
     }
 
@@ -1191,15 +1212,8 @@ public final class ProximityReaderSession: @unchecked Sendable {
             // mode), to the first device that started the session.
             transport.commit()
             let s = handle
-            let json: String
-            if documentRequests.count == 1 {
-                let docType = documentRequests[0].docType
-                let elementsJSON = String(decoding: try JSONEncoder().encode(documentRequests[0].elements), as: UTF8.self)
-                json = try await OID4VC.offMain { try OID4VC.call { s.request(docType, elementsJSON: elementsJSON, error: $0) } }
-            } else {
-                let requestsJSON = String(decoding: try JSONEncoder().encode(documentRequests), as: UTF8.self)
-                json = try await OID4VC.offMain { try OID4VC.call { s.requestDocuments(requestsJSON, error: $0) } }
-            }
+            let requestsJSON = String(decoding: try JSONEncoder().encode(documentRequests), as: UTF8.self)
+            let json = try await OID4VC.offMain { try OID4VC.call { s.requestDocuments(requestsJSON, error: $0) } }
             let event = try await exchange(try decode(SendJSON.self, json).send, deadline: deadline)
             if let send = event.send { try? await transport.send(send) }
             if event.event == "verified", let v = event.verified {

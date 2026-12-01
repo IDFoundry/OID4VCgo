@@ -12,10 +12,17 @@ stores for the first two; the Wallet Provider is your backend.
 
 Download `oid4vcwallet-<version>.aar` from a
 [release](https://github.com/IDFoundry/OID4VCgo-wallet-kotlin/releases)
-into your app module's `libs/`, check it (the release's `SHA256SUMS`,
-and `gh attestation verify oid4vcwallet-<version>.aar --repo IDFoundry/OID4VCgo`),
-and add it with the libraries it uses, at the versions the release's
-README lists (its POM's dependencies):
+into your app module's `libs/`. Check the release’s `SHA256SUMS`. Set
+`VERSION` to the downloaded release and verify its signing workflow.
+
+```sh
+gh attestation verify "oid4vcwallet-$VERSION.aar" \
+  --repo IDFoundry/OID4VCgo \
+  --signer-workflow IDFoundry/OID4VCgo/.github/workflows/wallet-kotlin-release.yml \
+  --source-ref refs/heads/main --deny-self-hosted-runners
+```
+
+Add the AAR with the libraries and versions listed in the release README.
 
 ```
 dependencies {
@@ -63,7 +70,7 @@ secure lock screen. [Going to production](GoingToProduction.md)
 describes the trade-off.
 
 `FileCredentialStore` encrypts each credential under a Keystore key that
-works only while the device is unlocked, in a directory no backup
+requires the device to be unlocked on API 28 and later, in a directory no backup
 copies. The key is in the TEE; `Options.strongBox` puts it in StrongBox
 where the device has it, falling back to the TEE. StrongBox makes every
 record read and write several times slower, which shows when the wallet
@@ -208,6 +215,9 @@ class AppWallet(context: Context, currentActivity: () -> Activity?, issuerRoots:
     }
 }
 ```
+
+On API 26–27, both key and file stores can remain usable after the first unlock
+until reboot. Require API 28 or later for lock-bound storage.
 
 `AndroidKeystoreKeyStore`'s default options need Android 11 (API 30),
 and it throws on API 26–29 rather than make holder keys that don't ask

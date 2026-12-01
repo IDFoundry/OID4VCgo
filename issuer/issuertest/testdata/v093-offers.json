@@ -1,0 +1,68 @@
+[
+  {
+    "CodeKey": "hYu4-8qOjDjJXNBlhgLlqFoSYOHiY3xL9BurGUD6Xn8",
+    "CodeRecord": {
+      "Owner": "https://issuer.example.com",
+      "TxCodeHash": "wCBJQCI5YQEuAEPOfsjyFyt4cNVU7YqFy2A_l_JLnWU",
+      "Scopes": [
+        "identity_credential"
+      ],
+      "CredentialConfigurationIDs": null,
+      "ExpiresAt": "2026-11-30T14:54:00Z",
+      "Subject": "fixture-holder"
+    },
+    "Issuer": "https://issuer.example.com",
+    "Offer": {
+      "Reference": "ISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+      "Offer": {
+        "credential_issuer": "https://issuer.example.com",
+        "credential_configuration_ids": [
+          "IdentityCredential"
+        ],
+        "grants": {
+          "urn:ietf:params:oauth:grant-type:pre-authorized_code": {
+            "pre-authorized_code": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+            "tx_code": {
+              "input_mode": "numeric",
+              "length": 6
+            }
+          }
+        }
+      },
+      "ExpiresAt": "2026-11-30T15:24:00Z"
+    }
+  },
+  {
+    "CodeKey": "FopqWV37MaIm2XBY5akxkO4JVEs62oyrAuhYleDeagE",
+    "CodeRecord": {
+      "Owner": "https://issuer.example.com",
+      "TxCodeHash": "FctY9zpK8RegQbI-tRJ6R4rCDlMJzITXk-yCMOgx8a0",
+      "Scopes": [
+        "identity_credential"
+      ],
+      "CredentialConfigurationIDs": null,
+      "ExpiresAt": "2026-11-30T14:54:00Z",
+      "Subject": "fixture-holder"
+    },
+    "Issuer": "https://issuer.example.com",
+    "Offer": {
+      "Reference": "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A",
+      "Offer": {
+        "credential_issuer": "https://issuer.example.com",
+        "credential_configuration_ids": [
+          "IdentityCredential"
+        ],
+        "grants": {
+          "urn:ietf:params:oauth:grant-type:pre-authorized_code": {
+            "pre-authorized_code": "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF1eX2A",
+            "tx_code": {
+              "input_mode": "numeric",
+              "length": 6
+            }
+          }
+        }
+      },
+      "ExpiresAt": "2026-11-30T15:24:00Z"
+    }
+  }
+]

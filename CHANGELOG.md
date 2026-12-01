@@ -1,5 +1,64 @@
 # Changelog
 
+## [0.95.0](https://github.com/IDFoundry/OID4VCgo/compare/v0.94.0...v0.95.0) (2026-12-01)
+
+
+### Features
+
+* **proximity:** declare per-element retention in reader requests ([f40cf1c](https://github.com/IDFoundry/OID4VCgo/commit/f40cf1c04c33ca791206888ef4d2e452c332a0b3))
+* **walletprovider:** resume interrupted transition cleanup ([1c8d313](https://github.com/IDFoundry/OID4VCgo/commit/1c8d3138accc895d1d25e219afbb255757deea58))
+
+
+### Bug Fixes
+
+* **conformance-issuer:** use the SQL pushed request lookup ([6b21dd5](https://github.com/IDFoundry/OID4VCgo/commit/6b21dd5948876d57d50b0eca0d27bc82ab6a0ab0))
+* **statuslist:** accept positive JSON numbers for JWT TTLs ([40a5e36](https://github.com/IDFoundry/OID4VCgo/commit/40a5e36a46f2c4a0e0f72362a064cf4fb22d9739))
+* **walletflow:** refuse oversized credential identifier grants ([8aac2ee](https://github.com/IDFoundry/OID4VCgo/commit/8aac2ee9d22d61365e23707b03b86ce5ab15fd2f))
+* **walletprovider:** preserve revocation across status-list retirement ([b081fd9](https://github.com/IDFoundry/OID4VCgo/commit/b081fd92da1d9f08fabcb892643918536f78a437))
+
+## [0.94.0](https://github.com/IDFoundry/OID4VCgo/compare/v0.93.0...v0.94.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **walletprovider:** Production wallet providers must share durable stores for instances, instance keys and status indices, and persist one status-list period per base URI. Custom stores may omit `Durable()`. With sqlstore, apply migration 0016 before starting updated replicas. With custom storage, supply a shared `walletprovider.StatusListPeriodStore`.
+* **issuer:** Production pre-authorized grants need shared offer storage keys or nonce keys. Roll out dual readers before switching writers and retain legacy reads through the expiry of outstanding codes and offers.
+
+### Bug Fixes
+
+* **issuer:** protect stored offer references and transaction codes ([1612848](https://github.com/IDFoundry/OID4VCgo/commit/1612848619d46f2b8ee6cca5e519328cd4f683c9))
+* **issuer:** retire grants after interrupted offer publication ([8fd28dd](https://github.com/IDFoundry/OID4VCgo/commit/8fd28dd01f677191b14ca919f441343bc1eafd61))
+* **walletprovider:** enforce revocation rules across state transitions ([5642db7](https://github.com/IDFoundry/OID4VCgo/commit/5642db72673fb1e406c13c8d19490f07e470406b))
+* **walletprovider:** persist revocation rules and status-list periods ([a0eabac](https://github.com/IDFoundry/OID4VCgo/commit/a0eabac2dd8413471667e4e69482588c5ea05603))
+
+## [0.93.0](https://github.com/IDFoundry/OID4VCgo/compare/v0.92.0...v0.93.0) (2026-11-30)
+
+
+### Features
+
+* **issuer:** generate transaction codes and redact credential offer logs ([b54089f](https://github.com/IDFoundry/OID4VCgo/commit/b54089f12c925cb5707435f82adf3e352d69dbf1))
+* **issuer:** revoke pre-authorized offers and correlate fetch requests ([6be0689](https://github.com/IDFoundry/OID4VCgo/commit/6be068936d59a58577e4b6f0855331d1796ee490))
+
+## [0.92.0](https://github.com/IDFoundry/OID4VCgo/compare/v0.91.2...v0.92.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** PostgreSQL deployments using shared infrastructure should configure the tenant schema on every FAPIgo Authorization Server, resource server, and maintenance store handle. Retain role or database isolation and reconcile any records affected before upgrading.
+* **sqlstore:** Before BindRecords, verify the tenant database and run Migrate with its Sealer and SealContext to enroll its marker. CheckRecords reports any remaining unreadable records before legacy reads are disabled.
+
+### Bug Fixes
+
+* **deps:** pin FAPIgo sqlstore v0.13.1 for tenant isolation ([ace8d3f](https://github.com/IDFoundry/OID4VCgo/commit/ace8d3fc383a54f7934b4ad15c352a6ffaa98ffa))
+* **sqlstore:** bind PostgreSQL operations and record migration to the tenant ([c6b28a1](https://github.com/IDFoundry/OID4VCgo/commit/c6b28a115b2229c522eaf6ea28a535404abba56f))
+
+## [0.91.2](https://github.com/IDFoundry/OID4VCgo/compare/v0.91.1...v0.91.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* keep weborigin.Normalize from mapping non-ASCII hosts onto ASCII ones ([fe3bdef](https://github.com/IDFoundry/OID4VCgo/commit/fe3bdef5a01c72ec7da50b9fd706eb71b651df9a))
+
 ## [0.91.1](https://github.com/IDFoundry/OID4VCgo/compare/v0.91.0...v0.91.1) (2026-11-27)
 
 

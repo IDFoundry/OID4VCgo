@@ -24,7 +24,52 @@ vulnerability details in a public issue.
 OID4VCgo is under early active development and pre-1.0 (APIs may still
 change) — see the [latest release](https://github.com/IDFoundry/OID4VCgo/releases/latest)
 for the current tag. Reports against `main` or the latest tag are the
-ones we can act on.
+ones we can act on. This reporting channel also covers the sqlstore module
+and the Swift and Kotlin OID4VCWallet releases. Include the package version
+and the mobile release's source commit when applicable.
+
+## Release governance
+
+One maintainer currently administers the project, uses AI assistance and can
+merge their own changes. Release approval can be performed by the initiator.
+Adopters that require independent review can pin a release and review changes
+to the security-sensitive packages before upgrading. The tagged changelog and
+linked pull requests record the changes between releases. Since the audit
+of `28695e09`, [PR #1201](https://github.com/IDFoundry/OID4VCgo/pull/1201)
+changed the shared web-origin host validation. Record security-relevant merges
+here until their fixes appear in the advisory index.
+
+## Active advisories
+
+**High severity.** PostgreSQL tenants sharing a PgBouncer transaction pool
+and selecting their schemas through the client connection can read or write
+another tenant’s records. The affected sqlstore releases are OID4VCgo
+v0.1.0–v0.19.1 and FAPIgo v0.1.0–v0.13.0. Isolate tenants by database or
+backend role and reconcile earlier writes before resuming traffic.
+The first fixed sqlstore releases are OID4VCgo v0.20.0 and FAPIgo v0.13.1.
+Set `Options.Schema` on every PostgreSQL tenant handle in both libraries.
+Apply OID4VCgo migration 0015 over a verified direct connection before
+starting updated replicas.
+[Deployment and recovery procedure](DEPLOYING.md#every-role-the-database) ·
+[OID4VCgo advisory](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-xgq3-xgg6-qm5g) ·
+[FAPIgo advisory](https://github.com/IDFoundry/FAPIgo/security/advisories/GHSA-gg5c-hm54-2v4h)
+
+## Fixed vulnerabilities
+
+| Finding | Severity | Affected deployments and versions | First release with remediation | Operator action |
+|---|---|---|---|---|
+| [Shared Credential Issuer stores](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-vm57-385p-mpvj) | Medium | Issuers sharing nonce, pre-authorized code, deferred transaction or notification records, v0.2.0–v0.56.x and predecessor module `oid4vcigo` v0.1.0. | v0.57.0 on `github.com/idfoundry/oid4vcgo` | Isolate stores during migration. Persist and return each record’s `Owner` and check ownership before consuming a nonce. Expire or reissue records of unknown ownership. |
+| [Audience of pre-authorized access tokens](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-rgc9-96pm-m9wr) | Medium | Issuers sharing an Authorization Server and accepting a common audience in the documented pre-authorized flow, v0.40.0–v0.81.x. | v0.82.0 | Pass `RedeemedPreAuthorizedCode.Resource` into `IssueAccessTokenRequest.Resources` and require each Credential Issuer’s own audience when validating tokens. |
+| [Consent for Credential Issuer resources](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-xpfm-p5mj-93m4) | Medium | Issuers sharing an Authorization Server and granting RFC 8707 resources through the documented authorization-code consent handler, v0.43.0–v0.81.x. | v0.82.0 | Call `Issuer.AuthorizationResources` during consent. Deny the grant on error and pass the returned resources into `GrantedAuthorization.Resources`. |
+| [Status-list signer authorization](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-qx4g-rw9q-9789) | High | Wallets and verifiers checking status across shared trust anchors or with delegated signers, v0.25.0–v0.83.0. The advisory lists the affected versions for each verification path. | v0.84.0 covers all listed paths. | Bind the status signer to the credential issuer and explicitly authorize any delegation for that issuer. |
+| [Key Binding JWT time claims](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-922v-vpvp-2x8f) | Medium | SD-JWT presentations relying on the holder proof’s expiration or not-before claim, v0.2.0–v0.43.0 and predecessor module `oid4vcigo` v0.1.0. | v0.44.0 | Upgrade to `github.com/idfoundry/oid4vcgo`. Migrate from the predecessor module if applicable. |
+| [Certificate validity at an explicit verification time](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-x2g4-crqq-v8x3) | Low | Credential issuer chains, v0.19.0–v0.43.0, and status-list signer chains, v0.19.0–v0.44.0, when the caller selects a verification time. | v0.44.0 for credentials and v0.45.0 for both paths. | Recheck historical decisions where the signer certificate’s validity differed between the selected time and wall time. |
+| [GAP-PG-CONCURRENCY-3](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-93hc-8hjj-3j8f) | Medium | Tenants sharing a sealing key on sqlstore v0.1.0–v0.14.x. On v0.15.0 and later, exposure continues with an empty or shared `SealContext`, or while accepting records sealed without a context. | sqlstore v0.15.0 introduced opt-in tenant binding | Use a separate sealing key per tenant or complete the [migration to a unique tenant context](DEPLOYING.md#every-role-the-database), including disabling `ReadWithoutSealContext`. |
+| [VER-1](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-g7f2-mm5p-vr5x) | Medium | Verifiers authorizing by issuer name across co-trusted CAs, v0.44.0–v0.83.x | v0.84.0 | Bind authorization to the verified issuer anchor or use RootsByVCT. |
+| [F1](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-hm36-mmjx-p5gp) | Medium–High (review rating) | Android Wallet Providers relying on instance key evidence, v0.66.0–v0.80.x | v0.81.0 | Persist instance key evidence facts in custom stores and renew legacy keys. |
+| [F2](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-vmh3-6q96-5hjh) | Medium | App Attest Wallet Providers changing their accepted apps or development policy, v0.72.0–v0.80.x | v0.81.0 | Recheck registered instances and revoke outstanding attestations as needed. |
+| [F3](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-h4fg-h356-xfqm) | Medium | Deferred issuance by credential identifier, v0.2.0–v0.80.x (also the predecessor module v0.1.0) | v0.81.0 | Persist the identifier in custom stores. Expire legacy records or use v0.84.0 or later, which refuses unmarked records. |
+
 
 ## Certificate revocation
 
@@ -125,6 +170,14 @@ role (`server.DefaultAttesterLeafPolicy`) and an `x5c` carrying the
 trust anchor.
 
 ## Known limitations
+
+- **Pre-authorized offers.** Someone who obtains an offer or its reference
+  can redeem it with an eligible wallet unless a separate Transaction Code
+  is required. Deliver that code independently. Protect offer URLs, endpoint
+  paths, logs and backups as bearer secrets. Protect unsealed offer bodies.
+  Legacy storage exposes live references and uses a Transaction Code verifier
+  keyed by the grant code. Complete the [offer storage migration](UPGRADING.md#credential-issuer-after-v0930)
+  and restrict access to backups from before the cutover.
 
 These are risks the library documents rather than closes: most because
 closing them is up to a party it doesn't control, the rest because
@@ -410,5 +463,21 @@ they're not yet closed in the library.
 
 ## Response
 
-We'll acknowledge reports and work with you on a fix and coordinated
-disclosure timeline before any public advisory is published.
+We coordinate fixes and disclosure with reporters and affected upstream
+maintainers. For every fixed vulnerability rated Medium or higher, including
+findings from maintainers and audits, we publish a GitHub security advisory
+with the affected modules, versions, deployment conditions, severity, first
+patched version and any migration or recovery required.
+
+We aim to acknowledge each report and provide a fix or documented mitigation
+within the following timeframes, measured in calendar days.
+
+| Severity | Acknowledge within | Target for a fix or documented mitigation |
+|---|---|---|
+| Critical | 1 day | 7 days |
+| High | 2 days | 14 days |
+| Medium | 5 days | 30 days |
+| Low | 7 days | 90 days |
+
+If a coordinated release needs longer, give the reporter an updated timeline
+and any available mitigation.

@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"strconv"
+	"strings"
 	"time"
 
 	oid4vci "github.com/idfoundry/oid4vcgo"
@@ -26,10 +29,15 @@ const TokenMediaType = "application/statuslist+jwt"
 
 // TokenClaims is a Status List Token's JWT Claims Set (draft-14 §5.1).
 type TokenClaims struct {
-	Sub        string // REQUIRED: the URI this Status List Token is served at
-	Iat        int64  // REQUIRED
-	Exp        *int64
-	TTL        *int64 // seconds
+	Sub string // REQUIRED: the URI this Status List Token is served at
+	Iat int64  // REQUIRED
+	Exp *int64
+
+	// TTL is the maximum cache lifetime in whole seconds. JWT verification
+	// rounds a positive fraction down and caps larger values at MaxInt64.
+	// A non-nil zero allows use on this fetch only. To issue a token,
+	// supply a positive whole number or leave TTL nil.
+	TTL        *int64
 	StatusList StatusList
 
 	Additional map[string]any
@@ -98,10 +106,9 @@ type VerifyOptions struct {
 	// be; zero means a minute.
 	MaxClockSkew time.Duration
 
-	// RequireExp refuses a token without exp. draft-14 leaves exp
-	// optional; ISO/IEC 18013-5 §12.3.6.3 has it present in an mdoc's
-	// revocation list ("The exp claim shall be present").
-	// Checker.Check sets it for the CWT form.
+	// RequireExp makes the exp claim mandatory. Checker.Check enables it for
+	// CWT revocation lists under ISO/IEC 18013-5 2nd-ed CD §12.3.6.3.
+	// Token Status List draft-14 otherwise leaves exp optional.
 	RequireExp bool
 
 	// X5ChainProtectedOnly has CheckCWTX5Chain read the signer's
@@ -299,13 +306,13 @@ func parseJWTClaims(raw []byte) (parsedClaims, error) {
 	// NumericDates may be fractional (RFC 7519 §2), so they're read as
 	// numbers; member names must match exactly (strictjson).
 	var decoded struct {
-		Iss        string     `json:"iss"`
-		Sub        string     `json:"sub"`
-		Iat        *float64   `json:"iat"`
-		Exp        *float64   `json:"exp"`
-		Nbf        *float64   `json:"nbf"`
-		TTL        *int64     `json:"ttl"`
-		StatusList StatusList `json:"status_list"`
+		Iss        string          `json:"iss"`
+		Sub        string          `json:"sub"`
+		Iat        *float64        `json:"iat"`
+		Exp        *float64        `json:"exp"`
+		Nbf        *float64        `json:"nbf"`
+		TTL        json.RawMessage `json:"ttl"`
+		StatusList StatusList      `json:"status_list"`
 	}
 	if err := strictjson.Unmarshal(raw, &decoded); err != nil {
 		return parsedClaims{}, fmt.Errorf("statuslist: unmarshal token claims: %w", err)
@@ -329,8 +336,9 @@ func parseJWTClaims(raw []byte) (parsedClaims, error) {
 	if decoded.Sub == "" {
 		return parsedClaims{}, fmt.Errorf("statuslist: token is missing the required sub claim")
 	}
-	if decoded.TTL != nil && *decoded.TTL <= 0 {
-		return parsedClaims{}, fmt.Errorf("statuslist: token ttl must be positive")
+	ttl, err := parseJWTTTL(decoded.TTL)
+	if err != nil {
+		return parsedClaims{}, err
 	}
 	if !decoded.StatusList.Bits.valid() {
 		return parsedClaims{}, fmt.Errorf("statuslist: token's status_list.bits is invalid")
@@ -340,12 +348,53 @@ func parseJWTClaims(raw []byte) (parsedClaims, error) {
 			Sub:        decoded.Sub,
 			Iat:        iat,
 			Exp:        times[1],
-			TTL:        decoded.TTL,
+			TTL:        ttl,
 			StatusList: decoded.StatusList,
 		},
 		iss: decoded.Iss,
 		nbf: times[2],
 	}, nil
+}
+
+// parseJWTTTL floors a positive JSON number to whole seconds (draft-14
+// §5.1). Read the decimal digits directly so rounding to float64 cannot
+// turn a value just below a whole second into a longer cache lifetime.
+// strictjson has already checked the JSON syntax.
+func parseJWTTTL(raw json.RawMessage) (*int64, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	if raw[0] < '0' || raw[0] > '9' {
+		return nil, errors.New("statuslist: token ttl must be a positive JSON number")
+	}
+
+	mantissa := string(raw)
+	var exponent int64
+	if i := strings.IndexAny(mantissa, "eE"); i >= 0 {
+		// ParseInt saturates on overflow. Even a saturated 32-bit exponent
+		// moves the decimal point farther than any token can have digits.
+		exponent, _ = strconv.ParseInt(mantissa[i+1:], 10, 32)
+		mantissa = mantissa[:i]
+	}
+	whole, fraction, _ := strings.Cut(mantissa, ".")
+	digits := strings.TrimLeft(whole+fraction, "0")
+	if digits == "" {
+		return nil, errors.New("statuslist: token ttl must be positive")
+	}
+	// Moving the decimal point may drop fractional digits or add trailing zeros.
+	integerDigits := int64(len(digits)-len(fraction)) + exponent
+	if integerDigits <= 0 {
+		return new(int64), nil
+	}
+	seconds := int64(math.MaxInt64)
+	if integerDigits <= 19 {
+		width := int(integerDigits)
+		integer := digits[:min(len(digits), width)]
+		integer += strings.Repeat("0", width-len(integer))
+		// For a 19-digit value above MaxInt64, ParseInt returns MaxInt64.
+		seconds, _ = strconv.ParseInt(integer, 10, 64)
+	}
+	return &seconds, nil
 }
 
 // check checks p against opts: a token naming another issuer isn't

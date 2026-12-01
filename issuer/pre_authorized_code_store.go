@@ -55,8 +55,8 @@ var ErrTxCodeUnexpected = errors.New("issuer: tx_code was not expected")
 //
 // Neither the code nor its Transaction Code reaches the store: the
 // store's key is a hash of the code, and TxCodeHash a hash of the
-// Transaction Code keyed by the code, so a read of the store, or a
-// leak of it, yields neither a redeemable code nor a PIN.
+// Transaction Code. Protected records use an issuer-held secret for both.
+// An unsealed CredentialOfferStore record includes the grant itself.
 type PreAuthorizedCodeRecord struct {
 	// Owner is the Credential Issuer that issued the code, its
 	// Config.Issuer: only that Issuer redeems it, so Credential Issuers

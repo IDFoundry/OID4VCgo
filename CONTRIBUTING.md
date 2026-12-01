@@ -36,6 +36,9 @@ fact.
   `identifierlist`), and interoperability with an independent
   implementation (Multipaz; Safari for `org-iso-mdoc`). Say in the PR
   which of these a change was checked against.
+- Describe ISO/IEC requirements in your own words and cite the edition
+  and clause. Check source comments as well as documentation for quoted
+  standards text before opening a PR.
 - A change that depends on FAPIgo behavior belonging to `server`/`client`/
   `keys`/`storage` (not this repo) — most notably Wallet Attestation client
   authentication — belongs in FAPIgo itself; see ARCHITECTURE.md for the
@@ -103,6 +106,12 @@ by role.
   `protocolsoup-interop.yml`);
   run `interop/*/run.sh` locally to see a failure before CI does.
 - Include tests for the behavior you're changing, not just the happy path.
+
+## Security review of releases
+
+One maintainer can author, review with AI assistance, and merge a change.
+See [the security policy](SECURITY.md#release-governance) for the review model
+and how adopters can review security changes between tags.
 
 ## Reporting a security issue
 

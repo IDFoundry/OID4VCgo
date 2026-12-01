@@ -27,12 +27,12 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.MapSerializer
-import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import java.io.ByteArrayInputStream
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
@@ -1093,13 +1093,30 @@ public class ProximityReader(configuration: ProximityReaderConfiguration, keySto
         timeouts: ProximityTimeouts = ProximityTimeouts(),
     ): ProximityReaderSession = start(context, qrCode, listOf(DocumentRequest(docType, elements)), timeouts)
 
+    /** A document a reader asks for, using name lists or explicit retention flags. */
+    public sealed interface RequestedDocument {
+        /** The document type the holder is asked to present. */
+        public val docType: String
+    }
+
     /**
-     * One document a reader asks for.
+     * Requests elements without retaining them.
      *
      * @property docType The requested document type.
      * @property elements The requested elements: namespace → identifiers.
      */
-    public data class DocumentRequest(val docType: String, val elements: Map<String, List<String>>)
+    public data class DocumentRequest(override val docType: String, val elements: Map<String, List<String>>) : RequestedDocument
+
+    /**
+     * Requests elements with the retention flags the holder sees before consent.
+     *
+     * @property docType The requested document type.
+     * @property elements Maps each namespace and element identifier to whether the reader intends to retain that element.
+     */
+    public data class DocumentRequestWithRetention(
+        override val docType: String,
+        val elements: Map<String, Map<String, Boolean>>,
+    ) : RequestedDocument
 
     /**
      * [start] asking for several [documents] at once, each of a
@@ -1110,7 +1127,7 @@ public class ProximityReader(configuration: ProximityReaderConfiguration, keySto
     public fun start(
         context: Context,
         qrCode: String,
-        documents: List<DocumentRequest>,
+        documents: List<RequestedDocument>,
         timeouts: ProximityTimeouts = ProximityTimeouts(),
     ): ProximityReaderSession {
         ProximityPermissions.require(context, ProximityPermissions.reader)
@@ -1149,7 +1166,7 @@ public class ProximityReader(configuration: ProximityReaderConfiguration, keySto
     internal fun startWith(qrCode: String, docType: String, elements: Map<String, List<String>>, timeouts: ProximityTimeouts, transport: ProximityTransport): ProximityReaderSession =
         startWith(qrCode, listOf(DocumentRequest(docType, elements)), timeouts, transport)
 
-    internal fun startWith(qrCode: String, documents: List<DocumentRequest>, timeouts: ProximityTimeouts, transport: ProximityTransport): ProximityReaderSession =
+    internal fun startWith(qrCode: String, documents: List<RequestedDocument>, timeouts: ProximityTimeouts, transport: ProximityTransport): ProximityReaderSession =
         ProximityReaderSession(OID4VC.wrap { handle.start(qrCode) }, documents, timeouts) { transport }
 
     internal fun startNfcWith(hs: ByteArray, hr: ByteArray?, docType: String, elements: Map<String, List<String>>, timeouts: ProximityTimeouts, nfcData: Boolean, transport: ProximityTransport): ProximityReaderSession {
@@ -1187,7 +1204,7 @@ public class ProximityReader(configuration: ProximityReaderConfiguration, keySto
     public suspend fun startFromNfc(
         context: Context,
         tag: android.nfc.Tag,
-        documents: List<DocumentRequest>,
+        documents: List<RequestedDocument>,
         timeouts: ProximityTimeouts = ProximityTimeouts(),
     ): ProximityReaderSession {
         val hr = OID4VC.wrap { Mobile.newNFCHandoverRequestWithNFCData("[\"peripheral_server\",\"central_client\"]", 255, 256) }
@@ -1230,7 +1247,7 @@ public class ProximityReader(configuration: ProximityReaderConfiguration, keySto
 /** One reader session: follow [state] to [State.Verified] or another final state. */
 public class ProximityReaderSession internal constructor(
     private val handle: MobileProximityReaderSession,
-    private val documents: List<ProximityReader.DocumentRequest>,
+    private val documents: List<ProximityReader.RequestedDocument>,
     private val timeouts: ProximityTimeouts,
     /** Whether this session exchanges messages over NFC rather than BLE. */
     public val usesNfcData: Boolean = false,
@@ -1311,14 +1328,15 @@ public class ProximityReaderSession internal constructor(
             // The reader speaks first: as GATT server (central client
             // mode), to the first device that started the session.
             transport.commit()
-            val elementsSerializer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
-            val request = if (documents.size == 1) {
-                val elementsJSON = json.encodeToString(elementsSerializer, documents[0].elements)
-                decode<SendJSON>(OID4VC.offMain { handle.request(documents[0].docType, elementsJSON) })
-            } else {
-                val requestsJSON = json.encodeToString(ListSerializer(DocumentRequestJSON.serializer()), documents.map { DocumentRequestJSON(it.docType, it.elements) })
-                decode<SendJSON>(OID4VC.offMain { handle.requestDocuments(requestsJSON) })
+            val requests = documents.map { document ->
+                val elements = when (document) {
+                    is ProximityReader.DocumentRequest -> json.encodeToJsonElement(document.elements)
+                    is ProximityReader.DocumentRequestWithRetention -> json.encodeToJsonElement(document.elements)
+                }
+                DocumentRequestJSON(document.docType, elements)
             }
+            val requestsJSON = json.encodeToString(ListSerializer(DocumentRequestJSON.serializer()), requests)
+            val request = decode<SendJSON>(OID4VC.offMain { handle.requestDocuments(requestsJSON) })
             // In mdoc peripheral server mode the reader connects to whichever
             // device advertises the holder's service UUID: each answer is tried.
             val passesOver = !usesNfcData && mode == ProximityBLEMode.PERIPHERAL_SERVER
@@ -1623,4 +1641,4 @@ internal data class MdocStatusJSON(val status: String, val statuses: List<String
 
 /** One document of [ProximityReaderSession]'s request, as the gomobile layer takes it. */
 @Serializable
-internal data class DocumentRequestJSON(@SerialName("doctype") val docType: String, val elements: Map<String, List<String>>)
+internal data class DocumentRequestJSON(@SerialName("doctype") val docType: String, val elements: JsonElement)

@@ -17,7 +17,47 @@ each, not a deployment template" says what it does differently.
 
 - [ ] **One `sqlstore.DB` per process** over one `*sql.DB`
   (`sqlstore.New(sqlDB, sqlstore.Postgres, sqlstore.Options{Sealer: …})`).
-- [ ] **Migrate first, then roll out.** Run `db.Migrate(ctx)` once, from
+- [ ] **Isolate tenants behind a PostgreSQL pooler.** Give each tenant its
+  own database or backend login role with its own schema as the role's
+  default `search_path`. Verify that PgBouncer allocates a distinct
+  (database, backend role) pool to each tenant. A forced shared backend
+  user defeats role separation. On PostgreSQL 13–17, transaction pooling
+  with one shared role and tenant selection by DSN `search_path` or
+  `options` can send reads and writes to another tenant. Parameter tracking,
+  startup-parameter suppression and session pooling do not establish this
+  boundary. Use database or role isolation on PostgreSQL 18 as well.
+  Set the OID4VCgo store’s `Options.Schema` to its existing tenant schema.
+  With FAPIgo sqlstore v0.13.1 or later, set its `Options.Schema` on each
+  Authorization Server and resource server store that uses that tenant’s schema.
+- [ ] **Verify the pool cutover before restoring traffic.** Remove tenant
+  `search_path` overrides from client DSNs, including those passed in
+  `options`. PostgreSQL reads a role's default at login. If you reuse a
+  login after changing its default, keep application traffic stopped and
+  drain its old backend connections (PgBouncer's `PAUSE` on the affected
+  database waits for them to close, then `RESUME` allows fresh connections).
+  Through each tenant's application pool, run
+  `SELECT current_database(), session_user, current_schema()` and check
+  all three values against that tenant's configuration.
+- [ ] **Recover earlier shared-pool deployments.** Treat prior misrouting
+  as an incident. Stop affected traffic and preserve the database and an
+  independent tenant inventory. Through isolated connections, reconcile
+  each issuer's status-list reservations against independent issuance
+  records, including credentials already live when the exposure began.
+  Restore missing reservations and reapply missed status changes while
+  traffic is stopped. After replay, mark any list URI and index shared by
+  independently revocable credentials INVALID. Keep that entry INVALID
+  until every credential using it has expired. Reissue each credential
+  that should still be valid at a freshly reserved index. Verify the old
+  and replacement entries in the signed lists served to relying parties
+  before reopening issuance.
+  Reconcile the Authorization Server's successful issuances with its own
+  client registrations and reapply missed grant and token revocations.
+  Revoke grants and tokens issued under the wrong registration and verify
+  rejection at the resource servers. Attribute sealed records to their
+  owners from the independent inventory before binding or repairing them.
+  A record in the wrong schema can still decrypt under a shared key.
+- [ ] **Migrate first, then roll out.** Use a direct PostgreSQL connection
+  for the intended tenant. Run `db.Migrate(ctx)` once, from
   one process (a deployment step, say), before the first replica of a
   new release starts: one `Migrate` applies every pending migration in
   order (on PostgreSQL under an advisory lock, so two at once wait).
@@ -47,10 +87,34 @@ each, not a deployment template" says what it does differently.
   a key of its own. Without one, a record copied into the same table
   of another tenant's schema opens there: a database writer can move
   one user's holder keys, credentials and refresh tokens into another
-  user's wallet. To add a `SealContext` to a sealed database, deploy
-  it with `Options.ReadWithoutSealContext`, run `db.BindRecords(ctx)`,
-  then deploy without it.
+  user's wallet. Records originally sealed without a context can be
+  migrated in place.
+
+  1. Back up each tenant's schema or SQLite file. Configure every process
+     using it with the tenant's `SealContext` and `Options.ReadWithoutSealContext`
+     so each new record is sealed with that tenant's context.
+  2. Before binding, match every legacy row's table and ID to independent
+     evidence of its owner, such as the original wallet or issuance
+     inventory. A backup taken after misrouting can contain another
+     tenant's rows. Quarantine disputed rows outside the migration set,
+     or defer that tenant's migration until ownership is established.
+  3. On the verified tenant connection, run `db.Migrate(ctx)` with the tenant’s
+     `SealContext` to enroll its sealed marker. Run `db.BindRecords(ctx)` and
+     then `db.CheckRecords(ctx)` on a direct connection. Investigate any
+     `ErrRecordFormat` or nonzero unreadable count. Verify the migrated
+     records against the inventory using a store handle with the tenant's
+     context and `ReadWithoutSealContext` disabled. Then disable the
+     fallback on all replicas.
+
+  A tenant sealed in its context from the first write already has bound records.
   sqlstore's doc ("Secrets at rest") has the details.
+- [ ] **Rehearse recovery from a restore or lossy failover.** Before serving
+  again, move allocation to new status-list URIs. Keep the old lists available
+  for status checks and updates. Replay reservations and status changes since
+  the restore point from a journal kept outside the database, including Wallet
+  Provider suspensions and revocations. Invalidate outstanding offers, codes,
+  deferred transactions and challenges or wait for their lifetimes to elapse.
+  Where automatic failover must preserve commits, use synchronous replication.
 - [ ] **Size the connection pool.** On every replica set
   `sqlDB.SetMaxOpenConns(n)` and `sqlDB.SetMaxIdleConns(n)` to the same
   `n`, with `SetConnMaxLifetime(30 * time.Minute)` and
@@ -59,14 +123,11 @@ each, not a deployment template" says what it does differently.
   as they're handed back and are opened again, which FAPIgo measured
   as cutting logins from 214 to 47 a second. Keep `n` × replicas, plus
   headroom, below the server's `max_connections` (less what other
-  clients use), or put PgBouncer in transaction mode in front: the
-  stores hold nothing on a connection between transactions (with pgx,
-  set PgBouncer's `max_prepared_statements`, or
-  `default_query_exec_mode=exec` in the DSN). When OID4VCgo's and
+  clients use), or use PgBouncer with the tenant isolation above.
+  With pgx, `default_query_exec_mode=exec` avoids named prepared statements. When OID4VCgo's and
   FAPIgo's stores share one `*sql.DB`, as in sqlstore's doc, one pool
   serves both; count each separate pool otherwise. sqlstore's
-  doc ("Production") and FAPIgo sqlstore's ("Performance and
-  scaling") cover it.
+  doc ("Production") covers pool sizing.
 - [ ] **Sweep from every instance.** `db.Sweep(ctx, time.Now())` deletes,
   in bounded batches, what has expired: the issuer's nonces,
   pre-authorized codes, credential offers, deferred transactions and
@@ -103,7 +164,47 @@ each, not a deployment template" says what it does differently.
   apply a concurrency cap to requests whose body has been read, so slow
   senders don't hold its slots.
 
+## HTTP deployment
+
+For production wallets, set `VerifierRedirectSchemes` to HTTPS only or add
+the specific app schemes of trusted Verifiers. The default permits other
+schemes outside the fixed refusal list.
+
+For HAIP issuance, configure the Authorization Server and its TLS terminator
+for FAPI 2.0 Security Profile §5.2. Require TLS 1.2 or later and restrict TLS
+1.2 cipher suites to BCP 195 (see FAPIgo’s `server.FAPIRWTLSCipherSuites`). Serve authorization and consent pages under
+preloaded HSTS. Wrap those pages with FAPIgo's `server.AuthorizationPageHeaders`
+and set HSTS at the HTTPS origin. Disable CORS on the authorization endpoint.
+Strip incoming forwarding and client-certificate headers at the trusted proxy
+before setting any headers the backend trusts. Apply the same TLS and proxy
+controls to the Verifier and Wallet Provider. See the
+[FAPIgo deployment guide](https://github.com/IDFoundry/FAPIgo/blob/main/docs/PRODUCTION_CHECKLIST.md).
+
 ## Credential Issuer
+
+- [ ] **Publish Authorization Server metadata.** Serve its `Metadata.WriteJSON`
+  response at the RFC 8414 URL. Insert `/.well-known/oauth-authorization-server`
+  between the host and the AS identifier's path. Configure
+  `server.Dependencies.PushedRequestLookup` from the same AS store. Rate-limit
+  authorization requests that allocate interaction state, and PAR and token
+  requests (including the pre-authorized grant) before expensive verification.
+- [ ] **Protect pre-authorized offers.** Send a random Transaction Code over
+  a separate authenticated channel. Generate it with `iss.GenerateTxCode(6)`
+  and pass it to `CreatePreAuthorizedOfferRequest.TxCode`. Wallet Attestation
+  authenticates the client software and leaves the pre-authorized code
+  transferable to another eligible installation. If delivery itself
+  authenticates the intended recipient and you omit the Transaction Code,
+  limit the code and offer to minutes. Exclude raw offer objects, deep links,
+  references and the Credential Offer Endpoint path from application, proxy,
+  CDN, WAF and APM logs. For a by-reference offer, log `result.OfferID()` at
+  creation and `iss.CredentialOfferIDFromRequest(r)` in the fetch handler to
+  correlate events. To withdraw an outstanding pre-authorized offer, call
+  `iss.RevokeCredentialOffer(ctx, result.Reference)` while the offer record
+  is still stored. This invalidates the code even if a wallet already fetched
+  it. Revoke any tokens already issued at the Authorization Server. Restrict
+  access to unsealed offer bodies, old-format databases and backups. Keep
+  the issuer's offer storage keys outside the database and share them across
+  replicas. [Offer storage and rolling upgrades](UPGRADING.md#credential-issuer-after-v0930)
 
 - [ ] **Stores:** `issuer.Dependencies{Nonces: db.Nonces(),
   PreAuthorizedCodes: db.PreAuthorizedCodes(), DeferredTransactions:
@@ -466,7 +567,10 @@ go everyFewMinutes(func() { db.Sweep(ctx, time.Now()) }) // on every instance
   fetches CRLs on the request path stalls presentations whenever a list
   expires. It reads at most `MaxBytes` of a list, 1 MiB by default,
   hundreds of times an IACA's or an issuer CA's: raise it for a CA
-  whose lists are larger.
+  whose lists are larger. Bind each URL to its issuing CA with `URLIssuers`.
+  Use `RequireHTTPS` for HTTPS distribution points. For HTTP, seed `Floors`
+  over a trusted channel before first use. Monitor `OnError` from the first
+  refresh even when `Refresh` succeeds.
 - [ ] **Status checks: one `statuslist.Cache` per process**, shared by
   every `statuslist.Checker` (`Checker.Cache`; a `verifier.StatusPolicy`
   without one is refused under `AssuranceProduction`). Size `CacheOptions`:
@@ -494,7 +598,8 @@ go everyFewMinutes(func() { db.Sweep(ctx, time.Now()) }) // on every instance
 
 ```go
 crls, _ := certrevocation.NewRefresher(certrevocation.RefresherConfig{
-	URLs: crlURLs, Issuers: cas,
+	URLs: crlURLs, Issuers: cas, URLIssuers: caByURL, // distribution point → signing CA
+	RequireHTTPS: true, // for HTTPS distribution points
 	// The lists accepted before this process started, so a restart
 	// can't be rolled back to an older one; persist each list accepted.
 	Floors:   loadCRLs(),
@@ -518,6 +623,25 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
 
 ## Wallet Provider
 
+- [ ] **Share durable status storage.** Every replica and administrative job
+  uses the same persistent indices and status-list period. Migrate sqlstore
+  and verify the period already in use before starting the first updated
+  replica. It binds that period to the list base URI. Later replicas and
+  sweepers refuse a conflicting configuration at startup. For a new period,
+  provision a new list namespace and keep serving and updating the old one
+  until every attestation referencing it expires.
+- [ ] **Install an incident rule before bulk revocation.** On every replica,
+  use the shared SQL instance store or configure a shared `RevocationRules`
+  implementation. For an evidence kind, app, or app version, install a
+  `walletprovider.RevocationRule` with
+  `db.WalletProviderInstances().SetRevocationRule(ctx, cfg.Identifier, rule, true)`.
+  Registration and attestation then check the same rule. Revoke existing
+  instances using `p.RevokeWherePage(ctx, batch, rule.Matches, reason)`.
+  Save the returned `After` after each call, including an error, in the
+  job's durable checkpoint for this rule. Retry from that cursor and
+  continue until `Done`. Lift the rule with `SetRevocationRule(..., false)`
+  when new registrations are safe. Previously revoked instances stay revoked.
+
 - [ ] **Stores:** `walletprovider.Dependencies{Instances:
   db.WalletProviderInstances(), InstanceKeys:
   db.WalletProviderInstanceKeys(), Challenges:
@@ -531,6 +655,8 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
     write: a provider built with it registers anyone and attests any
     key, at whatever security level it was set to report;
   - stores that don't seal their records (below);
+  - known non-durable instance, instance key and status index stores, and
+    providers without a shared status-list period binding;
   - the evidence verifiers' development settings, which each verifier
     refuses through its `CheckConfiguration`
     (`walletprovider.ConfigurationCheck`): App Attest's
@@ -671,8 +797,8 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
   instance's record. Under `AssuranceProduction`, `New` refuses to
   start when they don't (a missing Sealer), rather than keep instances
   unsealed. `Config.UnsealedStores` accepts stores that don't, where
-  they're as protected as the provider's signing key (an in-memory
-  store is); `Config.RequireSealedStore` refuses them at any level,
+  they're as protected as the provider's signing key. In-memory stores
+  are for single-process tests and demos and lose state on restart; `Config.RequireSealedStore` refuses them at any level,
   `UnsealedStores` or not.
 - [ ] **Android revocation:** keep `androidkey.Verifier.Revocation` a
   `StatusSource` (Google's list, refreshed daily, ahead of its
@@ -789,11 +915,28 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
   run tries them again. It leaves active instances alone: one a racing
   `Suspend` left with `SUSPENDED` statuses is refused by issuers until
   you `Resume` it again.
-- [ ] **Run `SweepStatusLists` daily** (from any instance, or several:
-  runs at once are safe): it deletes
-  retired periods' list indices and gives instance keys recorded
+  For a large store, use `p.FinishTransitionsPage(ctx, after, limit)`.
+  Start with an empty cursor and save the returned `After` after each
+  call, including on error. The next call resumes at the first unfinished
+  instance. After `Done`, reset the cursor for the next periodic sweep so
+  it picks up transitions on instances already visited.
+- [ ] **Run `SweepStatusLists` daily.** It deletes retired periods'
+  list indices and gives instance keys recorded
   before retention existed their `RetainUntil`. `db.Sweep` then
-  deletes keys past it.
+  deletes keys past it. Budget storage for one extra period after a
+  replica stops serving a list. During this period, faster replicas
+  continue recording revocations for slower ones. Synchronize all
+  replica and maintenance clocks and keep their maximum offset plus
+  relying parties’ expiry leeway below one `StatusListPeriod`.
+
+  Before rolling out v0.95.0 to replicas that share status indices,
+  pause `SweepStatusLists` on every older replica and maintenance job.
+  An older sweeper can delete a list that a slower replica still serves.
+  Resume sweeping on upgraded binaries, which can sweep concurrently. Route
+  status changes, including suspensions and revocations, to upgraded
+  replicas while versions coexist. sqlstore v0.21.1 requires the fixed root
+  module. If you stay on sqlstore v0.21.0, select OID4VCgo v0.95.0 explicitly.
+  [SQL module versions](sqlstore/README.md#versions)
 - [ ] **`Config.InstanceKeyRetention`:** at least as long as an
   issuance may go unused and still be refreshed (90 days by default).
 - [ ] **Evidence verifiers:** Android Key Attestation

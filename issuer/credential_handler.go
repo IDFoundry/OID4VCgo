@@ -91,7 +91,7 @@ type CredentialHandlerConfig struct {
 	// granted it: if it names a dataset beyond its configuration, look
 	// that up among the identifiers minted for grant.Subject, never by
 	// the identifier alone. With fapigo/server, register
-	// oid4vci.AuthorizationDetailRARDefinition, which refuses a Wallet's
+	// issuer.AuthorizationDetailRARDefinition, which refuses a Wallet's
 	// own credential_identifiers when it starts a grant and lets its
 	// token requests only keep some of the grant's, so each is one the
 	// Authorization Server minted for this grant, and a token asking for

@@ -2,8 +2,10 @@ package issuer
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
+	"math/big"
 	"slices"
 	"time"
 	"unicode/utf8"
@@ -39,7 +41,8 @@ type CreatePreAuthorizedOfferRequest struct {
 	// TxCode, when set, is the Transaction Code (a PIN) the holder must
 	// enter to redeem the code, sent to them out of band. The offer's
 	// tx_code object is derived from it: numeric input mode when it's
-	// all digits, and its length.
+	// all digits, and its length. [Issuer.GenerateTxCode] generates a
+	// numeric code for separate delivery to the holder.
 	TxCode string
 
 	// NoTxCode declares that the offer deliberately asks for no
@@ -50,6 +53,8 @@ type CreatePreAuthorizedOfferRequest struct {
 	// holder's shoulder, a forwarded link) redeems it, so OpenID4VCI
 	// §3.5 has the issuer mitigate that some other way, a short
 	// Lifetime say. It can't be set with TxCode.
+	// Wallet Attestation does not bind the offer to the intended installation.
+	// Deliver TxCode separately, including when the client is authenticated.
 	NoTxCode bool
 
 	// TxCodeDescription, OPTIONAL, tells the holder where to find the
@@ -79,6 +84,7 @@ type CreatePreAuthorizedOfferRequest struct {
 // issuing a code and calling CreateCredentialOffer separately: there,
 // an offer that asks for a Transaction Code while its record holds none
 // is redeemed without one, and a weak code is accepted.
+// Use a separately delivered Transaction Code even for an attested Wallet.
 func (iss *Issuer) CreatePreAuthorizedOffer(ctx context.Context, req CreatePreAuthorizedOfferRequest) (CredentialOfferResult, error) {
 	switch {
 	case iss.deps.PreAuthorizedCodes == nil:
@@ -124,10 +130,17 @@ func (iss *Issuer) CreatePreAuthorizedOffer(ctx context.Context, req CreatePreAu
 	if req.CredentialIdentifiers {
 		record.CredentialConfigurationIDs = req.CredentialConfigurationIDs
 	}
-	if err := iss.storePreAuthorizedCode(ctx, code, req.TxCode, record); err != nil {
+	storedKey, err := iss.storePreAuthorizedCode(ctx, code, req.TxCode, record)
+	if err != nil {
 		return CredentialOfferResult{}, fmt.Errorf("issuer: create pre-authorized offer: store code: %w", err)
 	}
-	return iss.createCredentialOffer(ctx, offerReq)
+	result, err := iss.createCredentialOffer(ctx, offerReq)
+	if err != nil {
+		// An offer store may have committed before returning an error.
+		// Retire the code even when that store's outcome is uncertain.
+		return CredentialOfferResult{}, iss.discardStoredCode(ctx, storedKey, err)
+	}
+	return result, nil
 }
 
 // IssuePreAuthorizedCode stores record for a pre-authorized_code the
@@ -152,7 +165,7 @@ func (iss *Issuer) IssuePreAuthorizedCode(ctx context.Context, code, txCode stri
 	case record.TxCodeHash != "":
 		return errors.New("issuer: issue pre-authorized code: pass the Transaction Code as txCode, not record.TxCodeHash")
 	}
-	if err := iss.storePreAuthorizedCode(ctx, code, txCode, record); err != nil {
+	if _, err := iss.storePreAuthorizedCode(ctx, code, txCode, record); err != nil {
 		return fmt.Errorf("issuer: issue pre-authorized code: %w", err)
 	}
 	return nil
@@ -161,16 +174,28 @@ func (iss *Issuer) IssuePreAuthorizedCode(ctx context.Context, code, txCode stri
 // storePreAuthorizedCode stores record, owned by this Issuer, under
 // code's key, with txCode's hash as its TxCodeHash. Under
 // AssuranceProduction it reads the record back, until the store has
-// once kept its Owner, and invalidates a code whose Owner it lost.
-func (iss *Issuer) storePreAuthorizedCode(ctx context.Context, code, txCode string, record PreAuthorizedCodeRecord) error {
+// once kept its Owner, and invalidates a code whose Owner it lost. It
+// returns the exact storage key for rollback if offer publication fails.
+func (iss *Issuer) storePreAuthorizedCode(ctx context.Context, code, txCode string, record PreAuthorizedCodeRecord) (string, error) {
 	record.Owner = iss.storeOwner()
-	record.TxCodeHash = txCodeHash(code, txCode)
-	key := preAuthorizedCodeKey(record.Owner, code)
+	legacy, err := iss.legacyOfferWrite(record.ExpiresAt)
+	if err != nil {
+		return "", err
+	}
+	var secret []byte
+	if len(iss.deps.OfferStorageKeys) != 0 && !legacy {
+		secret = iss.deps.OfferStorageKeys[0]
+	}
+	key, verifier, err := iss.offerCodeKeys(secret, code, txCode)
+	if err != nil {
+		return "", err
+	}
+	record.TxCodeHash = verifier
 	store := iss.deps.PreAuthorizedCodes
 	if err := store.Issue(ctx, key, record); err != nil {
-		return err
+		return "", err
 	}
-	err := iss.checkOwnerKept(&iss.preAuthorizedOwner, store, func() (string, error) {
+	err = iss.checkOwnerKept(&iss.preAuthorizedOwner, store, func() (string, error) {
 		// Consume with an accept that refuses reads the record and
 		// leaves the code as it was, no attempt counted.
 		var owner string
@@ -184,10 +209,20 @@ func (iss *Issuer) storePreAuthorizedCode(ctx context.Context, code, txCode stri
 		return owner, nil
 	})
 	if err != nil {
-		_ = store.Invalidate(ctx, key) // best effort: the code was never handed out
-		return err
+		return "", iss.discardStoredCode(ctx, key, err)
 	}
-	return nil
+	return key, nil
+}
+
+// discardStoredCode rolls back a successful Issue even if the request ended
+// before the subsequent offer write or ownership check returned.
+func (iss *Issuer) discardStoredCode(ctx context.Context, key string, cause error) error {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := iss.deps.PreAuthorizedCodes.Invalidate(cleanup, key); err != nil {
+		return errors.Join(cause, fmt.Errorf("issuer: retire code after failed write: %w", err))
+	}
+	return cause
 }
 
 // errReadBack is what storePreAuthorizedCode's read-back refuses the
@@ -221,6 +256,32 @@ const (
 	MaxProductionPreAuthorizedLifetime = 7 * 24 * time.Hour
 	MaxProductionTxCodeAttempts        = 10
 )
+
+// GenerateTxCode draws a uniformly random numeric Transaction Code with the
+// requested number of digits, including any leading zeroes, from
+// Dependencies.Random. Pass it as CreatePreAuthorizedOfferRequest.TxCode and
+// deliver it to the holder through a separate authenticated channel.
+// The generator accepts 1 to 18 digits. Under AssuranceProduction the minimum
+// is MinProductionTxCodeLength.
+func (iss *Issuer) GenerateTxCode(digits int) (string, error) {
+	minimum := 1
+	if iss.cfg.Assurance == AssuranceProduction {
+		minimum = MinProductionTxCodeLength
+	}
+	const maxDigits = 18 // 10^18 is the largest power of ten that fits in int64.
+	if digits < minimum || digits > maxDigits {
+		return "", fmt.Errorf("issuer: generate tx_code: digits must be between %d and %d", minimum, maxDigits)
+	}
+	limit := int64(1)
+	for range digits {
+		limit *= 10
+	}
+	n, err := rand.Int(iss.deps.Random, big.NewInt(limit))
+	if err != nil {
+		return "", fmt.Errorf("issuer: generate tx_code: %w", err)
+	}
+	return fmt.Sprintf("%0*d", digits, n.Int64()), nil
+}
 
 // checkPreAuthorizedGrant refuses a pre-authorized offer whose code's
 // token wouldn't grant what it offers, by scope or credential

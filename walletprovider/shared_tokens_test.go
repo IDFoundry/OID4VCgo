@@ -3,6 +3,7 @@ package walletprovider_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -58,5 +59,55 @@ func TestStatusListsSharedTokens(t *testing.T) {
 	_, tokenB = b.getStatusList(path, statuslist.TokenMediaType)
 	if !bytes.Equal(tokenA, tokenB) {
 		t.Fatal("after the revocation, the providers serve different tokens")
+	}
+}
+
+func TestRevocationReachesListStillServedBySlowerReplica(t *testing.T) {
+	slow := newHarness(t, withPeriod)
+	in, _ := slow.register(kindStrongBox)
+	key := slow.newInstanceKey(in.ID, kindStrongBox)
+	ref := slow.instanceKey(&key.PublicKey).Status
+
+	boundary := time.Unix(slow.periodStart(), 0).Add(3 * slow.period())
+	slow.clock.advance(boundary.Add(-time.Second).Sub(slow.clock.now()))
+	fastClock := &clock{t: boundary.Add(time.Second)}
+	deps := slow.deps
+	deps.Clock = fastClock.now
+	fast, err := walletprovider.New(slow.cfg, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fast.Revoke(t.Context(), in.ID, "retired"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := fast.SweepStatusLists(t.Context()); err != nil || n != 0 {
+		t.Fatalf("sweep at the boundary = %d, %v", n, err)
+	}
+	if got := slow.status(ref, false); got != statuslist.StatusInvalid {
+		t.Fatalf("slower replica's signed status = %v, want INVALID", got)
+	}
+}
+
+func TestRevocationSkipsOnlyFullyRetiredLists(t *testing.T) {
+	for _, live := range []bool{false, true} {
+		h := newHarness(t, withPeriod)
+		in, _ := h.register(kindStrongBox)
+		key := h.newInstanceKey(in.ID, kindStrongBox)
+		ref := h.instanceKey(&key.PublicKey).Status
+		for range 3 {
+			h.toNextPeriod()
+		}
+		if err := h.deps.StatusIndices.Delete(t.Context(), ref.URI); err != nil {
+			t.Fatal(err)
+		}
+		if live {
+			if err := h.deps.StatusIndices.Reserve(t.Context(), ref.URI, ref.Idx^1); err != nil {
+				t.Fatal(err)
+			}
+		}
+		err := h.p.Revoke(t.Context(), in.ID, "retired")
+		if live && !errors.Is(err, statuslist.ErrIndexNotReserved) || !live && err != nil {
+			t.Fatalf("revocation with another reservation %t returned %v", live, err)
+		}
 	}
 }

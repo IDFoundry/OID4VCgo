@@ -2,12 +2,15 @@ package issuer
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/idfoundry/oid4vcgo"
 )
@@ -41,6 +44,10 @@ type CreateCredentialOfferRequest struct {
 }
 
 // CredentialOfferResult is returned by a successful CreateCredentialOffer.
+// Its fields contain bearer secrets. Logging the result through fmt or as a
+// slog value redacts those fields. Use [CredentialOfferResult.OfferID] to
+// correlate a by-reference offer. Exclude the raw fields and Credential Offer
+// Endpoint request path from application and edge logs.
 type CredentialOfferResult struct {
 	// Offer is the Credential Offer object itself.
 	Offer oid4vci.CredentialOffer
@@ -55,9 +62,64 @@ type CredentialOfferResult struct {
 	// Reference is the opaque lookup key GetCredentialOffer accepts —
 	// set only when ByReference was requested, "" otherwise. URI
 	// already embeds this value; Reference is exposed separately for
-	// a caller that wants to log or revoke a stored offer without
+	// a caller that needs to look up a stored offer without
 	// re-parsing URI.
 	Reference string
+}
+
+// OfferID returns a logging identifier derived from the by-reference offer's
+// random lookup key. The prefix distinguishes it from a redeemable reference.
+// A by-value offer has no reference and returns the empty string.
+func (r CredentialOfferResult) OfferID() string {
+	if r.Reference == "" {
+		return ""
+	}
+	digest := sha256.Sum256([]byte(r.Reference))
+	return "sha256:" + base64.RawURLEncoding.EncodeToString(digest[:])
+}
+
+// CredentialOfferIDFromRequest returns the same logging identifier as
+// [CredentialOfferResult.OfferID] for a request to this issuer's configured
+// Credential Offer Endpoint. It returns "" for other paths and malformed
+// references. It uses only the URL path and does not look up the offer.
+func (iss *Issuer) CredentialOfferIDFromRequest(r *http.Request) string {
+	if r == nil || r.URL == nil || iss.cfg.CredentialOfferEndpoint.IsZero() {
+		return ""
+	}
+	base := iss.cfg.CredentialOfferEndpoint.URL()
+	prefix := strings.TrimSuffix(base.JoinPath().EscapedPath(), "/") + "/"
+	segment, ok := strings.CutPrefix(r.URL.EscapedPath(), prefix)
+	size := base64.RawURLEncoding.EncodedLen(credentialOfferReferenceEntropyBytes)
+	if !ok || len(segment) < size || len(segment) > 3*size {
+		return ""
+	}
+	reference, err := url.PathUnescape(segment)
+	if err != nil || !validOfferReference(reference) {
+		return ""
+	}
+	return CredentialOfferResult{Reference: reference}.OfferID()
+}
+
+// String renders a credential offer for logs.
+func (r CredentialOfferResult) String() string {
+	if id := r.OfferID(); id != "" {
+		return "CredentialOfferResult{offer_id=" + id + "}"
+	}
+	return "CredentialOfferResult{redacted}"
+}
+
+// Format applies fmt verbs, including %#v, to the redacted representation.
+func (r CredentialOfferResult) Format(state fmt.State, verb rune) {
+	_, _ = fmt.Fprintf(state, fmt.FormatString(state, verb), r.String())
+}
+
+// LogValue records the offer ID for a by-reference offer and a redaction
+// marker for a by-value offer.
+func (r CredentialOfferResult) LogValue() slog.Value {
+	if id := r.OfferID(); id != "" {
+		return slog.GroupValue(slog.String("offer_id", id))
+	}
+	return slog.StringValue(r.String())
 }
 
 // CreateCredentialOffer builds a Credential Offer (§4.1) from req,
@@ -111,11 +173,19 @@ func (iss *Issuer) createCredentialOfferByReference(ctx context.Context, offer o
 		return CredentialOfferResult{}, fmt.Errorf("issuer: create credential offer: %w", err)
 	}
 
-	now := iss.deps.Clock.Now()
+	expires := iss.deps.Clock.Now().Add(iss.cfg.Limits.CredentialOfferLifetime)
+	legacy, err := iss.legacyOfferWrite(expires)
+	if err != nil {
+		return CredentialOfferResult{}, err
+	}
+	storeKey := CredentialOfferStoreKey(reference)
+	if legacy {
+		storeKey = reference
+	}
 	if err := iss.deps.CredentialOffers.Store(ctx, CredentialOfferRecord{
-		Reference: reference,
+		Reference: storeKey,
 		Offer:     offer,
-		ExpiresAt: now.Add(iss.cfg.Limits.CredentialOfferLifetime),
+		ExpiresAt: expires,
 	}); err != nil {
 		return CredentialOfferResult{}, fmt.Errorf("issuer: create credential offer: persist offer: %w", err)
 	}
@@ -152,7 +222,7 @@ func (iss *Issuer) GetCredentialOffer(ctx context.Context, reference string) (oi
 	if iss.deps.CredentialOffers == nil {
 		return oid4vci.CredentialOffer{}, fmt.Errorf("issuer: get credential offer: credential offers are not configured")
 	}
-	record, err := iss.deps.CredentialOffers.Get(ctx, reference)
+	record, err := iss.storedOffer(ctx, reference)
 	if err != nil {
 		return oid4vci.CredentialOffer{}, fmt.Errorf("issuer: get credential offer: %w", err)
 	}
@@ -160,6 +230,34 @@ func (iss *Issuer) GetCredentialOffer(ctx context.Context, reference string) (oi
 		return oid4vci.CredentialOffer{}, fmt.Errorf("issuer: get credential offer: reference has expired")
 	}
 	return record.Offer, nil
+}
+
+// RevokeCredentialOffer invalidates the outstanding code of this issuer's
+// by-reference offer when the pre-authorized code is its only grant. It also
+// invalidates the code in copies a wallet already fetched.
+// Pass [CredentialOfferResult.Reference]. The offer record must still be in the
+// store, even if its fetch lifetime has ended. Repeating the call is safe.
+// Fetches can still return the offer until it expires. Tokens already issued
+// have their own revocation lifecycle at the Authorization Server.
+func (iss *Issuer) RevokeCredentialOffer(ctx context.Context, reference string) error {
+	if iss.deps.CredentialOffers == nil || iss.deps.PreAuthorizedCodes == nil {
+		return fmt.Errorf("issuer: revoke credential offer: offer and pre-authorized code stores are required")
+	}
+	if reference == "" {
+		return fmt.Errorf("issuer: revoke credential offer: a reference is required")
+	}
+	record, err := iss.storedOffer(ctx, reference)
+	if err != nil {
+		return fmt.Errorf("issuer: revoke credential offer: %w", err)
+	}
+	grants := record.Offer.Grants
+	if grants == nil || grants.AuthorizationCode != nil || grants.PreAuthorizedCode == nil || grants.PreAuthorizedCode.PreAuthorizedCode == "" {
+		return fmt.Errorf("issuer: revoke credential offer: a pre-authorized code must be the only grant")
+	}
+	if err := iss.invalidateOfferCode(ctx, grants.PreAuthorizedCode.PreAuthorizedCode); err != nil {
+		return fmt.Errorf("issuer: revoke credential offer: %w", err)
+	}
+	return nil
 }
 
 // WriteCredentialOfferJSON writes offer as a Credential Offer Object

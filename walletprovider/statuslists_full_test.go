@@ -78,6 +78,26 @@ func TestStatusListsFullKeepPreviousIndex(t *testing.T) {
 	h.expectStatus(statuslist.StatusInvalid, victimKey)
 }
 
+func TestKeptIndexRenewalExtendsShortKeyRetention(t *testing.T) {
+	h := newHarness(t, func(cfg *walletprovider.Config, deps *walletprovider.Dependencies) {
+		withRetention(cfg, deps)
+		smallStatusLists(cfg, deps)
+	})
+	in, _ := h.register(kindTEE)
+	key := h.newInstanceKey(in.ID, kindTEE)
+	before := h.instanceKey(&key.PublicKey)
+	h.toNextPeriod()
+	fillStatusLists(t, h)
+	if _, err := h.walletAttestation(in.ID, &key.PublicKey, ""); err != nil {
+		t.Fatal(err)
+	}
+	after := h.instanceKey(&key.PublicKey)
+	want := time.Unix(h.periodStart(), 0).Add(3 * h.period())
+	if after.Status != before.Status || !after.RetainUntil.Equal(want) {
+		t.Fatalf("kept index %+v until %s, want %+v until %s", after.Status, after.RetainUntil, before.Status, want)
+	}
+}
+
 // TestStatusListsFullKeptIndexRevokedAfterMove: a recorded key that
 // kept its previous period's index through a full period, then moves
 // in the next, keeps that index as its PreviousStatus, so a revocation

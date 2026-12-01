@@ -1182,7 +1182,7 @@ on an emulator, in CI too (`mobile-android`).
 - **Keys:** P-256 in StrongBox where the device has it (`Options.strongBox`,
   preferred by default; required or off), else the TEE. They sign Go's
   SHA-256 digests with `NONEwithECDSA`, which returns the DER `crypto.Signer`
-  expects. Every key needs the device unlocked
+  expects. On API 28 and later each key needs the device unlocked
   (`setUnlockedDeviceRequired`), as iOS's `WhenUnlockedThisDeviceOnly`.
 - **Holder keys:** each signature needs the holder's strong biometric or
   screen lock (`setUserAuthenticationParameters(0, …)`, API 30), and a new
@@ -1250,7 +1250,8 @@ encryption, readable from the first unlock after a boot. So
   handles 32 bytes per record, however long the record: its secure
   hardware is slow, and buggy with long data on some devices (below).
 - **Protection:** by default the key works only while the device is
-  unlocked (`setUnlockedDeviceRequired`). On the emulator, with the
+  unlocked on API 28 and later (`setUnlockedDeviceRequired`). On API 26–27 it can
+  remain usable after the first unlock until reboot. On the emulator, with the
   screen locked, a record neither reads nor writes; unlocked, it does —
   iOS's complete protection. `Protection.AFTER_FIRST_UNLOCK` drops the
   requirement, for an app that must read credentials while locked: file
@@ -1600,6 +1601,10 @@ Decisions taken 2026-10-06 (tracked in [#482](https://github.com/IDFoundry/OID4V
 
 ### Phase 10 findings: the reader binding
 
+- Within ABI 16 the reader accepts a boolean retention flag for each
+  requested element. The name-list form still declares every flag false.
+  Both native SDKs send the flags in the document request. The holder
+  exposes them in its existing consent model.
 - **Standalone:** `NewProximityReader(configJSON, keys)` needs no
   wallet: the IACAs it accepts, and optionally its key, in the app's
   KeyStore, and certificate chain for reader authentication. It checks

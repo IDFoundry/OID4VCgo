@@ -21,6 +21,9 @@ type MemoryIndexStore struct {
 
 var _ BatchIndexStore = (*MemoryIndexStore)(nil)
 
+// Durable reports that a process restart discards the reservations and statuses.
+func (*MemoryIndexStore) Durable() bool { return false }
+
 // Reserve implements IndexStore.
 func (s *MemoryIndexStore) Reserve(_ context.Context, uri string, idx uint64) error {
 	s.mu.Lock()

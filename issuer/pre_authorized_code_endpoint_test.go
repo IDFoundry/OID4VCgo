@@ -20,9 +20,10 @@ import (
 // fakePreAuthorizedCodeStore is an in-memory issuer.PreAuthorizedCodeStore
 // for tests.
 type fakePreAuthorizedCodeStore struct {
-	mu       sync.Mutex
-	issued   map[string]issuer.PreAuthorizedCodeRecord
-	attempts map[string]int
+	mu            sync.Mutex
+	issued        map[string]issuer.PreAuthorizedCodeRecord
+	attempts      map[string]int
+	invalidateErr error
 }
 
 func newFakePreAuthorizedCodeStore() *fakePreAuthorizedCodeStore {
@@ -76,6 +77,9 @@ func (f *fakePreAuthorizedCodeStore) Consume(_ context.Context, code, wantTxCode
 func (f *fakePreAuthorizedCodeStore) Invalidate(_ context.Context, code string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.invalidateErr != nil {
+		return f.invalidateErr
+	}
 	delete(f.issued, code)
 	delete(f.attempts, code)
 	return nil

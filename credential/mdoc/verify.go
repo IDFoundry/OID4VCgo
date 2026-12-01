@@ -112,13 +112,9 @@ func Verify(signed IssuerSigned, docType string, issuerPub crypto.PublicKey, alg
 	if opts.Now != nil {
 		now = opts.Now
 	}
-	// §12.8.1 step 5: valid from validFrom (inclusive) up to and
-	// including validUntil — the current timestamp "shall be equal or
-	// later than" validFrom and validUntil "shall be equal or later
-	// than" the current timestamp, so both ends are closed, not just
-	// the lower one (found in the same review as the docType check
-	// above: this previously rejected the exact ValidUntil instant as
-	// already expired).
+	// The MSO is valid at both endpoints of its validity interval
+	// (ISO/IEC 18013-5 2nd-ed CD §12.8.1 step 5). MaxClockSkew extends
+	// the comparison at each end.
 	if opts.MaxClockSkew < 0 {
 		return VerifiedMSO{}, fmt.Errorf("mdoc: MaxClockSkew must not be negative")
 	}

@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -46,8 +47,16 @@ func (d Dialect) String() string {
 	return "Dialect(" + strconv.Itoa(int(d)) + ")"
 }
 
+var schemaPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+
 // Options configures a DB.
 type Options struct {
+	// Schema names the existing PostgreSQL schema containing this tenant's
+	// store. Its name must start with a lower-case letter, contain only
+	// lower-case ASCII letters, digits and underscores, and fit in 63 bytes.
+	// Empty uses the connection's default schema. SQLite uses one file per tenant.
+	Schema string
+
 	// Sealer, if set, seals every record the issuer, walletflow and
 	// walletprovider stores write (an AEAD such as sealing.AESGCMSealer,
 	// with a key kept outside the database), each bound to its table and
@@ -101,6 +110,7 @@ type Options struct {
 type DB struct {
 	db      *sql.DB
 	dialect Dialect
+	schema  string
 	// sql is the dialect's statements.
 	sql    *queries
 	sealer Sealer
@@ -138,11 +148,18 @@ func New(db *sql.DB, dialect Dialect, opts Options) (*DB, error) {
 		return nil, errors.New("sqlstore: Options.ReadWithoutSealContext needs a SealContext")
 	}
 	q := &postgresQueries
+	if opts.Schema != "" {
+		if dialect != Postgres || !schemaPattern.MatchString(opts.Schema) || strings.HasPrefix(opts.Schema, "pg_") || opts.Schema == "information_schema" {
+			return nil, fmt.Errorf("sqlstore: invalid PostgreSQL tenant schema %q for %s", opts.Schema, dialect)
+		}
+		qualified := newPostgresQueries(opts.Schema)
+		q = &qualified
+	}
 	if dialect == SQLite {
 		q = &sqliteQueries
 	}
 	return &DB{
-		db: db, dialect: dialect, sql: q,
+		db: db, dialect: dialect, sql: q, schema: opts.Schema,
 		sealer: opts.Sealer, sealContext: opts.SealContext, readWithoutSealContext: opts.ReadWithoutSealContext,
 		sqliteWrites: make(chan struct{}, 1),
 	}, nil

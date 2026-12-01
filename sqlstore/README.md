@@ -28,7 +28,7 @@ sqlDB, err := sql.Open("pgx", os.Getenv("DATABASE_URL"))
 // A 32-byte key from your secret manager or KMS, never from the database.
 sealer, err := sealing.AESGCMSealer(sealingKey)
 db, err := sqlstore.New(sqlDB, sqlstore.Postgres, sqlstore.Options{Sealer: sealer})
-if err := db.Migrate(ctx); err != nil { … } // or CheckSchema, if a deployment step migrates
+if err := db.CheckSchema(ctx); err != nil { … } // run Migrate directly in the deployment step
 
 deps := issuer.Dependencies{
 	Nonces:               db.Nonces(),
@@ -87,6 +87,11 @@ store its `RetainUntil` for `Sweep`; `List`
 walks one instance's keys on an `(instance_id, id)` index. A challenge's `Consume` is one
 `DELETE … RETURNING`.
 
+Migration 0016 binds a Wallet Provider's status-list period to its base
+URI. The instance store also persists revocation rules shared by every
+replica. Install or lift one with `SetRevocationRule` and use
+`Provider.RevokeWherePage` to apply it to previously registered instances.
+
 ```go
 deps := walletprovider.Dependencies{
 	Instances:     db.WalletProviderInstances(),
@@ -126,6 +131,8 @@ rsDB, err := fapisqlstore.New(sqlDB, fapisqlstore.Postgres, fapisqlstore.Options
 // serverresource.Options.Nonces from rsDB, issuer.Dependencies' from issuerDB.
 ```
 
+Set `server.Dependencies.PushedRequestLookup` to `asDB.PushedRequestLookup()` for the Authorization Server.
+
 A Credential Endpoint running apart from the Authorization Server takes
 its stores from `fapisqlstore.ResourceServer(asDB, rsDB)`: the server's
 revocations (as `BatchingRevocation`), replay records and access
@@ -144,10 +151,18 @@ binding its records to additional data of its own. Sweep each. See
   missing ones and is safe to run from several processes at once; nothing
   migrates implicitly.
 - **Isolation**: table names are fixed (`oid4vc_issuer_nonces`, …),
-  and every statement is a per-dialect constant. Deployments or tenants
-  sharing a PostgreSQL database each get a schema, selected with
-  `search_path` (`postgres://…/db?search_path=tenant_a` with pgx);
-  on SQLite, a file each.
+  and PostgreSQL store handles accept an explicit `Options.Schema`. Set it to
+  the existing tenant schema. Queries, migration and sweep locks, and status
+  trigger writes then select that schema for every operation. Deployments or tenants
+  behind a PostgreSQL pooler each need a database or a backend login role
+  whose default `search_path` selects their schema. Keep a pool per
+  (database, backend role). A DSN-selected schema on a shared pool can
+  cross tenant boundaries. Run `Migrate` and `BindRecords` directly against
+  each tenant's PostgreSQL database. Run `Migrate` with the tenant’s
+  `SealContext` on a verified connection to enroll its sealed marker. Each
+  binding batch authenticates it. Use `CheckRecords` to count rows per table
+  that still fail to open in the tenant context. On SQLite, use a file per tenant.
+  See [tenant isolation and recovery](../DEPLOYING.md#every-role-the-database).
 - **Sweeping**: stores never delete expired records. Call
   `db.Sweep(ctx, time.Now())` every few minutes, from every instance
   (on PostgreSQL, a run that finds another under way stops). It sweeps
@@ -182,11 +197,40 @@ binding its records to additional data of its own. Sweep each. See
 
 ## Versions
 
-sqlstore is released with the root module it requires; upgrade the two
-together, then run `Migrate` once (see [UPGRADING.md](../UPGRADING.md)).
+The table lists the root release tagged with each sqlstore release and
+the minimum root version in that sqlstore release's `go.mod`. Run
+`Migrate` once after upgrading the modules. [Upgrade guide](../UPGRADING.md)
+
+sqlstore v0.21.1 requires OID4VCgo v0.95.0, which preserves Wallet Provider
+revocations across status-list retirement. [Wallet Provider deployment checklist](../DEPLOYING.md#wallet-provider)
+
+```sh
+go get github.com/idfoundry/oid4vcgo/sqlstore@v0.21.1
+```
+
+If you stay on sqlstore v0.21.0, select the fixed root version explicitly.
+
+```sh
+go get github.com/idfoundry/oid4vcgo@v0.95.0 github.com/idfoundry/oid4vcgo/sqlstore@v0.21.0
+```
 
 | sqlstore | Released with | Requires oid4vcgo | Migrations |
 |---|---|---|---|
+| v0.21.1 | — (a patch) | v0.95.0 | 0001–0016 |
+| v0.21.0 | v0.94.0 | v0.93.1-0.20261130172842-5b5f3819e7fe | 0001–0016 |
+| v0.20.0 | v0.92.0 | v0.82.0 | 0001–0015 |
+| v0.19.1 | v0.91.1 | v0.82.0 | 0001–0014 |
+| v0.19.0 | v0.91.0 | v0.82.0 | 0001–0014 |
+| v0.18.0 | v0.89.0 | v0.82.0 | 0001–0014 |
+| v0.17.0 | v0.87.0 | v0.82.0 | 0001–0014 |
+| v0.16.0 | v0.85.0 | v0.82.0 | 0001–0014 |
+| v0.15.0 | v0.84.0 | v0.82.0 | 0001–0014 |
+| v0.14.0 | v0.82.0 | v0.82.0 | 0001–0014 |
+| v0.13.1 | v0.81.0 | v0.76.0 | 0001–0014 |
+| v0.13.0 | v0.80.0 | v0.76.0 | 0001–0014 |
+| v0.12.2 | v0.79.0 | v0.76.0 | 0001–0014 |
+| v0.12.1 | v0.77.0 | v0.76.0 | 0001–0014 |
+| v0.12.0 | v0.76.0 | v0.76.0 | 0001–0014 |
 | v0.11.1 | v0.75.3 | v0.73.0 | 0001–0014 |
 | v0.11.0 | v0.74.0 | v0.73.0 | 0001–0014 |
 | v0.10.0 | v0.73.0 | v0.73.0 | 0001–0014 |

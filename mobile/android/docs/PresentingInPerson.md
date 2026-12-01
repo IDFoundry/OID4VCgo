@@ -226,6 +226,17 @@ suspend fun restart(presentation: ProximityPresentation, wallet: Wallet, context
 
 ## Read as the verifier
 
+Requests made with lists of element names declare `IntentToRetain` false for every
+element. To retain selected elements, pass a document with explicit flags in
+the `documents` list to `start` or `startFromNfc`. The holder sees them before consent.
+
+```kotlin
+val document = ProximityReader.DocumentRequestWithRetention(
+    "org.iso.18013.5.1.mDL",
+    mapOf("org.iso.18013.5.1" to mapOf("family_name" to true, "given_name" to false)),
+)
+```
+
 A `ProximityReader` needs no `Wallet`: give it the IACAs whose mdocs it
 accepts, and, to sign its requests so holders see who is asking, a key
 in a `KeyStore` and its certificate chain, with the reader

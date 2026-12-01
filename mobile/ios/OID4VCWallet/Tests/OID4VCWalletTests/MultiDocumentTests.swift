@@ -73,7 +73,7 @@ final class MultiDocumentTests: XCTestCase {
         let holder = try s.wallet.startProximityPresentation(timeouts: timeouts, modes: [.peripheralServer]) { _ in holderEnd }
         let reader = try s.reader.start(qrCode: holder.qrCode, documents: [
             .init(docType: Self.docType1, elements: [Self.docType1: ["family_name"]]),
-            .init(docType: Self.docType2, elements: [Self.docType2: ["family_name", "given_name"]]),
+            .init(docType: Self.docType2, intentToRetain: [Self.docType2: ["family_name": true, "given_name": false]]),
         ], timeouts: timeouts) { _ in readerEnd }
         return (holder, reader)
     }
@@ -85,6 +85,9 @@ final class MultiDocumentTests: XCTestCase {
         let (holder, reader) = try start(&s)
         let asked = try await self.request(holder)
         XCTAssertEqual(asked.documents.map(\.doctype), [Self.docType1, Self.docType2])
+        XCTAssertEqual(asked.documents[0].elements.map(\.retain), [false])
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: asked.documents[1].elements.map { ($0.identifier, $0.retain) }),
+                       ["family_name": true, "given_name": false])
 
         let responded = try await holder.respond(answers: [
             .init(document: 1, credentialID: try XCTUnwrap(s.ids[Self.docType2]), elements: [.init(namespace: Self.docType2, identifier: "given_name", retain: false)]),

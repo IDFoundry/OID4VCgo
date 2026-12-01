@@ -27,9 +27,8 @@ Verifier's `redirect_uri` may have, and its `issuer_roots_by_vct` each
 SD-JWT VC type's own issuers' roots; the Swift and Kotlin libraries
 have them from OID4VCWallet 0.43.0, as
 `presentation.verifierRedirectSchemes` and `issuers.rootsByVCT`. From
-the same release, a `redirect_uri` that opens a system app (an app
-store, a call, a message, the settings, a Shortcut or a map) is
-refused, as an `http` one is (see the configuration below).
+the same release, the wallet refuses the specific redirect schemes listed
+in the configuration below.
 
 Also within version 16, without bumping it (new configuration keys,
 and a production configuration refused without them, as one leaving a
@@ -699,15 +698,16 @@ alone, or with `verifier_require_eku`.
 https a Verifier's `redirect_uri` may have (OpenID4VP 1.0 §8.2): the
 schemes of the Verifier apps the wallet returns holders to, or
 `["https"]` to allow no other. A redirect with another scheme is
-dropped, as one the wallet never follows always is: plain `http`, a
-scheme that runs code or reads local data (`javascript`, `data`,
-`file`, `intent`, `content`, `android-app` and their like), invokes a
-wallet (`openid4vp`, `openid-credential-offer` and their like) or
-opens a system app rather than the Verifier's page or app (an app's
-install prompt or store page, a call, a message, the settings, a
-Shortcut or a map: `itms-services`, `market`, `tel`, `sms`, `mailto`,
-`ms-settings`, `shortcuts`, `geo` and their like), and the scheme of
-the wallet's own `redirect_uri`. `Respond` and `Decline` then fail
+dropped. The wallet always refuses its own redirect scheme and the following
+fixed list (case-insensitive):
+
+`http`, `javascript`, `data`, `file`, `vbscript`, `blob`, `about`,
+`intent`, `android-app`, `content`, `openid4vp`, `haip-vp`,
+`openid-credential-offer`, `haip-vci`, `mdoc-openid4vp`,
+`eudi-openid4vp`, `itms-services`, `itms-apps`, `itms-appss`,
+`market`, `ms-appinstaller`, `ms-windows-store`, `tel`, `facetime`,
+`facetime-audio`, `sms`, `smsto`, `mms`, `mmsto`, `mailto`,
+`ms-settings`, `shortcuts`, `geo`, `maps`. `Respond` and `Decline` then fail
 with `protocol`, the presentation answered, and `TakeRefusalRedirect`
 returns `""`. Unset, a Verifier under `verifier_roots` can send the
 holder to whichever app handles the scheme it names. Schemes compare
@@ -1147,10 +1147,14 @@ Steps, in order: `Offer`; then `BeginAuthorization` and
 |---|---|
 | `Offer()` | `{"credential_issuer", "issuer_name", "issuer_logo", "grant", "tx_code": {"input_mode", "length", "description"}, "credentials": [{"configuration_id", "format", "vct", "doctype", "name", "description", "logo", "background_color", "text_color"}]}`, with display metadata as in a summary |
 | `BeginAuthorization(op)` | the authorization URL, to open in `ASWebAuthenticationSession` (iOS) or an Auth Tab, falling back to a Custom Tab (Android) |
-| `CompleteAuthorization(op, redirect)` | the redirect back to `redirect_uri`, whole or just its query. It's used up whatever happens: after a failure, start again with `BeginAuthorization` |
+| `CompleteAuthorization(op, redirect)` | the redirect back to `redirect_uri`, whole or just its query. After a failed token exchange, start again with `BeginAuthorization`. An oversized token response ends this issuance as described below |
 | `RedeemPreAuthorizedCode(op, txCode)` | the PIN, `""` if `tx_code` is absent; a wrong one is `protocol` and can be retried |
 | `RequestCredentials(op)` | `{"credentials": [summary], "deferred": [pending], "failed": [{"configuration_id", "code", "detail"}]}`. A failed one was refused for good, or failed the wallet's checks, and doesn't hold up the rest; only when nothing was obtained is a refusal an error |
 | `Close()` | deletes the issuance's instance key, and its DPoP key unless a pending deferred credential still polls with it |
+
+Both grant flows accept at most 16 distinct credential identifiers per configuration
+and 32 in total. An oversized token response ends the issuance before any
+credential request. Start a new issuance with a smaller grant.
 
 A **pending** deferred credential is `{"id", "credential_issuer",
 "configuration_id", "interval_seconds", "deferred_at",
@@ -1622,7 +1626,7 @@ The configuration is `{"issuer_roots", "issuer_roots_by_doctype",
 | Method | Result |
 |---|---|
 | `Engagement()` | `{"service_uuid", "ble_mode", "ident", "signed", "check_status"}`. `ble_mode` is the BLE mode the reader uses, from those the holder offers, preferring `central_client` (§8.3.3.1.1). In `peripheral_server` mode the holder advertises `service_uuid`, and the reader scans, connects and is the GATT client. In `central_client` mode the reader advertises `service_uuid` and is the GATT server, serving `ident` (base64) on the Ident characteristic. `signed` is whether the request will carry reader authentication. `check_status` is the configuration's `"status": "check"`: call `CheckStatus` once `HandleMessage` verifies, and rely on the document only on `valid` or `none` (ABI 14) |
-| `Request(docType, elementsJSON)` | `{"send"}`: send the base64 SessionEstablishment once connected. `elementsJSON` is `{namespace: [identifiers]}`. A reader key requiring user presence prompts now. Once per session (`wrong_step` otherwise) |
+| `Request(docType, elementsJSON)` | `{"send"}` contains the base64 SessionEstablishment to send once connected. Each namespace in `elementsJSON` takes either a list of identifiers (all `IntentToRetain` false) or a map of identifiers to boolean retention flags, such as `{"ns":{"family_name":true,"given_name":false}}` (added within ABI 16). The holder sees each flag before consent. A reader key requiring user presence prompts now. Once per session (`wrong_step` otherwise) |
 | `RequestDocuments(requestsJSON)` | `Request` asking for several documents at once (additive within ABI 15): `requestsJSON` is `[{"doctype", "elements"}]`, each as `Request`'s, each type once, at most eight. `HandleMessage`'s `documents` then has each one the holder answered: check each one needed came back |
 | `HandleMessage(message)` | `{"event", "verified", "documents", "send", "reason", "error"}` for the holder's answer. `documents` are every verified document, in the response's order, `verified` the first (`documents` additive within ABI 15). The session is then over: send `send` if present, write `0x02` to State, and disconnect. `event` is `verified` or `ended`. `reason`, for `ended`, is `declined` (status 20, which isn't authenticated) or `error`, with `error` the failing call's text (`protocol` for a response that doesn't verify; with `issuer` in `revocation`, `[protocol:certificate_revoked]` for a document whose signer, or an IACA intermediate, its CA's CRL names, and `[protocol:no_current_crl]` without a current CRL from its CA: see Error details). In `peripheral_server` mode use `TryHandleMessage` |
 | `TryHandleMessage(message)` | `HandleMessage` for an answer from a device not yet known to be the holder (additive within ABI 16). In `peripheral_server` mode the reader connects to whichever device advertises `service_uuid`, which the holder's adverts carry in the clear. Its events are `HandleMessage`'s, and `rejected`: the answer didn't decode or decrypt for this session, or carried only a status, which isn't encrypted, so its sender needn't be the holder. Nothing is sent and the session goes on: disconnect from that device, pass over it, connect to the next one advertising `service_uuid`, send it the same `Request` result, and hand its answer to `TryHandleMessage`. `reason`, for `rejected`, is `declined` (a bare status 20) or `error`, with `error` the failing call's text (`protocol`). However many arrive, none ends the session: the app's own time for finding the holder bounds the search, and when it runs out, report the last rejection's `reason` as `ended`'s. An answer that decrypts ends the session as `HandleMessage`'s does |

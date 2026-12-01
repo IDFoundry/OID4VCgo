@@ -121,7 +121,7 @@ func (d *DB) sweepWrite(ctx context.Context, fn func(q querier) error) error {
 	}
 	return d.write(ctx, func(q querier) error {
 		var locked bool
-		if err := q.QueryRowContext(ctx, postgresSweepLock).Scan(&locked); err != nil {
+		if err := q.QueryRowContext(ctx, postgresSweepLock, d.schema).Scan(&locked); err != nil {
 			return err
 		}
 		if !locked {

@@ -44,10 +44,30 @@ func (p *Provider) Suspend(ctx context.Context, id, reason string) error {
 
 // Resume makes a suspended instance active again, the status of each of
 // its instance keys VALID. It refuses a revoked instance with
-// ErrInstanceRevoked; resuming an active one only sets the statuses
-// again.
+// ErrInstanceRevoked. A matching incident rule permanently revokes the
+// instance. If the final rule check fails, Resume restores suspension and
+// returns the error. Resuming an active instance sets its statuses again.
 func (p *Provider) Resume(ctx context.Context, id string) error {
-	return p.transition(ctx, id, StateActive, "")
+	if p.deps.RevocationRules == nil {
+		return p.transition(ctx, id, StateActive, "")
+	}
+	in, err := p.getInstance(ctx, id)
+	if err != nil {
+		return err
+	}
+	if in.State == StateRevoked {
+		return ErrInstanceRevoked
+	}
+	if err := p.enforceRevocationRules(ctx, in, ""); err != nil {
+		return err
+	}
+	transitionErr := p.transition(ctx, id, StateActive, "")
+	// A rule may have been installed during the status writes. Even a
+	// failed write can leave the instance active with some keys valid.
+	if ruleErr := p.enforceRevocationRules(ctx, in, StateSuspended); ruleErr != nil {
+		return errors.Join(transitionErr, ruleErr)
+	}
+	return transitionErr
 }
 
 // Revoke revokes an instance — the installation — for good: the
@@ -117,14 +137,22 @@ func (p *Provider) updateForTransition(ctx context.Context, id string, fn func(*
 		if !time.Now().Before(deadline) {
 			return fmt.Errorf("walletprovider: updating instance: %w after %d attempts", ErrConflict, attempt)
 		}
-		wait := time.NewTimer(pause/2 + rand.N(pause/2+1)) //nolint:gosec // G404: jitter, which needn't be unpredictable
-		select {
-		case <-ctx.Done():
-			wait.Stop()
-			return fmt.Errorf("walletprovider: updating instance: %w", context.Cause(ctx))
-		case <-wait.C:
+		if err := waitTransitionRetry(ctx, pause); err != nil {
+			return fmt.Errorf("walletprovider: updating instance: %w", err)
 		}
 		pause = min(2*pause, transitionPauseMax)
+	}
+}
+
+// waitTransitionRetry pauses between half the bound and the bound.
+func waitTransitionRetry(ctx context.Context, bound time.Duration) error {
+	wait := time.NewTimer(bound/2 + rand.N(bound/2+1)) //nolint:gosec // G404: jitter, which needn't be unpredictable
+	defer wait.Stop()
+	select {
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	case <-wait.C:
+		return nil
 	}
 }
 
@@ -216,8 +244,8 @@ var keyStatus = map[State]statuslist.StatusType{
 }
 
 // setKeyStatuses sets the status of each instance key of the instance
-// id to status: at its Status and PreviousStatus, on the lists still
-// served. It returns at the first write that fails.
+// id to status, at its Status and PreviousStatus on any list a replica
+// may still serve. It returns at the first write that fails.
 func (p *Provider) setKeyStatuses(ctx context.Context, id string, status statuslist.StatusType) error {
 	now := p.now()
 	after := ""
@@ -259,8 +287,7 @@ func mayHaveLiveAttestations(in Instance, now time.Time) bool {
 
 // statusesSet reports whether the status of each instance key of the
 // instance id is status, at its Status and PreviousStatus on the lists
-// still served: the statuses a transition to it sets (setKeyStatuses),
-// read back.
+// a replica may still serve, as setKeyStatuses writes them.
 func (p *Provider) statusesSet(ctx context.Context, id string, status statuslist.StatusType, now time.Time) (bool, error) {
 	after := ""
 	for {
@@ -270,10 +297,13 @@ func (p *Provider) statusesSet(ctx context.Context, id string, status statuslist
 		}
 		for _, k := range page {
 			for _, ref := range []statuslist.StatusListRef{k.Status, k.PreviousStatus} {
-				if start, _, ok := p.parseList(ref.URI); !ok || !p.served(start, now) {
+				start, _, ok := p.parseList(ref.URI)
+				if !ok || !p.tracksList(start, now) {
 					continue
 				}
 				switch got, err := p.deps.StatusIndices.Status(ctx, ref.URI, ref.Idx); {
+				case p.alreadyRetired(ctx, ref.URI, start, now, err):
+					continue
 				case err != nil:
 					return false, fmt.Errorf("walletprovider: reading an instance key's status: %w", err)
 				case got != status:
@@ -321,7 +351,7 @@ func (p *Provider) eachInstance(ctx context.Context, act func(Instance, time.Tim
 	now := p.now()
 	after := ""
 	for {
-		page, err := p.deps.Instances.List(ctx, after, listPageSize)
+		page, err := p.listTransitionInstances(ctx, after, listPageSize)
 		if err != nil {
 			return n, failed, fmt.Errorf("walletprovider: listing instances: %w", err)
 		}
@@ -374,6 +404,10 @@ func (p *Provider) eachInstance(ctx context.Context, act func(Instance, time.Tim
 // statuses back costs it a read for each index of the keys of each
 // revoked instance last seen within that time.
 //
+// A walk may miss matching registrations made while it runs. Deploy the
+// refusal at registration and attestation on every replica first, then repeat
+// the walk until a complete pass succeeds with zero additional revocations.
+//
 // An instance it fails to revoke doesn't stop it: it goes on to the
 // next, and returns a *RevokeWhereError naming each one that failed. It
 // stops when ctx ends, when listing the instances fails, or after 100
@@ -423,23 +457,12 @@ func (p *Provider) RevokeWhere(ctx context.Context, match func(Instance) bool, r
 // It walks the whole store (InstanceStore.List). An instance it fails
 // to finish doesn't stop it: it goes on to the next, and returns a
 // *FinishTransitionsError naming each one that failed. It stops when
-// ctx ends, when listing the instances fails, or after 100 failures.
-// What it didn't finish is left for the next run.
+// ctx ends, when listing the instances still fails after bounded retries,
+// or after 100 failures. For a job that saves its progress between runs,
+// use FinishTransitionsPage.
 func (p *Provider) FinishTransitions(ctx context.Context) (int, error) {
 	finished, failed, stop := p.eachInstance(ctx, func(in Instance, now time.Time) (bool, error) {
-		if in.State == StateActive || p.statusesFinished(ctx, in, now) {
-			return false, nil
-		}
-		switch fresh, err := p.getInstance(ctx, in.ID); {
-		case errors.Is(err, ErrInstanceNotFound):
-			return false, nil
-		case err != nil:
-			return false, err
-		case fresh.State == StateActive:
-			return false, nil
-		default:
-			return true, p.settle(ctx, in.ID, fresh.State)
-		}
+		return p.finishTransition(ctx, in, now)
 	})
 	if len(failed) == 0 && stop == nil {
 		return finished, nil

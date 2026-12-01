@@ -7,10 +7,110 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Credential Issuer after v0.93.0
+
+By-reference offers now use a digest as their store key. For pre-authorized
+grants, production deployments and deployments using `LegacyOfferStorage`
+need stable `Dependencies.OfferStorageKeys` or `Dependencies.NonceKeys`
+shared by all replicas. The former uses its own keyring. The latter derives
+separate offer keys from the nonce keys. Keep the keys outside the database
+and its backups. Fresh installations can leave `LegacyOfferStorage` nil.
+
+1. For a rolling upgrade, install the same keys on every new replica. Set
+   `LegacyOfferStorage{Write: true, ReadUntil: deadline}` on those replicas
+   while v0.93.0 processes are still serving requests. Choose an absolute
+   deadline that covers the rollout and the longest outstanding offer and
+   pre-authorized code lifetimes after the final legacy write. Extend the
+   deadline on all replicas before it expires if the rollout takes longer.
+   A legacy writer refuses to issue an offer or code that would outlive it.
+2. Once all readers are upgraded, clear `Write` everywhere and keep the
+   same deadline. New records use the protected format. During this phase
+   roll back only to a reader that understands that format. An outstanding
+   legacy offer can still be fetched, redeemed or cancelled.
+3. After the deadline, remove `LegacyOfferStorage`. Expire old backups
+   according to the deployment's retention policy. An unsealed offer
+   record contains the full grant and needs equivalent access controls.
+
+For subsequent key rotation, first deploy the new key as a secondary on
+every replica, then make it primary. Retain the previous key until the
+last code it protected has expired. When deriving keys from nonce keys,
+use the longer of the offer/code and nonce retention windows. Custom
+stores persist opaque lookup keys as supplied. A protected offer key uses
+49 ASCII characters, including the `offer:` prefix. Widen any column or
+validator limited to a 43-character bearer reference. Tools addressing records
+directly can use `issuer.CredentialOfferStoreKey(reference)`.
+
+## sqlstore after v0.19.1
+
+The sqlstore module and passport-vdc example now use FAPIgo sqlstore v0.13.1.
+Set the FAPIgo store’s `Options.Schema` on every PostgreSQL Authorization
+Server and resource server handle for the tenant. The empty value uses the backend
+login’s default schema. Carry the tenant setting into migration, sealing and
+sweep jobs as well. [FAPIgo v0.13.1 release](https://github.com/IDFoundry/FAPIgo/releases/tag/sqlstore/v0.13.1)
+
+Deploy migration 0015 before using the updated stores. On PostgreSQL,
+set `Options.Schema` to the tenant’s existing schema and retain the
+database or backend-role isolation described in the deployment guide.
+
+If you use `BindRecords`, enroll the tenant marker first. Verify the database,
+schema and record ownership against the tenant inventory, then run `Migrate`
+with that tenant’s `Sealer` and `SealContext` on a direct connection.
+`BindRecords` authenticates the marker in every batch. Run `CheckRecords`
+after binding and reconcile unreadable rows before disabling
+`ReadWithoutSealContext`. When rotating keys, run `Migrate` with the new
+primary and previous keys to refresh the marker before retiring the old key.
+
+## Wallet Provider after v0.93.0
+
+Apply sqlstore migration 0016. Check the current status-list base URI and
+period against every existing replica and sweep job before startup. The
+first updated provider records the period. Subsequent providers check it
+at startup. Use `walletprovider.NewContext` to set a startup deadline.
+
+Production deployments must share durable stores for registered instances,
+instance keys, and status indices. The provider refuses known in-memory
+stores even with `UnsealedStores`. Existing custom stores can keep their
+current interfaces. Implement `walletprovider.StatusListPeriodStore` on
+the status index store, or provide `Dependencies.StatusListPeriods` backed by
+shared storage. sqlstore supplies the binding. Roll out the updated provider
+to all endpoints before relying on its shared revocation rules.
+
 ## OID4VCWallet 0.46.0 → 0.47.0
 
-Built from OID4VCgo v0.91.0 (see its entry below, whose FAPIgo client
-changes reach the mobile libraries); the gomobile ABI is still 16.
+Built from OID4VCgo v0.95.0 (see the v0.91.0 entry below, whose
+FAPIgo client changes reach the mobile libraries); the gomobile ABI is
+still 16.
+
+### Readers can declare which elements they retain (Swift, Kotlin)
+
+A proximity reader request used to declare `IntentToRetain` false for
+every element, with no way to say otherwise. A reader that keeps data
+can now declare it per element, and the holder sees each flag before
+consent.
+
+- **What to change:** nothing, for a reader that keeps nothing: a
+  request built from element names still declares every flag false. A
+  reader that retains data must now say so: on iOS, build the
+  `DocumentRequest` with `init(docType:intentToRetain:)`, mapping each
+  namespace to its identifiers and their flags; on Android, pass a
+  `DocumentRequestWithRetention` (namespace to identifier to flag).
+- **Kotlin:** `ProximityReader.start` and `startFromNfc` now take
+  `List<RequestedDocument>`, which both `DocumentRequest` and
+  `DocumentRequestWithRetention` implement. Source passing a
+  `List<DocumentRequest>` still compiles, but code compiled against
+  0.46.0 must be rebuilt.
+- **ABI:** `Request`'s `elementsJSON` takes, per namespace, either the
+  list of identifiers or a map of identifiers to flags (additive within
+  ABI 16).
+
+### Oversized credential identifier grants end the issuance
+
+A token response may grant at most 16 distinct credential identifiers
+per credential configuration and 32 in total, in both grant flows. A
+larger grant now ends the issuance before any credential request.
+
+- **What to change:** nothing, unless an issuer you use grants more;
+  then start a new issuance with a smaller grant.
 
 ### In-person engagements advertise extended request support (Swift, Kotlin)
 
@@ -411,9 +511,8 @@ A refused request's `refusalRedirect`, and `takeRefusalRedirect()`,
 arrive before the holder has done anything but open the link: the
 wallet sends the Verifier its error itself. Ask the holder before
 opening one that isn't `https`, which opens another app and can look
-like the wallet's next step. The library now refuses a redirect that
-opens a system app (an app's install prompt or store page, a call, a
-message, the settings, a Shortcut or a map), as it refused `http`:
+like the wallet's next step. The library now refuses the specific system-handler schemes
+listed in [the mobile ABI](mobile/ABI.md), along with `http`:
 `refusalRedirect` is then nil (null), and `respond` and `decline` fail
 with `protocolError` (Kotlin's `protocol`), the presentation answered.
 
@@ -794,9 +893,11 @@ satisfying "or failing that, a name" could also carry an address
 whose `country` failed the other option's `values` filter (`DE`
 asked, `FR` sent), and the result kept it.
 
-It now takes only the claims of the options the presentation
+It now takes only selectively disclosed claims of the options the presentation
 satisfies, values filters included, as OpenID4VP 1.0 §6.4.1 has the
-Wallet send. A claim of any other option is refused as
+Wallet send. Non-selectively disclosable SD-JWT VC claims remain in the
+result even when their values fail another option. Check any value used for
+a decision. A disclosure outside the satisfied options is refused as
 `ReasonUnrequestedClaims`. A presentation that satisfies several
 options may carry each one's claims. This library's wallet sends one
 option's claims, and is unaffected. With `AllowUnrequestedClaims`,
@@ -3203,9 +3304,9 @@ instance keys used in a period, not every one ever recorded.
 - **`Config.StatusListPeriod`** is new: how long one period's lists
   hand out indices, by default `DefaultStatusListPeriod` (7 days); a
   whole number of seconds, at least `WalletAttestationTTL` and
-  `KeyAttestationTTL`, and at most a year. Changing it later stops
-  serving the old period's lists at once: the attestations naming
-  them fail status checks until they expire.
+  `KeyAttestationTTL`, and at most a year. Changing it can make a live list unavailable or reuse an
+  existing URI. Keep every replica and administrative job on the same
+  period and follow the sweep precautions in DEPLOYING.md.
 - **`Config.StatusListSize` is per list**, and a period has up to
   `MaxStatusListsPerPeriod` (64) lists, of which half of each is
   handed out: size it for the instance keys used in a period. When
@@ -3461,7 +3562,9 @@ implement, are still refused.
   offer with neither `TxCode` nor the new `NoTxCode`: without client
   authentication, whoever sees such an offer redeems it (OpenID4VCI
   §3.5). Set `NoTxCode` to offer without one deliberately, with a
-  short `Lifetime`.
+  short `Lifetime`. For both authenticated and anonymous clients, deliver a
+  Transaction Code separately. Wallet Attestation leaves the offer transferable
+  to another eligible installation.
 - **A Notification Endpoint needs a lifetime in production.** Under
   `AssuranceProduction`, New refuses `Endpoints.Notification` without
   a positive `Limits.NotificationLifetime`: each record names the
@@ -3932,7 +4035,8 @@ run `SealRecords` once to re-seal the older records.
   `mdoc.MDLDocumentSignerEKU` (1.0.18013.5.1.2, ISO/IEC 18013-5 Annex
   B.1.4), including one with no extended key usage at all. Before, such
   a certificate was accepted, so a revocation list signer's certificate,
-  whose extended key usage Annex B.1.7 makes optional, could sign mdocs.
+  whose extended key usage is optional in ISO/IEC 18013-5 2nd-ed CD
+  Annex B.1.7, could sign mdocs.
   It also refuses one reached only through an intermediate whose
   extended key usage excludes it. Ask your issuers for document signer
   certificates with the extended key usage. To keep accepting document

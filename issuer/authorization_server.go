@@ -26,6 +26,10 @@ import (
 // would. What follows is the integration recipe for doing that
 // alongside an *Issuer, not new production code.
 //
+// Publish the AS metadata using Metadata.WriteJSON at the RFC 8414 URL:
+// insert /.well-known/oauth-authorization-server between the AS host and
+// its identifier path. Serve this alongside the Credential Issuer metadata.
+//
 // # Registering issuer_state
 //
 // OID4VCI 1.0 §4.1.1's own issuer_state authorization parameter should

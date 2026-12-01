@@ -184,7 +184,7 @@ func (p *Publisher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Vary", "Accept, Accept-Encoding")
-	// draft-14 §8.2: the response "SHOULD use gzip Content-Encoding".
+	// Negotiate gzip with the caller (Token Status List draft-14 §8.2).
 	gz := acceptsGzip(r.Header.Values("Accept-Encoding"))
 	if err := listhttp.Write(w, r, served, mediaType, p.TTL, gz); err != nil {
 		http.Error(w, "the status list is unavailable", http.StatusInternalServerError)
