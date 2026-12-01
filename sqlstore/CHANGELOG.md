@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.1](https://github.com/IDFoundry/OID4VCgo/compare/sqlstore/v0.21.0...sqlstore/v0.21.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **walletprovider:** preserve revocation across status-list retirement ([beb0c6e](https://github.com/IDFoundry/OID4VCgo/commit/beb0c6eec9937d73c641cc12aec49671dc834ed0))
+
 ## [0.21.0](https://github.com/IDFoundry/OID4VCgo/compare/sqlstore/v0.20.0...sqlstore/v0.21.0) (2026-11-30)
 
 
