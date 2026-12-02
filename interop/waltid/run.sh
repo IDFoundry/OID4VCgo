@@ -499,16 +499,15 @@ if jq -e '.stage == "done" and .tampered.changed == "nothing" and .tampered.repl
     && jq -e '.status == "SUCCESSFUL"' tamper-relay-info.json >/dev/null; then
   ok "pid, relayed through the transport's own key and changed in nothing else: Verifier2 accepted it"
 else bad "pid, relayed: $(why tamper-relay.json); $(tampered relay)"; fi
-# refused_by_policy checks Verifier2 refused the presentation $1 changed
-# by its VP policy $2: its answer to the response, which the wallet sees,
-# and the session's status.
+# The public OAuth error and the verifier's session report must agree.
+refusal_matches() {  # $1 case, $2 change prefix, $3 failed VP policy (empty for the disclosure exception)
+  local mode="$1" change="$2" policy="$3"
+  jq -es --arg change "$change" --arg policy "$policy" -f "$HERE/verifier-refusal.jq" \
+    "tamper-$mode.json" "tamper-$mode-info.json" >/dev/null 2>&1
+}
 refused_by_policy() {  # $1 mode, $2 the policy, $3 what was changed
   local mode="$1" policy="$2" changed="$3"
-  if jq -e --arg c "$changed" --arg p "Presentation validation failed. Failed VP policies: pid/dc+sd-jwt/$policy" \
-      '.stage == "response" and (.tampered.changed | startswith($c)) and .tampered.reply.status == 400
-       and (.tampered.reply.body | fromjson | .error == "invalid_request" and .error_description == $p)' \
-      "tamper-$mode.json" >/dev/null 2>&1 \
-      && jq -e '.status == "FAILED"' "tamper-$mode-info.json" >/dev/null 2>&1; then
+  if refusal_matches "$mode" "$changed " "dc+sd-jwt/$policy"; then
     ok "control: Verifier2 refuses a presentation whose $changed is another (400 invalid_request, VP policy $policy)"
   else bad "control: $changed changed: $(why "tamper-$mode.json"); $(tampered "$mode")"; fi
 }
@@ -518,16 +517,10 @@ tamper aud
 refused_by_policy aud audience-check "KB-JWT aud"
 # A disclosure whose digest the Issuer-signed JWT doesn't carry (RFC
 # 9901 §7.1): refused, for its digest. Verifier2 answers it as a
-# dependency being unavailable (503 temporarily_unavailable), which
-# tells a Wallet to try again, not as an invalid presentation: README
-# finding 7, asserted as 1.2.1 answers so that a change is noticed.
+# dependency being unavailable (503 temporarily_unavailable). The
+# session report identifies the unreachable disclosure (README finding 7).
 tamper disclosure
-DISCLOSURE_REFUSAL='Verification could not be completed because a dependency was unavailable: Invalid disclosures: 1 disclosures provided but only 0 are reachable from the payload hashes. Per RFC 9901 §7.1 step 5 this SD-JWT MUST be rejected.'
-if jq -e --arg want "$DISCLOSURE_REFUSAL" '.stage == "response" and (.tampered.changed | startswith("disclosure "))
-     and .tampered.reply.status == 503
-     and (.tampered.reply.body | fromjson | .error == "temporarily_unavailable" and .error_description == $want)' \
-    tamper-disclosure.json >/dev/null 2>&1 \
-    && jq -e '.status == "FAILED"' tamper-disclosure-info.json >/dev/null 2>&1; then
+if refusal_matches disclosure "disclosure " ""; then
   ok "control: Verifier2 refuses a presentation with a changed disclosure, for its digest (as 503 temporarily_unavailable: README finding 7)"
 else bad "control: a changed disclosure: $(why tamper-disclosure.json); $(tampered disclosure)"; fi
 # README finding 3: Verifier2 checks an SD-JWT VC's signature against

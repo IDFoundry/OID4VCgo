@@ -212,22 +212,32 @@ The table lists the root release tagged with each sqlstore release and
 the minimum root version in that sqlstore release's `go.mod`. Run
 `Migrate` once after upgrading the modules. [Upgrade guide](../UPGRADING.md)
 
-sqlstore v0.21.1 requires OID4VCgo v0.95.0, which preserves Wallet Provider
-revocations across status-list retirement. [Wallet Provider deployment checklist](../DEPLOYING.md#wallet-provider)
+To install the v0.96.0 root and v0.22.0 SQL releases together, run
 
 ```sh
-go get github.com/idfoundry/oid4vcgo/sqlstore@v0.21.1
+go get github.com/idfoundry/oid4vcgo@v0.96.0 github.com/idfoundry/oid4vcgo/sqlstore@v0.22.0
 ```
 
-If you stay on sqlstore v0.21.0, select the fixed root version explicitly.
+A standalone SQL install also selects a root version that includes the
+Wallet Provider retirement fixes and the FAPIgo v0.89.0 upgrade.
 
 ```sh
-go get github.com/idfoundry/oid4vcgo@v0.95.0 github.com/idfoundry/oid4vcgo/sqlstore@v0.21.0
+go get github.com/idfoundry/oid4vcgo/sqlstore@v0.22.0
 ```
+
+Run OID4VCgo migrations through 0017. Deployments that also store FAPIgo
+client registrations in SQL must apply FAPIgo migration 0006 and bind
+existing clients to their verified issuer before serving traffic with
+`ClientIssuer`. [Authorization Server upgrade steps](../UPGRADING.md#authorization-servers-and-wallets-after-v0950)
+
+On the v0.21 line, sqlstore v0.21.1 selects root v0.95.0, which preserves
+Wallet Provider revocations across status-list retirement. With sqlstore
+v0.21.0, select root v0.95.0 or later explicitly for that fix.
+[Wallet Provider deployment checklist](../DEPLOYING.md#wallet-provider)
 
 | sqlstore | Released with | Requires oid4vcgo | Migrations |
 |---|---|---|---|
-| Unreleased | Pending | v0.95.1-0.20261202145908-9f95f3d15190 | 0001–0017 |
+| v0.22.0 | v0.96.0 | v0.95.1-0.20261202145908-9f95f3d15190 | 0001–0017 |
 | v0.21.1 | — (a patch) | v0.95.0 | 0001–0016 |
 | v0.21.0 | v0.94.0 | v0.93.1-0.20261130172842-5b5f3819e7fe | 0001–0016 |
 | v0.20.0 | v0.92.0 | v0.82.0 | 0001–0015 |
