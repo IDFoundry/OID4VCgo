@@ -2,11 +2,15 @@ package walletprovider
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"slices"
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/idfoundry/oid4vcgo/internal/registrationid"
 )
 
 // State is a wallet instance's state.
@@ -113,6 +117,15 @@ type Instance struct {
 	CreatedAt  time.Time
 	LastSeenAt time.Time
 
+	// AttestationExpiryBound is the latest expiry an issued Wallet or Key
+	// Attestation can have. Registration initializes it to CreatedAt. Zero
+	// identifies older records that require the maximum possible lifetime.
+	AttestationExpiryBound time.Time `json:",omitzero"`
+
+	// KeyRetentionBound is the latest retention promised for an instance key.
+	// It is reserved before creating or extending a key on another store.
+	KeyRetentionBound time.Time `json:",omitzero"`
+
 	// WalletAttestations and KeyAttestations count the attestations
 	// issued for the instance.
 	WalletAttestations uint64
@@ -177,8 +190,10 @@ type InstanceStore interface {
 // concurrent use; its zero value is ready to use. It isn't durable: a
 // restart forgets every instance. For tests and demos.
 type MemoryInstanceStore struct {
-	mu        sync.Mutex
-	instances map[string]Instance
+	mu                 sync.Mutex
+	instances          map[string]Instance
+	revoked            map[[sha256.Size]byte]struct{}
+	registrationSecret [sha256.Size]byte
 }
 
 // Durable reports that a restart discards registered instances.
@@ -210,6 +225,13 @@ func (s *MemoryInstanceStore) Create(ctx context.Context, in Instance) error {
 	if _, ok := s.instances[in.ID]; ok {
 		return ErrExists
 	}
+	if len(s.revoked) != 0 {
+		for _, digest := range registrationid.Digests(s.registrationSecret[:], in.KeyThumbprint, in.CredentialID) {
+			if _, refused := s.revoked[digest]; refused {
+				return ErrExists
+			}
+		}
+	}
 	for _, stored := range s.instances {
 		if stored.KeyThumbprint == in.KeyThumbprint || in.CredentialID != "" && stored.CredentialID == in.CredentialID {
 			return ErrExists
@@ -235,6 +257,8 @@ func (s *MemoryInstanceStore) Update(ctx context.Context, in Instance) error {
 	switch {
 	case !ok:
 		return ErrNotFound
+	case stored.KeyThumbprint != in.KeyThumbprint || stored.CredentialID != in.CredentialID:
+		return errors.New("walletprovider: an update cannot change registration credentials")
 	case stored.Revision != in.Revision:
 		return ErrConflict
 	}

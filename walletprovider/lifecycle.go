@@ -272,17 +272,39 @@ func (p *Provider) setKeyStatuses(ctx context.Context, id string, status statusl
 // transition, reads at a time.
 const listPageSize = 100
 
-// liveAttestationMargin is how long past MaxAttestationTTL after an
-// instance was last seen (LastSeenAt) an attestation issued to it may
-// still be live: a request that read the clock before a later one
-// stored its LastSeenAt after it, or the clocks of the provider's
-// replicas disagreeing.
+// liveAttestationMargin covers differences between replica clocks.
 const liveAttestationMargin = time.Hour
+
+// recordAttestationExpiry runs under the instance revision check, before
+// signing. Concurrent issuance and clock movement cannot shorten a recorded
+// bound. A legacy writer that drops the field restores the conservative path.
+func (in *Instance) recordAttestationExpiry(now, expires time.Time) {
+	if in.AttestationExpiryBound.IsZero() {
+		last := in.LastSeenAt
+		if last.IsZero() {
+			last = now
+		}
+		in.AttestationExpiryBound = last.Add(MaxAttestationTTL)
+	}
+	if expires.After(in.AttestationExpiryBound) {
+		in.AttestationExpiryBound = expires
+	}
+	if now.After(in.LastSeenAt) {
+		in.LastSeenAt = now
+	}
+}
 
 // mayHaveLiveAttestations reports whether an attestation issued to in
 // may still be live at now.
 func mayHaveLiveAttestations(in Instance, now time.Time) bool {
-	return in.LastSeenAt.IsZero() || now.Before(in.LastSeenAt.Add(MaxAttestationTTL+liveAttestationMargin))
+	bound := in.AttestationExpiryBound
+	if bound.IsZero() {
+		if in.LastSeenAt.IsZero() {
+			return true
+		}
+		bound = in.LastSeenAt.Add(MaxAttestationTTL)
+	}
+	return now.Before(bound.Add(liveAttestationMargin))
 }
 
 // statusesSet reports whether the status of each instance key of the
@@ -418,7 +440,7 @@ func (p *Provider) RevokeWhere(ctx context.Context, match func(Instance) bool, r
 		return 0, errors.New("walletprovider: RevokeWhere needs a match function")
 	}
 	revoked, failed, stop := p.eachInstance(ctx, func(in Instance, now time.Time) (bool, error) {
-		if in.State == StateRevoked && p.statusesFinished(ctx, in, now) || !match(in) {
+		if !match(in) || in.State == StateRevoked && p.statusesFinished(ctx, in, now) {
 			return false, nil
 		}
 		return true, p.Revoke(ctx, in.ID, reason)

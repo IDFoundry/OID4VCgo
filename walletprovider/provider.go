@@ -245,6 +245,11 @@ type Config struct {
 	// and at most MaxInstanceKeyRetention.
 	InstanceKeyRetention time.Duration
 
+	// InstanceRetention enables RetireInactivePage for registrations idle at
+	// least this long. Zero preserves registrations until explicit retirement.
+	// Every retirement also checks attestation expiry, key retention and state.
+	InstanceRetention time.Duration
+
 	// WalletAttestationTTL and KeyAttestationTTL are the attestations'
 	// lifetimes, at most MaxAttestationTTL; zero means
 	// DefaultWalletAttestationTTL and DefaultKeyAttestationTTL.
@@ -460,6 +465,11 @@ func NewContext(ctx context.Context, cfg Config, deps Dependencies) (*Provider, 
 			return nil, fmt.Errorf("walletprovider: dependencies: %w", err)
 		}
 	}
+	if cfg.InstanceRetention > 0 {
+		if err := deps.checkRetirementStores(); err != nil {
+			return nil, err
+		}
+	}
 	p := &Provider{cfg: cfg, deps: deps, verifiers: make(map[string]EvidenceVerifier, len(deps.Evidence))}
 	for i, v := range deps.Evidence {
 		kind := v.Kind()
@@ -557,6 +567,9 @@ func (c Config) validateIdentifiers() error {
 // list size, MaxInstanceKeysPerPeriod and RecentInstanceStatusLists
 // unless each is within its bounds.
 func (c Config) validateLimits() error {
+	if c.InstanceRetention < 0 {
+		return errors.New("InstanceRetention must be non-negative")
+	}
 	for name, d := range map[string]time.Duration{"WalletAttestationTTL": c.WalletAttestationTTL, "KeyAttestationTTL": c.KeyAttestationTTL} {
 		if d < time.Minute || d > MaxAttestationTTL {
 			return fmt.Errorf("%s is %v, not between a minute and %v", name, d, MaxAttestationTTL)

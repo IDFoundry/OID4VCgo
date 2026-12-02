@@ -145,12 +145,35 @@ func (s *InstanceStore) Get(ctx context.Context, id string) (walletprovider.Inst
 	return in, wpNotFound("wallet instance", id, err)
 }
 
-// Create implements walletprovider.InstanceStore: one INSERT … ON
-// CONFLICT DO NOTHING, which inserts nothing, and reports ErrExists, if
-// a row holds the instance's ID, key thumbprint or credential ID.
+// Create atomically claims registration credentials and records the instance.
+// A uniqueness or storage failure rolls back every claim.
 func (s *InstanceStore) Create(ctx context.Context, in walletprovider.Instance) error {
+	if !storableKeys(in.ID) || !storableArgs(s.t.rowOf(in).extra) {
+		return errUnstorableKey
+	}
 	in.Revision = 1
-	return wpNotFound("create wallet instance", in.ID, insertNew(s.t, ctx, in.ID, in))
+	vals, err := s.t.values(in.ID, in)
+	if err != nil {
+		return err
+	}
+	err = s.t.d.write(ctx, func(q querier) error {
+		if _, err := s.t.d.reserveRegistration(ctx, q, in, true); err != nil {
+			return err
+		}
+		res, err := q.ExecContext(ctx, s.t.sql.insert, append([]any{in.ID}, vals...)...)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return walletprovider.ErrExists
+		}
+		return nil
+	})
+	return wpNotFound("create wallet instance", in.ID, err)
 }
 
 // Update implements walletprovider.InstanceStore: one UPDATE … WHERE
@@ -163,7 +186,7 @@ func (s *InstanceStore) Update(ctx context.Context, in walletprovider.Instance) 
 	return updateRevision(ctx, s.t, revisioned{
 		what: "update wallet instance", update: s.t.d.sql.wpInstanceUpdate, read: s.t.d.sql.wpInstanceRevision,
 		fixedName: "key thumbprint",
-	}, in.ID, in.Revision, in.KeyThumbprint, next)
+	}, in.ID, in.Revision, in.KeyThumbprint, next, credentialIDArg(in.CredentialID))
 }
 
 // revisioned is a table whose rows a compare-and-swap updates: update
@@ -178,20 +201,21 @@ type revisioned struct {
 // and its row's sweep_after, if its row's revision is rev and its fixed
 // column fixed: one UPDATE (r.update). Should it update nothing, it reads the row (r.read) to
 // say why: it's unknown, its fixed column differs, or its revision.
-func updateRevision[T any](ctx context.Context, t *table[T], r revisioned, id string, rev uint64, fixed string, next T) error {
+func updateRevision[T any](ctx context.Context, t *table[T], r revisioned, id string, rev uint64, fixed string, next T, otherFixed ...any) error {
 	if !storableKeys(id) {
 		return wpNotFound(r.what, id, errNoRow)
 	}
 	var n int64
 	// A revision past math.MaxInt64, or a fixed value no row can hold,
 	// matches no row.
-	if rev < math.MaxInt64 && storableKeys(fixed) {
+	if rev < math.MaxInt64 && storableKeys(fixed) && storableArgs(otherFixed) {
 		data, err := t.encodeOf(id, next)
 		if err != nil {
 			return wpNotFound(r.what, id, err)
 		}
 		err = t.d.writeOne(ctx, func(q querier) error {
-			res, err := q.ExecContext(ctx, r.update, unixSeconds(t.rowOf(next).sweepAfter), data, revisionArg(rev+1), id, revisionArg(rev), fixed)
+			args := []any{unixSeconds(t.rowOf(next).sweepAfter), data, revisionArg(rev + 1), id, revisionArg(rev), fixed}
+			res, err := q.ExecContext(ctx, r.update, append(args, otherFixed...)...)
 			if err != nil {
 				return err
 			}

@@ -53,7 +53,7 @@ func sampleInstance(id string) walletprovider.Instance {
 		},
 		Credential: []byte{1, 2, 3}, CredentialID: "cred-" + id, Counter: 7,
 		State: walletprovider.StateSuspended, Reason: "lost device", KeyStatusesFor: walletprovider.StateActive, EvidenceFacts: []byte(`{"certificates":[{"serial":"2"}]}`),
-		CreatedAt: at, LastSeenAt: at.Add(time.Hour),
+		CreatedAt: at, LastSeenAt: at.Add(time.Hour), AttestationExpiryBound: at.Add(2 * time.Hour),
 		WalletAttestations: 3, KeyAttestations: 5,
 		IndexPeriodStart: at.Unix(), IndicesInPeriod: 4,
 	}
