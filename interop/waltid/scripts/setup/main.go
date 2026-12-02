@@ -41,7 +41,6 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
@@ -211,20 +210,14 @@ func run(dir, host, bind string, p ports, trust anchors) error {
 // Both certificates name crl as their CRL distribution point; they're
 // returned, for crlFiles.
 func issuer2Files(put func(name, content string), ca authority, p ports, crl string) ([]string, error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, _, ds, err := conformancecert.GenerateMdocDocumentSigner(
+		"walt.id Issuer2 document signer", country, "https://waltid.test/issuer-contact", crl, ca.cert, ca.key,
+	)
 	if err != nil {
 		return nil, err
 	}
 	sdjwt, err := leafFor(ca, &key.PublicKey, &x509.Certificate{
 		Subject: pkix.Name{CommonName: "walt.id Issuer2", Country: []string{country}}, CRLDistributionPoints: []string{crl},
-	})
-	if err != nil {
-		return nil, err
-	}
-	ds, err := leafFor(ca, &key.PublicKey, &x509.Certificate{
-		Subject:               pkix.Name{CommonName: "walt.id Issuer2 document signer", Country: []string{country}},
-		UnknownExtKeyUsage:    []asn1.ObjectIdentifier{mdoc.MDLDocumentSignerEKU},
-		CRLDistributionPoints: []string{crl},
 	})
 	if err != nil {
 		return nil, err

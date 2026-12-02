@@ -44,13 +44,15 @@ Issuer2, Verifier2 and Wallet2, run locally from their published images
 | | The verifier's Access Certificate under an unrelated CA (`verifier.Transactions`) | Wallet2 refuses (`X509TrustAnchorMismatch`) |
 | | The verifier trusts an unrelated issuer CA (`verifier.Transactions`) | the verifier refuses the credential: its result page's `untrusted_issuer` and `x509: certificate signed by unknown authority` |
 
-Each control is checked for its reason, not just for a failure:
-OID4VCgo's own error for its refusals (an untrusted chain, a request
-object that isn't signed), walt.id's error for Wallet2's
-(`X509TrustAnchorMismatch`), and for Verifier2's the error it answers
-the wallet's response with (`invalid_request`, naming the VP policy
-that failed) and the session's status (`FAILED`); a failure of the
-run itself (setup, TLS) isn't a refusal. Wallet2 reports only the
+Each control checks the reason for the refusal. OID4VCgo reports an
+untrusted chain or an unsigned request object, and Wallet2 reports
+`X509TrustAnchorMismatch` for an untrusted verifier. For Verifier2,
+the run checks the wallet-facing HTTP status and OAuth error as well
+as the failed session's report. The nonce and audience cases must each
+identify their own policy as the sole failure. The disclosure case
+must identify an unreachable disclosure. Verifier2 1.3.0 gives the
+wallet a generic description and keeps those details in the report.
+Wallet2 reports only the
 issuer's `invalid_client`,
 not its description, so the untrusted attester control also checks
 that the stand-in attester signed with its other key: the cases before
@@ -272,15 +274,15 @@ Found by the negative presentations:
    dependency being unavailable.** Given an SD-JWT VC presentation one
    of whose disclosures has another value, so that its digest isn't in
    the Issuer-signed JWT, Verifier2 refuses it (RFC 9901 §7.1), but
-   answers the response with `503` `temporarily_unavailable`,
-   "Verification could not be completed because a dependency was
-   unavailable: Invalid disclosures: …", where its other refusals of a
-   presentation are `400` `invalid_request`. `temporarily_unavailable`
+   answers the response with `503` `temporarily_unavailable`.
+   Versions 1.2.1 and 1.3.0 both record
+   `UnreachableDisclosuresException` in the session's failure reason.
+   `temporarily_unavailable`
    tells the Wallet the failure is transient (RFC 6749 §4.1.2.1: the
    server is "unable to handle the request due to a temporary
    overloading or maintenance"), and the presentation can never
-   verify. The session is `FAILED`, so the refusal holds; the run
-   asserts the answer as 1.2.1 gives it, so that a change is noticed.
+   verify. The run requires that HTTP status, OAuth error and failure
+   reason on a `FAILED` session.
 
 ## Certificate revocation
 

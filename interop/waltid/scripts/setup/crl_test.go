@@ -1,12 +1,49 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"testing"
 
+	"github.com/idfoundry/oid4vcgo/credential/mdoc"
 	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
 	"github.com/idfoundry/oid4vcgo/internal/conformancecrl"
 )
+
+func TestIssuer2DocumentSigner(t *testing.T) {
+	ca, err := newCA("test CA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaves, err := issuer2Files(func(string, string) {}, ca, ports{issuer2: 21411}, "https://localhost/crl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd, err := conformancecert.ParseCertificatePEM(leaves[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	ds, err := conformancecert.ParseCertificatePEM(leaves[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(sd.RawSubjectPublicKeyInfo, ds.RawSubjectPublicKeyInfo) {
+		t.Error("both certificates must match Issuer2's single signing key")
+	}
+	if len(ds.SubjectKeyId) == 0 {
+		t.Error("document signer is missing its subject key identifier")
+	}
+	critical := map[string]bool{}
+	for _, ext := range ds.Extensions {
+		critical[ext.Id.String()] = ext.Critical
+	}
+	if _, ok := critical["2.5.29.18"]; !ok {
+		t.Error("document signer is missing its issuer alternative name")
+	}
+	if !critical["2.5.29.37"] || len(ds.UnknownExtKeyUsage) != 1 || !ds.UnknownExtKeyUsage[0].Equal(mdoc.MDLDocumentSignerEKU) {
+		t.Error("document signer needs the critical mDL document signing extended key usage")
+	}
+}
 
 // TestRunWritesCRLs checks setup names the CA's distribution point in
 // Issuer2's and Verifier2's certificates and writes a publisher for
