@@ -83,7 +83,7 @@ func newPostgresQueries(schema string) queries {
 		statusTokenPut:           "INSERT INTO " + table("status_list_tokens") + " (uri, form, token, version, signed_at, exp, signer) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (uri, form) DO UPDATE SET token = excluded.token, version = excluded.version, signed_at = excluded.signed_at, exp = excluded.exp, signer = excluded.signer WHERE oid4vc_status_list_tokens.token IS NULL OR oid4vc_status_list_tokens.version < excluded.version OR (oid4vc_status_list_tokens.version = excluded.version AND oid4vc_status_list_tokens.signed_at < excluded.signed_at)",
 		statusTokenRelease:       "UPDATE " + table("status_list_tokens") + " SET lease_holder = NULL, lease_until = 0 WHERE uri = $1 AND form = $2 AND lease_holder = $3",
 		wpSecretGet:              "SELECT record FROM " + table("walletprovider_registration_secret") + " WHERE id = $1",
-		wpSecretInsert:           "INSERT INTO " + table("walletprovider_registration_secret") + " (id, record) SELECT $1::text, $2::bytea WHERE NOT EXISTS (SELECT 1 FROM " + table("walletprovider_registrations") + ") ON CONFLICT DO NOTHING",
+		wpSecretInsert:           "INSERT INTO " + table("walletprovider_registration_secret") + " (id, record) SELECT $1, $2 WHERE NOT EXISTS (SELECT 1 FROM " + table("walletprovider_registrations") + ") ON CONFLICT DO NOTHING",
 		wpRegistrationReserve:    "INSERT INTO " + table("walletprovider_registrations") + " (digest) VALUES ($1) ON CONFLICT DO NOTHING",
 		wpRegistrationRelease:    "DELETE FROM " + table("walletprovider_registrations") + " WHERE digest = $1",
 		wpInstanceRetire:         "DELETE FROM " + table("walletprovider_instances") + " WHERE id = $1 AND revision = $2",

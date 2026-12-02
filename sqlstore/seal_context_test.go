@@ -223,7 +223,8 @@ func TestBindRecords(t *testing.T) {
 			return d
 		}
 
-		// More notifications than one batch binds, a key and an instance.
+		// More notifications than one batch binds, a wallet key, a provider
+		// instance and the provider's registration secret.
 		const notifications = 250
 		// An empty string is a valid TEXT key and sorts before the first page.
 		if err := before.Notifications().Issue(ctx, "", issuer.NotificationRecord{}); err != nil {
@@ -285,7 +286,8 @@ func TestBindRecords(t *testing.T) {
 			t.Fatalf("BindRecords outside migration window = %d, %v", n, err)
 		}
 		counts, err := bound.CheckRecords(ctx)
-		if err != nil || counts["issuer_notifications"] != notifications+1 || counts["wallet_keys"] != 1 {
+		if err != nil || counts["issuer_notifications"] != notifications+1 || counts["wallet_keys"] != 1 ||
+			counts["walletprovider_instances"] != 1 || counts["walletprovider_registration_secret"] != 1 {
 			t.Fatalf("CheckRecords before binding = %v, %v", counts, err)
 		}
 		ids := map[[2]string]bool{}
@@ -297,9 +299,10 @@ func TestBindRecords(t *testing.T) {
 			ids[k] = true
 			return nil
 		})
-		if err != nil || !maps.Equal(listed, counts) || len(ids) != notifications+3 ||
+		if err != nil || !maps.Equal(listed, counts) || len(ids) != notifications+4 ||
 			!ids[[2]string{"issuer_notifications", ""}] || !ids[[2]string{"wallet_keys", key.ID()}] ||
-			!ids[[2]string{"walletprovider_instances", "inst"}] || ids[[2]string{"issuer_notifications", "during"}] {
+			!ids[[2]string{"walletprovider_instances", "inst"}] || !ids[[2]string{"walletprovider_registration_secret", "registration"}] ||
+			ids[[2]string{"issuer_notifications", "during"}] {
 			t.Fatalf("CheckRecordIDs before binding: counts %v, %d IDs, error %v", listed, len(ids), err)
 		}
 		stop := errors.New("stop after the first result")
@@ -307,7 +310,7 @@ func TestBindRecords(t *testing.T) {
 			t.Fatalf("stopping a diagnostic scan: %v", err)
 		}
 		n, err := migrating.BindRecords(ctx)
-		if want := int64(notifications + 3); n != want || err != nil {
+		if want := int64(notifications + 4); n != want || err != nil {
 			t.Fatalf("BindRecords = %d, %v; want %d, nil", n, err, want)
 		}
 
@@ -322,6 +325,9 @@ func TestBindRecords(t *testing.T) {
 		}
 		if err := read(bound); err != nil {
 			t.Fatalf("reading the bound records without ReadWithoutSealContext: %v", err)
+		}
+		if err := bound.WalletProviderInstances().Create(ctx, testInstance("after-binding")); err != nil {
+			t.Fatalf("registering with the bound secret: %v", err)
 		}
 		if _, err := bound.Notifications().Get(ctx, "during"); err != nil {
 			t.Fatal(err)
