@@ -267,6 +267,9 @@ func (p *Provider) countIndex(ctx context.Context, id string, start int64) (bool
 		if cur.IndicesInPeriod >= p.cfg.MaxInstanceKeysPerPeriod {
 			return fmt.Errorf("%w: the instance's keys took %d status list indices this period", ErrTooManyInstanceKeys, cur.IndicesInPeriod)
 		}
+		if bound := p.retainUntil(start); bound.After(cur.KeyRetentionBound) {
+			cur.KeyRetentionBound = bound
+		}
 		cur.IndicesInPeriod++
 		return nil
 	})
@@ -463,6 +466,21 @@ func (p *Provider) inCurrentPeriod(ctx context.Context, ik InstanceKey, now time
 		// every replica can retire the list. Most keys already live longer.
 		if keep && !ik.RetainUntil.Before(time.Unix(cur+3*p.period(), 0)) {
 			return ik, nil
+		}
+		// A full period may allow reuse without a successful quota reservation.
+		// Declare any extended retention before touching the separate key store.
+		if keep {
+			if err := p.update(ctx, ik.InstanceID, func(in *Instance) error {
+				if err := stateError(in.State); err != nil {
+					return err
+				}
+				if bound := p.retainUntil(cur); bound.After(in.KeyRetentionBound) {
+					in.KeyRetentionBound = bound
+				}
+				return nil
+			}); err != nil {
+				return InstanceKey{}, err
+			}
 		}
 		moved := ik
 		moved.RetainUntil = p.retainUntil(cur)

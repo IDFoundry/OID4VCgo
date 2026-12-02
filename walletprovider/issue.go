@@ -90,15 +90,16 @@ func (p *Provider) WalletAttestation(ctx context.Context, req WalletAttestationR
 	// the state before they set the statuses of the instance's keys, so
 	// either this request sees the new state and gets nothing, or they
 	// find the key's record and set its statuses too.
+	expires := now.Add(p.cfg.WalletAttestationTTL)
 	if err := p.recordUse(ctx, in, nil, func(cur *Instance) {
-		cur.LastSeenAt = now
+		cur.recordAttestationExpiry(now, expires)
 		cur.WalletAttestations++
 	}); err != nil {
 		return "", err
 	}
 	jwt, err := attestation.IssueWalletAttestation(p.deps.Signer, p.alg, p.header, attestation.WalletAttestationClaims{
 		Issuer: p.cfg.Identifier, Subject: req.ClientID, InstanceKey: req.InstanceKey,
-		IssuedAt: now.Unix(), ExpiresAt: now.Add(p.cfg.WalletAttestationTTL).Unix(),
+		IssuedAt: now.Unix(), ExpiresAt: expires.Unix(),
 		Extra: attestation.WalletAttestationExtraClaims{
 			WalletName: p.cfg.WalletName, WalletLink: p.cfg.WalletLink, Status: ik.Status.Claim(),
 		},
@@ -380,14 +381,15 @@ func (p *Provider) KeyAttestation(ctx context.Context, req KeyAttestationRequest
 	if ik, err = p.inCurrentPeriod(ctx, ik, now); err != nil {
 		return KeyAttestationResult{}, err
 	}
+	expires := now.Add(p.cfg.KeyAttestationTTL)
 	if err := p.recordUse(ctx, in, counter, func(cur *Instance) {
-		cur.LastSeenAt = now
+		cur.recordAttestationExpiry(now, expires)
 		cur.KeyAttestations++
 	}); err != nil {
 		return KeyAttestationResult{}, err
 	}
 
-	result := KeyAttestationResult{KeyStorage: keyStorage, UserAuthentication: userAuth, ExpiresAt: now.Add(p.cfg.KeyAttestationTTL)}
+	result := KeyAttestationResult{KeyStorage: keyStorage, UserAuthentication: userAuth, ExpiresAt: expires}
 	jwks := make([]json.RawMessage, len(attested))
 	for i, k := range attested {
 		if jwks[i], err = attestation.AttestedKey(k.Key); err != nil {

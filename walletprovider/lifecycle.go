@@ -272,17 +272,39 @@ func (p *Provider) setKeyStatuses(ctx context.Context, id string, status statusl
 // transition, reads at a time.
 const listPageSize = 100
 
-// liveAttestationMargin is how long past MaxAttestationTTL after an
-// instance was last seen (LastSeenAt) an attestation issued to it may
-// still be live: a request that read the clock before a later one
-// stored its LastSeenAt after it, or the clocks of the provider's
-// replicas disagreeing.
+// liveAttestationMargin covers differences between replica clocks.
 const liveAttestationMargin = time.Hour
+
+// recordAttestationExpiry runs under the instance revision check, before
+// signing. Concurrent issuance and clock movement cannot shorten a recorded
+// bound. A legacy writer that drops the field restores the conservative path.
+func (in *Instance) recordAttestationExpiry(now, expires time.Time) {
+	if in.AttestationExpiryBound.IsZero() {
+		last := in.LastSeenAt
+		if last.IsZero() {
+			last = now
+		}
+		in.AttestationExpiryBound = last.Add(MaxAttestationTTL)
+	}
+	if expires.After(in.AttestationExpiryBound) {
+		in.AttestationExpiryBound = expires
+	}
+	if now.After(in.LastSeenAt) {
+		in.LastSeenAt = now
+	}
+}
 
 // mayHaveLiveAttestations reports whether an attestation issued to in
 // may still be live at now.
 func mayHaveLiveAttestations(in Instance, now time.Time) bool {
-	return in.LastSeenAt.IsZero() || now.Before(in.LastSeenAt.Add(MaxAttestationTTL+liveAttestationMargin))
+	bound := in.AttestationExpiryBound
+	if bound.IsZero() {
+		if in.LastSeenAt.IsZero() {
+			return true
+		}
+		bound = in.LastSeenAt.Add(MaxAttestationTTL)
+	}
+	return now.Before(bound.Add(liveAttestationMargin))
 }
 
 // statusesSet reports whether the status of each instance key of the
@@ -394,15 +416,15 @@ func (p *Provider) eachInstance(ctx context.Context, act func(Instance, time.Tim
 // all set, and finishes the revocation of a revoked one whose aren't,
 // keeping the reason it was revoked for, counting it too. All set means
 // recorded as set (KeyStatusesFor) and, while an attestation issued to
-// the instance may still be live (for MaxAttestationTTL after its
-// LastSeenAt, and an hour more), read back INVALID too: a Suspend or
+// the instance may still be live (through its recorded expiry plus the
+// replica clock margin), read back INVALID too: a Suspend or
 // Resume that raced the revocation, and failed or whose process died
 // before it could clear that record, may have set some of them VALID
 // or SUSPENDED after the revocation set them all. So
 // RevokeWhere(ctx, func(in Instance) bool { return in.State ==
 // StateRevoked }, "") finishes every revocation pending; reading the
-// statuses back costs it a read for each index of the keys of each
-// revoked instance last seen within that time.
+// statuses back costs one read per key index while those attestations
+// may still be live.
 //
 // A walk may miss matching registrations made while it runs. Deploy the
 // refusal at registration and attestation on every replica first, then repeat
@@ -418,7 +440,7 @@ func (p *Provider) RevokeWhere(ctx context.Context, match func(Instance) bool, r
 		return 0, errors.New("walletprovider: RevokeWhere needs a match function")
 	}
 	revoked, failed, stop := p.eachInstance(ctx, func(in Instance, now time.Time) (bool, error) {
-		if in.State == StateRevoked && p.statusesFinished(ctx, in, now) || !match(in) {
+		if !match(in) || in.State == StateRevoked && p.statusesFinished(ctx, in, now) {
 			return false, nil
 		}
 		return true, p.Revoke(ctx, in.ID, reason)
@@ -434,17 +456,17 @@ func (p *Provider) RevokeWhere(ctx context.Context, match func(Instance) bool, r
 // revoked instance whose keys' statuses aren't all set, it sets them
 // again, SUSPENDED or INVALID. All set means what it means for
 // RevokeWhere: recorded as set (KeyStatusesFor) and, while an
-// attestation issued to the instance may still be live (for
-// MaxAttestationTTL after its LastSeenAt, and an hour more), read back
-// too. A Resume that raced a Suspend, and whose process died after its
+// attestation issued to the instance may still be live, read back too.
+// The provider uses the recorded expiry plus the replica clock margin.
+// For a legacy instance it uses LastSeenAt plus MaxAttestationTTL and
+// the same margin. A Resume that raced a Suspend and died after its
 // VALID writes landed but before it set them SUSPENDED again, leaves an
 // instance suspended, recorded as set, with statuses VALID: neither its
 // requests nor RevokeWhere's run for revocations finish it, and the
 // attestations issued to it before the suspension keep reading VALID
 // until they expire. Run it from a periodic job (from any instance;
-// runs at once are safe), hourly or more often; reading the statuses
-// back costs it a read for each index of the keys of each suspended or
-// revoked instance last seen within that time.
+// runs at once are safe), hourly or more often. Reading the statuses
+// back costs one read per key index while those attestations may be live.
 //
 // It reads an instance again before it sets the statuses, and passes
 // by one that's active by then: a Resume since the walk read it wins,
