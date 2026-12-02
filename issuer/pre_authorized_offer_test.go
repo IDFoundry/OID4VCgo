@@ -300,6 +300,70 @@ func TestCreateCredentialOffer_ProductionRefusesPreAuthorizedGrant(t *testing.T)
 	}
 }
 
+func TestCreatePreAuthorizedOffer_VerifiedProductionTxCodeChoice(t *testing.T) {
+	cfg, deps := preAuthorizedCodeProductionConfig(t)
+	cfg.PreAuthorizedCodeClientAuthentication = issuer.VerifiedPreAuthorizedCode{}
+	iss := newTestIssuer(t, cfg, deps)
+	for _, tc := range []struct {
+		name        string
+		byReference bool
+	}{{"by value", false}, {"by reference", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := issuer.CreatePreAuthorizedOfferRequest{
+				CredentialConfigurationIDs: []string{"IdentityCredential"}, Scopes: []string{"identity_credential"},
+				Subject: "holder-1", Lifetime: time.Minute, ByReference: tc.byReference,
+			}
+			if _, err := iss.CreatePreAuthorizedOffer(t.Context(), req); err == nil || !strings.Contains(err.Error(), "no_tx_code") {
+				t.Fatalf("omitted choice: got %v, want a transaction-code choice error", err)
+			}
+			req.NoTxCode = true
+			result, err := iss.CreatePreAuthorizedOffer(t.Context(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			grant := result.Offer.Grants.PreAuthorizedCode
+			if grant.TxCode != nil {
+				t.Fatal("offer with an explicit waiver requested a transaction code")
+			}
+			_, err = iss.RedeemPreAuthorizedCode(t.Context(), issuer.ExchangePreAuthorizedCodeRequest{
+				PreAuthorizedCode: grant.PreAuthorizedCode,
+				Verified:          &issuer.VerifiedTokenRequest{ClientID: "wallet-1", DPoPThumbprint: "jkt-1"},
+			})
+			if err != nil {
+				t.Fatalf("redeem offer with explicit waiver: %v", err)
+			}
+		})
+	}
+}
+
+func TestVerifiedProductionRedeemsOutstandingOfferWithoutTxCode(t *testing.T) {
+	cfg, deps := preAuthorizedCodeProductionConfig(t)
+	cfg.PreAuthorizedCodeClientAuthentication = issuer.VerifiedPreAuthorizedCode{}
+	updated := newTestIssuer(t, cfg, deps)
+	// The development writer accepts the same implicit choice as v0.95.0
+	// and uses the same issuer identity, storage keys and persistence format.
+	cfg.Assurance = issuer.AssuranceDevelopment
+	writer := newTestIssuer(t, cfg, deps)
+	result, err := writer.CreatePreAuthorizedOffer(t.Context(), issuer.CreatePreAuthorizedOfferRequest{
+		CredentialConfigurationIDs: []string{"IdentityCredential"}, Scopes: []string{"identity_credential"},
+		Subject: "holder-1", Lifetime: time.Minute, ByReference: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	offer, err := updated.GetCredentialOffer(t.Context(), result.Reference)
+	if err != nil {
+		t.Fatalf("fetch outstanding offer: %v", err)
+	}
+	got, err := updated.RedeemPreAuthorizedCode(t.Context(), issuer.ExchangePreAuthorizedCodeRequest{
+		PreAuthorizedCode: offer.Grants.PreAuthorizedCode.PreAuthorizedCode,
+		Verified:          &issuer.VerifiedTokenRequest{ClientID: "wallet-1", DPoPThumbprint: "jkt-1"},
+	})
+	if err != nil || got.Subject != "holder-1" {
+		t.Fatalf("redeem outstanding offer: subject %q, error %v", got.Subject, err)
+	}
+}
+
 // The store holds neither a code nor its Transaction Code, only their
 // hashes: what it holds redeems nothing, and the code still redeems
 // with its PIN.

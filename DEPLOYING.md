@@ -193,10 +193,12 @@ controls to the Verifier and Wallet Provider. See the
   and pass it to `CreatePreAuthorizedOfferRequest.TxCode`. Wallet Attestation
   authenticates the client software and leaves the pre-authorized code
   transferable to another eligible installation. If delivery itself
-  authenticates the intended recipient and you omit the Transaction Code,
-  limit the code and offer to minutes. Exclude raw offer objects, deep links,
-  references and the Credential Offer Endpoint path from application, proxy,
-  CDN, WAF and APM logs. For a by-reference offer, log `result.OfferID()` at
+  authenticates the intended recipient and you waive the Transaction Code,
+  set `NoTxCode: true` and limit the code and offer to minutes. Production
+  issuers require this choice for verified and anonymous clients. Exclude
+  raw offer objects, deep links, references and the Credential Offer Endpoint
+  path from application, proxy, CDN, WAF and APM logs. For a by-reference
+  offer, log `result.OfferID()` at
   creation and `iss.CredentialOfferIDFromRequest(r)` in the fetch handler to
   correlate events. To withdraw an outstanding pre-authorized offer, call
   `iss.RevokeCredentialOffer(ctx, result.Reference)` while the offer record
