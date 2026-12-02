@@ -1856,7 +1856,14 @@ public class MdocPresentation internal constructor(private val handle: MobileMdo
         }
     }
 
-    /** Both fields are absent when the credential has no qualifying statement. */
+    /**
+     * The issuer-signed age statement available for this request. Both fields are null
+     * when the credential has no qualifying statement.
+     *
+     * @property identifier The element the wallet can disclose. For example, a true
+     * `age_over_21` can answer a request for `age_over_19`.
+     * @property value The boolean the issuer signed for [identifier].
+     */
     @Serializable
     public data class AgeAttestation(val identifier: String? = null, val value: Boolean? = null)
 
