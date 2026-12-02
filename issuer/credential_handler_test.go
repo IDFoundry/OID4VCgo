@@ -33,10 +33,11 @@ func (f *fakeTokens) WriteError(w http.ResponseWriter, _ error) {
 }
 
 type credentialHandlerRun struct {
-	tokens   *fakeTokens
-	prepared *issuer.Grant
-	outcome  []bool
-	errs     []error
+	tokens        *fakeTokens
+	prepared      *issuer.Grant
+	outcome       []bool
+	errs          []error
+	perCredential func(context.Context, *issuer.CredentialInstance) error
 }
 
 func newCredentialHandler(t *testing.T, f credentialEndpointFixture, prepareErr error) (http.Handler, *credentialHandlerRun) {
@@ -53,6 +54,7 @@ func newCredentialHandler(t *testing.T, f credentialEndpointFixture, prepareErr 
 			}
 			run.prepared = &grant
 			req.SDJWTClaims = testSDJWTClaims()
+			req.PerCredential = run.perCredential
 			return func(issued bool) { run.outcome = append(run.outcome, issued) }, nil
 		},
 		OnError: func(_ *http.Request, err error) { run.errs = append(run.errs, err) },
@@ -124,6 +126,23 @@ func TestCredentialHandler_Issues(t *testing.T) {
 	if len(run.errs) != 0 {
 		t.Errorf("OnError called with %v for an issued credential", run.errs)
 	}
+}
+
+func TestCredentialHandler_ReleasesReservationOnPanic(t *testing.T) {
+	f := newCredentialEndpointFixture(t)
+	h, run := newCredentialHandler(t, f, nil)
+	fault := errors.New("issuance callback panicked")
+	run.perCredential = func(context.Context, *issuer.CredentialInstance) error { panic(fault) }
+
+	defer func() {
+		if got := recover(); got != fault {
+			t.Errorf("recovered %v, want the original panic", got)
+		}
+		if len(run.outcome) != 1 || run.outcome[0] {
+			t.Errorf("reservation completed with %v, want [false]", run.outcome)
+		}
+	}()
+	postCredentialRequest(t, h, sdjwtCredentialRequestBody(t, f))
 }
 
 // TestCredentialHandler_OnError: OnError gets the cause of the error
