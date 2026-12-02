@@ -34,9 +34,9 @@ Calls that wait on the network or the holder are `suspend` functions,
 cancelled with their coroutine. Failures are [WalletException][dev.idfoundry.oid4vcwallet.WalletException]s, and
 in-person ones over Bluetooth [ProximityException][dev.idfoundry.oid4vcwallet.ProximityException]s.
 
-OID4VCgo is OpenID Certified for the OpenID4VCI and OpenID4VP wallet
-roles under HAIP, over links. The Digital Credentials API and in-person
-presentation aren't covered by that certification.
+The OpenID Foundation certification covers the OID4VCgo 0.12.0 Go wallet harnesses
+for OpenID4VCI and OpenID4VP over links under HAIP at development assurance.
+The native wallet has separate platform tests. [Certification scope and tested roles](https://github.com/IDFoundry/OID4VCgo/blob/main/conformance/README.md#oidf-certification)
 
 Start with [the guides](https://github.com/IDFoundry/OID4VCgo-wallet-kotlin/tree/main/docs): getting started, receiving
 credentials, presenting from a link, to Chrome and in person, handling

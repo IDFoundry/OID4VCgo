@@ -112,6 +112,10 @@ by role.
 One maintainer can author, review with AI assistance, and merge a change.
 See [the security policy](SECURITY.md#release-governance) for the review model
 and how adopters can review security changes between tags.
+Before merging a security-sensitive change, identify its human reviewers
+and any AI assistance in its PR or private advisory. Record an author review
+when the author is the sole reviewer. Link the completed reviews in the
+release evidence.
 
 ## Reporting a security issue
 

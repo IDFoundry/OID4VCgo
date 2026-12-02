@@ -23,8 +23,11 @@ vulnerability details in a public issue.
 
 OID4VCgo is under early active development and pre-1.0 (APIs may still
 change) — see the [latest release](https://github.com/IDFoundry/OID4VCgo/releases/latest)
-for the current tag. Reports against `main` or the latest tag are the
-ones we can act on. This reporting channel also covers the sqlstore module
+for the current tag. We support the current root release line and accept
+reports against its latest tag and `main`. We expedite urgent fixes on that
+line under the response targets below. Adopters on earlier lines should
+upgrade to the current line for security fixes.
+This reporting channel also covers the sqlstore module
 and the Swift and Kotlin OID4VCWallet releases. Include the package version
 and the mobile release's source commit when applicable.
 
@@ -32,6 +35,11 @@ and the mobile release's source commit when applicable.
 
 One maintainer currently administers the project, uses AI assistance and can
 merge their own changes. Release approval can be performed by the initiator.
+For each security-sensitive change, the merge record names the author,
+the people who reviewed it, and whether AI assisted. When the author
+performed the review alone, record that explicitly. The release review links
+to those records. For a private fix, keep the record in the advisory until
+disclosure allows a public reference.
 Adopters that require independent review can pin a release and review changes
 to the security-sensitive packages before upgrading. The tagged changelog and
 linked pull requests record the changes between releases. Since the audit
@@ -58,6 +66,8 @@ starting updated replicas.
 
 | Finding | Severity | Affected deployments and versions | First release with remediation | Operator action |
 |---|---|---|---|---|
+| [By-reference issuer offers](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-6q74-5p87-ppjf) | Medium | Issuers serving by-reference credential offers on v0.2.0–v0.93.0, or the predecessor `oid4vcigo` v0.1.0. | v0.94.0 on `github.com/idfoundry/oid4vcgo` | Deploy shared offer-storage keys and follow the migration window for existing references and codes. Restrict access to older backups. |
+| [Certificate revocation freshness](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-897q-xv42-qw9p) | Medium | CRL refreshers trusting different CA keys with the same subject name on v0.55.0 or v0.56.0. | v0.57.0 | Keep freshness state for each CA key. During rollover, serve a current CRL for each CA still validating credentials. |
 | [Shared Credential Issuer stores](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-vm57-385p-mpvj) | Medium | Issuers sharing nonce, pre-authorized code, deferred transaction or notification records, v0.2.0–v0.56.x and predecessor module `oid4vcigo` v0.1.0. | v0.57.0 on `github.com/idfoundry/oid4vcgo` | Isolate stores during migration. Persist and return each record’s `Owner` and check ownership before consuming a nonce. Expire or reissue records of unknown ownership. |
 | [Audience of pre-authorized access tokens](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-rgc9-96pm-m9wr) | Medium | Issuers sharing an Authorization Server and accepting a common audience in the documented pre-authorized flow, v0.40.0–v0.81.x. | v0.82.0 | Pass `RedeemedPreAuthorizedCode.Resource` into `IssueAccessTokenRequest.Resources` and require each Credential Issuer’s own audience when validating tokens. |
 | [Consent for Credential Issuer resources](https://github.com/IDFoundry/OID4VCgo/security/advisories/GHSA-xpfm-p5mj-93m4) | Medium | Issuers sharing an Authorization Server and granting RFC 8707 resources through the documented authorization-code consent handler, v0.43.0–v0.81.x. | v0.82.0 | Call `Issuer.AuthorizationResources` during consent. Deny the grant on error and pass the returned resources into `GrantedAuthorization.Resources`. |

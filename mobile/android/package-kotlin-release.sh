@@ -117,8 +117,11 @@ cat > "$PKG/README.md" <<EOF
 mobile wallet, for Android 8 (API 26) and later. It receives credentials
 over OpenID4VCI 1.0 and presents them over OpenID4VP 1.0, under HAIP 1.0,
 with SD-JWT VC and ISO mdoc credentials, from links and, through
-Credential Manager, from Chrome's Digital Credentials API. OID4VCgo is
-OpenID Certified for those roles (over links). It also presents in
+Credential Manager, from Chrome's Digital Credentials API. The OID4VCgo 0.12.0 Go wallet
+harnesses are OpenID Certified for those roles over links at development assurance.
+[Certification scope](https://github.com/IDFoundry/OID4VCgo/blob/main/conformance/README.md#oidf-certification)
+
+The Kotlin wallet also presents in
 person (ISO/IEC 18013-5), as the holder or as the reader: engaged by a
 QR code, an NFC tap, or either, then over Bluetooth LE or NFC.
 
