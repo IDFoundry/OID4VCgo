@@ -501,8 +501,9 @@ if jq -e '.stage == "done" and .tampered.changed == "nothing" and .tampered.repl
 else bad "pid, relayed: $(why tamper-relay.json); $(tampered relay)"; fi
 # The public OAuth error and the verifier's session report must agree.
 refusal_matches() {  # $1 case, $2 change prefix, $3 failed VP policy (empty for the disclosure exception)
-  jq -es --arg change "$2" --arg policy "$3" -f "$HERE/verifier-refusal.jq" \
-    "tamper-$1.json" "tamper-$1-info.json" >/dev/null 2>&1
+  local mode="$1" change="$2" policy="$3"
+  jq -es --arg change "$change" --arg policy "$policy" -f "$HERE/verifier-refusal.jq" \
+    "tamper-$mode.json" "tamper-$mode-info.json" >/dev/null 2>&1
 }
 refused_by_policy() {  # $1 mode, $2 the policy, $3 what was changed
   local mode="$1" policy="$2" changed="$3"
