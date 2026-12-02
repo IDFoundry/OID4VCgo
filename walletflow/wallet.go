@@ -495,6 +495,10 @@ type Config struct {
 	//     fapigo/client's own production checks.
 	Development bool
 
+	// AllowClockOffset permits a deliberately corrected production clock to
+	// differ from host time by more than one minute.
+	AllowClockOffset bool
+
 	// UnsealedStores accepts, outside Development, a
 	// Dependencies.Credentials, Deferred, Grants or Authorizations store
 	// that doesn't declare it seals its records (sealing.Store), which
@@ -744,7 +748,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		return nil, err
 	}
 	core, err := wallet.New(wallet.Config{
-		Assurance: cfg.assurance(), ProofSigningAlg: oid4vci.ES256, VerifierTrust: cfg.VerifierTrust,
+		Assurance: cfg.assurance(), AllowClockOffset: cfg.AllowClockOffset, ProofSigningAlg: oid4vci.ES256, VerifierTrust: cfg.VerifierTrust,
 		AcceptX509SANDNS: cfg.AcceptX509SANDNS, RequireSignedDCAPIRequests: cfg.RequireSignedDCAPIRequests,
 		VerifierRedirectSchemes: cfg.VerifierRedirectSchemes, IssuerMetadataRoots: cfg.IssuerMetadataRoots, IssuerMetadataLeafPolicy: cfg.IssuerMetadataLeafPolicy,
 		IssuerMetadataRevocation:    cfg.IssuerMetadataRevocation,
@@ -766,6 +770,11 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 	}
 	if w.statusCache == nil {
 		w.statusCache = statuslist.NewCache(statuslist.CacheOptions{Now: deps.Clock})
+	}
+	if !cfg.Development {
+		if err := w.statusCache.ValidateForProduction(cfg.AllowClockOffset); err != nil {
+			return nil, fmt.Errorf("walletflow: StatusCache: %w", err)
+		}
 	}
 	if err := w.checkReceivingAtNew(); err != nil {
 		return nil, err

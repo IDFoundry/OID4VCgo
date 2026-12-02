@@ -27,6 +27,44 @@ func TestNewRejectsInvalidAssurance(t *testing.T) {
 	}
 }
 
+func TestDirectDCAPIOriginAndClockAssurance(t *testing.T) {
+	cfg, deps := validConfig(t)
+	caIssuedClientCert(t, &cfg, &deps)
+	for _, level := range []verifier.AssuranceLevel{verifier.AssuranceDevelopment, verifier.AssuranceProduction} {
+		cfg.Assurance = level
+		v, err := verifier.New(cfg, deps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			origin    string
+			permitted bool
+		}{
+			{"https://verifier.example", true}, {"http://localhost:8080", level == verifier.AssuranceDevelopment}, {"http://verifier.example", false},
+		} {
+			origins := []string{tc.origin}
+			if _, err := v.BuildDCAPIAuthorizationRequest(verifier.BuildDCAPIAuthorizationRequestRequest{Query: testQuery(t), ExpectedOrigins: origins}); (err == nil) != tc.permitted {
+				t.Errorf("level %v, build for %s: %v", level, tc.origin, err)
+			}
+			req := verifier.VerifyResponseRequest{Query: testQuery(t), ExpectedNonce: "fixture", Origin: tc.origin, ExpectedOrigins: origins, MaxKeyBindingAge: time.Minute}
+			_, err := v.VerifyResponse(t.Context(), req)
+			// This empty answer proceeds past origin validation only for a permitted page.
+			if err == nil || strings.Contains(err.Error(), "origin") == tc.permitted {
+				t.Errorf("level %v, verify for %s: %v", level, tc.origin, err)
+			}
+		}
+		if level == verifier.AssuranceProduction {
+			past := time.Now().Add(-2 * time.Minute)
+			for _, req := range []verifier.VerifyResponseRequest{{Now: func() time.Time { return past }}, {}} {
+				ctx := verifier.WithVerificationTime(t.Context(), past)
+				if _, err := v.VerifyResponse(ctx, req); err == nil || !strings.Contains(err.Error(), "clock") {
+					t.Errorf("stale verification time: %v", err)
+				}
+			}
+		}
+	}
+}
+
 func loopbackResponseURI(t *testing.T) fapi.URL {
 	t.Helper()
 	u, err := fapi.ParseEndpointURL("http://127.0.0.1:8080/response", fapi.AllowLoopbackHTTP())

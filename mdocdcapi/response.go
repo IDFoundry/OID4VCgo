@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"
+	"github.com/idfoundry/oid4vcgo/internal/assurancecheck"
 	"github.com/idfoundry/oid4vcgo/internal/b64url"
 	"github.com/idfoundry/oid4vcgo/internal/certchain"
 	"github.com/idfoundry/oid4vcgo/internal/cose"
@@ -59,6 +60,9 @@ type VerifyParams struct {
 	// certificates is detected on Linux and the other Unix systems,
 	// not on macOS or Windows: see verifier.AssuranceProduction).
 	Assurance verifier.AssuranceLevel
+
+	// AllowClockOffset permits an explicitly corrected production clock.
+	AllowClockOffset bool
 	// Origins are the origins of the Verifier's own pages, each
 	// normalized as RequestParams.Origin is: a response to a request
 	// built for any other (Pending.Origin) is refused, so one built from
@@ -172,6 +176,9 @@ type encryptedResponseData struct {
 // Pending. Remove the Pending atomically before calling it, so each
 // request is answered at most once (see Pending).
 func VerifyResponse(ctx context.Context, p VerifyParams) (Verified, error) {
+	if err := p.captureClock(ctx); err != nil {
+		return Verified{}, err
+	}
 	if len(p.Pending.Documents) > 1 {
 		return Verified{}, fmt.Errorf("mdocdcapi: %d documents requested: use VerifyResponseDocuments", len(p.Pending.Documents))
 	}
@@ -218,6 +225,9 @@ func VerifyResponse(ctx context.Context, p VerifyParams) (Verified, error) {
 // verify, refuses the response. It verifies a one-document request's
 // response too.
 func VerifyResponseDocuments(ctx context.Context, p VerifyParams) ([]Verified, error) {
+	if err := p.captureClock(ctx); err != nil {
+		return nil, err
+	}
 	transcript, deviceResponse, err := openResponse(p)
 	if err != nil {
 		return nil, err
@@ -303,10 +313,21 @@ func openResponse(p VerifyParams) (transcript, deviceResponse []byte, err error)
 	return transcript, deviceResponse, nil
 }
 
-// checkAssurance refuses an Assurance that isn't a level, and under
-// verifier.AssuranceProduction, the undecided configurations
-// verifier.VerifyResponse refuses there: left undecided, each silently
-// accepts what it shouldn't.
+// captureClock establishes one verification time for every document in a response.
+func (p *VerifyParams) captureClock(ctx context.Context) error {
+	read := p.Now
+	if at := certchain.TimeFrom(ctx); read == nil && !at.IsZero() {
+		read = func() time.Time { return at }
+	}
+	now, err := assurancecheck.Clock(read, p.Assurance == verifier.AssuranceProduction, p.AllowClockOffset)
+	if err != nil {
+		return fmt.Errorf("mdocdcapi: %w", err)
+	}
+	p.Now = func() time.Time { return now }
+	return nil
+}
+
+// checkAssurance validates the role's assurance level and trust decisions.
 func checkAssurance(p VerifyParams) error {
 	switch p.Assurance {
 	case verifier.AssuranceDevelopment, verifier.AssuranceProduction:

@@ -180,7 +180,9 @@ type MdocDCAPIVerify struct {
 	// Assurance is the Verifier's Config.Assurance, and Origins
 	// TransactionsConfig.Origins, normalized.
 	Assurance AssuranceLevel
-	Origins   []string
+	// AllowClockOffset is the Verifier's corrected-clock setting.
+	AllowClockOffset bool
+	Origins          []string
 }
 
 // BeginMdocDCAPI creates an org-iso-mdoc presentation request (ISO/IEC
@@ -350,7 +352,7 @@ func (t *Transactions) verifyMdocDCAPI(ctx context.Context, tx Transaction, data
 		IssuerKeys: verify.MdocIssuerKeys, Now: t.now, MaxClockSkew: verify.MaxClockSkew,
 		IssuerAuthorized: verify.IssuerAuthorized, AnyIssuerForAnyType: verify.AnyIssuerForAnyType,
 		CredentialQueryID: cq,
-		Assurance:         t.v.cfg.Assurance, Origins: t.cfg.Origins,
+		Assurance:         t.v.cfg.Assurance, AllowClockOffset: t.v.cfg.AllowClockOffset, Origins: t.cfg.Origins,
 	})
 	if err != nil {
 		var verr *Error

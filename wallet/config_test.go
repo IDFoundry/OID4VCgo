@@ -55,7 +55,6 @@ func TestNewRejectsInvalidConfig(t *testing.T) {
 	cases := map[string]func(*wallet.Config, *wallet.Dependencies){
 		"missing proof_signing_alg":     func(c *wallet.Config, _ *wallet.Dependencies) { c.ProofSigningAlg = "" },
 		"unsupported proof_signing_alg": func(c *wallet.Config, _ *wallet.Dependencies) { c.ProofSigningAlg = jose.Alg("RS256") },
-		"missing clock":                 func(_ *wallet.Config, d *wallet.Dependencies) { d.Clock = nil },
 		"invalid fetch config":          func(c *wallet.Config, _ *wallet.Dependencies) { c.Fetch.MaxResponseBytes = 0 },
 		// A redirect scheme allowed must be a URI scheme (RFC 3986
 		// §3.1) the Wallet ever follows.

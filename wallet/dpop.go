@@ -57,11 +57,15 @@ func (w *Wallet) GenerateDPoPProof(signer crypto.Signer, htm, htu, nonce, ath st
 	if err != nil {
 		return "", fmt.Errorf("wallet: generate dpop proof: %w", err)
 	}
+	now, err := w.readClock()
+	if err != nil {
+		return "", err
+	}
 	body := map[string]any{
 		"jti": jti,
 		"htm": htm,
 		"htu": htu,
-		"iat": w.deps.Clock.Now().Unix(),
+		"iat": now.Unix(),
 	}
 	if nonce != "" {
 		body["nonce"] = nonce

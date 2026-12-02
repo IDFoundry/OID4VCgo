@@ -35,6 +35,8 @@ func TestCheckStatusDecision(t *testing.T) {
 	noRevocation.Checker.Options.Revocation = nil
 	noRoots := productionStatus()
 	noRoots.Checker.Roots = nil
+	weakKey := productionStatus()
+	weakKey.Checker.Cache = statuslist.NewCache(statuslist.CacheOptions{StoreKey: []byte(strings.Repeat("demo", 8))})
 	noCache := productionStatus()
 	noCache.Checker.Cache = nil
 	anyAge := productionStatus()
@@ -59,6 +61,7 @@ func TestCheckStatusDecision(t *testing.T) {
 		"production, loopback fetcher":       {verifier.AssuranceProduction, loopback, false, "HardenedForProduction"},
 		"production, no revocation decision": {verifier.AssuranceProduction, noRevocation, false, "Revocation is required"},
 		"production, no roots":               {verifier.AssuranceProduction, noRoots, false, "Roots"},
+		"predictable persistent cache key":   {verifier.AssuranceProduction, weakKey, false, "StoreKey"},
 		"production, no cache":               {verifier.AssuranceProduction, noCache, false, "Cache is required"},
 		"production, any list age":           {verifier.AssuranceProduction, anyAge, false, ""},
 		"production, no max age":             {verifier.AssuranceProduction, noMaxAge, false, "Status.Checker.Options.MaxAge is required"},

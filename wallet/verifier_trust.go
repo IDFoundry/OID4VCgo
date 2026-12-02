@@ -96,27 +96,36 @@ func (v X5CVerifierRoots) VerifyVerifierChain(chain [][]byte) (*x509.Certificate
 // (certrevocation.CRLs.Validate), so New refuses it rather than every
 // request afterwards; and under AssuranceProduction one with no
 // Revocation, which must be an explicit choice there.
-func validateVerifierTrust(assurance AssuranceLevel, t VerifierTrust) error {
+func validateVerifierTrust(cfg Config) error {
 	var revocation certrevocation.Checker
-	isX5C := false
-	switch v := t.(type) {
+	var x5c *X5CVerifierRoots
+	switch v := cfg.VerifierTrust.(type) {
 	case X5CVerifierRoots:
-		revocation, isX5C = v.Revocation, true
+		x5c = &v
 	case *X5CVerifierRoots:
 		if v == nil {
 			return fmt.Errorf("wallet: config: verifier_trust is a nil *X5CVerifierRoots")
 		}
-		revocation, isX5C = v.Revocation, true
+		x5c = v
 	case *NoVerifierTrust:
 		if v == nil {
 			return fmt.Errorf("wallet: config: verifier_trust is a nil *NoVerifierTrust")
 		}
 	}
-	if isX5C && revocation == nil && assurance == AssuranceProduction {
+	if x5c != nil {
+		revocation = x5c.Revocation
+	}
+	if x5c != nil && revocation == nil && cfg.Assurance == AssuranceProduction {
 		return fmt.Errorf("wallet: config: verifier_trust: X5CVerifierRoots.Revocation is required under AssuranceProduction: %s", certchain.RevocationChoices)
 	}
 	if err := certchain.ValidateRevocation(revocation); err != nil {
 		return fmt.Errorf("wallet: config: verifier_trust: Revocation: %w", err)
+	}
+	if err := checkAcceptX509SANDNS(cfg); err != nil {
+		return err
+	}
+	if x5c != nil && x5c.Roots == nil {
+		return fmt.Errorf("wallet: config: verifier_trust: X5CVerifierRoots.Roots is required")
 	}
 	return nil
 }

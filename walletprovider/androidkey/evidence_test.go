@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -142,6 +143,37 @@ func evidenceEqual(a, b walletprovider.VerifiedEvidence) bool {
 
 // TestEvidenceVerifierRefuses: evidence the adapter or its Verifier
 // refuses.
+func TestOptionalRevocationAuditedAtStartupAndUse(t *testing.T) {
+	c := newChain(t, goodSpec(t), chainOpts{})
+	v := verifierFor(t, c)
+	v.Revocation, v.RevocationOptional = nil, true
+	var logs bytes.Buffer
+	e := androidkey.EvidenceVerifier{Verifier: v, Logger: slog.New(slog.NewTextHandler(&logs, nil))}
+	if err := e.CheckConfiguration(walletprovider.AssuranceProduction); err != nil {
+		t.Fatal(err)
+	}
+	if got := logs.String(); !strings.Contains(got, "RevocationOptional") || !strings.Contains(got, "custom Roots") {
+		t.Fatalf("startup settings: %s", got)
+	}
+	logs.Reset()
+	ev, err := e.Verify(t.Context(), evidenceInput(c.der, testChallenge, &c.leafKey.PublicKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := walletprovider.Instance{Evidence: walletprovider.EvidenceSummary{Kind: androidkey.EvidenceKind}, EvidenceFacts: ev.Facts}
+	if err := e.Recheck(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(logs.String(), "without current revocation data"); n != 2 {
+		t.Errorf("got %d warnings for acceptance without a current list", n)
+	}
+	logs.Reset()
+	v.Revocation = statusFixture(t)
+	if err := e.Recheck(t.Context(), in); err != nil || logs.Len() != 0 {
+		t.Errorf("recheck with a current list: %v, log %s", err, logs.String())
+	}
+}
+
 func TestEvidenceVerifierRefuses(t *testing.T) {
 	ctx := context.Background()
 	c := newChain(t, goodSpec(t), chainOpts{})

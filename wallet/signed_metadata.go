@@ -75,7 +75,11 @@ func (w *Wallet) verifySignedMetadata(ctx context.Context, token, issuerURL stri
 	if err != nil {
 		return nil, fmt.Errorf("signed metadata: %w", err)
 	}
-	leaf, _, err := certchain.VerifyTrustedX5CAt(ctx, x5c, w.cfg.IssuerMetadataRoots, w.cfg.IssuerMetadataLeafPolicy, w.cfg.IssuerMetadataRevocation, w.deps.Clock.Now())
+	now, err := w.readClock()
+	if err != nil {
+		return nil, err
+	}
+	leaf, _, err := certchain.VerifyTrustedX5CAt(ctx, x5c, w.cfg.IssuerMetadataRoots, w.cfg.IssuerMetadataLeafPolicy, w.cfg.IssuerMetadataRevocation, now)
 	if err != nil {
 		return nil, fmt.Errorf("signed metadata: signer certificate: %w", err)
 	}
@@ -99,7 +103,7 @@ func (w *Wallet) verifySignedMetadata(ctx context.Context, token, issuerURL stri
 	if err := strictjson.Unmarshal(payload, &claims); err != nil {
 		return nil, fmt.Errorf("signed metadata: claims: %w", err)
 	}
-	if err := w.checkSignedMetadataClaims(claims, issuerURL); err != nil {
+	if err := w.checkSignedMetadataClaims(claims, issuerURL, now); err != nil {
 		return nil, fmt.Errorf("signed metadata: %w", err)
 	}
 	// The JWT's own claims aren't metadata members.
@@ -112,12 +116,11 @@ func (w *Wallet) verifySignedMetadata(ctx context.Context, token, issuerURL stri
 // checkSignedMetadataClaims checks a signed metadata JWT's sub, iat,
 // exp and nbf. Its times are NumericDates, which may be fractional
 // (RFC 7519 §2).
-func (w *Wallet) checkSignedMetadataClaims(claims map[string]json.RawMessage, issuerURL string) error {
+func (w *Wallet) checkSignedMetadataClaims(claims map[string]json.RawMessage, issuerURL string, now time.Time) error {
 	var sub string
 	if err := strictjson.Unmarshal(claims["sub"], &sub); err != nil || sub != issuerURL {
 		return fmt.Errorf("%w: sub %s doesn't name the issuer %q", ErrUntrustedIssuer, claims["sub"], issuerURL)
 	}
-	now := w.deps.Clock.Now()
 	var iatValue float64
 	if err := strictjson.Unmarshal(claims["iat"], &iatValue); err != nil {
 		return errors.New("iat is missing or not a number")

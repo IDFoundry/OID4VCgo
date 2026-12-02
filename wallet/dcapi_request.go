@@ -305,8 +305,12 @@ func (w *Wallet) ParseDCAPIRequest(request, origin string) (AuthorizationRequest
 	if w.cfg.VerifierTrust == nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: Config.VerifierTrust is required (NoVerifierTrust{} opts out explicitly)")
 	}
+	now, err := w.requestClock()
+	if err != nil {
+		return AuthorizationRequest{}, err
+	}
 	return ParseDCAPIRequest(ParseDCAPIRequestParams{
-		Request: request, Origin: origin, VerifierTrust: w.cfg.VerifierTrust, AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, Now: w.deps.Clock.Now,
+		Request: request, Origin: origin, VerifierTrust: w.cfg.VerifierTrust, AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, Now: now,
 	})
 }
 
@@ -551,7 +555,11 @@ func (w *Wallet) ParseDCAPIRequestDataContext(ctx context.Context, protocol stri
 	if protocol != DCAPIProtocolUnsigned && w.cfg.VerifierTrust == nil {
 		return AuthorizationRequest{}, errors.New("wallet: parse dc api request: Config.VerifierTrust is required (NoVerifierTrust{} opts out explicitly)")
 	}
+	now, err := w.requestClock()
+	if err != nil {
+		return AuthorizationRequest{}, err
+	}
 	return ParseDCAPIRequestDataContext(ctx, ParseDCAPIRequestDataParams{
-		Protocol: protocol, Data: data, Origin: origin, VerifierTrust: w.cfg.VerifierTrust, AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, Now: w.deps.Clock.Now,
+		Protocol: protocol, Data: data, Origin: origin, VerifierTrust: w.cfg.VerifierTrust, AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, Now: now,
 	})
 }

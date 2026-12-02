@@ -93,7 +93,10 @@ func TestProductionAssurance(t *testing.T) {
 	}
 
 	for name, change := range map[string]func(*Dependencies){
-		"custody":            func(d *Dependencies) { d.Keys = NewMemoryKeyStore() },
+		"custody": func(d *Dependencies) { d.Keys = NewMemoryKeyStore() },
+		"StoreKey": func(d *Dependencies) {
+			d.StatusCache = statuslist.NewCache(statuslist.CacheOptions{StoreKey: []byte(strings.Repeat("demo", 8))})
+		},
 		"crypto/rand.Reader": func(d *Dependencies) { d.Random = strings.NewReader("not random") },
 		"system clock":       func(d *Dependencies) { d.Clock = time.Now },
 	} {

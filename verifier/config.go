@@ -27,6 +27,10 @@ type Config struct {
 	// checks by omission.
 	Assurance AssuranceLevel
 
+	// AllowClockOffset permits an explicitly managed verification clock
+	// to differ from the host's time by more than one minute in production.
+	AllowClockOffset bool
+
 	// ClientCertificate is the leaf X.509 certificate whose SHA-256
 	// hash forms this Verifier's own "x509_hash" Client Identifier
 	// (§5.9.3) — HAIP §5's own mandated Client Identifier Prefix for

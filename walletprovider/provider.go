@@ -3,6 +3,7 @@ package walletprovider
 import (
 	"context"
 	"crypto"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
@@ -324,7 +325,8 @@ type Config struct {
 	InstanceLimit func(ctx context.Context, req InstanceRequest) error
 
 	// Assurance is how strict New is about what the provider is built
-	// from; zero means AssuranceDevelopment. Set AssuranceProduction in
+	// from. Leaving it zero is deprecated. New selects AssuranceDevelopment
+	// and logs the effective level. Set AssuranceProduction in
 	// production: New then refuses walletprovidertest.FakeVerifier,
 	// which attests any key for anyone, stores that don't seal their
 	// records (unless UnsealedStores), and the evidence verifiers'
@@ -419,7 +421,7 @@ type Dependencies struct {
 	// random choice of the lists an established instance's key takes
 	// an index on (Config.RecentInstanceStatusLists), which hides
 	// recent instances' keys among established ones only while it's
-	// unpredictable. Ordinarily crypto/rand.Reader. REQUIRED.
+	// unpredictable. Nil uses crypto/rand.Reader.
 	Random io.Reader
 
 	// Logger receives Handler's record of each request it refuses, with
@@ -448,6 +450,10 @@ func New(cfg Config, deps Dependencies) (*Provider, error) {
 
 // NewContext constructs a provider and binds its status-list period with ctx.
 func NewContext(ctx context.Context, cfg Config, deps Dependencies) (*Provider, error) {
+	implicitAssurance := cfg.Assurance == 0
+	if deps.Random == nil {
+		deps.Random = rand.Reader
+	}
 	cfg = cfg.withDefaults()
 	if err := cfg.validate(); err != nil {
 		return nil, fmt.Errorf("walletprovider: config: %w", err)
@@ -489,6 +495,12 @@ func NewContext(ctx context.Context, cfg Config, deps Dependencies) (*Provider, 
 	}
 	if err := p.configureRevocation(ctx); err != nil {
 		return nil, fmt.Errorf("walletprovider: dependencies: %w", err)
+	}
+	if cfg.Assurance == AssuranceProduction && deps.Random != rand.Reader {
+		p.logger().WarnContext(ctx, "Wallet Provider uses a custom production random source", "type", fmt.Sprintf("%T", deps.Random))
+	}
+	if implicitAssurance {
+		p.warnImplicitAssurance(ctx)
 	}
 	p.lists.handler = http.NewServeMux()
 	p.lists.handler.HandleFunc("GET /{start}/{n}", p.serveStatusList)
@@ -660,15 +672,23 @@ func (d Dependencies) validate() error {
 // requires (Config.RequireSealedStore, AssuranceProduction), its
 // message ending with hint.
 func (d Dependencies) checkSealed(rule, hint string) error {
+	if names := d.unsealedStores(); len(names) != 0 {
+		return fmt.Errorf("%s, and %s doesn't seal its records (sealing.Store: sqlstore's stores do with an Options.Sealer%s)", rule, names[0], hint)
+	}
+	return nil
+}
+
+func (d Dependencies) unsealedStores() []string {
+	var names []string
 	for _, s := range []struct {
 		name  string
 		store any
 	}{{"Instances", d.Instances}, {"InstanceKeys", d.InstanceKeys}, {"Challenges", d.Challenges}} {
 		if sealed, ok := s.store.(sealing.Store); !ok || !sealed.SealsRecords() {
-			return fmt.Errorf("%s, and %s doesn't seal its records (sealing.Store: sqlstore's stores do with an Options.Sealer%s)", rule, s.name, hint)
+			names = append(names, s.name)
 		}
 	}
-	return nil
+	return names
 }
 
 // isNil reports whether v is nil, or an interface holding a nil

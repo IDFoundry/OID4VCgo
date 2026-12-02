@@ -213,6 +213,7 @@ func newTestProvider(t *testing.T, v *Verifier, onRecheckRefused func(context.Co
 	}, ca, caKey)
 	instances := &walletprovider.MemoryInstanceStore{}
 	p, err := walletprovider.New(walletprovider.Config{
+		Assurance:  walletprovider.AssuranceDevelopment,
 		Identifier: "https://provider.example", ClientIDs: []string{"wallet"}, StatusListBaseURI: "https://provider.example/v1/status",
 		StatusListSize: 1024, OnRecheckRefused: onRecheckRefused,
 		Policy: walletprovider.Policy{

@@ -134,7 +134,11 @@ func (w *Wallet) signJWTProof(signer crypto.Signer, bindingHeader map[string]any
 		header[k] = v
 	}
 
-	body := map[string]any{"aud": credentialIssuer, "iat": w.deps.Clock.Now().Unix()}
+	now, err := w.readClock()
+	if err != nil {
+		return "", err
+	}
+	body := map[string]any{"aud": credentialIssuer, "iat": now.Unix()}
 	if nonce != "" {
 		body["nonce"] = nonce
 	}

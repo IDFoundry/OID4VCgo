@@ -1,13 +1,31 @@
 package statuslist
 
-// HardenedForProduction reports whether f keeps its full address
-// policy: none of AllowLoopback, AllowPrivate, AllowProxy and
-// UncheckedTransport is set, each of which lets a Referenced Token's
-// status_list uri reach, or leaves it to something else to keep it
-// from, the Verifier's own network. A Verifier running under
-// production assurance should check its status Fetcher with it: the
-// verifier package can't, since its status check (an Accept function)
-// is opaque to it.
+import (
+	"crypto/tls"
+	"net/http"
+)
+
+// HardenedForProduction checks the address policy and the TLS settings
+// on the transport used for fetches. Private RootCAs and additional
+// certificate verification callbacks are supported when ordinary HTTPS
+// hostname, chain, time and protocol-version checks remain in force.
 func (f Fetcher) HardenedForProduction() bool {
-	return !f.AllowLoopback && !f.AllowPrivate && !f.AllowProxy && !f.UncheckedTransport
+	if f.AllowLoopback || f.AllowPrivate || f.AllowProxy || f.UncheckedTransport {
+		return false
+	}
+	var configured http.RoundTripper
+	if f.HTTP != nil {
+		configured = f.HTTP.Transport
+	}
+	rt, err := f.transport(configured)
+	if err != nil {
+		return false
+	}
+	tr, ok := rt.(*http.Transport)
+	if !ok || tr == nil {
+		return false
+	}
+	c := tr.TLSClientConfig
+	return c == nil || (!c.InsecureSkipVerify && c.ServerName == "" && c.Time == nil && c.KeyLogWriter == nil &&
+		(c.MinVersion == 0 || c.MinVersion >= tls.VersionTLS12) && (c.MaxVersion == 0 || c.MaxVersion >= tls.VersionTLS12))
 }

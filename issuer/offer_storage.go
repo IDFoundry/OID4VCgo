@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/idfoundry/oid4vcgo/internal/assurancecheck"
 )
 
 // LegacyOfferStorage controls the transition from the v0.93.0 storage format.
@@ -47,7 +49,7 @@ func configureOfferStorage(cfg Config, deps *Dependencies) error {
 		if len(key) < MinNonceKeyBytes {
 			return fmt.Errorf("issuer: dependencies: offer storage key %d needs at least %d random bytes", i, MinNonceKeyBytes)
 		}
-		if cfg.Assurance == AssuranceProduction && (distinctBytes(key) < minNonceKeyDistinctBytes || repeatedPattern(key) > 0) {
+		if cfg.Assurance == AssuranceProduction && assurancecheck.RandomKey(key) != nil {
 			return fmt.Errorf("issuer: dependencies: offer storage key %d must contain random bytes", i)
 		}
 		if fromNonce {

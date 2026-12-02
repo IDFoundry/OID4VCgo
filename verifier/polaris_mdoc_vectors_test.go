@@ -304,7 +304,8 @@ func polarisMdocJudge(t *testing.T, name string, v polarisMdocVector, in polaris
 	// and clientID are set here, and deps is left zero, since its Signer
 	// and Random serve requests, which this test never builds. If Verifier
 	// gains a field, set it here too or leave it zero on purpose.
-	cfg := Config{Assurance: AssuranceProduction}
+	// Each signed fixture is evaluated at the instant recorded in its manifest.
+	cfg := Config{Assurance: AssuranceProduction, AllowClockOffset: true}
 	var origin string
 	var expectedOrigins []string
 	switch {

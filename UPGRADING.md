@@ -57,6 +57,18 @@ bound. Use `CheckRecords` for a read-only integrity check after the migration.
 Use `CheckRecordIDs` to compare affected IDs against the tenant's restricted
 inventory. Existing sealed data and the tenant marker use the same format.
 
+## Production assurance after v0.95.0
+
+Wallet Provider applications should set `Config.Assurance` explicitly.
+An omitted level still selects development and emits a startup warning.
+Production Wallets and Verifiers using an external clock should check
+it against the host before upgrading. When an intentionally corrected
+clock differs by more than a minute, set the role's `AllowClockOffset`.
+Check the effective status HTTP transport and the Android or Apple app
+allowlist before deployment. The production assurance table in
+[DEPLOYING.md](DEPLOYING.md#production-assurance-by-role) lists the
+settings for each role.
+
 ## Credential Issuer after v0.93.0
 
 By-reference offers now use a digest as their store key. For pre-authorized

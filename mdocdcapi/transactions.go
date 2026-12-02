@@ -51,7 +51,7 @@ func (p transactionsProtocol) VerifyMdocDCAPIResponse(ctx context.Context, v ver
 			RecipientKey: v.RecipientKey, ExpiresAt: v.ExpiresAt,
 		},
 		Response: v.Response, IssuerKeys: v.IssuerKeys, Now: v.Now, MaxClockSkew: v.MaxClockSkew,
-		Assurance: v.Assurance, Origins: v.Origins,
+		Assurance: v.Assurance, AllowClockOffset: v.AllowClockOffset, Origins: v.Origins,
 		IssuerAuthorized: v.IssuerAuthorized, AnyIssuerForAnyType: v.AnyIssuerForAnyType,
 		credentialQueryID: v.CredentialQueryID,
 		// Transactions checks status (TransactionsConfig.Status), so its

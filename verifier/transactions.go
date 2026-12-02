@@ -22,6 +22,7 @@ import (
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"
 	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
 	"github.com/idfoundry/oid4vcgo/dcql"
+	"github.com/idfoundry/oid4vcgo/internal/assurancecheck"
 	"github.com/idfoundry/oid4vcgo/internal/weborigin"
 	"github.com/idfoundry/oid4vcgo/sealing"
 )
@@ -470,6 +471,9 @@ func NewTransactions(v *Verifier, store TransactionStore, cfg TransactionsConfig
 		return nil, errors.New("verifier: transactions: a Verifier is required")
 	case store == nil:
 		return nil, errors.New("verifier: transactions: a TransactionStore is required")
+	}
+	if _, err := assurancecheck.Clock(cfg.Verify.Now, v.cfg.Assurance == AssuranceProduction, v.cfg.AllowClockOffset); err != nil {
+		return nil, fmt.Errorf("verifier: transactions: %w", err)
 	}
 	if cfg.RequestURIBase != "" {
 		if err := checkAbsoluteURL("request_uri_base", cfg.RequestURIBase, v.cfg.Assurance, false); err != nil {
