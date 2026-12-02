@@ -113,11 +113,17 @@ type CredentialHandlerConfig struct {
 	// it reserved when that fails.
 	Prepare func(ctx context.Context, grant Grant, req *CredentialRequest) (done func(issued bool), err error)
 
-	// OnError, if set, is called with the request and the error whenever
-	// the handler answers with one: a refused access token, an
-	// unreadable or invalid request, a refusal from Prepare, or a
-	// failure to issue. A *Error is a refusal the Wallet is told of; any
-	// other error is a 500 whose detail the response doesn't carry.
+	// OnError, if set, is called with the request and the underlying
+	// cause once the handler has answered a POST with an error: a
+	// refused access token, an inconsistent Grant from Tokens, an
+	// unreadable or invalid request, a refusal or failure from Prepare,
+	// or a failure to issue.
+	//
+	// A refused access token is the error Tokens.Verify returned,
+	// answered by Tokens.WriteError with the status it chose: classify
+	// it as Tokens does (fapigo's resource.Error has HTTPStatus). Any
+	// other *Error is a refusal answered with its HTTPStatus, and any
+	// other error a 500 whose detail the response doesn't carry.
 	OnError func(r *http.Request, err error)
 }
 
@@ -153,8 +159,8 @@ func (iss *Issuer) serveCredential(w http.ResponseWriter, r *http.Request, cfg C
 	}
 	req, err := iss.ParseCredentialRequest(body, r.Header.Get(headerContentType))
 	if err != nil {
-		reportError(cfg.OnError, r, err)
 		WriteError(w, err)
+		reportError(cfg.OnError, r, err)
 		return
 	}
 	var done func(issued bool)
@@ -172,8 +178,8 @@ func (iss *Issuer) serveCredential(w http.ResponseWriter, r *http.Request, cfg C
 		defer func() { done(issued) }()
 	}
 	if err != nil {
-		reportError(cfg.OnError, r, err)
 		WriteError(w, err)
+		reportError(cfg.OnError, r, err)
 		return
 	}
 	issued = true
@@ -196,7 +202,7 @@ func writeCredentialResponse(w http.ResponseWriter, status int, encoded []byte, 
 // then its access token (passing the grant's next DPoP nonce on), then
 // reads its body, at most maxBytes (a longer one is left for the
 // parser to refuse). It reports whether to go on; if not, the response
-// has been written, and onError, if not nil, told of its error.
+// has been written, and then onError, if not nil, told of its error.
 func authorizePost(w http.ResponseWriter, r *http.Request, endpoint *url.URL, tokens AccessTokenVerifier, maxBytes int, unreadable ErrorCode, onError func(*http.Request, error)) (Grant, []byte, bool) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -205,15 +211,15 @@ func authorizePost(w http.ResponseWriter, r *http.Request, endpoint *url.URL, to
 	}
 	grant, err := tokens.Verify(r, endpoint)
 	if err != nil {
-		reportError(onError, r, err)
 		tokens.WriteError(w, err)
+		reportError(onError, r, err)
 		return Grant{}, nil, false
 	}
 	if grant.Subject != grant.Authorized.Subject {
 		// The verifier's own inconsistency, not the Wallet's: a 500
 		// that doesn't reveal either subject.
-		reportError(onError, r, errors.New("issuer: access token verifier returned a Grant whose Subject and Authorized.Subject differ"))
 		http.Error(w, "server_error", http.StatusInternalServerError)
+		reportError(onError, r, errors.New("issuer: access token verifier returned a Grant whose Subject and Authorized.Subject differ"))
 		return Grant{}, nil, false
 	}
 	if grant.DPoPNonce != "" {
@@ -221,8 +227,9 @@ func authorizePost(w http.ResponseWriter, r *http.Request, endpoint *url.URL, to
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, int64(maxBytes)+1))
 	if err != nil {
-		reportError(onError, r, fmt.Errorf("issuer: read request body: %w", err))
-		WriteError(w, NewError(unreadable, "request body is unreadable"))
+		unreadableErr := newError(unreadable, http.StatusBadRequest, "request body is unreadable", err)
+		WriteError(w, unreadableErr)
+		reportError(onError, r, unreadableErr)
 		return Grant{}, nil, false
 	}
 	return grant, body, true

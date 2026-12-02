@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	oid4vci "github.com/idfoundry/oid4vcgo"
 	"github.com/idfoundry/oid4vcgo/issuer"
@@ -125,33 +126,53 @@ func TestCredentialHandler_Issues(t *testing.T) {
 	}
 }
 
-// TestCredentialHandler_OnError: the error the handler answers with
-// reaches OnError, from the token check, parsing, and issuing.
+// TestCredentialHandler_OnError: OnError gets the cause of the error
+// response, once that response is written as it would be without it.
 func TestCredentialHandler_OnError(t *testing.T) {
-	expired := errors.New("expired")
-	failed := errors.New("database down")
-	for name, tc := range map[string]struct {
-		tokenErr, prepareErr error
-		body                 func(credentialEndpointFixture) string
-		want                 func(error) bool
-	}{
-		"access token": {tokenErr: expired, body: func(credentialEndpointFixture) string { return "{}" }, want: func(err error) bool { return errors.Is(err, expired) }},
-		"malformed request": {body: func(credentialEndpointFixture) string { return "[]" }, want: func(err error) bool {
-			var e *issuer.Error
-			return errors.As(err, &e) && e.Code() == issuer.ErrorInvalidCredentialRequest
-		}},
-		"Prepare failure": {prepareErr: failed, body: func(f credentialEndpointFixture) string { return sdjwtCredentialRequestBody(t, f) }, want: func(err error) bool { return errors.Is(err, failed) }},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newCredentialEndpointFixture(t)
-			h, run := newCredentialHandler(t, f, tc.prepareErr)
-			run.tokens.err = tc.tokenErr
-			postCredentialRequest(t, h, tc.body(f))
-			if len(run.errs) != 1 || !tc.want(run.errs[0]) {
-				t.Errorf("OnError called with %v, want the error the response answers", run.errs)
-			}
-		})
-	}
+	t.Run("verifier refusal", func(t *testing.T) {
+		f := newCredentialEndpointFixture(t)
+		h, run := newCredentialHandler(t, f, nil)
+		refused := errors.New("expired")
+		run.tokens.err = refused
+		w := postCredentialRequest(t, h, "{}")
+		if w.Code != http.StatusUnauthorized || w.Header().Get("WWW-Authenticate") == "" {
+			t.Errorf("response = %d (WWW-Authenticate %q), want the verifier's own 401", w.Code, w.Header().Get("WWW-Authenticate"))
+		}
+		if len(run.errs) != 1 || !errors.Is(run.errs[0], refused) {
+			t.Errorf("OnError called with %v, want the verifier's error", run.errs)
+		}
+	})
+
+	t.Run("unreadable body", func(t *testing.T) {
+		f := newCredentialEndpointFixture(t)
+		h, run := newCredentialHandler(t, f, nil)
+		cause := errors.New("connection reset by 10.0.0.7")
+		r := httptest.NewRequest(http.MethodPost, "/credential", iotest.ErrReader(cause))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		assertCredentialErrorResponse(t, w, http.StatusBadRequest, issuer.ErrorInvalidCredentialRequest)
+		if strings.Contains(w.Body.String(), "10.0.0.7") {
+			t.Errorf("response %q reveals the read error", w.Body)
+		}
+		var reported *issuer.Error
+		if len(run.errs) != 1 || !errors.As(run.errs[0], &reported) || reported.HTTPStatus() != http.StatusBadRequest || !errors.Is(run.errs[0], cause) {
+			t.Errorf("OnError called with %v, want the 400 *Error the response carries, with the read error as its cause", run.errs)
+		}
+	})
+
+	t.Run("internal failure", func(t *testing.T) {
+		f := newCredentialEndpointFixture(t)
+		failed := errors.New("database password is hunter2")
+		h, run := newCredentialHandler(t, f, failed)
+		w := postCredentialRequest(t, h, sdjwtCredentialRequestBody(t, f))
+		if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "hunter2") {
+			t.Errorf("response = %d %q, want a 500 that doesn't reveal the error", w.Code, w.Body)
+		}
+		var refusal *issuer.Error
+		if len(run.errs) != 1 || !errors.Is(run.errs[0], failed) || errors.As(run.errs[0], &refusal) {
+			t.Errorf("OnError called with %v, want Prepare's error, not a *Error", run.errs)
+		}
+	})
 }
 
 // TestHandlers_RefuseInconsistentGrantSubjects: a Grant whose Subject
@@ -170,6 +191,9 @@ func TestHandlers_RefuseInconsistentGrantSubjects(t *testing.T) {
 			run.tokens.grant = grant
 			if w := postCredentialRequest(t, h, sdjwtCredentialRequestBody(t, f.credentialEndpointFixture)); w.Code != http.StatusInternalServerError || run.prepared != nil {
 				t.Errorf("credential endpoint = %d, Prepare called: %v; want 500 without Prepare", w.Code, run.prepared != nil)
+			}
+			if len(run.errs) != 1 {
+				t.Errorf("OnError called with %v, want the inconsistent Grant reported once", run.errs)
 			}
 			if _, err := f.nonces.Consume(context.Background(), issuer.NonceConsumption{Owner: testIssuer, Nonce: "test-nonce"}); err != nil {
 				t.Errorf("the refused request consumed the nonce: %v", err)
