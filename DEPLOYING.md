@@ -29,6 +29,11 @@ each, not a deployment template" says what it does differently.
   Set the OID4VCgo store’s `Options.Schema` to its existing tenant schema.
   With FAPIgo sqlstore v0.13.1 or later, set its `Options.Schema` on each
   Authorization Server and resource server store that uses that tenant’s schema.
+- [ ] **Bind SQL-backed client registrations to the Authorization Server.**
+  Set `fapisqlstore.Options.ClientIssuer` to its exact issuer on every
+  provisioning, client lookup and client key lookup handle. For an existing
+  registry, migrate and verify row ownership before enabling the option.
+  [Registry cutover](UPGRADING.md#authorization-servers-and-wallets-after-v0950)
 - [ ] **Verify the pool cutover before restoring traffic.** Remove tenant
   `search_path` overrides from client DSNs, including those passed in
   `options`. PostgreSQL reads a role's default at login. If you reuse a

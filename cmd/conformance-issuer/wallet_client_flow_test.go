@@ -48,6 +48,9 @@ func TestFullFlow_RealClientDrivesAttestationAuth(t *testing.T) {
 	km, attestationJWT := buildRealClientAttestation(t, ctx, attesterKey, cfg, now)
 	c := buildRealClientForAttestationAuth(t, cfg, httpClient, km, attestationJWT)
 	success := driveRealClientAuthFlow(t, ctx, c, httpClient, cfg)
+	if success.Tokens.Scope != cfg.Scope {
+		t.Fatalf("granted scope = %q, want %q", success.Tokens.Scope, cfg.Scope)
+	}
 	requestCredentialViaRealClient(t, ctx, httpClient, cfg, c, success)
 }
 
@@ -153,7 +156,8 @@ func buildRealClientForAttestationAuth(t *testing.T, cfg Config, httpClient *htt
 // the linter's own cognitive complexity ceiling.
 func driveRealClientAuthFlow(t *testing.T, ctx context.Context, c *client.Client, httpClient *http.Client, cfg Config) client.CompletionSuccess {
 	t.Helper()
-	session, err := c.BeginAuthorization(ctx, client.BeginAuthorizationRequest{Scope: []string{cfg.Scope}})
+	// OID4VCI §5.1.2 allows a wallet to include a scope unknown to the issuer.
+	session, err := c.BeginAuthorization(ctx, client.BeginAuthorizationRequest{Scope: []string{cfg.Scope, "optional-credential"}})
 	if err != nil {
 		t.Fatalf("BeginAuthorization: %v", err)
 	}

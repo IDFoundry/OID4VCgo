@@ -128,7 +128,7 @@ sealer:
 
 ```go
 issuerDB, err := sqlstore.New(sqlDB, sqlstore.Postgres, sqlstore.Options{Sealer: sealer})
-asDB, err := fapisqlstore.New(sqlDB, fapisqlstore.Postgres, fapisqlstore.Options{Sealer: sealer})
+asDB, err := fapisqlstore.New(sqlDB, fapisqlstore.Postgres, fapisqlstore.Options{Sealer: sealer, ClientIssuer: asCfg.Issuer})
 // The Credential Endpoint's DPoP nonces, never the Authorization Server's:
 rsDB, err := fapisqlstore.New(sqlDB, fapisqlstore.Postgres, fapisqlstore.Options{TablePrefix: "fapigo_rs_", Sealer: sealer})
 // Migrate each; take server.Dependencies' stores from asDB (Grants and
@@ -138,6 +138,11 @@ rsDB, err := fapisqlstore.New(sqlDB, fapisqlstore.Postgres, fapisqlstore.Options
 ```
 
 Set `server.Dependencies.PushedRequestLookup` to `asDB.PushedRequestLookup()` for the Authorization Server.
+
+Use the Authorization Server's exact issuer on each FAPIgo handle that
+reads or provisions clients and their keys. FAPIgo migration 0006 leaves
+existing client rows unassigned. Follow the registry cutover before
+enabling issuer binding on an existing database. [Upgrade instructions](../UPGRADING.md#authorization-servers-and-wallets-after-v0950)
 
 A Credential Endpoint running apart from the Authorization Server takes
 its stores from `fapisqlstore.ResourceServer(asDB, rsDB)`: the server's
@@ -222,7 +227,7 @@ go get github.com/idfoundry/oid4vcgo@v0.95.0 github.com/idfoundry/oid4vcgo/sqlst
 
 | sqlstore | Released with | Requires oid4vcgo | Migrations |
 |---|---|---|---|
-| Unreleased | Pending | v0.95.1-0.20261202093003-7881b27c1676 | 0001–0017 |
+| Unreleased | Pending | v0.95.1-0.20261202145908-9f95f3d15190 | 0001–0017 |
 | v0.21.1 | — (a patch) | v0.95.0 | 0001–0016 |
 | v0.21.0 | v0.94.0 | v0.93.1-0.20261130172842-5b5f3819e7fe | 0001–0016 |
 | v0.20.0 | v0.92.0 | v0.82.0 | 0001–0015 |

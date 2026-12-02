@@ -470,7 +470,10 @@ Attestation below the key storage Credo requires and one without the
 a request Credo can only send unsigned, and presentations whose Key
 Binding JWT `nonce` or `aud`, a disclosure, or the issuer's signature
 was changed on the way) are refused, each by the refusing side's own
-error. Three known gaps the run notes, failing if they change: Credo
+error. The HAIP issuer also refuses the native Credo 0.7.4 Client
+Attestation PoP because it omits `iss`. For the issuance and subsequent
+presentation cases the driver adds the client ID before Credo signs its
+PoP. Three known gaps the run notes, failing if they change: Credo
 advertises anonymous pre-authorized code redemption while it requires
 a Wallet Attestation; its holder can't sign with an attested key whose
 JWK has no `kid` (the run's driver looks such keys up by thumbprint);

@@ -110,7 +110,7 @@
 //	sqlDB, err := sql.Open("pgx", dsn)
 //	sealer, err := sealing.AESGCMSealer(key)
 //	issuerDB, err := sqlstore.New(sqlDB, sqlstore.Postgres, sqlstore.Options{Sealer: sealer})
-//	asDB, err := fapisqlstore.New(sqlDB, fapisqlstore.Postgres, fapisqlstore.Options{Sealer: sealer})
+//	asDB, err := fapisqlstore.New(sqlDB, fapisqlstore.Postgres, fapisqlstore.Options{Sealer: sealer, ClientIssuer: asCfg.Issuer})
 //	rsDB, err := fapisqlstore.New(sqlDB, fapisqlstore.Postgres, fapisqlstore.Options{TablePrefix: "fapigo_rs_", Sealer: sealer})
 //	// Migrate (or CheckSchema) each of issuerDB, asDB and rsDB.
 //
@@ -132,6 +132,11 @@
 //		// ...
 //	}
 //	statuses := &statuslist.Allocator{Lists: lists, Store: issuerDB.StatusIndices()}
+//
+// Use the same ClientIssuer on every handle that provisions clients or
+// reads their registrations and keys. FAPIgo migration 0006 leaves existing
+// registrations unassigned. Bind verified rows before enabling ClientIssuer
+// on an existing registry (see the sqlstore README).
 //
 // A Credential Endpoint that runs apart from the Authorization Server
 // can't use the server's Dependencies: it takes its stores from

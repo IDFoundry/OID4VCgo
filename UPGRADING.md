@@ -7,6 +7,37 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Authorization Servers and Wallets after v0.95.0
+
+OID4VCgo now requires FAPIgo v0.89.0. Its SQL module and the passport
+example also require FAPIgo/sqlstore v0.14.0.
+
+- **Wallet Attestations.** The HAIP Authorization Server requires `iss`
+  on both JWTs. Set it to the registered Wallet Provider on the
+  attestation and to the client ID on the proof of possession. Replace
+  issuerless attestations and update PoP signers before rollout. An AS
+  that builds its own HAIP configuration should set
+  `RequireClientAttestationIssuers` and `IgnoreUnregisteredPARScopes`.
+  At PAR, a wallet can request an additional, unregistered scope alongside
+  a registered one. Only permitted scopes reach consent. An explicit
+  scope request with no permitted values still fails.
+- **SQL-backed client registrations.** On a fresh registry, set
+  `fapisqlstore.Options.ClientIssuer` to the Authorization Server's
+  exact issuer on every handle that provisions clients or reads their
+  registrations or keys. For an existing registry, apply FAPIgo migration
+  0006 to each FAPIgo table prefix. It leaves existing client rows
+  unassigned. Pause serving and provisioning, drain older binaries,
+  verify each row against the issuer's independent provisioning inventory,
+  then assign its verified issuer. Restrict writes to the issuer column
+  to provisioning. Start all registry handles with the matching
+  `ClientIssuer` before resuming traffic. Unassigned rows are unavailable
+  to a bound handle. This also applies to existing production databases
+  for `cmd/conformance-issuer`. [FAPIgo SQL deployment guide](https://github.com/IDFoundry/FAPIgo/blob/sqlstore/v0.14.0/sqlstore/README.md#running-it)
+- **Wallet presentation requests.** Request Object fetches and
+  `direct_post.jwt` submissions omit Go's default `User-Agent`.
+  Verifiers that use this header to recognize a wallet must accept its
+  absence.
+
 ## Wallet Provider retirement after v0.95.0
 
 Apply SQL migration 0017 before rolling out the new Wallet Provider.

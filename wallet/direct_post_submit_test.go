@@ -21,6 +21,9 @@ import (
 func verifierReply(t *testing.T, status int, contentType, body string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, sent := r.Header["User-Agent"]; sent {
+			t.Error("wallet sent User-Agent to response_uri")
+		}
 		if r.Method != http.MethodPost || r.PostFormValue("response") != "the-jwe" {
 			http.Error(w, "unexpected request", http.StatusTeapot)
 			return
