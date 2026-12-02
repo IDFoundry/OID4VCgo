@@ -1,5 +1,7 @@
 package oid4vci
 
+import "encoding/json"
+
 // AuthorizationDetailsTypeOpenIDCredential is RFC 9396 §5.1.1's own
 // authorization details type this specification defines for requesting
 // Credential issuance.
@@ -49,4 +51,9 @@ type AuthorizationDetail struct {
 	// Claims is OPTIONAL (§5.1.1): the claims, as claims description
 	// objects (Appendix B.1), the Wallet asks to be issued.
 	Claims []ClaimsDescription `json:"claims,omitempty"`
+
+	// AdditionalFields retains extension members for openid_credential.
+	// For another RFC 9396 type it holds every member except type, without
+	// interpreting members that happen to share names with credential fields.
+	AdditionalFields map[string]json.RawMessage `json:"-"`
 }

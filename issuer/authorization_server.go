@@ -298,21 +298,31 @@ func (iss *Issuer) UndetailedScopes(scopes []string, details []json.RawMessage) 
 // Register it in the Authorization Server's Config.RAR in place of
 // oid4vci.AuthorizationDetailRARDefinition, with the same maxObjects and
 // maxBytesPerObject. cfg is the Config New is given. Only its Issuer,
-// AuthorizationServers and the configurations' scopes are read, when
+// AuthorizationServers and the configurations' IDs and scopes are read, when
 // this is called, so the definition can be built before the
 // Authorization Server the Issuer's Dependencies need.
 func AuthorizationDetailRARDefinition(cfg Config, maxObjects, maxBytesPerObject int) extension.RARDefinition[oid4vci.AuthorizationDetail] {
 	scopes := make(map[string]string, len(cfg.CredentialConfigurationsSupported))
 	for id, cc := range cfg.CredentialConfigurationsSupported {
-		if cc.Scope != "" {
-			scopes[id] = cc.Scope
-		}
+		scopes[id] = cc.Scope
 	}
 	issuerID, listsAuthorizationServers := cfg.Issuer.String(), len(cfg.AuthorizationServers) > 0
 	def := oid4vci.AuthorizationDetailRARDefinition(maxObjects, maxBytesPerObject)
+	validateRequest := def.ValidateRequest
+	def.ValidateRequest = func(d oid4vci.AuthorizationDetail) error {
+		if err := validateRequest(d); err != nil {
+			return err
+		}
+		if detailForIssuer(d, issuerID, listsAuthorizationServers) {
+			if _, ok := scopes[d.CredentialConfigurationID]; !ok {
+				return fmt.Errorf("issuer: unsupported credential_configuration_id %q", d.CredentialConfigurationID)
+			}
+		}
+		return nil
+	}
 	def.ValidateOmission = func(granted oid4vci.AuthorizationDetail, scope []string) error {
 		s, ok := scopes[granted.CredentialConfigurationID]
-		if !ok || !slices.Contains(scope, s) || !detailForIssuer(granted, issuerID, listsAuthorizationServers) {
+		if !ok || s == "" || !slices.Contains(scope, s) || !detailForIssuer(granted, issuerID, listsAuthorizationServers) {
 			return nil
 		}
 		return fmt.Errorf("issuer: the access token keeps scope %q, so it can't leave out the openid_credential object for %q, which governs it (OpenID4VCI 1.0 §5.1.2)", s, granted.CredentialConfigurationID)

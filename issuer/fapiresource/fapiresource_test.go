@@ -119,14 +119,16 @@ func TestVerifyMapsTheToken(t *testing.T) {
 		return v.Verify(r, endpoint)
 	}
 
-	details := `[{"type":"openid_credential","credential_configuration_id":"pid"}]`
+	details := `[{"type":"openid_credential","credential_configuration_id":"pid","dataset":42},{"type":"other","claims":{"label":"custom"}}]`
 	grant, err := verify(certBoundTokens{cert: cert, clientID: "wallet-1", audience: []string{"https://issuer.example.com"}, claims: map[string]json.RawMessage{"authorization_details": json.RawMessage(details)}})
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
 	if grant.Subject != "holder-1" || grant.Authorized.Subject != "holder-1" || grant.Authorized.ClientIdentity != issuer.KnownClientID("wallet-1") ||
-		len(grant.Authorized.Scopes) != 1 || len(grant.Authorized.AuthorizationDetails) != 1 ||
+		len(grant.Authorized.Scopes) != 1 || len(grant.Authorized.AuthorizationDetails) != 2 ||
 		grant.Authorized.AuthorizationDetails[0].CredentialConfigurationID != "pid" ||
+		string(grant.Authorized.AuthorizationDetails[0].AdditionalFields["dataset"]) != "42" ||
+		string(grant.Authorized.AuthorizationDetails[1].AdditionalFields["claims"]) != `{"label":"custom"}` ||
 		!slices.Equal(grant.Authorized.Audience, []string{"https://issuer.example.com"}) {
 		t.Errorf("grant = %+v", grant)
 	}

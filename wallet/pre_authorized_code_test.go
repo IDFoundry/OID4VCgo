@@ -102,7 +102,7 @@ func TestRequestPreAuthorizedCodeToken_ParsesAuthorizationDetails(t *testing.T) 
 	w := newTestWalletWithHTTP(t, func(*http.Request) (*http.Response, error) {
 		return jsonResponse([]byte(`{
 			"access_token":"tok-1","token_type":"DPoP",
-			"authorization_details":[{"type":"openid_credential","credential_configuration_id":"IdentityCredential","credential_identifiers":["CivilEngineeringDegree-2023"]}]
+			"authorization_details":[{"type":"openid_credential","credential_configuration_id":"IdentityCredential","credential_identifiers":["CivilEngineeringDegree-2023"],"dataset":"civil"},{"type":"other","claims":{"profile":"unrelated"}}]
 		}`)), nil
 	})
 
@@ -113,8 +113,9 @@ func TestRequestPreAuthorizedCodeToken_ParsesAuthorizationDetails(t *testing.T) 
 	if err != nil {
 		t.Fatalf("RequestPreAuthorizedCodeToken: %v", err)
 	}
-	if len(result.AuthorizationDetails) != 1 {
-		t.Fatalf("AuthorizationDetails = %v, want 1 entry", result.AuthorizationDetails)
+	if len(result.AuthorizationDetails) != 2 || string(result.AuthorizationDetails[0].AdditionalFields["dataset"]) != `"civil"` ||
+		string(result.AuthorizationDetails[1].AdditionalFields["claims"]) != `{"profile":"unrelated"}` {
+		t.Fatalf("AuthorizationDetails = %v", result.AuthorizationDetails)
 	}
 	ad := result.AuthorizationDetails[0]
 	if ad.CredentialConfigurationID != "IdentityCredential" {

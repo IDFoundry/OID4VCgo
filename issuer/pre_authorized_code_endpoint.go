@@ -792,7 +792,7 @@ func (iss *Issuer) mintAuthorizationDetails(asked []oid4vci.AuthorizationDetail)
 		}
 		details[i] = oid4vci.AuthorizationDetail{
 			Type: oid4vci.AuthorizationDetailsTypeOpenIDCredential, CredentialConfigurationID: configID,
-			CredentialIdentifiers: []string{identifier}, Claims: cloneClaims(a.Claims),
+			CredentialIdentifiers: []string{identifier}, Claims: cloneClaims(a.Claims), AdditionalFields: cloneRawMembers(a.AdditionalFields),
 		}
 		if len(a.Locations) > 0 || len(iss.cfg.AuthorizationServers) > 0 {
 			// §5.1.1: with authorization_servers in the metadata, locations

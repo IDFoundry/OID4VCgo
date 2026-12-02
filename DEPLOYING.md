@@ -189,6 +189,20 @@ controls to the Verifier and Wallet Provider. See the
 
 ## Credential Issuer
 
+Register `issuer.AuthorizationDetailRARDefinition` on a paired FAPIgo
+Authorization Server to check a new request against the credential
+configurations offered at this issuer. A configuration can be requested
+without an OAuth scope. Previously granted objects can still be read if
+the configuration has since been removed. Identify another issuer using
+its RFC 9396 `locations` value.
+
+Carry `AuthorizationDetail.AdditionalFields` and
+`ClaimsDescription.AdditionalFields` through consent and token issuance.
+An application that acts on a profile-specific field must validate and
+authorize its meaning. The default consent and token policies require the
+extension values to be preserved. They also preserve large JSON integers.
+Use each detail's `Type` to select its profile before reading its fields.
+
 - [ ] **Publish Authorization Server metadata.** Serve its `Metadata.WriteJSON`
   response at the RFC 8414 URL. Insert `/.well-known/oauth-authorization-server`
   between the host and the AS identifier's path. Configure

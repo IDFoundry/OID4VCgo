@@ -41,18 +41,17 @@ func TestAuthorizationDetailRARDefinition_RefusesClientCredentialIdentifiers(t *
 		t.Fatalf("ParseRequest with null and index path elements: %v", err)
 	}
 	for name, raw := range map[string]string{
-		"no configuration":     `[{"type":"openid_credential"}]`,
-		"an empty identifier":  `[{"type":"openid_credential","credential_configuration_id":"pid","credential_identifiers":[""]}]`,
-		"an identifier twice":  `[{"type":"openid_credential","credential_configuration_id":"pid","credential_identifiers":["a","a"]}]`,
-		"a member not defined": `[{"type":"openid_credential","credential_configuration_id":"pid","dataset":"x"}]`,
-		"no identifiers":       `[{"type":"openid_credential","credential_configuration_id":"pid","credential_identifiers":[]}]`,
-		"no locations":         `[{"type":"openid_credential","credential_configuration_id":"pid","locations":[]}]`,
-		"an empty location":    `[{"type":"openid_credential","credential_configuration_id":"pid","locations":[""]}]`,
-		"no claims":            `[{"type":"openid_credential","credential_configuration_id":"pid","claims":[]}]`,
-		"an empty path":        `[{"type":"openid_credential","credential_configuration_id":"pid","claims":[{"path":[]}]}]`,
-		"a negative index":     `[{"type":"openid_credential","credential_configuration_id":"pid","claims":[{"path":["a",-1]}]}]`,
-		"a fractional index":   `[{"type":"openid_credential","credential_configuration_id":"pid","claims":[{"path":["a",1.5]}]}]`,
-		"an object in a path":  `[{"type":"openid_credential","credential_configuration_id":"pid","claims":[{"path":[{"a":1}]}]}]`,
+		"no configuration":    `[{"type":"openid_credential"}]`,
+		"an empty identifier": `[{"type":"openid_credential","credential_configuration_id":"pid","credential_identifiers":[""]}]`,
+		"an identifier twice": `[{"type":"openid_credential","credential_configuration_id":"pid","credential_identifiers":["a","a"]}]`,
+		"no identifiers":      `[{"type":"openid_credential","credential_configuration_id":"pid","credential_identifiers":[]}]`,
+		"no locations":        `[{"type":"openid_credential","credential_configuration_id":"pid","locations":[]}]`,
+		"an empty location":   `[{"type":"openid_credential","credential_configuration_id":"pid","locations":[""]}]`,
+		"no claims":           `[{"type":"openid_credential","credential_configuration_id":"pid","claims":[]}]`,
+		"an empty path":       `[{"type":"openid_credential","credential_configuration_id":"pid","claims":[{"path":[]}]}]`,
+		"a negative index":    `[{"type":"openid_credential","credential_configuration_id":"pid","claims":[{"path":["a",-1]}]}]`,
+		"a fractional index":  `[{"type":"openid_credential","credential_configuration_id":"pid","claims":[{"path":["a",1.5]}]}]`,
+		"an object in a path": `[{"type":"openid_credential","credential_configuration_id":"pid","claims":[{"path":[{"a":1}]}]}]`,
 		"a path twice": `[{"type":"openid_credential","credential_configuration_id":"pid",` +
 			`"claims":[{"path":["given_name"]},{"path":["given_name"],"mandatory":true}]}]`,
 	} {
