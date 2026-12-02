@@ -174,7 +174,6 @@ func (iss *Issuer) serveCredential(w http.ResponseWriter, r *http.Request, cfg C
 		done = d
 		return nil
 	}
-	status, encoded, contentType, err := iss.credentialResponse(r.Context(), grant, req, prepare)
 	issued := false
 	release := func() {
 		if done != nil {
@@ -184,6 +183,7 @@ func (iss *Issuer) serveCredential(w http.ResponseWriter, r *http.Request, cfg C
 		}
 	}
 	defer release()
+	status, encoded, contentType, err := iss.credentialResponse(r.Context(), grant, req, prepare)
 	if err != nil {
 		WriteError(w, err)
 		// Released before OnError, so the reservation doesn't wait on it.
