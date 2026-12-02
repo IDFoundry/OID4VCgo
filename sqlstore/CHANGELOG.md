@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.22.0](https://github.com/IDFoundry/OID4VCgo/compare/sqlstore/v0.21.1...sqlstore/v0.22.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** HAIP Authorization Servers require the registered Wallet Provider's iss on each attestation and the client ID on its PoP. Before enabling ClientIssuer on an existing registry, apply FAPIgo SQL migration 0006, drain older processes and assign verified owners to the client rows. Verifiers must accept a missing User-Agent on wallet requests.
+* **sqlstore:** BindRecords requires ReadWithoutSealContext on the migration handle. Use CheckRecords after closing the migration window.
+
+### Features
+
+* **walletprovider:** retire idle registrations and retain revoked credential identifiers ([e14de4a](https://github.com/IDFoundry/OID4VCgo/commit/e14de4a4484e30bf8dfa6bc15701681fe6824a6a))
+
+
+### Bug Fixes
+
+* **deps:** adopt FAPIgo v0.89.0 and sqlstore v0.14.0 ([9f95f3d](https://github.com/IDFoundry/OID4VCgo/commit/9f95f3d15190db6c9215a969660c952a97970435))
+* **sqlstore:** require an explicit tenant binding window ([4179f20](https://github.com/IDFoundry/OID4VCgo/commit/4179f207b45a7b4384dfe0d398024853fa3d7480))
+* **sqlstore:** require the root module that supports instance retirement ([967475e](https://github.com/IDFoundry/OID4VCgo/commit/967475eea16d2fb23c0e554922f2f987159c56a6))
+* **sqlstore:** select the upgraded root for standalone installs ([f8e61b7](https://github.com/IDFoundry/OID4VCgo/commit/f8e61b71c0a67ee5aaa5acad49bf90918c78704f))
+* **walletprovider:** preserve registration refusals across retirement and restore ([7881b27](https://github.com/IDFoundry/OID4VCgo/commit/7881b27c1676176d365db2d8008fc544189f22ff))
+
 ## [0.21.1](https://github.com/IDFoundry/OID4VCgo/compare/sqlstore/v0.21.0...sqlstore/v0.21.1) (2026-12-01)
 
 
