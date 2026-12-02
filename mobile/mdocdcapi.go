@@ -3,9 +3,11 @@ package mobile
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"
+	"github.com/idfoundry/oid4vcgo/internal/mdlage"
 	"github.com/idfoundry/oid4vcgo/walletflow"
 )
 
@@ -38,9 +40,57 @@ type mdocElementJSON struct {
 }
 
 type mdocDocumentJSON struct {
-	DocType     string              `json:"doctype"`
-	Elements    []mdocElementJSON   `json:"elements"`
-	Credentials []credentialSummary `json:"credentials"`
+	DocType         string                                              `json:"doctype"`
+	Elements        []mdocElementJSON                                   `json:"elements"`
+	Credentials     []credentialSummary                                 `json:"credentials"`
+	AgeAttestations map[string]map[string]walletflow.MdocAgeAttestation `json:"age_attestations,omitempty"`
+}
+
+func (d *mdocDocumentJSON) addAgeAttestations(r walletflow.MdocRequest, c walletflow.StoredCredential) {
+	if answers := r.AgeAttestations(c); len(answers) > 0 {
+		if d.AgeAttestations == nil {
+			d.AgeAttestations = make(map[string]map[string]walletflow.MdocAgeAttestation)
+		}
+		d.AgeAttestations[c.ID] = answers
+	}
+}
+
+// MdocAgeAttestations previews a candidate credential's answers to the
+// [namespace, identifier] pairs the platform shows before releasing the
+// underlying request. The actual request and answer are checked again
+// at presentation. The response contains abi and an answers object keyed
+// by requested ISO mDL age identifier.
+func (w *Wallet) MdocAgeAttestations(credentialID, elementsJSON string) (string, error) {
+	pairs, err := mdocElementsJSON(elementsJSON)
+	if err != nil {
+		return "", err
+	}
+	c, err := w.creds.Get(context.Background(), credentialID)
+	if errors.Is(err, walletflow.ErrNotFound) {
+		return "", newError(CodeNotFound, fmt.Errorf("no credential %q", credentialID))
+	}
+	if err != nil {
+		return "", classify(err)
+	}
+	req := walletflow.MdocRequest{DocType: c.DocType}
+	iso := map[string]bool{}
+	for _, p := range pairs {
+		req.Elements = append(req.Elements, walletflow.MdocElement{Namespace: p[0], Identifier: p[1]})
+		if p[0] == mdlage.Namespace {
+			iso[p[1]] = true
+		}
+	}
+	if err := mdlage.CheckRequest(c.DocType, map[string]map[string]bool{mdlage.Namespace: iso}); err != nil {
+		return "", newError(CodeInvalidInput, err)
+	}
+	answers := req.AgeAttestations(c)
+	if answers == nil {
+		answers = map[string]walletflow.MdocAgeAttestation{}
+	}
+	return marshal(struct {
+		result
+		Answers map[string]walletflow.MdocAgeAttestation `json:"answers"`
+	}{result{ABIVersion}, answers})
 }
 
 // Request returns the request, for the holder's consent: {"abi",
@@ -72,6 +122,7 @@ func (p *MdocPresentation) Request() string {
 			d.Elements = append(d.Elements, mdocElementJSON{e.Namespace, e.Identifier, e.Retain})
 		}
 		for _, c := range r.Credentials {
+			d.addAgeAttestations(r, c)
 			s := summaryOf(c)
 			shown, linkable := c.ShownTo("origin:"+p.p.Origin()), p.p.Linkable(c.ID)
 			s.ShownToVerifier, s.LinkableHere = &shown, &linkable

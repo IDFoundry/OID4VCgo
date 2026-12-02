@@ -14,6 +14,7 @@ OpenID4VCI wallet and issuer, against OID4VCgo's.
 |---|---|---|
 | Multipaz reader → OID4VCgo's holder (`walletflow`) | mDL, QR engagement, reader authentication, device signature | Multipaz verifies it; only the requested elements disclosed; the holder recognizes the reader |
 | | The same, deviceMac | Multipaz verifies the MAC |
+| | The reader requests `age_over_19` from an mDL holding signed `age_over_18` and `age_over_21` true | Multipaz verifies the device signature and the disclosure of `age_over_21` alone |
 | | The reader's certificate under a CA the holder doesn't trust | the holder shows the reader as untrusted |
 | Multipaz reader, second edition → OID4VCgo's holder (`walletflow`) | A request for the mDL and a second document, signed only as a whole (`readerAuthAll`), with `deviceRequestInfo`: two use cases, purpose hints (one negative), an extension | Multipaz reads `EXTENDED_REQUEST_SUPPORT` in the holder's engagement (each case checks it); the holder recognizes the reader; its request information is the use cases sent, signed; Multipaz verifies the answer |
 | | The same, with present but empty information | the reader recognized; the information present, empty, signed |

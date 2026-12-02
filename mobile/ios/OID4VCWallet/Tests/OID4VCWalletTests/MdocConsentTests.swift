@@ -30,8 +30,8 @@ final class MdocConsentTests: XCTestCase {
         #"{"namespace":"\#(e.namespace)","identifier":"\#(e.identifier)","retain":\#(e.retain)}"#
     }
 
-    private static func document(_ doctype: String, _ elements: [Element], _ credentials: [String]) -> String {
-        #"{"doctype":"\#(doctype)","elements":[\#(elements.map(element).joined(separator: ","))],"credentials":[\#(credentials.joined(separator: ","))]}"#
+    private static func document(_ doctype: String, _ elements: [Element], _ credentials: [String], ages: String = "{}") -> String {
+        #"{"doctype":"\#(doctype)","elements":[\#(elements.map(element).joined(separator: ","))],"credentials":[\#(credentials.joined(separator: ","))],"age_attestations":\#(ages)}"#
     }
 
     /// A released request, as `MdocPresentation.request` decodes it.
@@ -70,6 +70,26 @@ final class MdocConsentTests: XCTestCase {
     func testRefusesNothingShown() throws {
         let request = try Self.request([Self.photoIDRequest])
         assertChanged(.nothingShown) { try request.answers(for: [], readerCertificate: nil) }
+    }
+
+    func testRechecksTheSignedAgeValueShownForTheChosenCredential() throws {
+        let asked = Element(namespace: "org.iso.18013.5.1", identifier: "age_over_19", retain: true)
+        let mdl = Self.credential("mdl", doctype: Self.mDL)
+        for (identifier, value) in [("age_over_21", true), ("age_over_18", false)] {
+            let ages = #"{"mdl":{"age_over_19":{"identifier":"\#(identifier)","value":\#(value)}}}"#
+            let request = try Self.request([Self.document(Self.mDL, [asked], [mdl], ages: ages)])
+            let shown = Shown(doctype: Self.mDL, elements: [asked], credentialID: "mdl", toldLinkable: false,
+                              ageAttestations: ["age_over_19": .init(identifier: identifier, value: value)])
+            let answers = try request.answers(for: [shown], readerCertificate: nil)
+            XCTAssertEqual(answers.first?.elements, [Element(namespace: asked.namespace, identifier: identifier, retain: true)])
+            let changed = Shown(doctype: Self.mDL, elements: [asked], credentialID: "mdl", toldLinkable: false,
+                                ageAttestations: ["age_over_19": .init(identifier: identifier, value: !value)])
+            assertChanged(.credential(doctype: Self.mDL)) { try request.answers(for: [changed], readerCertificate: nil) }
+        }
+        let noAge = try Self.request([Self.document(Self.mDL, [asked], [mdl], ages: #"{"mdl":{"age_over_19":{}}}"#)])
+        let shown = Shown(doctype: Self.mDL, elements: [asked], credentialID: "mdl", toldLinkable: false,
+                          ageAttestations: ["age_over_19": .init(identifier: nil, value: nil)])
+        assertChanged(.document(doctype: Self.mDL)) { try noAge.answers(for: [shown], readerCertificate: nil) }
     }
 
     func testRefusesARequestThatAsksForAnotherElement() throws {

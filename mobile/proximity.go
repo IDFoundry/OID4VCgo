@@ -363,6 +363,7 @@ func (p *ProximityPresentation) Request() string {
 			d.Elements = append(d.Elements, mdocElementJSON{e.Namespace, e.Identifier, e.Retain})
 		}
 		for _, c := range req.Credentials {
+			d.addAgeAttestations(req, c)
 			s := summaryOf(c)
 			shown, linkable := p.p.ShownTo(c.ID), p.p.Linkable(c.ID)
 			s.ShownToVerifier, s.LinkableHere = &shown, &linkable

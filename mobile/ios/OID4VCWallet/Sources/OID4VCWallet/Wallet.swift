@@ -1129,6 +1129,16 @@ public final class Wallet: @unchecked Sendable {
         return try decode(All.self, json).credentials
     }
 
+    /// The signed ages this credential can show for the platform's questions
+    /// before it releases a raw Annex C request. Keys are requested identifiers.
+    public func mdocAgeAttestations(credentialID: String, elements: [MdocPresentation.Element]) async throws -> [String: MdocPresentation.AgeAttestation] {
+        struct Preview: Decodable { let answers: [String: MdocPresentation.AgeAttestation] }
+        let pairs = String(decoding: try JSONEncoder().encode(elements.map { [$0.namespace, $0.identifier] }), as: UTF8.self)
+        let wallet = handle
+        let json = try await OID4VC.offMain { try OID4VC.call { wallet.mdocAgeAttestations(credentialID, elementsJSON: pairs, error: $0) } }
+        return try decode(Preview.self, json).answers
+    }
+
     /// Parses an `org-iso-mdoc` request — an mdoc asked for over the
     /// Digital Credentials API, as iOS hands one to a document provider
     /// extension — and finds the held mdocs that can answer it.
@@ -1563,11 +1573,26 @@ public final class MdocPresentation: @unchecked Sendable {
         /// org-iso-mdoc request. Nothing in it is enforced: an answer still discloses only
         /// `elements`.
         public let requestInfo: ProximityPresentation.DocumentRequestInfo?
+        /// Signed age answers by credential ID and requested age identifier.
+        public let ageAttestations: [String: [String: AgeAttestation]]?
+
+        /// Returns the actual element the holder may consent to for a question.
+        public func disclosure(for element: Element, credentialID: String) -> Element? {
+            guard element.namespace == "org.iso.18013.5.1", let age = ageAttestations?[credentialID]?[element.identifier] else { return element }
+            return age.identifier.map { Element(namespace: element.namespace, identifier: $0, retain: element.retain) }
+        }
 
         enum CodingKeys: String, CodingKey {
             case doctype, elements, credentials
             case requestInfo = "request_info"
+            case ageAttestations = "age_attestations"
         }
+    }
+
+    /// A question with no qualifying issuer statement has neither field.
+    public struct AgeAttestation: Decodable, Sendable, Hashable {
+        public let identifier: String?
+        public let value: Bool?
     }
 
     /// One requested element.

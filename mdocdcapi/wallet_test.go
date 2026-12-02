@@ -117,6 +117,31 @@ func TestWalletRoundTrip(t *testing.T) {
 	}
 }
 
+func TestAgeAttestationConsentAndVerification(t *testing.T) {
+	h := newWalletHarness(t, map[string]map[string]bool{isoNS: {"age_over_20": true, "age_over_28": false}})
+	h.f = testmdoc.IssueWith(t, func(c *mdoc.Claims) {
+		c.NameSpaces[isoNS] = map[string]any{"age_over_21": true, "age_over_23": true, "age_over_25": false}
+	})
+	in, err := ParseRequest(h.data, testOrigin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.Respond(0, h.f.IssuerSigned, h.f.DeviceKey, [][2]string{{isoNS, "age_over_23"}}); err == nil {
+		t.Fatal("holder selected a more revealing true attestation than needed")
+	}
+	data, err := in.Respond(0, h.f.IssuerSigned, h.f.DeviceKey, [][2]string{{isoNS, "age_over_21"}, {isoNS, "age_over_25"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := verify(t, h.harness, base64.RawURLEncoding.EncodeToString(data), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Missing) != 0 || len(got.NameSpaces[isoNS]) != 2 || got.NameSpaces[isoNS]["age_over_21"] != true || got.NameSpaces[isoNS]["age_over_25"] != false {
+		t.Fatalf("verified namespaces %v, missing %v", got.NameSpaces, got.Missing)
+	}
+}
+
 // A request parsed for another origin than the one it was made for has
 // another session transcript: the reader's signature doesn't verify,
 // and the answer doesn't decrypt at the reader.

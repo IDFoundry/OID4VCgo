@@ -387,7 +387,7 @@ func (p *peer) holderMessage(ctx context.Context, req request) (reply, error) {
 		return rep, nil
 	}
 	r := p.holder.Requests()[0]
-	presented, err := p.holder.Respond(ctx, 0, p.mdlID, pairs(r.Elements))
+	presented, err := p.holder.Respond(ctx, 0, p.mdlID, pairs(r, p.mdlID))
 	if err != nil {
 		return rep, err
 	}
@@ -454,7 +454,7 @@ func (p *peer) dcapiAnswer(ctx context.Context, req request) (reply, error) {
 		rep.Reader = c.Subject.CommonName
 	}
 	r := pres.Requests()[0]
-	presented, err := pres.Respond(ctx, 0, p.mdlID, pairs(r.Elements))
+	presented, err := pres.Respond(ctx, 0, p.mdlID, pairs(r, p.mdlID))
 	if err != nil {
 		return rep, err
 	}
@@ -505,10 +505,24 @@ func (p *peer) dcapiVerify(ctx context.Context, req request) (reply, error) {
 }
 
 // pairs are elements as [namespace, identifier] pairs.
-func pairs(elements []walletflow.MdocElement) [][2]string {
-	out := make([][2]string, 0, len(elements))
-	for _, e := range elements {
-		out = append(out, [2]string{e.Namespace, e.Identifier})
+func pairs(request walletflow.MdocRequest, credentialID string) [][2]string {
+	var ages map[string]walletflow.MdocAgeAttestation
+	for _, c := range request.Credentials {
+		if c.ID == credentialID {
+			ages = request.AgeAttestations(c)
+			break
+		}
+	}
+	out := make([][2]string, 0, len(request.Elements))
+	for _, e := range request.Elements {
+		id := e.Identifier
+		if a, ok := ages[id]; e.Namespace == nameSpace && ok {
+			if a.Identifier == "" {
+				continue
+			}
+			id = a.Identifier
+		}
+		out = append(out, [2]string{e.Namespace, id})
 	}
 	return out
 }

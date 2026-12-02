@@ -178,6 +178,37 @@ func TestRoundTripAgeOver18(t *testing.T) {
 	}
 }
 
+func TestNearestAgeInDeviceRetrieval(t *testing.T) {
+	fx := issueFixture(t, mDL)
+	for _, tc := range []struct {
+		question, answer string
+		value            bool
+	}{
+		{"age_over_16", "age_over_18", true}, {"age_over_25", "age_over_21", false},
+	} {
+		f := establish(t, mDL, map[string][]string{mDLNS: {tc.question}})
+		selected := [][2]string{{mDLNS, tc.answer}}
+		raw, err := BuildDeviceResponse(f.req, fx.issuerSigned, fx.deviceKey, f.holder.SessionTranscriptBytes(), selected)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := f.holder.Encrypt(raw, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := f.reader.Verify(t.Context(), data, fx.roots, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Claims[mDLNS]) != 1 || got.Claims[mDLNS][tc.answer] != tc.value {
+			t.Errorf("%s: disclosed %v", tc.question, got.Claims)
+		}
+	}
+	if _, err := encodeDeviceRequest(mDL, map[string][]string{mDLNS: {"age_over_16", "age_over_18", "age_over_21"}}, nil); err == nil {
+		t.Fatal("accepted three mDL age questions")
+	}
+}
+
 // A holder offering both modes gives each its own UUID, and the reader
 // selects central client mode (§8.3.3.1.1.1); one mode, the other is
 // empty.

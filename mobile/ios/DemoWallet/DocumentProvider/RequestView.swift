@@ -15,6 +15,7 @@ struct RequestView: View {
     @State private var held: [CredentialSummary] = []
     /// The credential chosen for each shown document, by `Asked.id`.
     @State private var chosen: [Int: String] = [:]
+    @State private var ages: [Int: [String: [String: MdocPresentation.AgeAttestation]]] = [:]
     /// The shown documents the holder has left out, by `Asked.id`.
     @State private var leftOut: Set<Int> = []
     @State private var problem: String?
@@ -54,7 +55,15 @@ struct RequestView: View {
 
     /// The documents the holder would share: answerable, not left out,
     /// with a credential chosen.
-    private var toShare: [Asked] { answerable.filter { !leftOut.contains($0.id) && chosen[$0.id] != nil } }
+    private var toShare: [Asked] {
+        answerable.filter { a in
+            guard !leftOut.contains(a.id), let id = chosen[a.id], let preview = ages[a.id]?[id] else { return false }
+            return a.elements.contains { element in
+                guard element.namespace == "org.iso.18013.5.1", let age = preview[element.identifier] else { return true }
+                return age.identifier != nil
+            }
+        }
+    }
 
     private func candidates(_ a: Asked) -> [CredentialSummary] { held.filter { $0.doctype == a.doctype } }
 
@@ -141,7 +150,15 @@ struct RequestView: View {
             }
             ForEach(a.elements, id: \.self) { e in
                 HStack {
-                    Text(e.identifier.replacingOccurrences(of: "_", with: " ").capitalized)
+                    VStack(alignment: .leading) {
+                        Text(e.identifier.replacingOccurrences(of: "_", with: " ").capitalized)
+                        if e.namespace == "org.iso.18013.5.1", let id = chosen[a.id],
+                           let age = ages[a.id]?[id]?[e.identifier] {
+                            if let actual = age.identifier, let value = age.value {
+                                Text("Shares \(actual.replacingOccurrences(of: "_", with: " ")): \(value ? "yes" : "no")").font(.caption)
+                            } else { Text("No signed age answers this question").font(.caption) }
+                        }
+                    }
                     Spacer()
                     if e.retain { Text("kept").font(.caption).foregroundStyle(.secondary) }
                 }
@@ -186,7 +203,16 @@ struct RequestView: View {
         do {
             // Each with whether presenting it to this origin would be
             // linkable, for the holder to see before agreeing.
-            held = try await wallet().mdocCandidates(origin: origin).filter(Self.presentable)
+            let w = try wallet()
+            let heldCandidates = try await w.mdocCandidates(origin: origin).filter(Self.presentable)
+            var previews: [Int: [String: [String: MdocPresentation.AgeAttestation]]] = [:]
+            for a in asked where a.doctype == "org.iso.18013.5.1.mDL" {
+                for c in heldCandidates where c.doctype == a.doctype {
+                    previews[a.id, default: [:]][c.id] = try await w.mdocAgeAttestations(credentialID: c.id, elements: a.elements)
+                }
+            }
+            ages = previews
+            held = heldCandidates
             for a in answerable {
                 let options = candidates(a)
                 chosen[a.id] = (options.first { $0.linkableHere != true } ?? options.first)?.id
@@ -213,7 +239,8 @@ struct RequestView: View {
         let agreed = toShare.compactMap { a -> MdocPresentation.Shown? in
             guard let id = chosen[a.id] else { return nil }
             return MdocPresentation.Shown(doctype: a.doctype, elements: a.elements, credentialID: id,
-                                          toldLinkable: chosenCredential(a)?.linkableHere == true)
+                                          toldLinkable: chosenCredential(a)?.linkableHere == true,
+                                          ageAttestations: ages[a.id]?[id])
         }
         guard !agreed.isEmpty else { return }
         let reader = claimedReader

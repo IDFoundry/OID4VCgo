@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/idfoundry/oid4vcgo/internal/identifier"
+	"github.com/idfoundry/oid4vcgo/internal/mdlage"
 	"github.com/idfoundry/oid4vcgo/internal/mdocresponse"
 	"slices"
 	"sort"
@@ -235,6 +236,9 @@ func parseItemsRequest(itemsRequestBytes cbor.RawMessage) (RequestedDocument, er
 	}
 	if items.DocType == "" || len(items.NameSpaces) == 0 {
 		return RequestedDocument{}, errors.New("ItemsRequest needs a docType and at least one namespace")
+	}
+	if err := mdlage.CheckRequest(items.DocType, items.NameSpaces); err != nil {
+		return RequestedDocument{}, err
 	}
 	if err := identifier.Check(items.DocType); err != nil {
 		return RequestedDocument{}, fmt.Errorf("docType: %w", err)
@@ -471,7 +475,7 @@ func (in Incoming) checkAnswer(answers []Answer, i int) (mdoc.IssuerSigned, erro
 			return mdoc.IssuerSigned{}, fmt.Errorf("mdocdcapi: document request %d answered twice", a.Document)
 		}
 	}
-	if err := checkConsented(in.Documents[a.Document], a.Elements); err != nil {
+	if err := checkConsented(in.Documents[a.Document], a.IssuerSigned, a.Elements); err != nil {
 		return mdoc.IssuerSigned{}, err
 	}
 	if held, err := mdocresponse.UnverifiedDocType(a.IssuerSigned, MaxResponseBytes); err != nil {
@@ -512,13 +516,14 @@ func (in Incoming) signDocument(ctx context.Context, a Answer, selected mdoc.Iss
 
 // checkConsented refuses an empty disclosure, and any element doc
 // didn't request.
-func checkConsented(doc RequestedDocument, elements [][2]string) error {
+func checkConsented(doc RequestedDocument, signed mdoc.IssuerSigned, elements [][2]string) error {
 	if len(elements) == 0 {
 		return errors.New("mdocdcapi: no element to disclose")
 	}
 	var extra []string
+	age := mdlage.Resolve(doc.DocType, doc.Elements[mdlage.Namespace], mdlage.SignedValues(signed))
 	for _, e := range elements {
-		if !doc.Requested(e[0], e[1]) {
+		if !age.Allows(e[0], e[1], doc.Requested(e[0], e[1])) {
 			extra = append(extra, e[0]+"/"+e[1])
 		}
 	}

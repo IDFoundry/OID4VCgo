@@ -403,6 +403,7 @@ private struct ConsentView: View {
     private var answers: [MdocPresentation.Answer] {
         answerable.compactMap { a in
             let chosen = a.document.elements.filter { !unchosen.contains(key(a.index, $0)) }
+                .compactMap { a.document.disclosure(for: $0, credentialID: a.credential.id) }
             return chosen.isEmpty ? nil : MdocPresentation.Answer(document: a.index, credentialID: a.credential.id, elements: chosen)
         }
     }
@@ -417,14 +418,21 @@ private struct ConsentView: View {
                 Section("It asks for, from \(a.credential.display?.name ?? a.document.doctype)") {
                     ForEach(a.document.elements, id: \.self) { e in
                         let k = key(a.index, e)
+                        let age = e.namespace == "org.iso.18013.5.1" ? a.document.ageAttestations?[a.credential.id]?[e.identifier] : nil
                         Toggle(isOn: Binding(get: { !unchosen.contains(k) },
                                              set: { if $0 { unchosen.remove(k) } else { unchosen.insert(k) } })) {
                             VStack(alignment: .leading) {
                                 Text(elementLabel(e.identifier))
+                                if let age {
+                                    if let id = age.identifier, let value = age.value {
+                                        Text("Shares \(elementLabel(id)): \(value ? "yes" : "no")").font(.caption)
+                                    } else { Text("No signed age answers this question").font(.caption) }
+                                }
                                 if e.retain { Text("The reader says it will keep this").font(.caption).foregroundStyle(.orange) }
                             }
                         }
                         .accessibilityIdentifier("in-person-element")
+                        .disabled(a.document.disclosure(for: e, credentialID: a.credential.id) == nil)
                     }
                 }
             }

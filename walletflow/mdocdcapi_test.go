@@ -69,6 +69,29 @@ func mdocWallet(t *testing.T, f fixture, readerRoots *x509.CertPool, policy wall
 
 func familyName() [][2]string { return [][2]string{{walletflowtest.NameSpace, "family_name"}} }
 
+func TestMdocAgePreviewForEachCredential(t *testing.T) {
+	const ns, dt = "org.iso.18013.5.1", "org.iso.18013.5.1.mDL"
+	r := walletflow.MdocRequest{DocType: dt, Elements: []walletflow.MdocElement{
+		{Namespace: ns, Identifier: "age_over_19"}, {Namespace: ns, Identifier: "family_name"},
+	}}
+	for _, tc := range []struct {
+		signed map[string]any
+		id     string
+		value  bool
+	}{
+		{map[string]any{"age_over_18": true, "age_over_21": true}, "age_over_21", true},
+		{map[string]any{"age_over_18": false, "age_over_21": false}, "age_over_18", false},
+		{map[string]any{"age_over_18": true, "age_over_21": false}, "", false},
+	} {
+		c := walletflow.StoredCredential{DocType: dt, Claims: map[string]any{ns: tc.signed}}
+		preview := r.AgeAttestations(c)
+		got := preview["age_over_19"]
+		if len(preview) != 1 || got.Identifier != tc.id || (got.Value == nil) != (tc.id == "") || got.Value != nil && *got.Value != tc.value {
+			t.Errorf("signed %v, got %+v", tc.signed, got)
+		}
+	}
+}
+
 func TestMdocPresentation(t *testing.T) {
 	f := newFixture(t, walletflowtest.Options{})
 	reader := newMdocReader(t)

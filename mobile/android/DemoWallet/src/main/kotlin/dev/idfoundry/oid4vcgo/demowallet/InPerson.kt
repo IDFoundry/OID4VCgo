@@ -325,10 +325,18 @@ private fun InPersonConsent(model: WalletModel, request: ProximityPresentation.R
             }
             items(document.elements, key = { "$i/" + it.namespace + "/" + it.identifier }) { e ->
                 val key = choiceKey(i, e)
-                Row(Modifier.fillMaxWidth().clickable { chosen[key] = !(chosen[key] ?: false) }.testTag("in-person-element"), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(chosen[key] ?: false, { chosen[key] = it })
+                val available = document.disclosure(e, credential.id) != null
+                val age = if (e.namespace == "org.iso.18013.5.1") document.ageAttestations[credential.id]?.get(e.identifier) else null
+                Row(Modifier.fillMaxWidth().clickable(enabled = available) { chosen[key] = !(chosen[key] ?: false) }.testTag("in-person-element"), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(available && chosen[key] == true, { chosen[key] = it }, enabled = available)
                     Column(Modifier.weight(1f)) {
                         Text(elementLabel(e.identifier))
+                        if (age != null) {
+                            val actual = age.identifier
+                            val text = if (actual != null) "Shares " + elementLabel(actual) + ": " + (if (age.value == true) "yes" else "no")
+                                else "No signed age answers this question"
+                            Text(text, style = MaterialTheme.typography.bodySmall)
+                        }
                         if (e.retain) Text("The reader says it will keep this", style = MaterialTheme.typography.bodySmall, color = Color(0xFFE65100))
                     }
                 }
@@ -345,7 +353,8 @@ private fun InPersonConsent(model: WalletModel, request: ProximityPresentation.R
         item {
             // A document goes in the response when any of its elements is ticked.
             val answers = answerable.mapNotNull { (i, d, c) ->
-                d.elements.filter { chosen[choiceKey(i, it)] == true }.takeIf { it.isNotEmpty() }?.let { MdocPresentation.Answer(i, c.id, it) }
+                d.elements.filter { chosen[choiceKey(i, it)] == true }.mapNotNull { d.disclosure(it, c.id) }
+                    .distinct().takeIf { it.isNotEmpty() }?.let { MdocPresentation.Answer(i, c.id, it) }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton({ model.declineInPerson() }, Modifier.weight(1f).testTag("in-person-decline")) { Text("Decline") }

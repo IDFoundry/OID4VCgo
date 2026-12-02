@@ -15,6 +15,7 @@ import (
 
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"
 	"github.com/idfoundry/oid4vcgo/dcql"
+	"github.com/idfoundry/oid4vcgo/internal/mdlage"
 	"github.com/idfoundry/oid4vcgo/internal/strictjson"
 	"github.com/idfoundry/oid4vcgo/internal/weborigin"
 	"github.com/idfoundry/oid4vcgo/oid4vpmdoc"
@@ -361,7 +362,7 @@ func (t *Transactions) verifyMdocDCAPI(ctx context.Context, tx Transaction, data
 	vc.CredentialQueryID = cq
 	// What was withheld is read from the claims, not taken from the
 	// protocol.
-	vc.Withheld = withheldElements(vc.Claims, elements)
+	vc.Withheld = withheldElements(docType, vc.Claims, elements)
 	if vc.Withheld != nil && !tx.MdocAllowWithheld {
 		return VerifyResponseResult{}, newError(ReasonNotAnswered, "the org-iso-mdoc response withholds requested data elements", errors.New(describeWithheld(vc.Withheld)))
 	}
@@ -371,13 +372,17 @@ func (t *Transactions) verifyMdocDCAPI(ctx context.Context, tx Transaction, data
 // withheldElements are the elements of requested that claims, a
 // verified document's namespaces, doesn't have, by namespace, each
 // sorted; nil when it has them all.
-func withheldElements(claims map[string]any, requested map[string]map[string]bool) map[string][]string {
+func withheldElements(docType string, claims map[string]any, requested map[string]map[string]bool) map[string][]string {
 	var out map[string][]string
+	values, _ := claims[mdlage.Namespace].(map[string]any)
+	age := mdlage.Resolve(docType, requested[mdlage.Namespace], values)
 	for ns, elements := range requested {
 		disclosed, _ := claims[ns].(map[string]any)
 		for el := range elements {
-			if _, ok := disclosed[el]; ok {
-				continue
+			if id := age.Identifier(ns, el); id != "" {
+				if _, ok := disclosed[id]; ok {
+					continue
+				}
 			}
 			if out == nil {
 				out = map[string][]string{}

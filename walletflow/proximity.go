@@ -532,22 +532,11 @@ func (p *ProximityPresentation) checkSelection(request int, credentialID string,
 	if request < 0 || request >= len(p.requests) {
 		return fmt.Errorf("walletflow: %w: no document request %d", ErrInvalidSelection, request)
 	}
-	if c, ok := p.byID[credentialID]; !ok || c.DocType != p.requests[request].DocType {
+	c, ok := p.byID[credentialID]
+	if !ok || c.DocType != p.requests[request].DocType {
 		return fmt.Errorf("walletflow: %w: credential %q doesn't answer document request %d", ErrInvalidSelection, credentialID, request)
 	}
-	if len(elements) == 0 {
-		return fmt.Errorf("walletflow: %w: no element to disclose", ErrInvalidSelection)
-	}
-	for _, e := range elements {
-		requested := false
-		for _, r := range p.reqs[request].Elements {
-			requested = requested || r == e
-		}
-		if !requested {
-			return fmt.Errorf("walletflow: %w: %s/%s wasn't requested", ErrInvalidSelection, e[0], e[1])
-		}
-	}
-	return nil
+	return p.requests[request].checkDisclosure(c, elements)
 }
 
 // respond builds the encrypted DeviceResponse answering answers with

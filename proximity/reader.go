@@ -18,6 +18,7 @@ import (
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"
 	"github.com/idfoundry/oid4vcgo/internal/certchain"
 	"github.com/idfoundry/oid4vcgo/internal/cose"
+	"github.com/idfoundry/oid4vcgo/internal/mdlage"
 	"github.com/idfoundry/oid4vcgo/internal/readerauth"
 	"github.com/idfoundry/oid4vcgo/verifier"
 )
@@ -841,10 +842,11 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 		return Verified{}, fmt.Errorf("proximity: %w", err)
 	}
 
-	if extra := req.requested.unrequested(verified.NameSpaces); len(extra) > 0 {
+	age := mdlage.Resolve(req.docType, req.requested[mdlage.Namespace], verified.NameSpaces[mdlage.Namespace])
+	if extra := req.requested.unrequested(verified.NameSpaces, age); len(extra) > 0 {
 		return Verified{}, fmt.Errorf("proximity: response carries unrequested elements %v", extra)
 	}
-	if extra := req.requested.unrequested(doc.deviceSigned.NameSpaces); len(extra) > 0 {
+	if extra := req.requested.unrequested(doc.deviceSigned.NameSpaces, nil); len(extra) > 0 {
 		return Verified{}, fmt.Errorf("proximity: response carries unrequested device-signed elements %v", extra)
 	}
 

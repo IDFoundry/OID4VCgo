@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"
+	"github.com/idfoundry/oid4vcgo/internal/mdlage"
 	"github.com/idfoundry/oid4vcgo/mdocdcapi"
 	"github.com/idfoundry/oid4vcgo/proximity"
 )
@@ -41,6 +42,78 @@ type MdocElement struct {
 	Namespace, Identifier string
 	// Retain is whether the reader says it will keep the value.
 	Retain bool
+}
+
+// MdocAgeAttestation is the actual issuer-signed statement a holder can
+// show for an mDL age question. When no statement answers it, both fields
+// are empty. A response names Identifier explicitly in the holder's consent.
+type MdocAgeAttestation struct {
+	Identifier string `json:"identifier,omitempty"`
+	Value      *bool  `json:"value,omitempty"`
+}
+
+// AgeAttestations returns the signed answer to each requested age threshold
+// for c. Each map key is the reader's original age identifier in the ISO
+// mDL namespace. Ordinary data elements use their requested identifier.
+func (r MdocRequest) AgeAttestations(c StoredCredential) map[string]MdocAgeAttestation {
+	answers, values := r.ageAnswers(c)
+	if len(answers) == 0 {
+		return nil
+	}
+	out := make(map[string]MdocAgeAttestation, len(answers))
+	for request, id := range answers {
+		attestation := MdocAgeAttestation{Identifier: id}
+		if id != "" {
+			value := values[id].(bool)
+			attestation.Value = &value
+		}
+		out[request] = attestation
+	}
+	return out
+}
+
+func (r MdocRequest) ageAnswers(c StoredCredential) (mdlage.Answers, map[string]any) {
+	if r.DocType != mdlage.DocType || c.DocType != r.DocType {
+		return nil, nil
+	}
+	requested := map[string]bool{}
+	for _, el := range r.Elements {
+		if el.Namespace == mdlage.Namespace && mdlage.IsIdentifier(el.Identifier) {
+			requested[el.Identifier] = el.Retain
+		}
+	}
+	if len(requested) == 0 {
+		return nil, nil
+	}
+	var values map[string]any
+	if c.Credential != "" {
+		// The signed copy is authoritative even if an imported store's
+		// display claims have changed since it was issued.
+		if raw, err := base64.RawURLEncoding.DecodeString(c.Credential); err == nil {
+			if signed, err := mdoc.UnmarshalIssuerSigned(raw); err == nil {
+				values = mdlage.SignedValues(signed)
+			}
+		}
+	} else {
+		values, _ = c.Claims[mdlage.Namespace].(map[string]any)
+	}
+	return mdlage.Resolve(r.DocType, requested, values), values
+}
+
+func (r MdocRequest) checkDisclosure(c StoredCredential, elements [][2]string) error {
+	if len(elements) == 0 {
+		return fmt.Errorf("walletflow: %w: no element to disclose", ErrInvalidSelection)
+	}
+	age, _ := r.ageAnswers(c)
+	for _, pair := range elements {
+		asked := slices.ContainsFunc(r.Elements, func(e MdocElement) bool {
+			return e.Namespace == pair[0] && e.Identifier == pair[1]
+		})
+		if !age.Allows(pair[0], pair[1], asked) {
+			return fmt.Errorf("walletflow: %w: %s/%s wasn't requested", ErrInvalidSelection, pair[0], pair[1])
+		}
+	}
+	return nil
 }
 
 // MdocPresentation answers one org-iso-mdoc request: an mdoc asked for
@@ -319,18 +392,11 @@ func (p *MdocPresentation) checkSelection(request int, credentialID string, elem
 	if request < 0 || request >= len(p.requests) {
 		return fmt.Errorf("walletflow: %w: no document request %d", ErrInvalidSelection, request)
 	}
-	if c, ok := p.byID[credentialID]; !ok || c.DocType != p.requests[request].DocType {
+	c, ok := p.byID[credentialID]
+	if !ok || c.DocType != p.requests[request].DocType {
 		return fmt.Errorf("walletflow: %w: credential %q doesn't answer document request %d", ErrInvalidSelection, credentialID, request)
 	}
-	if len(elements) == 0 {
-		return fmt.Errorf("walletflow: %w: no element to disclose", ErrInvalidSelection)
-	}
-	for _, e := range elements {
-		if !p.in.Documents[request].Requested(e[0], e[1]) {
-			return fmt.Errorf("walletflow: %w: %s/%s wasn't requested", ErrInvalidSelection, e[0], e[1])
-		}
-	}
-	return nil
+	return p.requests[request].checkDisclosure(c, elements)
 }
 
 // respond builds the EncryptedResponse answering answers with the

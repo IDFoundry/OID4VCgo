@@ -97,6 +97,14 @@ class Cases(
                 }
             }
         }
+        check("mDL age over 19 answered by its signed age over 21") {
+            val r = mpzReader(false, pki.reader, mapOf("age_over_19" to false))
+            r.problem ?: when {
+                !r.issuerTrusted -> "the issuer's chain is untrusted"
+                r.disclosed != setOf("age_over_21") -> "disclosed ${r.disclosed}"
+                else -> null
+            }
+        }
         check("control: a reader under a CA the holder doesn't trust is shown as untrusted") {
             val untrusted = mpzReader(false, pki.otherReader)
             if (untrusted.holderSaw == "untrusted") null else "the holder took it as ${untrusted.holderSaw} (${untrusted.problem})"
@@ -181,7 +189,11 @@ class Cases(
      * OID4VCgo's holder for [REQUESTED] by QR engagement, and verifies
      * the answer.
      */
-    private suspend fun mpzReader(mac: Boolean, readerKey: AsymmetricKey.X509Certified): MpzResult {
+    private suspend fun mpzReader(
+        mac: Boolean,
+        readerKey: AsymmetricKey.X509Certified,
+        requested: Map<String, Boolean> = REQUESTED,
+    ): MpzResult {
         val start = peer.call("holder_start", "mac" to mac)
         start.error?.let { return MpzResult(problem = "holder_start: $it") }
         val engagement = start.string("qr")!!.removePrefix("mdoc:").fromBase64Url()
@@ -192,7 +204,7 @@ class Cases(
         val request = buildDeviceRequest(transcript) {
             addDocRequest(
                 docType = DOC_TYPE,
-                nameSpaces = mapOf(NAMESPACE to REQUESTED),
+                nameSpaces = mapOf(NAMESPACE to requested),
                 docRequestInfo = null,
                 readerKey = readerKey,
             )
