@@ -7,6 +7,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
@@ -144,6 +145,18 @@ func TestProductionSetup_IssuesForKeyAttestedJWTProof(t *testing.T) {
 	}
 	now := time.Now()
 	client, cfg, attesterKey, clientKey := setupFullFlowTestWithConfig(t, productionTestConfig(t, kaCAPEM), "production-client", "production-subject")
+	db, err := sql.Open("sqlite", cfg.Production.DatabasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	var registeredIssuer string
+	if err := db.QueryRowContext(t.Context(), "SELECT issuer FROM fapigo_clients WHERE client_id = ?", cfg.Client.ID).Scan(&registeredIssuer); err != nil {
+		t.Fatal(err)
+	}
+	if registeredIssuer != cfg.Issuer {
+		t.Fatalf("registered issuer = %q, want %q", registeredIssuer, cfg.Issuer)
+	}
 
 	md := getJSON(t, client, cfg.Issuer+"/.well-known/openid-credential-issuer")
 	configs, _ := md["credential_configurations_supported"].(map[string]any)

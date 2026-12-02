@@ -86,7 +86,10 @@ AGENTS.md's "Relationship to FAPIgo". Since FAPIgo v0.66.0,
 `server.X5CAttesterChain` refuses a Wallet Attestation whose `x5c`
 carries the trust anchor (HAIP 1.0) or whose signer certificate was
 issued for another role, and production holds a Client Attestation
-PoP's age to 5 minutes.
+PoP's age to 5 minutes. With FAPIgo v0.89.0,
+`haip.RecommendedAuthorizationServerConfig` enforces draft-07 §§5.1–5.2.
+The attestation's `iss` must name the registered Wallet Provider and its
+PoP's `iss` must name the client.
 
 ## Status
 
@@ -151,13 +154,6 @@ asks of a reader, deliberately or not yet. None lets a credential,
 presentation or client authentication through that fails a signature or
 trust check.
 
-- **Client Attestation PoP without `iss`.** The pinned
-  attestation-based-client-auth draft-07 §5.2 makes the PoP JWT's `iss`
-  required. FAPIgo's `server`, which verifies Wallet Attestations for
-  this library's Authorization Server, accepts a PoP without one,
-  checking `aud`, `jti`, `iat` and the signature by the attested key as
-  usual; a PoP with an `iss` must name the client. This is FAPIgo's to
-  change.
 - **Encryption JWKs without `alg`.** OpenID4VP 1.0 §8.3 requires the
   Verifier's response encryption JWK to carry `alg`. The wallet accepts
   an EC P-256 key with `alg` absent and uses it for ECDH-ES, as it does

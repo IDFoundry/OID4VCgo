@@ -28,6 +28,11 @@ const RecommendedClientAttestationAlgorithm = fapi.ES256
 //     and ClientAttestationPoP algorithm sets set to
 //     RecommendedClientAttestationAlgorithm: HAIP 1.0 §4.4.1 requires
 //     Wallet Attestation as the Wallet's client authentication.
+//     RequireClientAttestationIssuers requires the registered Wallet Provider's
+//     issuer in the attestation and the client ID in its PoP (draft-07 §§5.1–5.2).
+//   - IgnoreUnregisteredPARScopes limits an issuance request to the client's
+//     registered scopes (OID4VCI 1.0 §5.1.2). An explicit scope request with
+//     no permitted values fails.
 //   - Extensions registering oid4vci.IssuerStateExtension: without it,
 //     the issuer_state an issuer-initiated flow's Credential Offer
 //     carries (OID4VCI 1.0 §4.1.1) is dropped at PAR.
@@ -106,6 +111,8 @@ func RecommendedAuthorizationServerConfig() (server.Config, error) {
 		Profile:                              server.ProfileFAPISecurity,
 		OAuthOnly:                            true,
 		AttestationBasedClientAuthentication: true,
+		RequireClientAttestationIssuers:      true,
+		IgnoreUnregisteredPARScopes:          true,
 		Algorithms:                           algorithms,
 		Limits:                               limits,
 		Extensions:                           extensions,

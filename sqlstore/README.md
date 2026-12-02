@@ -128,7 +128,7 @@ sealer:
 
 ```go
 issuerDB, err := sqlstore.New(sqlDB, sqlstore.Postgres, sqlstore.Options{Sealer: sealer})
-asDB, err := fapisqlstore.New(sqlDB, fapisqlstore.Postgres, fapisqlstore.Options{Sealer: sealer})
+asDB, err := fapisqlstore.New(sqlDB, fapisqlstore.Postgres, fapisqlstore.Options{Sealer: sealer, ClientIssuer: asCfg.Issuer})
 // The Credential Endpoint's DPoP nonces, never the Authorization Server's:
 rsDB, err := fapisqlstore.New(sqlDB, fapisqlstore.Postgres, fapisqlstore.Options{TablePrefix: "fapigo_rs_", Sealer: sealer})
 // Migrate each; take server.Dependencies' stores from asDB (Grants and
@@ -138,6 +138,11 @@ rsDB, err := fapisqlstore.New(sqlDB, fapisqlstore.Postgres, fapisqlstore.Options
 ```
 
 Set `server.Dependencies.PushedRequestLookup` to `asDB.PushedRequestLookup()` for the Authorization Server.
+
+Use the Authorization Server's exact issuer on each FAPIgo handle that
+reads or provisions clients and their keys. FAPIgo migration 0006 leaves
+existing client rows unassigned. Follow the registry cutover before
+enabling issuer binding on an existing database. [Upgrade instructions](../UPGRADING.md#authorization-servers-and-wallets-after-v0950)
 
 A Credential Endpoint running apart from the Authorization Server takes
 its stores from `fapisqlstore.ResourceServer(asDB, rsDB)`: the server's

@@ -107,6 +107,8 @@ func submitDirectPostResponse(ctx context.Context, client fapihttp.HTTPClient, r
 		return DirectPostResult{}, fmt.Errorf("wallet: submit direct_post response: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	// An empty value suppresses net/http's identifying default (OpenID4VP §15.8).
+	req.Header.Set("User-Agent", "")
 	resp, err := doWithoutRedirects(client, req)
 	if err != nil {
 		return DirectPostResult{}, fmt.Errorf("wallet: submit direct_post response: %w", err)

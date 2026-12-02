@@ -5,8 +5,8 @@ go 1.26.11
 require (
 	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/gmrtd/gmrtd v1.11.3
-	github.com/idfoundry/fapigo v0.88.1
-	github.com/idfoundry/fapigo/sqlstore v0.13.1
+	github.com/idfoundry/fapigo v0.89.0
+	github.com/idfoundry/fapigo/sqlstore v0.14.0
 	github.com/idfoundry/oid4vcgo v0.95.1-0.20261202093003-7881b27c1676
 	github.com/idfoundry/oid4vcgo/sqlstore v0.0.0-00010101000000-000000000000
 	github.com/mrjoshuak/go-jpeg2000 v1.5.12

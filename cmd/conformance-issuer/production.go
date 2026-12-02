@@ -90,6 +90,10 @@ func newProductionBackend(cfg Config) (backend, error) {
 		return nil, err
 	}
 
+	asIssuer, err := cfg.issuerURL()
+	if err != nil {
+		return nil, fmt.Errorf("config: issuer: %w", err)
+	}
 	sqlDB, err := proddb.Open(p.DatabasePath, p.DatabaseURL, productionConns)
 	if err != nil {
 		return nil, err
@@ -111,7 +115,7 @@ func newProductionBackend(cfg Config) (backend, error) {
 	if b.issuerDB, err = sqlstore.New(sqlDB.DB, dialect, sqlstore.Options{Sealer: sealer}); err != nil {
 		return nil, err
 	}
-	if b.asDB, err = fapisqlstore.New(sqlDB.DB, fapiDialect, fapisqlstore.Options{Sealer: sealer}); err != nil {
+	if b.asDB, err = fapisqlstore.New(sqlDB.DB, fapiDialect, fapisqlstore.Options{Sealer: sealer, ClientIssuer: asIssuer}); err != nil {
 		return nil, err
 	}
 	if b.rsDB, err = fapisqlstore.New(sqlDB.DB, fapiDialect, fapisqlstore.Options{TablePrefix: "fapigo_rs_", Sealer: sealer}); err != nil {

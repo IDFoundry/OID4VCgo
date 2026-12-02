@@ -99,6 +99,10 @@ func TestRecommendedAuthorizationServerConfigValues(t *testing.T) {
 		t.Errorf("Profile %v, OAuthOnly %v, AttestationBasedClientAuthentication %v; want FAPI security, true, true",
 			cfg.Profile, cfg.OAuthOnly, cfg.AttestationBasedClientAuthentication)
 	}
+	if !cfg.RequireClientAttestationIssuers || !cfg.IgnoreUnregisteredPARScopes {
+		t.Errorf("RequireClientAttestationIssuers = %v, IgnoreUnregisteredPARScopes = %v, want both true",
+			cfg.RequireClientAttestationIssuers, cfg.IgnoreUnregisteredPARScopes)
+	}
 	for name, set := range map[string]server.AlgorithmSet{"ClientAttestation": cfg.Algorithms.ClientAttestation, "ClientAttestationPoP": cfg.Algorithms.ClientAttestationPoP} {
 		if len(set) != 1 || set[0] != fapi.ES256 {
 			t.Errorf("%s = %v, want [ES256]", name, set)
