@@ -168,7 +168,9 @@ type InstanceStore interface {
 	// empty, is stored: one registration key, and one App Attest key,
 	// registers one instance. The check and the store are one atomic
 	// step, as a UNIQUE constraint on each column makes them (with
-	// CredentialID's column NULL when it's empty).
+	// CredentialID's column NULL when it's empty). A store implementing
+	// InstanceRetirer also refuses registration credentials retained from
+	// a retired, revoked instance.
 	Create(ctx context.Context, in Instance) error
 
 	// Update replaces the stored instance with in's ID by in, with

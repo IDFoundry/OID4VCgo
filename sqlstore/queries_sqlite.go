@@ -70,7 +70,7 @@ var sqliteQueries = queries{ //nolint:gosec // G101: field names such as keyGet 
 	statusTokenPut:           "INSERT INTO oid4vc_status_list_tokens (uri, form, token, version, signed_at, exp, signer) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (uri, form) DO UPDATE SET token = excluded.token, version = excluded.version, signed_at = excluded.signed_at, exp = excluded.exp, signer = excluded.signer WHERE oid4vc_status_list_tokens.token IS NULL OR oid4vc_status_list_tokens.version < excluded.version OR (oid4vc_status_list_tokens.version = excluded.version AND oid4vc_status_list_tokens.signed_at < excluded.signed_at)",
 	statusTokenRelease:       "UPDATE oid4vc_status_list_tokens SET lease_holder = NULL, lease_until = 0 WHERE uri = ? AND form = ? AND lease_holder = ?",
 	wpSecretGet:              "SELECT record FROM oid4vc_walletprovider_registration_secret WHERE id = ?",
-	wpSecretInsert:           "INSERT INTO oid4vc_walletprovider_registration_secret (id, record) VALUES (?, ?) ON CONFLICT DO NOTHING",
+	wpSecretInsert:           "INSERT INTO oid4vc_walletprovider_registration_secret (id, record) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM oid4vc_walletprovider_registrations) ON CONFLICT DO NOTHING",
 	wpRegistrationReserve:    "INSERT INTO oid4vc_walletprovider_registrations (digest) VALUES (?) ON CONFLICT DO NOTHING",
 	wpRegistrationRelease:    "DELETE FROM oid4vc_walletprovider_registrations WHERE digest = ?",
 	wpInstanceRetire:         "DELETE FROM oid4vc_walletprovider_instances WHERE id = ? AND revision = ?",

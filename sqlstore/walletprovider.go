@@ -65,17 +65,19 @@ type instanceRecord struct {
 // by its ID, its record sealed when the DB has a Sealer, beside the
 // readable key_thumbprint, credential_id and revision columns: a UNIQUE
 // constraint on key_thumbprint and on credential_id (NULL when the
-// instance has no CredentialID), as the primary key on id, makes
-// Create's check and store one atomic INSERT, and Update is one
-// UPDATE … WHERE id = ? AND revision = ?. The record holds the instance's public keys, its
+// instance has no CredentialID) protects live registrations. Create
+// claims both credentials and inserts the instance in one transaction.
+// Update checks the revision and both registration credentials.
+// The record holds the instance's public keys, its
 // registration evidence's summary, its App Attest key and counter, and
 // the operator's Reason for a suspension or revocation: nothing secret,
 // but sealing keeps a database writer from altering it unnoticed —
 // though not from putting back an older copy, an older Counter with it,
 // which would let an App Attest assertion the provider accepted be
 // accepted again: the database must be trusted for that.
-// Instances never expire: Sweep leaves them alone, and nothing here
-// deletes one.
+// Sweep leaves registrations in place. Provider.RetireInstance and
+// Provider.RetireInactivePage can retire them once their keys and
+// attestations expire.
 type InstanceStore struct {
 	t *table[walletprovider.Instance]
 }
@@ -179,7 +181,7 @@ func (s *InstanceStore) Create(ctx context.Context, in walletprovider.Instance) 
 // Update implements walletprovider.InstanceStore: one UPDATE … WHERE
 // id = ? AND revision = ?, a compare-and-swap across every process
 // sharing the database. It refuses an update changing the instance's
-// KeyThumbprint, which a registered instance keeps.
+// KeyThumbprint or CredentialID.
 func (s *InstanceStore) Update(ctx context.Context, in walletprovider.Instance) error {
 	next := in
 	next.Revision++

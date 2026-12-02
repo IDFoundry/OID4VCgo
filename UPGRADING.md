@@ -7,6 +7,22 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Wallet Provider retirement after v0.95.0
+
+Apply SQL migration 0017 before rolling out the new Wallet Provider.
+Keep automatic retirement disabled and wait to start administrative
+retirement until all registration, issuance and maintenance processes
+use the new root and SQL code. Older writers use the original uniqueness
+indexes and do not consult retained registration digests. Once a revoked
+registration has been retired, every enrollment writer must use a version
+that checks those digests. Include both new tables and the configured
+record-sealing keys in the same backup and restore.
+
+Custom stores can support retirement by implementing `InstanceRetirer`
+and `ExpiredInstanceKeyPruner`. Preserve `AttestationExpiryBound` and
+`KeyRetentionBound` on instance reads and updates. Older records use a
+conservative attestation lifetime until issuance records an expiry.
+
 ## Credential Issuer after v0.95.0
 
 When creating a pre-authorized offer under `issuer.AssuranceProduction`,

@@ -930,8 +930,9 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
   suspended, recorded as finished, and the attestations issued to it
   before reading `VALID` until they expire. `FinishTransitions` sets
   the statuses of every suspended or revoked instance whose statuses
-  are pending, and reads them back for each one last seen within
-  `MaxAttestationTTL` and an hour, setting them again where any reads
+  are pending, and reads them back through the latest recorded attestation
+  expiry plus an hour. For older records it uses the last-seen time plus
+  `MaxAttestationTTL` and an hour. It sets statuses again where any reads
   otherwise; that costs a status read per index of those instances'
   keys. It goes on past an instance it fails to finish, and its error,
   a `*walletprovider.FinishTransitionsError`, names each one; the next
@@ -962,6 +963,19 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
   [SQL module versions](sqlstore/README.md#versions)
 - [ ] **`Config.InstanceKeyRetention`:** at least as long as an
   issuance may go unused and still be refreshed (90 days by default).
+- [ ] **Retire unused registrations.** After upgrading every provider replica
+  and its maintenance jobs, an administrator can call `RetireInstance` for
+  one instance. The provider checks attestation expiry, key retention and
+  completion of status transitions. Resume or revoke a suspended instance
+  before retiring it. Ordinary retirement permits fresh enrollment. Revoked
+  registrations retain a keyed digest for each registration credential.
+  Back up the registration secret and digest table together.
+
+  To retire idle instances automatically, choose a positive
+  `Config.InstanceRetention` and schedule `RetireInactivePage`. Save its
+  `After` cursor even when it returns an error. Start the next sweep with
+  an empty cursor after `Done`. The default keeps registrations until an
+  administrator retires them. See the [SQL rollout instructions](UPGRADING.md#wallet-provider-retirement-after-v0950).
 - [ ] **Evidence verifiers:** Android Key Attestation
   (`walletprovider/androidkey`) and Apple App Attest
   (`walletprovider/appattest`). For App Attest, list each app's App ID

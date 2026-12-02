@@ -34,6 +34,9 @@ func (d *DB) registrationKey(ctx context.Context, q querier) ([]byte, error) {
 			return nil, err
 		}
 		err = read()
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("%w: registration identifiers exist without their HMAC key", ErrRecordFormat)
+		}
 		if err != nil {
 			return nil, err
 		}

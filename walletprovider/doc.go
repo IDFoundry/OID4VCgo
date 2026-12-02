@@ -199,7 +199,9 @@
 // list of v0.67.0 and before, at the old Config.StatusListURI, is no
 // longer served or changed: delete it once with
 // statuslist.IndexStore.Delete. A key still naming it moves on its next
-// use, as one on any deleted list does. Instances themselves are kept.
+// use, as one on any deleted list does. To retire an unused registration,
+// call Provider.RetireInstance. To retire inactive registrations in batches,
+// set Config.InstanceRetention and run Provider.RetireInactivePage.
 //
 // # Requests after registration
 //

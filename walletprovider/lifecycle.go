@@ -416,15 +416,15 @@ func (p *Provider) eachInstance(ctx context.Context, act func(Instance, time.Tim
 // all set, and finishes the revocation of a revoked one whose aren't,
 // keeping the reason it was revoked for, counting it too. All set means
 // recorded as set (KeyStatusesFor) and, while an attestation issued to
-// the instance may still be live (for MaxAttestationTTL after its
-// LastSeenAt, and an hour more), read back INVALID too: a Suspend or
+// the instance may still be live (through its recorded expiry plus the
+// replica clock margin), read back INVALID too: a Suspend or
 // Resume that raced the revocation, and failed or whose process died
 // before it could clear that record, may have set some of them VALID
 // or SUSPENDED after the revocation set them all. So
 // RevokeWhere(ctx, func(in Instance) bool { return in.State ==
 // StateRevoked }, "") finishes every revocation pending; reading the
-// statuses back costs it a read for each index of the keys of each
-// revoked instance last seen within that time.
+// statuses back costs one read per key index while those attestations
+// may still be live.
 //
 // A walk may miss matching registrations made while it runs. Deploy the
 // refusal at registration and attestation on every replica first, then repeat
@@ -456,17 +456,17 @@ func (p *Provider) RevokeWhere(ctx context.Context, match func(Instance) bool, r
 // revoked instance whose keys' statuses aren't all set, it sets them
 // again, SUSPENDED or INVALID. All set means what it means for
 // RevokeWhere: recorded as set (KeyStatusesFor) and, while an
-// attestation issued to the instance may still be live (for
-// MaxAttestationTTL after its LastSeenAt, and an hour more), read back
-// too. A Resume that raced a Suspend, and whose process died after its
+// attestation issued to the instance may still be live, read back too.
+// The provider uses the recorded expiry plus the replica clock margin.
+// For a legacy instance it uses LastSeenAt plus MaxAttestationTTL and
+// the same margin. A Resume that raced a Suspend and died after its
 // VALID writes landed but before it set them SUSPENDED again, leaves an
 // instance suspended, recorded as set, with statuses VALID: neither its
 // requests nor RevokeWhere's run for revocations finish it, and the
 // attestations issued to it before the suspension keep reading VALID
 // until they expire. Run it from a periodic job (from any instance;
-// runs at once are safe), hourly or more often; reading the statuses
-// back costs it a read for each index of the keys of each suspended or
-// revoked instance last seen within that time.
+// runs at once are safe), hourly or more often. Reading the statuses
+// back costs one read per key index while those attestations may be live.
 //
 // It reads an instance again before it sets the statuses, and passes
 // by one that's active by then: a Resume since the walk read it wins,

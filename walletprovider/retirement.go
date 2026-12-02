@@ -100,14 +100,20 @@ func (p *Provider) RetireInstance(ctx context.Context, id string) error {
 
 func (p *Provider) retireInstance(ctx context.Context, in Instance, now time.Time) error {
 	if in.State != StateRevoked {
-		if err := p.enforceRevocationRules(ctx, in, ""); err != nil {
-			if !errors.Is(err, ErrInstanceRevoked) {
-				return err
+		if ruleErr := p.enforceRevocationRules(ctx, in, ""); ruleErr != nil {
+			if !errors.Is(ruleErr, ErrPolicy) {
+				return ruleErr
 			}
-			in, err = p.getInstance(ctx, in.ID)
+			// A matching rule permanently revokes the registration. Retire
+			// that revision so its credentials keep their refusal markers.
+			fresh, err := p.getInstance(ctx, in.ID)
 			if err != nil {
 				return err
 			}
+			if fresh.State != StateRevoked {
+				return ruleErr
+			}
+			in = fresh
 		}
 	}
 	if (in.State != StateActive && in.State != StateRevoked) || in.KeyStatusesFor != in.State ||
