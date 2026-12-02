@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	oid4vci "github.com/idfoundry/oid4vcgo"
 	"github.com/idfoundry/oid4vcgo/issuer"
@@ -35,6 +36,7 @@ type credentialHandlerRun struct {
 	tokens   *fakeTokens
 	prepared *issuer.Grant
 	outcome  []bool
+	errs     []error
 }
 
 func newCredentialHandler(t *testing.T, f credentialEndpointFixture, prepareErr error) (http.Handler, *credentialHandlerRun) {
@@ -53,6 +55,7 @@ func newCredentialHandler(t *testing.T, f credentialEndpointFixture, prepareErr 
 			req.SDJWTClaims = testSDJWTClaims()
 			return func(issued bool) { run.outcome = append(run.outcome, issued) }, nil
 		},
+		OnError: func(_ *http.Request, err error) { run.errs = append(run.errs, err) },
 	})
 	if err != nil {
 		t.Fatalf("CredentialHandler: %v", err)
@@ -118,6 +121,58 @@ func TestCredentialHandler_Issues(t *testing.T) {
 	if len(run.outcome) != 1 || !run.outcome[0] {
 		t.Errorf("done called with %v, want [true]", run.outcome)
 	}
+	if len(run.errs) != 0 {
+		t.Errorf("OnError called with %v for an issued credential", run.errs)
+	}
+}
+
+// TestCredentialHandler_OnError: OnError gets the cause of the error
+// response, once that response is written as it would be without it.
+func TestCredentialHandler_OnError(t *testing.T) {
+	t.Run("verifier refusal", func(t *testing.T) {
+		f := newCredentialEndpointFixture(t)
+		h, run := newCredentialHandler(t, f, nil)
+		refused := errors.New("expired")
+		run.tokens.err = refused
+		w := postCredentialRequest(t, h, "{}")
+		if w.Code != http.StatusUnauthorized || w.Header().Get("WWW-Authenticate") == "" {
+			t.Errorf("response = %d (WWW-Authenticate %q), want the verifier's own 401", w.Code, w.Header().Get("WWW-Authenticate"))
+		}
+		if len(run.errs) != 1 || !errors.Is(run.errs[0], refused) {
+			t.Errorf("OnError called with %v, want the verifier's error", run.errs)
+		}
+	})
+
+	t.Run("unreadable body", func(t *testing.T) {
+		f := newCredentialEndpointFixture(t)
+		h, run := newCredentialHandler(t, f, nil)
+		cause := errors.New("connection reset by 10.0.0.7")
+		r := httptest.NewRequest(http.MethodPost, "/credential", iotest.ErrReader(cause))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		assertCredentialErrorResponse(t, w, http.StatusBadRequest, issuer.ErrorInvalidCredentialRequest)
+		if strings.Contains(w.Body.String(), "10.0.0.7") {
+			t.Errorf("response %q reveals the read error", w.Body)
+		}
+		var reported *issuer.Error
+		if len(run.errs) != 1 || !errors.As(run.errs[0], &reported) || reported.HTTPStatus() != http.StatusBadRequest || !errors.Is(run.errs[0], cause) {
+			t.Errorf("OnError called with %v, want the 400 *Error the response carries, with the read error as its cause", run.errs)
+		}
+	})
+
+	t.Run("internal failure", func(t *testing.T) {
+		f := newCredentialEndpointFixture(t)
+		failed := errors.New("database password is hunter2")
+		h, run := newCredentialHandler(t, f, failed)
+		w := postCredentialRequest(t, h, sdjwtCredentialRequestBody(t, f))
+		if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "hunter2") {
+			t.Errorf("response = %d %q, want a 500 that doesn't reveal the error", w.Code, w.Body)
+		}
+		var refusal *issuer.Error
+		if len(run.errs) != 1 || !errors.Is(run.errs[0], failed) || errors.As(run.errs[0], &refusal) {
+			t.Errorf("OnError called with %v, want Prepare's error, not a *Error", run.errs)
+		}
+	})
 }
 
 // TestHandlers_RefuseInconsistentGrantSubjects: a Grant whose Subject
@@ -136,6 +191,9 @@ func TestHandlers_RefuseInconsistentGrantSubjects(t *testing.T) {
 			run.tokens.grant = grant
 			if w := postCredentialRequest(t, h, sdjwtCredentialRequestBody(t, f.credentialEndpointFixture)); w.Code != http.StatusInternalServerError || run.prepared != nil {
 				t.Errorf("credential endpoint = %d, Prepare called: %v; want 500 without Prepare", w.Code, run.prepared != nil)
+			}
+			if len(run.errs) != 1 {
+				t.Errorf("OnError called with %v, want the inconsistent Grant reported once", run.errs)
 			}
 			if _, err := f.nonces.Consume(context.Background(), issuer.NonceConsumption{Owner: testIssuer, Nonce: "test-nonce"}); err != nil {
 				t.Errorf("the refused request consumed the nonce: %v", err)
@@ -194,9 +252,13 @@ func TestCredentialHandler_Refusals(t *testing.T) {
 
 	t.Run("denied by Prepare", func(t *testing.T) {
 		f := newCredentialEndpointFixture(t) // each consumes its nonce
-		h, _ := newCredentialHandler(t, f, issuer.NewError(issuer.ErrorCredentialRequestDenied, "already issued"))
+		h, run := newCredentialHandler(t, f, issuer.NewError(issuer.ErrorCredentialRequestDenied, "already issued"))
 		w := postCredentialRequest(t, h, sdjwtCredentialRequestBody(t, f))
 		assertCredentialErrorResponse(t, w, http.StatusBadRequest, issuer.ErrorCredentialRequestDenied)
+		var refusal *issuer.Error
+		if len(run.errs) != 1 || !errors.As(run.errs[0], &refusal) || refusal.Code() != issuer.ErrorCredentialRequestDenied || refusal.HTTPStatus() != http.StatusBadRequest {
+			t.Errorf("OnError called with %v, want the refusal the Wallet got", run.errs)
+		}
 	})
 
 	t.Run("Prepare failure stays private", func(t *testing.T) {
@@ -236,6 +298,7 @@ func TestCredentialHandler_Refusals(t *testing.T) {
 		f := newCredentialEndpointFixture(t) // each consumes its nonce
 		var resolved string
 		var outcome []bool
+		doneCallsAtOnError := -1
 		h, err := f.iss.CredentialHandler(issuer.CredentialHandlerConfig{
 			URL: mustURL(t, testCredentialEndpoint),
 			Tokens: &fakeTokens{grant: issuer.Grant{Subject: "holder-1", Authorized: issuer.AuthorizedRequest{
@@ -247,6 +310,7 @@ func TestCredentialHandler_Refusals(t *testing.T) {
 				req.PerCredential = func(context.Context, *issuer.CredentialInstance) error { return errors.New("status list full") }
 				return func(issued bool) { outcome = append(outcome, issued) }, nil
 			},
+			OnError: func(*http.Request, error) { doneCallsAtOnError = len(outcome) },
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -260,6 +324,9 @@ func TestCredentialHandler_Refusals(t *testing.T) {
 		}
 		if len(outcome) != 1 || outcome[0] {
 			t.Errorf("done called with %v, want [false]", outcome)
+		}
+		if doneCallsAtOnError != 1 {
+			t.Errorf("done had run %d times when OnError was called, want once", doneCallsAtOnError)
 		}
 	})
 }
