@@ -112,6 +112,21 @@ type CredentialHandlerConfig struct {
 	// or a deferral's transaction_id — so Prepare can release anything
 	// it reserved when that fails.
 	Prepare func(ctx context.Context, grant Grant, req *CredentialRequest) (done func(issued bool), err error)
+
+	// OnError, if set, is called with the request and the underlying
+	// cause once the handler has answered a POST with an error: a
+	// refused access token, an inconsistent Grant from Tokens, an
+	// unreadable or invalid request, a refusal or failure from Prepare,
+	// or a failure to issue.
+	//
+	// A refused access token is the error Tokens.Verify returned,
+	// answered by Tokens.WriteError with the status it chose: classify
+	// it as Tokens does (fapigo's resource.Error has HTTPStatus). Any
+	// other *Error is a refusal answered with its HTTPStatus, and any
+	// other error a 500 whose detail the response doesn't carry. A
+	// refusal from Prepare arrives wrapped: errors.As recovers its
+	// *Error. Prepare's done has already run when OnError is called.
+	OnError func(r *http.Request, err error)
 }
 
 // CredentialHandler serves the Credential Endpoint (§8). For each POST
@@ -140,13 +155,14 @@ func (iss *Issuer) CredentialHandler(cfg CredentialHandlerConfig) (http.Handler,
 }
 
 func (iss *Issuer) serveCredential(w http.ResponseWriter, r *http.Request, cfg CredentialHandlerConfig) {
-	grant, body, ok := authorizePost(w, r, cfg.URL, cfg.Tokens, MaxCredentialRequestBytes, ErrorInvalidCredentialRequest)
+	grant, body, ok := authorizePost(w, r, cfg.URL, cfg.Tokens, MaxCredentialRequestBytes, ErrorInvalidCredentialRequest, cfg.OnError)
 	if !ok {
 		return
 	}
 	req, err := iss.ParseCredentialRequest(body, r.Header.Get(headerContentType))
 	if err != nil {
 		WriteError(w, err)
+		reportError(cfg.OnError, r, err)
 		return
 	}
 	var done func(issued bool)
@@ -160,11 +176,19 @@ func (iss *Issuer) serveCredential(w http.ResponseWriter, r *http.Request, cfg C
 	}
 	status, encoded, contentType, err := iss.credentialResponse(r.Context(), grant, req, prepare)
 	issued := false
-	if done != nil {
-		defer func() { done(issued) }()
+	release := func() {
+		if done != nil {
+			d := done
+			done = nil
+			d(issued)
+		}
 	}
+	defer release()
 	if err != nil {
 		WriteError(w, err)
+		// Released before OnError, so the reservation doesn't wait on it.
+		release()
+		reportError(cfg.OnError, r, err)
 		return
 	}
 	issued = true
@@ -187,8 +211,8 @@ func writeCredentialResponse(w http.ResponseWriter, status int, encoded []byte, 
 // then its access token (passing the grant's next DPoP nonce on), then
 // reads its body, at most maxBytes (a longer one is left for the
 // parser to refuse). It reports whether to go on; if not, the response
-// has been written.
-func authorizePost(w http.ResponseWriter, r *http.Request, endpoint *url.URL, tokens AccessTokenVerifier, maxBytes int, unreadable ErrorCode) (Grant, []byte, bool) {
+// has been written, and then onError, if not nil, told of its error.
+func authorizePost(w http.ResponseWriter, r *http.Request, endpoint *url.URL, tokens AccessTokenVerifier, maxBytes int, unreadable ErrorCode, onError func(*http.Request, error)) (Grant, []byte, bool) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -197,12 +221,14 @@ func authorizePost(w http.ResponseWriter, r *http.Request, endpoint *url.URL, to
 	grant, err := tokens.Verify(r, endpoint)
 	if err != nil {
 		tokens.WriteError(w, err)
+		reportError(onError, r, err)
 		return Grant{}, nil, false
 	}
 	if grant.Subject != grant.Authorized.Subject {
 		// The verifier's own inconsistency, not the Wallet's: a 500
 		// that doesn't reveal either subject.
 		http.Error(w, "server_error", http.StatusInternalServerError)
+		reportError(onError, r, errors.New("issuer: access token verifier returned a Grant whose Subject and Authorized.Subject differ"))
 		return Grant{}, nil, false
 	}
 	if grant.DPoPNonce != "" {
@@ -210,10 +236,18 @@ func authorizePost(w http.ResponseWriter, r *http.Request, endpoint *url.URL, to
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, int64(maxBytes)+1))
 	if err != nil {
-		WriteError(w, NewError(unreadable, "request body is unreadable"))
+		unreadableErr := newError(unreadable, http.StatusBadRequest, "request body is unreadable", err)
+		WriteError(w, unreadableErr)
+		reportError(onError, r, unreadableErr)
 		return Grant{}, nil, false
 	}
 	return grant, body, true
+}
+
+func reportError(onError func(*http.Request, error), r *http.Request, err error) {
+	if onError != nil {
+		onError(r, err)
+	}
 }
 
 // ProtectedEndpointConfig configures NotificationEndpointHandler, and
@@ -302,7 +336,7 @@ func (iss *Issuer) DeferredCredentialHandler(cfg DeferredCredentialHandlerConfig
 	}
 	var resolving sync.Map // transaction_ids whose Resolve is running
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		grant, body, ok := authorizePost(w, r, cfg.URL, cfg.Tokens, MaxCredentialRequestBytes, ErrorInvalidCredentialRequest)
+		grant, body, ok := authorizePost(w, r, cfg.URL, cfg.Tokens, MaxCredentialRequestBytes, ErrorInvalidCredentialRequest, nil)
 		if !ok {
 			return
 		}
@@ -360,7 +394,7 @@ func (iss *Issuer) NotificationEndpointHandler(cfg ProtectedEndpointConfig) (htt
 		return nil, err
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		grant, body, ok := authorizePost(w, r, cfg.URL, cfg.Tokens, MaxNotificationRequestBytes, ErrorInvalidNotificationRequest)
+		grant, body, ok := authorizePost(w, r, cfg.URL, cfg.Tokens, MaxNotificationRequestBytes, ErrorInvalidNotificationRequest, nil)
 		if !ok {
 			return
 		}
