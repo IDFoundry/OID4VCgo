@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"sync"
 	"weak"
+
+	"github.com/idfoundry/oid4vcgo/internal/x509sig"
 )
 
 // listIndex is what checking against one parsed CRL finds that depends
@@ -91,7 +93,7 @@ func serialKey(n *big.Int) string {
 // by: its answer isn't kept.
 func (idx *listIndex) signedBy(list *x509.RevocationList, issuer *x509.Certificate) bool {
 	if len(issuer.Raw) == 0 {
-		return list.CheckSignatureFrom(issuer) == nil
+		return x509sig.CRLFrom(list, issuer) == nil
 	}
 	key := sha256.Sum256(issuer.Raw)
 	idx.mu.Lock()
@@ -100,7 +102,7 @@ func (idx *listIndex) signedBy(list *x509.RevocationList, issuer *x509.Certifica
 	if done {
 		return ok
 	}
-	ok = list.CheckSignatureFrom(issuer) == nil
+	ok = x509sig.CRLFrom(list, issuer) == nil
 	idx.mu.Lock()
 	if idx.verified == nil {
 		idx.verified = map[[sha256.Size]byte]bool{}

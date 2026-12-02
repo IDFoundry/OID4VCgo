@@ -102,7 +102,7 @@ func checkChainSignatures(certs []*x509.Certificate) error {
 		// CheckSignature rather than CheckSignatureFrom: Android's
 		// attestation keys needn't be marked as CAs.
 		child, parent := certs[i], certs[i+1]
-		if err := parent.CheckSignature(child.SignatureAlgorithm, child.RawTBSCertificate, child.Signature); err != nil {
+		if err := certificateSignature(child, parent); err != nil {
 			return fmt.Errorf("androidattest: certificate %d isn't signed by certificate %d: %w", i, i+1, err)
 		}
 	}
@@ -160,7 +160,7 @@ func isRoot(c *x509.Certificate, roots []*x509.Certificate) bool {
 // leaves its root out.
 func signedByRoot(c *x509.Certificate, roots []*x509.Certificate) bool {
 	for _, r := range roots {
-		if r.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature) == nil {
+		if certificateSignature(c, r) == nil {
 			return true
 		}
 	}
@@ -196,4 +196,14 @@ func GoogleRoots() []*x509.Certificate {
 		roots = append(roots, c)
 	}
 	return roots
+}
+
+// certificateSignature verifies a certificate signature without imposing PKIX
+// issuing-CA constraints on the Android attestation chain.
+func certificateSignature(child, parent *x509.Certificate) error {
+	switch child.SignatureAlgorithm {
+	case x509.MD2WithRSA, x509.MD5WithRSA, x509.SHA1WithRSA, x509.DSAWithSHA1, x509.ECDSAWithSHA1:
+		return x509.InsecureAlgorithmError(child.SignatureAlgorithm)
+	}
+	return parent.CheckSignature(child.SignatureAlgorithm, child.RawTBSCertificate, child.Signature)
 }

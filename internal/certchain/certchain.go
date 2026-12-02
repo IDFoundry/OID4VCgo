@@ -28,6 +28,8 @@ import (
 	"github.com/idfoundry/oid4vcgo/certrevocation"
 	"github.com/idfoundry/oid4vcgo/internal/jose"
 	"github.com/idfoundry/oid4vcgo/internal/jwk"
+
+	"github.com/idfoundry/oid4vcgo/internal/x509sig"
 )
 
 // MaxChainLength is the most certificates a presented chain may hold,
@@ -321,7 +323,7 @@ func VerifyChainsAt(ders [][]byte, roots *x509.CertPool, now time.Time) (*x509.C
 // (the exact shape VerifyLeaf rejects) typically doesn't carry.
 func IsSelfSigned(cert *x509.Certificate) bool {
 	return bytes.Equal(cert.RawIssuer, cert.RawSubject) &&
-		cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature) == nil
+		x509sig.CertificateSignature(cert, cert) == nil
 }
 
 // DERsFromBase64 decodes entries (RFC 7515 §4.1.6: a JSON array of
@@ -374,7 +376,7 @@ func CheckPresentedChain(leaf *x509.Certificate, intermediates []*x509.Certifica
 		if err := CheckKeySize(parent); err != nil {
 			return fmt.Errorf("certchain: intermediate %d: %w", i, err)
 		}
-		if err := child.CheckSignatureFrom(parent); err != nil {
+		if err := x509sig.CertificateFrom(child, parent); err != nil {
 			return fmt.Errorf("certchain: intermediate %d didn't sign the certificate before it: %w", i, err)
 		}
 		if IsSelfSigned(parent) {

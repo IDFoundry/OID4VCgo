@@ -10,6 +10,8 @@ import (
 	"math/big"
 	"slices"
 	"time"
+
+	"github.com/idfoundry/oid4vcgo/internal/x509sig"
 )
 
 // ErrRevoked is the error, through errors.Is, a Checker returns for a
@@ -182,7 +184,7 @@ func (c CRLs) CheckRevocation(ctx context.Context, check Check) error {
 // against a CRL from the one of c.Issuers that issued it.
 func (c CRLs) checkAnchor(cert *x509.Certificate, lists []*x509.RevocationList, now time.Time) error {
 	for _, issuer := range c.Issuers {
-		if issuer != nil && bytes.Equal(cert.RawIssuer, issuer.RawSubject) && cert.CheckSignatureFrom(issuer) == nil {
+		if issuer != nil && bytes.Equal(cert.RawIssuer, issuer.RawSubject) && x509sig.CertificateFrom(cert, issuer) == nil {
 			return checkAgainstCRLs(cert, issuer, lists, now)
 		}
 	}
@@ -193,7 +195,7 @@ func (c CRLs) checkAnchor(cert *x509.Certificate, lists []*x509.RevocationList, 
 // own key verifies its signature.
 func selfSigned(cert *x509.Certificate) bool {
 	return bytes.Equal(cert.RawIssuer, cert.RawSubject) &&
-		cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature) == nil
+		x509sig.CertificateSignature(cert, cert) == nil
 }
 
 // checkAgainstCRLs refuses cert when a usable CRL from issuer names it,
@@ -227,7 +229,7 @@ func crlUsableFor(list *x509.RevocationList, issuer *x509.Certificate, now time.
 	if idx := indexOf(list); idx != nil {
 		return idx.usable && idx.signedBy(list, issuer)
 	}
-	return completeAndDirect(list) && criticalUnderstood(list) && list.CheckSignatureFrom(issuer) == nil
+	return completeAndDirect(list) && criticalUnderstood(list) && x509sig.CRLFrom(list, issuer) == nil
 }
 
 // revokes reports whether list, one crlUsableFor found usable, names

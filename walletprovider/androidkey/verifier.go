@@ -15,6 +15,8 @@ import (
 	"math/big"
 	"slices"
 	"time"
+
+	"github.com/idfoundry/oid4vcgo/internal/x509sig"
 )
 
 // Bounds on the chain Verify takes.
@@ -259,7 +261,7 @@ func checkLinks(certs []*x509.Certificate) error {
 }
 
 func signedBy(c, parent *x509.Certificate) error {
-	return parent.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature)
+	return x509sig.CertificateSignature(c, parent)
 }
 
 // boundedKey refuses an RSA key a signature check would be slow with,

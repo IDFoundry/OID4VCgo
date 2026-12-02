@@ -5,6 +5,8 @@ import (
 	"crypto/x509"
 	"encoding/asn1"
 	"errors"
+
+	"github.com/idfoundry/oid4vcgo/internal/x509sig"
 )
 
 // signedListParts are the parts of a DER CertificateList (RFC 5280
@@ -107,7 +109,7 @@ func signedByOneOf(der []byte, issuers []*x509.Certificate) (bool, error) {
 		if !mapped {
 			algorithm, mapped = signatureAlgorithmOf(parts.algorithm), true
 		}
-		if issuer.CheckSignature(algorithm, parts.tbs, parts.signature) == nil {
+		if x509sig.CRLSignature(issuer, algorithm, parts.tbs, parts.signature) == nil {
 			return true, nil
 		}
 	}

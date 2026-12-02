@@ -8,6 +8,8 @@ import (
 	"slices"
 
 	"github.com/idfoundry/oid4vcgo/internal/cose"
+
+	"github.com/idfoundry/oid4vcgo/internal/x509sig"
 )
 
 // StatusSignerTrust is how the signer of an MSO's revocation list (its
@@ -75,7 +77,7 @@ func revocationListTrust(certificate []byte, documentSignerPath []*x509.Certific
 	// the anchor left off, the top is an intermediate, and any path to
 	// the anchor above it — a sibling intermediate's, another issuer's —
 	// would be accepted.
-	signedDS := func(cert *x509.Certificate) bool { return ds.CheckSignatureFrom(cert) == nil }
+	signedDS := func(cert *x509.Certificate) bool { return x509sig.CertificateFrom(ds, cert) == nil }
 	if len(documentSignerPath) > 1 {
 		issuer := documentSignerPath[1]
 		if issuer == nil || !signedDS(issuer) {
