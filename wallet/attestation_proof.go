@@ -33,7 +33,11 @@ import (
 func (w *Wallet) GenerateAttestationProof(
 	signer crypto.Signer, alg oid4vci.JOSEAlg, header attestation.Header, claims attestation.Claims, nonce string,
 ) (string, error) {
-	claims.IssuedAt = w.deps.Clock.Now().Unix()
+	now, err := w.readClock()
+	if err != nil {
+		return "", err
+	}
+	claims.IssuedAt = now.Unix()
 	if nonce != "" {
 		claims.Nonce = nonce
 	}

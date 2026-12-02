@@ -45,7 +45,7 @@ func anchorTestCredential(t *testing.T, vct, iss string, aka []string, leaf *x50
 	}
 	cred, _, err := sdjwtvc.Issue(leafKey, jose.ES256, sdjwtvc.Claims{
 		Iss: iss, VCT: vct, AkaVCTs: aka, CNF: map[string]any{"jwk": holderJWK},
-		Additional: map[string]any{"family_name": sdjwtvc.SD("Mallory")},
+		Additional: map[string]any{"family_name": sdjwtvc.SD("Mallory"), "sub": "subject-42"},
 	}, sdjwtvc.IssueOptions{IssuerCertificate: leaf, IssuerIntermediates: intermediates})
 	if err != nil {
 		t.Fatal(err)

@@ -163,13 +163,35 @@ type Cache struct {
 	engine *statuscache.Cache
 }
 
+// ValidateForProduction checks the cache's clock and any authentication
+// key configured for persistent records. allowClockOffset declares a
+// clock that the deployment corrects independently of the host.
+func (c *Cache) ValidateForProduction(allowClockOffset bool) error {
+	if c == nil {
+		return errors.New("statuslist: cache is required")
+	}
+	return c.engine.ValidateForProduction(allowClockOffset)
+}
+
 // NewCache returns an empty Cache bounded by opts.
+// Use NewCacheChecked to validate its settings at construction.
 func NewCache(opts CacheOptions) *Cache {
 	return &Cache{engine: statuscache.New(statuscache.Options{
 		MaxEntries: opts.MaxEntries, MaxBytes: opts.MaxBytes, MaxAge: opts.MaxAge,
 		MaxFailureAge: opts.MaxFailureAge, Now: opts.Now, Store: opts.Store,
 		StoreKey: slices.Clone(opts.StoreKey),
 	})}
+}
+
+// Validate checks the persistent authentication key supplied in opts.
+func (opts CacheOptions) Validate() error { return statuscache.ValidateStoreKey(opts.StoreKey) }
+
+// NewCacheChecked validates opts before constructing an empty cache.
+func NewCacheChecked(opts CacheOptions) (*Cache, error) {
+	if err := opts.Validate(); err != nil {
+		return nil, err
+	}
+	return NewCache(opts), nil
 }
 
 // Purge drops every token c keeps: for an application told a status

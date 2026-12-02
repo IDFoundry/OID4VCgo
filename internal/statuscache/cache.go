@@ -19,6 +19,8 @@ import (
 	"math"
 	"sync"
 	"time"
+
+	"github.com/idfoundry/oid4vcgo/internal/assurancecheck"
 )
 
 // Defaults for Options' zero values.
@@ -184,6 +186,34 @@ type Cache struct {
 	lru      *list.List // of *entry, most recently used first
 	bytes    int64
 	flights  map[flightKey]*flight
+}
+
+// ValidateForProduction checks the configured cache clock and the
+// strength of a supplied authentication key for persistent records.
+func (c *Cache) ValidateForProduction(allowClockOffset bool) error {
+	if c == nil {
+		return errors.New("status cache must be initialized")
+	}
+	if err := ValidateStoreKey(c.opts.StoreKey); err != nil {
+		return err
+	}
+	_, err := assurancecheck.Clock(c.opts.Now, true, allowClockOffset)
+	return err
+}
+
+// ValidateStoreKey checks a supplied persistent-record authentication key.
+// An empty key retains the separate unkeyed revalidation behavior.
+func ValidateStoreKey(key []byte) error {
+	if len(key) == 0 {
+		return nil
+	}
+	if len(key) < 32 {
+		return errors.New("status cache StoreKey needs at least 32 random bytes")
+	}
+	if err := assurancecheck.RandomKey(key); err != nil {
+		return fmt.Errorf("status cache StoreKey %w", err)
+	}
+	return nil
 }
 
 // New returns an empty Cache bounded by opts.

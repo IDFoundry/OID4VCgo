@@ -596,9 +596,13 @@ func (w *Wallet) ParseAuthorizationRequest(requestObject, clientID, walletNonce 
 	if w.cfg.VerifierTrust == nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse authorization request: Config.VerifierTrust is required (NoVerifierTrust{} opts out explicitly)")
 	}
+	now, err := w.requestClock()
+	if err != nil {
+		return AuthorizationRequest{}, err
+	}
 	return ParseAuthorizationRequest(ParseAuthorizationRequestParams{
 		RequestObject: requestObject, ClientID: clientID, VerifierTrust: w.cfg.VerifierTrust, WalletNonce: walletNonce,
-		AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, AllowLoopbackHTTP: w.cfg.Fetch.AllowLoopbackHTTP, Now: w.deps.Clock.Now,
+		AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, AllowLoopbackHTTP: w.cfg.Fetch.AllowLoopbackHTTP, Now: now,
 	})
 }
 

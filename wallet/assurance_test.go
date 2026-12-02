@@ -68,6 +68,49 @@ func TestNewProductionAcceptsHardenedFetch(t *testing.T) {
 	}
 }
 
+func TestProductionClockAtCreationAndUse(t *testing.T) {
+	cfg := validConfig()
+	cfg.Assurance, cfg.Fetch.AllowLoopbackHTTP = wallet.AssuranceProduction, false
+	deps := productionDependencies()
+	deps.Clock = nil
+	if _, err := wallet.New(cfg, deps); err != nil {
+		t.Fatalf("default system clock: %v", err)
+	}
+	deps.Clock = wallet.ClockFunc(nil)
+	if _, err := wallet.New(cfg, deps); err == nil {
+		t.Fatal("accepted a typed nil clock")
+	}
+	at := time.Now()
+	deps.Clock = wallet.ClockFunc(func() time.Time { return at })
+	w, err := wallet.New(cfg, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at = at.Add(-2 * time.Minute)
+	if _, err := w.GenerateDPoPProof(key, "POST", "https://issuer.example/token", "", ""); err == nil || !strings.Contains(err.Error(), "clock") {
+		t.Fatalf("changed clock at proof creation: %v", err)
+	}
+	if _, err := wallet.New(cfg, deps); err == nil {
+		t.Fatal("accepted a stale clock at startup")
+	}
+	cfg.AllowClockOffset = true
+	w, err = wallet.New(cfg, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.GenerateDPoPProof(key, "POST", "https://issuer.example/token", "", ""); err != nil {
+		t.Fatalf("corrected clock: %v", err)
+	}
+	at = time.Time{}
+	if _, err := w.GenerateDPoPProof(key, "POST", "https://issuer.example/token", "", ""); err == nil {
+		t.Fatal("accepted a corrected clock without a reading")
+	}
+}
+
 // Under production, DPoP jti values come from crypto/rand.Reader: nil
 // means it, and any other source is refused.
 func TestNewProductionRequiresCryptoRandom(t *testing.T) {

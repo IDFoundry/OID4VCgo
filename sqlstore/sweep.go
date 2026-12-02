@@ -45,7 +45,7 @@ import (
 // List indices StatusIndices records, which only the lists' issuer
 // knows when to delete (walletprovider.Provider.SweepStatusLists does,
 // for a Wallet Provider's lists), or a Wallet Provider's registered
-// instances, which never expire.
+// instances, whose retirement the provider manages.
 func (d *DB) Sweep(ctx context.Context, now time.Time) (int64, error) {
 	// What each table's records say they're good until.
 	sweeps := []struct{ table, statement string }{

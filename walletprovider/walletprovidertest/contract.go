@@ -34,6 +34,7 @@ func TestInstanceStoreContract(t *testing.T, newStore func(t *testing.T) walletp
 		{"ConcurrentUpdatesLoseNothing", instanceConcurrentUpdates},
 		{"ListPagesInIDOrder", instanceListPages},
 		{"ReturnedRecordsAreCopies", instanceCopies},
+		{"RetireRegistration", instanceRetireRegistration},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) { tc.run(t, newStore(t)) })
@@ -53,7 +54,7 @@ func sampleInstance(id string) walletprovider.Instance {
 		},
 		Credential: []byte{1, 2, 3}, CredentialID: "cred-" + id, Counter: 7,
 		State: walletprovider.StateSuspended, Reason: "lost device", KeyStatusesFor: walletprovider.StateActive, EvidenceFacts: []byte(`{"certificates":[{"serial":"2"}]}`),
-		CreatedAt: at, LastSeenAt: at.Add(time.Hour),
+		CreatedAt: at, LastSeenAt: at.Add(time.Hour), AttestationExpiryBound: at.Add(2 * time.Hour), KeyRetentionBound: at.AddDate(0, 1, 0),
 		WalletAttestations: 3, KeyAttestations: 5,
 		IndexPeriodStart: at.Unix(), IndicesInPeriod: 4,
 	}
@@ -99,6 +100,52 @@ func instanceCreateThenGet(t *testing.T, s walletprovider.InstanceStore) {
 	mustCreate(t, s, in)
 	in.Revision = 1
 	expectInstance(t, "after Create", mustGet(t, s, "a"), in)
+}
+
+func instanceRetireRegistration(t *testing.T, s walletprovider.InstanceStore) {
+	retirer, ok := s.(walletprovider.InstanceRetirer)
+	if !ok {
+		t.Skip("store does not implement optional InstanceRetirer")
+	}
+	ctx := t.Context()
+	for _, state := range []walletprovider.State{walletprovider.StateActive, walletprovider.StateRevoked} {
+		t.Run(string(state), func(t *testing.T) {
+			in := sampleInstance(string(state))
+			in.State, in.KeyStatusesFor = state, state
+			mustCreate(t, s, in)
+			in = mustGet(t, s, in.ID)
+			if err := retirer.Retire(ctx, in.ID, in.Revision+1); !errors.Is(err, walletprovider.ErrConflict) {
+				t.Fatalf("retire with stale revision: %v", err)
+			}
+			expectInstance(t, "after stale retirement", mustGet(t, s, in.ID), in)
+			if err := retirer.Retire(ctx, in.ID, in.Revision); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.Get(ctx, in.ID); !errors.Is(err, walletprovider.ErrNotFound) {
+				t.Fatalf("get retired registration: %v", err)
+			}
+			if err := retirer.Retire(ctx, in.ID, in.Revision); !errors.Is(err, walletprovider.ErrNotFound) {
+				t.Fatalf("repeat retirement: %v", err)
+			}
+			if state == walletprovider.StateActive {
+				in.ID += "-new"
+				mustCreate(t, s, in)
+				return
+			}
+			newKey := sampleInstance("new-key")
+			newKey.CredentialID = in.CredentialID
+			newCredential := sampleInstance("new-credential")
+			newCredential.KeyThumbprint = in.KeyThumbprint
+			for _, reused := range []walletprovider.Instance{newKey, newCredential} {
+				if err := s.Create(ctx, reused); !errors.Is(err, walletprovider.ErrExists) {
+					t.Fatalf("reuse of revoked registration credential: %v", err)
+				}
+			}
+			// Failed registrations leave their previously unused credentials available.
+			newKey.CredentialID = newCredential.CredentialID
+			mustCreate(t, s, newKey)
+		})
+	}
 }
 
 func instanceCreateDuplicate(t *testing.T, s walletprovider.InstanceStore) {

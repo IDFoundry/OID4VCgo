@@ -3,6 +3,7 @@ package sqlstore_test
 import (
 	"bytes"
 	"encoding/binary"
+	"slices"
 	"testing"
 
 	"github.com/idfoundry/oid4vcgo/issuer"
@@ -14,11 +15,11 @@ import (
 // Keep only the associated data passed to the real AEAD by a store write.
 type recordBindingSealer struct {
 	sqlstore.Sealer
-	binding []byte
+	bindings [][]byte
 }
 
 func (s *recordBindingSealer) Seal(plain, ad []byte) ([]byte, error) {
-	s.binding = bytes.Clone(ad)
+	s.bindings = append(s.bindings, bytes.Clone(ad))
 	return s.Sealer.Seal(plain, ad)
 }
 
@@ -48,10 +49,11 @@ func TestStoreRecordBindings(t *testing.T) {
 						}
 						expected = scoped.Bytes()
 					}
-					if !bytes.Equal(sealer.binding, expected) {
+					i := slices.IndexFunc(sealer.bindings, func(binding []byte) bool { return bytes.Equal(binding, expected) })
+					if i < 0 {
 						t.Fatalf("%s did not seal with its table, record ID and configured tenant", table)
 					}
-					sealer.binding = nil
+					sealer.bindings = slices.Delete(sealer.bindings, i, i+1)
 				}
 				const id = "test-record-4f19"
 				check("issuer_nonces", id, d.Nonces().Issue(ctx, issuer.NonceIssuance{Nonce: id}))
@@ -73,6 +75,7 @@ func TestStoreRecordBindings(t *testing.T) {
 				}
 				check("wallet_keys", key.ID(), nil)
 				check("walletprovider_instances", id, d.WalletProviderInstances().Create(ctx, testInstance(id)))
+				check("walletprovider_registration_secret", "registration", nil)
 				check("walletprovider_instance_keys", id, d.WalletProviderInstanceKeys().Create(ctx, testInstanceKey(id, id)))
 				check("walletprovider_challenges", id, d.WalletProviderChallenges().Create(ctx, walletprovider.ChallengeRecord{Value: id}))
 			})

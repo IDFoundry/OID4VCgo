@@ -1,6 +1,7 @@
 package walletprovider
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/idfoundry/oid4vcgo/internal/testonly"
@@ -18,7 +19,8 @@ const (
 	// build a provider with: walletprovidertest.FakeVerifier among
 	// Dependencies.Evidence, stores that don't seal their records
 	// (unless Config.RequireSealedStore), and the evidence verifiers'
-	// development settings. A zero Config.Assurance means it.
+	// development settings. An omitted Config.Assurance selects it with a
+	// startup warning. Choose a level explicitly in new deployments.
 	AssuranceDevelopment
 
 	// AssuranceProduction refuses what production mustn't run with.
@@ -45,6 +47,20 @@ const (
 	// logs each record it lets through.
 	AssuranceProduction
 )
+
+// Assurance reports the effective level selected at construction.
+func (p *Provider) Assurance() AssuranceLevel { return p.cfg.Assurance }
+
+func (p *Provider) warnImplicitAssurance(ctx context.Context) {
+	var kinds []string
+	for _, v := range p.deps.Evidence {
+		if testonly.Is(v) {
+			kinds = append(kinds, v.Kind())
+		}
+	}
+	p.logger().WarnContext(ctx, "Config.Assurance is unset, so the Wallet Provider runs at AssuranceDevelopment",
+		"test_evidence_kinds", kinds, "unsealed_stores", p.deps.unsealedStores())
+}
 
 // validate refuses a level other than zero, AssuranceDevelopment and
 // AssuranceProduction.

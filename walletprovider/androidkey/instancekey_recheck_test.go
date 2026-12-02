@@ -65,6 +65,7 @@ func newProviderFixture(t *testing.T, e walletprovider.EvidenceVerifier) *provid
 func (f *providerFixture) serve(t *testing.T, minAppVersion uint64) {
 	t.Helper()
 	p, err := walletprovider.New(walletprovider.Config{
+		Assurance:  walletprovider.AssuranceDevelopment,
 		Identifier: "https://provider.example", ClientIDs: []string{"wallet"}, StatusListBaseURI: "https://provider.example/v1/status",
 		StatusListSize: 1024,
 		Policy: walletprovider.Policy{

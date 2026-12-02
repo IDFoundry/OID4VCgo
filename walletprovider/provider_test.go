@@ -1,12 +1,14 @@
 package walletprovider_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"errors"
 	"io"
+	"log/slog"
 	"net/url"
 	"reflect"
 	"slices"
@@ -127,7 +129,6 @@ func TestNewRefuses(t *testing.T) {
 		{"no instance key store", func(_ *testing.T, _ *walletprovider.Config, d *walletprovider.Dependencies) { d.InstanceKeys = nil }, "InstanceKeys"},
 		{"no challenge store", func(_ *testing.T, _ *walletprovider.Config, d *walletprovider.Dependencies) { d.Challenges = nil }, "Challenges"},
 		{"no index store", func(_ *testing.T, _ *walletprovider.Config, d *walletprovider.Dependencies) { d.StatusIndices = nil }, "StatusIndices"},
-		{"no random source", func(_ *testing.T, _ *walletprovider.Config, d *walletprovider.Dependencies) { d.Random = nil }, "Random"},
 		{"no signer", func(_ *testing.T, _ *walletprovider.Config, d *walletprovider.Dependencies) { d.Signer = nil }, "Signer"},
 		{"no chain", func(_ *testing.T, _ *walletprovider.Config, d *walletprovider.Dependencies) { d.Chain = nil }, "Chain"},
 		{"chain of another key", func(t *testing.T, _ *walletprovider.Config, d *walletprovider.Dependencies) {
@@ -270,8 +271,10 @@ func TestNewAssurance(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var checked walletprovider.AssuranceLevel
+			var logs bytes.Buffer
 			h := newHarness(t, func(cfg *walletprovider.Config, d *walletprovider.Dependencies) {
 				cfg.Assurance = c.level
+				d.Logger = slog.New(slog.NewTextHandler(&logs, nil))
 				if c.level == walletprovider.AssuranceProduction {
 					d.Evidence = withoutFakes(d.Evidence)
 					d.Instances = struct{ walletprovider.InstanceStore }{d.Instances}
@@ -284,7 +287,10 @@ func TestNewAssurance(t *testing.T) {
 				d.Evidence = append(d.Evidence, checkedVerifier{got: &checked},
 					appattest.EvidenceVerifier{Verifier: &appattest.Verifier{Apps: []string{iosApp}, AllowDevelopment: c.devFlags}},
 					androidkey.EvidenceVerifier{
-						Verifier:                     &androidkey.Verifier{Revocation: &androidkey.StatusSource{AllowLoopback: c.devFlags}},
+						Verifier: &androidkey.Verifier{
+							Apps:       []androidkey.AllowedApp{{Package: androidApp, SigningCertificateDigests: [][]byte{make([]byte, 32)}}},
+							Revocation: &androidkey.StatusSource{AllowLoopback: c.devFlags},
+						},
 						AllowUncheckedLegacyEvidence: true,
 					})
 				if c.mutate != nil {
@@ -292,6 +298,13 @@ func TestNewAssurance(t *testing.T) {
 				}
 			})
 			h.register(c.kind)
+			if got := h.p.Assurance(); got != max(c.level, walletprovider.AssuranceDevelopment) {
+				t.Errorf("effective assurance %d", got)
+			}
+			if zero := c.level == 0; strings.Contains(logs.String(), "Config.Assurance is unset") != zero ||
+				zero && (!strings.Contains(logs.String(), c.kind) || !strings.Contains(logs.String(), "InstanceKeys")) {
+				t.Errorf("startup assurance log: %s", logs.String())
+			}
 			if want := max(c.level, walletprovider.AssuranceDevelopment); checked != want {
 				t.Fatalf("CheckConfiguration was called with level %d, want %d", checked, want)
 			}

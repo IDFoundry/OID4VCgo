@@ -58,6 +58,8 @@ type queries struct {
 	wpInstanceKeyInsert, wpInstanceKeyGet, wpInstanceKeyUpdate, wpInstanceKeyRevision, wpInstanceKeyList string
 	wpInstanceKeySweep, wpInstanceKeyNoRetain                                                            string
 
+	wpSecretGet, wpSecretInsert, wpRegistrationReserve, wpRegistrationRelease, wpInstanceRetire, wpInstanceKeyPrune string
+
 	// oid4vc_walletprovider_challenges: walletprovider.ChallengeStore.
 	wpChallengeInsert, wpChallengeConsume, wpChallengeSweep string
 

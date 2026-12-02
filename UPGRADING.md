@@ -7,6 +7,22 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Wallet Provider retirement after v0.95.0
+
+Apply SQL migration 0017 before rolling out the new Wallet Provider.
+Keep automatic retirement disabled and wait to start administrative
+retirement until all registration, issuance and maintenance processes
+use the new root and SQL code. Older writers use the original uniqueness
+indexes and do not consult retained registration digests. Once a revoked
+registration has been retired, every enrollment writer must use a version
+that checks those digests. Include both new tables and the configured
+record-sealing keys in the same backup and restore.
+
+Custom stores can support retirement by implementing `InstanceRetirer`
+and `ExpiredInstanceKeyPruner`. Preserve `AttestationExpiryBound` and
+`KeyRetentionBound` on instance reads and updates. Older records use a
+conservative attestation lifetime until issuance records an expiry.
+
 ## Credential Issuer after v0.95.0
 
 When creating a pre-authorized offer under `issuer.AssuranceProduction`,
@@ -46,6 +62,16 @@ deployment. Upgrade every reader, writer and custom store before resuming
 traffic. Follow the same drain if changing the authorization-server set
 would make the origin of older records uncertain.
 
+## HAIP certificate senders after v0.95.0
+
+When constructing a JOSE `x5c` header, send the signing certificate and
+the intermediates needed to reach the receiver's trust anchor. Omit a CA
+certificate with the anchor's subject and public key, including a
+cross-signed copy, when that CA is the receiver's only anchor. During a
+rollover, a cross-signed CA can serve as an intermediate on a verified
+path to a different configured anchor. Check the chains configured for
+signed requests, signed issuer metadata, credentials and status lists.
+
 ## SQL store after v0.21.1
 
 Set `Options.ReadWithoutSealContext` on the administrator's handle during a
@@ -54,6 +80,18 @@ an error on a handle with the fallback disabled, even when every row is already
 bound. Use `CheckRecords` for a read-only integrity check after the migration.
 Use `CheckRecordIDs` to compare affected IDs against the tenant's restricted
 inventory. Existing sealed data and the tenant marker use the same format.
+
+## Production assurance after v0.95.0
+
+Wallet Provider applications should set `Config.Assurance` explicitly.
+An omitted level still selects development and emits a startup warning.
+Production Wallets and Verifiers using an external clock should check
+it against the host before upgrading. When an intentionally corrected
+clock differs by more than a minute, set the role's `AllowClockOffset`.
+Check the effective status HTTP transport and the Android or Apple app
+allowlist before deployment. The production assurance table in
+[DEPLOYING.md](DEPLOYING.md#production-assurance-by-role) lists the
+settings for each role.
 
 ## Credential Issuer after v0.93.0
 

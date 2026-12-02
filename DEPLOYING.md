@@ -173,6 +173,24 @@ each, not a deployment template" says what it does differently.
 
 ## HTTP deployment
 
+### Production assurance by role
+
+| Component | Setting at deployment | What the implementation checks |
+|---|---|---|
+| Credential Issuer | Select `issuer.AssuranceProduction` and configure the required proof, nonce, storage and offer policies in the Credential Issuer checklist below. | Issuer startup checks the deployment dependencies. Offer creation also requires the caller’s explicit transaction-code choice. |
+| Wallet | Select `wallet.AssuranceProduction`. Leave `Dependencies.Clock` unset to use system time. | Proofs, authorization requests and metadata use a current clock. A supplied clock must be within one minute of the host unless `AllowClockOffset` is set for a deliberately corrected source. |
+| Verifier | Select `verifier.AssuranceProduction` and configure HTTPS origins for browser presentation. | Direct DC API and transaction entry points check the origin and verification time. Configure `AllowClockOffset` only when supplying a managed clock. |
+| Relying party status checks | Configure the allowed hosts and their TLS roots, a shared cache, the maximum signed list age and the list signer's revocation policy. | The status fetcher checks its effective transport. Private CA pools are supported. Production checks reject disabled certificate validation, TLS versions below 1.2 and weak persisted-cache keys. |
+| Wallet Provider | Set `Config.Assurance` explicitly. A readiness check can compare `Provider.Assurance()` with `AssuranceProduction`. Leave `Dependencies.Random` unset for the system cryptographic random source. | An omitted level selects development and logs the test evidence kinds and unsealed stores. An explicitly supplied production random source is logged by type. |
+| Android evidence | Configure the permitted Android apps and signing certificate digests. Configure a current revocation `StatusSource` and the platform policy's `RequireVerifiedBoot` as appropriate. | Production checks the verifier at startup and logs optional revocation, custom roots or providers, and relaxed software or boot settings. Each accepted verification or stored-evidence recheck without a current list produces a warning. |
+| Apple evidence | Configure the permitted apps and use production App Attest credentials. | Production checks the permitted apps at startup and refuses `AllowDevelopment`. |
+
+The Swift and Kotlin libraries use the Wallet configuration exposed by the
+mobile façade. The evidence verifier checks in the table run on the Wallet
+Provider serving those apps. A persistent status cache using a record
+authentication key needs at least 32 random bytes. Generate it once and
+supply the same value on replicas that read one another’s cache records.
+
 For production wallets, set `VerifierRedirectSchemes` to HTTPS only or add
 the specific app schemes of trusted Verifiers. The default permits other
 schemes outside the fixed refusal list.
@@ -442,6 +460,18 @@ go everyFewMinutes(func() { db.Sweep(ctx, time.Now()) }) // on every instance
 ```
 
 ## Verifier
+
+- [ ] **Scope local accounts to a verified credential issuer.** For SD-JWT VCs,
+  assign each issuer URI to its CA keys with `X5CIssuerKeyResolver.IssuersByCA`.
+  Compute each map key with `verifier.IssuerCAKeyID(ca.Raw)` from your own CA
+  configuration. Where multiple issuers share a root, assign their individual
+  issuing CAs. During a planned rollover, assign both keys to the same issuer
+  until credentials signed under the earlier key have expired. After successful
+  verification and type authorization, use the pair (bound issuer URI, stable
+  subject claim) as the account key. Select a claim that the issuer guarantees
+  is unique to that person and never reassigns. Treat missing or non-string
+  identifiers as ineligible for account lookup. The same subject from a different issuer then
+  identifies a different account. See OpenID4VP 1.0 §14.4.
 
 - [ ] **Transactions:** `verifier.NewTransactions(v,
   db.Transactions(verifier.TransactionCodec{Sealer: sealer}), cfg)`, so
@@ -930,8 +960,9 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
   suspended, recorded as finished, and the attestations issued to it
   before reading `VALID` until they expire. `FinishTransitions` sets
   the statuses of every suspended or revoked instance whose statuses
-  are pending, and reads them back for each one last seen within
-  `MaxAttestationTTL` and an hour, setting them again where any reads
+  are pending, and reads them back through the latest recorded attestation
+  expiry plus an hour. For older records it uses the last-seen time plus
+  `MaxAttestationTTL` and an hour. It sets statuses again where any reads
   otherwise; that costs a status read per index of those instances'
   keys. It goes on past an instance it fails to finish, and its error,
   a `*walletprovider.FinishTransitionsError`, names each one; the next
@@ -962,6 +993,19 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
   [SQL module versions](sqlstore/README.md#versions)
 - [ ] **`Config.InstanceKeyRetention`:** at least as long as an
   issuance may go unused and still be refreshed (90 days by default).
+- [ ] **Retire unused registrations.** After upgrading every provider replica
+  and its maintenance jobs, an administrator can call `RetireInstance` for
+  one instance. The provider checks attestation expiry, key retention and
+  completion of status transitions. Resume or revoke a suspended instance
+  before retiring it. Ordinary retirement permits fresh enrollment. Revoked
+  registrations retain a keyed digest for each registration credential.
+  Back up the registration secret and digest table together.
+
+  To retire idle instances automatically, choose a positive
+  `Config.InstanceRetention` and schedule `RetireInactivePage`. Save its
+  `After` cursor even when it returns an error. Start the next sweep with
+  an empty cursor after `Done`. The default keeps registrations until an
+  administrator retires them. See the [SQL rollout instructions](UPGRADING.md#wallet-provider-retirement-after-v0950).
 - [ ] **Evidence verifiers:** Android Key Attestation
   (`walletprovider/androidkey`) and Apple App Attest
   (`walletprovider/appattest`). For App Attest, list each app's App ID

@@ -129,6 +129,9 @@ func verifyTrustedChains(ctx context.Context, memo *chainMemo, kind string, ders
 		return nil, nil, err
 	}
 	if memo == nil {
+		if kind == "x5c" {
+			return certchain.VerifyTrustedX5CAt(ctx, ders, roots, policy, revocation, verificationTime(ctx))
+		}
 		return certchain.VerifyTrustedChainsAt(ctx, ders, roots, policy, revocation, verificationTime(ctx))
 	}
 	key := chainMemoKey{kind: kind, roots: roots, chain: hashChain(ders)}
@@ -147,7 +150,11 @@ func verifyTrustedChains(ctx context.Context, memo *chainMemo, kind string, ders
 	// verify, not when a chain that does is then refused by the leaf
 	// policy or revocation.
 	now := verificationTime(ctx)
-	r.leaf, r.chains, r.err = certchain.VerifyChainsAt(ders, roots, now)
+	verify := certchain.VerifyChainsAt
+	if kind == "x5c" {
+		verify = certchain.VerifyX5CChainsAt
+	}
+	r.leaf, r.chains, r.err = verify(ders, roots, now)
 	unverified := r.err != nil
 	if unverified {
 		r.err = &unverifiedChainError{r.err}

@@ -16,7 +16,7 @@ var sealedTables = []string{
 	"issuer_nonces", "issuer_pre_authorized_codes", "issuer_deferred_transactions",
 	"issuer_notifications", "issuer_credential_offers",
 	"wallet_credentials", "wallet_authorizations", "wallet_grants", "wallet_deferred", "wallet_keys",
-	"walletprovider_instances", "walletprovider_instance_keys", "walletprovider_challenges",
+	"walletprovider_instances", "walletprovider_instance_keys", "walletprovider_challenges", "walletprovider_registration_secret",
 }
 
 // bindBatchSize is how many records BindRecords reads, and seals, per

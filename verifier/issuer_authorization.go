@@ -3,8 +3,10 @@ package verifier
 import (
 	"context"
 	"crypto"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"errors"
 	"slices"
 
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"
@@ -67,7 +69,7 @@ type IssuerAuthorization struct {
 
 	// Issuer is an SD-JWT VC's iss when the issuer key resolver binds names
 	// and the credential's certificate is checked to name it
-	// (IssuerNameBinding: X5CIssuerKeyResolver with RequireIssuerName), and
+	// (IssuerNameBinding, as with RequireIssuerName or IssuersByCA), and
 	// "" otherwise. An unchecked iss is whatever the signer wrote. A checked
 	// one is whatever the CA that certified the signer wrote: it tells
 	// issuers apart only where no other trusted CA can issue a certificate
@@ -78,6 +80,8 @@ type IssuerAuthorization struct {
 	// "dns:" iss). Where the roots are several providers', any of them can
 	// name another's issuer: decide by IssuerAnchor, and use Issuer to tell
 	// apart the issuers under one anchor you trust for all of them.
+	// IssuersByCA binds a name to an explicit set of verified CA keys,
+	// including intermediate CAs under a shared root.
 	Issuer string
 
 	// ClaimedIssuer is an SD-JWT VC's iss as the credential states it,
@@ -175,7 +179,7 @@ func setSDJWTVCTypes(a *IssuerAuthorization, req VerifyResponseRequest, cq dcql.
 // name its issuer, chain being the issuer chain VerifyResponse verified
 // it with (leaf first): keys binds names (IssuerNameBinding), and where
 // it verifies chains, chain's leaf names iss (certchain.CheckIssuerName).
-// An X5CIssuerKeyResolver with RequireIssuerName checked that itself,
+// An X5CIssuerKeyResolver with RequireIssuerName or IssuersByCA checked that itself,
 // before resolving the key. Any other resolver that verifies chains has
 // it checked here, on the certificate VerifyResponse verified: one
 // embedding an X5CIssuerKeyResolver inherits its BindsIssuerName
@@ -217,6 +221,26 @@ func issuerNameChecked(keys SDJWTVCIssuerKeyResolver, iss string, chain [][]byte
 // URIs). A resolver that verifies no chains is taken at its word.
 type IssuerNameBinding interface {
 	BindsIssuerName() bool
+}
+
+// IssuerCAKeyID returns the unpadded base64url SHA-256 digest of a CA
+// certificate's SubjectPublicKeyInfo for X5CIssuerKeyResolver.IssuersByCA.
+// der is the DER certificate from the deployment's trusted configuration.
+// Reissuing a certificate with the same SubjectPublicKeyInfo preserves its ID.
+func IssuerCAKeyID(der []byte) (string, error) {
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		return "", err
+	}
+	if !cert.IsCA {
+		return "", errors.New("verifier: issuer CA key ID requires a CA certificate")
+	}
+	return issuerCAKeyID(cert), nil
+}
+
+func issuerCAKeyID(cert *x509.Certificate) string {
+	digest := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
+	return base64.RawURLEncoding.EncodeToString(digest[:])
 }
 
 // AnchorIs reports whether anchor, an IssuerAnchor (DER), has the public

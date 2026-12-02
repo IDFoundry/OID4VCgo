@@ -18,6 +18,7 @@ import (
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"
 	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
 	"github.com/idfoundry/oid4vcgo/dcql"
+	"github.com/idfoundry/oid4vcgo/internal/assurancecheck"
 	"github.com/idfoundry/oid4vcgo/internal/b64url"
 	"github.com/idfoundry/oid4vcgo/internal/certchain"
 	"github.com/idfoundry/oid4vcgo/internal/cose"
@@ -269,6 +270,7 @@ type VerifyResponseRequest struct {
 	// origin and nonce, not to the Verifier, so another Verifier on the
 	// same origin can relay one made to it into this one's request
 	// (SECURITY.md, Known limitations).
+	// Production requires HTTPS. Development also accepts loopback HTTP.
 	Origin string
 
 	// ExpectedOrigins is REQUIRED with Origin: the request's
@@ -300,6 +302,9 @@ type VerifiedCredential struct {
 	// "dc+sd-jwt", credential/sdjwtvc.Verify's own resolved payload
 	// (RFC 9901 §7.1's "Processed SD-JWT Payload"), including its
 	// "status" claim when the credential has one.
+	// To identify an account with an SD-JWT VC, configure the verified
+	// issuer namespace before using its stable subject claim. See
+	// X5CIssuerKeyResolver.IssuersByCA and OpenID4VP §14.4.
 	Claims map[string]any
 
 	// MdocStatus is an "mso_mdoc" credential's revocation reference,
@@ -331,10 +336,9 @@ type VerifiedCredential struct {
 	// this is by IssuerAnchor, or give each type its own roots
 	// (X5CIssuerKeyResolver.RootsByVCT, X5ChainIssuerKeyResolver.RootsByDocType).
 	// An SD-JWT VC's "iss" in Claims is the issuer's claim, not checked
-	// against the leaf unless X5CIssuerKeyResolver.RequireIssuerName is
-	// set (SD-JWT VC §2.5 doesn't require them to correspond), and even
-	// then it holds only where no other trusted CA can issue a
-	// certificate naming that issuer.
+	// against the leaf by default (SD-JWT VC §2.5). RequireIssuerName checks
+	// the leaf name. IssuersByCA also requires a CA authorized for that
+	// name on a verified path.
 	IssuerChain [][]byte
 
 	// IssuerAnchor is the trust anchor IssuerChain was verified to (DER):
@@ -410,7 +414,7 @@ func (v *Verifier) checkVerifyResponseRequest(req VerifyResponseRequest) error {
 		return fmt.Errorf("verifier: verify response: expected_nonce is required")
 	}
 	if req.Origin != "" {
-		if err := weborigin.Check(req.Origin); err != nil {
+		if err := weborigin.CheckPage(req.Origin, v.cfg.Assurance == AssuranceDevelopment); err != nil {
 			return fmt.Errorf("verifier: verify response: %w", err)
 		}
 	}
@@ -526,9 +530,19 @@ func (v *Verifier) checkVerifyResponseRequest(req VerifyResponseRequest) error {
 // MaxFailedPresentationsPerResponse of the response's presentations
 // have failed verification, the response is refused.
 func (v *Verifier) VerifyResponse(ctx context.Context, req VerifyResponseRequest) (VerifyResponseResult, error) {
-	if req.Now != nil {
-		// Certificates are valid, or not, at the verification's instant.
-		ctx = WithVerificationTime(ctx, req.Now())
+	clock := req.Now
+	if clock == nil {
+		if at := verificationTime(ctx); !at.IsZero() {
+			clock = func() time.Time { return at }
+		}
+	}
+	if clock != nil {
+		now, err := assurancecheck.Clock(clock, v.cfg.Assurance == AssuranceProduction, v.cfg.AllowClockOffset)
+		if err != nil {
+			return VerifyResponseResult{}, fmt.Errorf("verifier: %w", err)
+		}
+		ctx = WithVerificationTime(ctx, now)
+		req.Now = func() time.Time { return now }
 	}
 	// Each distinct issuer chain in the answer is verified once, by the
 	// request's own built-in resolver; each presentation is identified

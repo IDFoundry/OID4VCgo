@@ -335,9 +335,8 @@
 // and its instance keys after their RetainUntil. One without, written
 // before RetainUntil existed, is kept until its key next moves or
 // walletprovider's Provider.SweepStatusLists gives it one, which it
-// finds with InstanceKeyStore.ListUnretained. It
-// leaves the instances alone: they never expire, and nothing here
-// deletes one.
+// finds with InstanceKeyStore.ListUnretained. The provider manages
+// registration retirement through RetireInstance or RetireInactivePage.
 //
 // Sweep leaves StatusIndices' table alone: an index once handed out is
 // never handed out again while its list is in use, since a Referenced

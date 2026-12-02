@@ -87,6 +87,15 @@ type X5CIssuerKeyResolver struct {
 	// it is refused there.
 	RootsByVCT map[string]*x509.CertPool
 
+	// IssuersByCA, when non-nil, selects the issuer identifiers each
+	// verified CA key may certify. Keys are the identifiers returned by
+	// IssuerCAKeyID for configured root or intermediate certificates.
+	// For every required credential type, at least one verified path
+	// must contain a CA assigned to the credential's iss. The signing
+	// leaf must also name that issuer, as with RequireIssuerName.
+	// An empty map admits no issuers. Keep it immutable while in use.
+	IssuersByCA map[string][]string
+
 	// LeafPolicy, if set, is run on the chain-verified leaf and its
 	// verified paths, and can refuse it. Chain validation accepts a
 	// leaf with any key usage, so a certificate issued for another role
@@ -212,8 +221,8 @@ func init() { certchain.RegisterNonSeparating(AnyIssuerLeaf) }
 // from the x5c header's leaf to Roots, as ResolveIssuerKey verifies it,
 // that LeafPolicy approves each on its own (certchain.ApprovedChains)
 // and Revocation passes: the issuer chain VerifyResponse reports is one
-// of them. It refuses a header whose x5c includes a trust anchor (a
-// self-issued certificate after the leaf), as ResolveIssuerKey does.
+// of them. It requires a verified x5c path whose anchor was omitted,
+// as ResolveIssuerKey does.
 // With RootsByVCT set it refuses: the header doesn't say the
 // credential's type, which chooses the anchors.
 func (r X5CIssuerKeyResolver) ResolveIssuerChains(ctx context.Context, header map[string]any) ([][]*x509.Certificate, error) {
@@ -223,22 +232,24 @@ func (r X5CIssuerKeyResolver) ResolveIssuerChains(ctx context.Context, header ma
 	if len(r.RootsByVCT) > 0 {
 		return nil, errors.New("verifier: X5CIssuerKeyResolver with RootsByVCT can't resolve issuer chains without the credential's vct")
 	}
+	if r.IssuersByCA != nil {
+		return nil, errors.New("verifier: X5CIssuerKeyResolver with IssuersByCA needs the credential's iss")
+	}
 	ders, err := certchain.X5CDERsFromHeader(header)
 	if err != nil {
-		return nil, err
-	}
-	if err := certchain.CheckNoAnchor(ders); err != nil {
 		return nil, err
 	}
 	_, chains, err := verifyTrustedChains(ctx, nil, "x5c", ders, r.Roots, r.leafPolicy(), r.Revocation, nil)
 	return chains, err
 }
 
-// BindsIssuerName implements IssuerNameBinding: RequireIssuerName. A
+// BindsIssuerName reports whether RequireIssuerName or IssuersByCA binds iss. A
 // type embedding X5CIssuerKeyResolver whose own ResolveIssuerKey checks
 // no name inherits it all the same: override it too (see
 // IssuerNameBinding).
-func (r X5CIssuerKeyResolver) BindsIssuerName() bool { return r.RequireIssuerName }
+func (r X5CIssuerKeyResolver) BindsIssuerName() bool {
+	return r.RequireIssuerName || r.IssuersByCA != nil
+}
 
 // ResolveIssuerKey implements SDJWTVCIssuerKeyResolver.
 func (r X5CIssuerKeyResolver) ResolveIssuerKey(ctx context.Context, header, payload map[string]any) (crypto.PublicKey, oid4vci.JOSEAlg, error) {
@@ -257,9 +268,6 @@ func (r X5CIssuerKeyResolver) resolveIssuerKeyAndChains(ctx context.Context, mem
 	if err != nil {
 		return nil, "", nil, err
 	}
-	if err := certchain.CheckNoAnchor(ders); err != nil {
-		return nil, "", nil, err
-	}
 	roots, akaRoots, err := r.rootsFor(payload)
 	if err != nil {
 		return nil, "", nil, err
@@ -268,25 +276,33 @@ func (r X5CIssuerKeyResolver) resolveIssuerKeyAndChains(ctx context.Context, mem
 	if err != nil {
 		return nil, "", nil, err
 	}
-	for _, roots := range akaRoots {
-		// The signature is checked: only the chain is left to check.
-		if _, _, err := verifyTrustedChains(ctx, memo, "x5c", ders, roots, r.leafPolicy(), r.Revocation, nil); err != nil {
-			return nil, "", nil, fmt.Errorf("the issuer isn't trusted for one of the credential's aka_vcts: %w", err)
-		}
-	}
-	if r.RequireIssuerName {
+	iss, isString := payload["iss"].(string)
+	if r.BindsIssuerName() {
 		// Required means present: a credential naming no issuer would
 		// pass a check of the one it names.
-		issRaw, present := payload["iss"]
-		if !present {
+		if _, present := payload["iss"]; !present {
 			return nil, "", nil, errors.New("RequireIssuerName: the credential names no issuer (iss)")
 		}
-		iss, ok := issRaw.(string)
-		if !ok {
+		if !isString {
 			return nil, "", nil, errors.New("iss is not a string")
 		}
 		if err := certchain.CheckIssuerName(leaf, iss); err != nil {
 			return nil, "", nil, err
+		}
+	}
+	chains, err = r.issuerPaths(iss, chains)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	for _, roots := range akaRoots {
+		// The signature has already been checked. Authorize the issuer on
+		// a path trusted for this alias as well.
+		_, paths, err := verifyTrustedChains(ctx, memo, "x5c", ders, roots, r.leafPolicy(), r.Revocation, nil)
+		if err == nil {
+			_, err = r.issuerPaths(iss, paths)
+		}
+		if err != nil {
+			return nil, "", nil, fmt.Errorf("the issuer isn't trusted for one of the credential's aka_vcts: %w", err)
 		}
 	}
 	alg, err := jose.AlgForKey(leaf.PublicKey)
@@ -294,6 +310,25 @@ func (r X5CIssuerKeyResolver) resolveIssuerKeyAndChains(ctx context.Context, mem
 		return nil, "", nil, err
 	}
 	return leaf.PublicKey, alg, chains, nil
+}
+
+func (r X5CIssuerKeyResolver) issuerPaths(iss string, paths [][]*x509.Certificate) ([][]*x509.Certificate, error) {
+	if r.IssuersByCA == nil {
+		return paths, nil
+	}
+	var allowed [][]*x509.Certificate
+	for _, path := range paths {
+		for _, ca := range path[1:] {
+			if ca.IsCA && slices.Contains(r.IssuersByCA[issuerCAKeyID(ca)], iss) {
+				allowed = append(allowed, path)
+				break
+			}
+		}
+	}
+	if len(allowed) == 0 {
+		return nil, errors.New("verifier: no CA on a verified path is assigned to this issuer")
+	}
+	return allowed, nil
 }
 
 // rootsFor is the trust anchors a credential whose Issuer-signed JWT

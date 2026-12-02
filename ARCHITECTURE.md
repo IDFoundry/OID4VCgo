@@ -482,10 +482,11 @@ changes whether *every* bullet below is `(done)`.
   the chain HAIP and FAPIgo's `X5CAttesterChain` expect (not
   self-signed, no anchor, naming `Config.Identifier` as a URI SAN, no
   other role's extended key usage). Rules:
-  - **No unattested path.** A registration, a Wallet Attestation for a
+  - **Evidence in production.** A registration, a Wallet Attestation for a
     new instance key, or a Key Attestation request without evidence is
-    refused; there is no development setting that
-    changes it. Tests and emulators plug in an `EvidenceVerifier` of
+    refused. Development permits a test verifier, and omitting the
+    assurance level selects development with a startup warning. Tests
+    and emulators plug in an `EvidenceVerifier` of
     their own (`walletprovidertest.FakeVerifier`, never for
     production). Under `Config.Assurance = AssuranceProduction`, `New`
     refuses `FakeVerifier`, or a type embedding it, by a mark it

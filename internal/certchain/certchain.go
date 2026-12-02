@@ -157,7 +157,17 @@ func ApprovedChains(leaf *x509.Certificate, chains [][]*x509.Certificate, policy
 // to — never runs through a certificate revocation refused. A nil
 // policy approves every path; a nil revocation checks none.
 func VerifyTrustedChainsAt(ctx context.Context, ders [][]byte, roots *x509.CertPool, policy func(leaf *x509.Certificate, chains [][]*x509.Certificate) error, revocation certrevocation.Checker, now time.Time) (*x509.Certificate, [][]*x509.Certificate, error) {
-	leaf, chains, err := VerifyChainsAt(ders, roots, now)
+	return verifyTrustedAt(ctx, ders, roots, policy, revocation, now, false)
+}
+
+// VerifyTrustedX5CAt verifies a HAIP JOSE x5c, then applies the role's
+// certificate policy and revocation checker to its acceptable paths.
+func VerifyTrustedX5CAt(ctx context.Context, ders [][]byte, roots *x509.CertPool, policy func(*x509.Certificate, [][]*x509.Certificate) error, revocation certrevocation.Checker, now time.Time) (*x509.Certificate, [][]*x509.Certificate, error) {
+	return verifyTrustedAt(ctx, ders, roots, policy, revocation, now, true)
+}
+
+func verifyTrustedAt(ctx context.Context, ders [][]byte, roots *x509.CertPool, policy func(*x509.Certificate, [][]*x509.Certificate) error, revocation certrevocation.Checker, now time.Time, omitAnchor bool) (*x509.Certificate, [][]*x509.Certificate, error) {
+	leaf, chains, err := verifyChainsAt(ders, roots, now, omitAnchor)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -262,6 +272,16 @@ func VerifyChains(ders [][]byte, roots *x509.CertPool) (*x509.Certificate, [][]*
 // its top and checked from there down, and with a costly intermediate
 // key only where its anchor has one.
 func VerifyChainsAt(ders [][]byte, roots *x509.CertPool, now time.Time) (*x509.Certificate, [][]*x509.Certificate, error) {
+	return verifyChainsAt(ders, roots, now, false)
+}
+
+// VerifyX5CChainsAt returns the verified paths whose trust anchor was
+// omitted from the presented JOSE chain, as HAIP requires.
+func VerifyX5CChainsAt(ders [][]byte, roots *x509.CertPool, now time.Time) (*x509.Certificate, [][]*x509.Certificate, error) {
+	return verifyChainsAt(ders, roots, now, true)
+}
+
+func verifyChainsAt(ders [][]byte, roots *x509.CertPool, now time.Time, omitAnchor bool) (*x509.Certificate, [][]*x509.Certificate, error) {
 	if roots == nil {
 		return nil, nil, fmt.Errorf("certchain: no trust anchors configured (a nil root pool would mean the system roots)")
 	}
@@ -310,6 +330,12 @@ func VerifyChainsAt(ders [][]byte, roots *x509.CertPool, now time.Time) (*x509.C
 	})
 	if err != nil {
 		return nil, nil, err
+	}
+	if omitAnchor && len(certs) > 1 {
+		chains, err = x5cPaths(certs[1:], chains)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	return leaf, chains, nil
 }
@@ -418,29 +444,28 @@ func CheckIssuerName(leaf *x509.Certificate, iss string) error {
 	return fmt.Errorf("certchain: iss %q isn't a URI of the signing certificate", iss)
 }
 
-// CheckNoAnchor refuses a presented chain that includes a self-issued
-// certificate (its issuer its own subject) after the leaf: a trust
-// anchor, which HAIP 1.0 (§4.1, §5, §6.1.1) has the sender leave out of
-// x5c, since the receiver's own roots decide on it. It doesn't check
-// the certificate's signature: no intermediate a path is built through
-// names itself as its issuer, so a self-issued one is refused whether
-// or not it's actually self-signed, without the cost of a signature
-// check per entry. It's for JOSE x5c chains: an mdoc's x5chain and a
-// reader's certificate chain often include the root.
-func CheckNoAnchor(ders [][]byte) error {
-	if len(ders) > MaxChainLength {
-		return fmt.Errorf("certchain: certificate chain has %d entries, more than %d", len(ders), MaxChainLength)
+// x5cPaths applies HAIP §§4.1, 5 and 6.1.1 after VerifyPresented
+// has bounded the chain and verified its order, key sizes and signatures.
+// Only the last presented CA can be self-issued in that order. A rollover
+// link can share its issuer's name and still verify under a different key.
+func x5cPaths(presentedCAs []*x509.Certificate, chains [][]*x509.Certificate) ([][]*x509.Certificate, error) {
+	if IsSelfSigned(presentedCAs[len(presentedCAs)-1]) {
+		return nil, errors.New("certchain: the trust anchor must not be included in x5c (self-signed CA)")
 	}
-	for i, der := range ders[min(1, len(ders)):] {
-		cert, err := x509.ParseCertificate(der)
-		if err != nil {
-			return fmt.Errorf("certchain: parse certificate chain entry %d: %w", i+1, err)
-		}
-		if bytes.Equal(cert.RawIssuer, cert.RawSubject) {
-			return fmt.Errorf("certchain: certificate chain entry %d is self-issued: the trust anchor must not be included", i+1)
+	allowed := chains[:0]
+	for _, chain := range chains {
+		anchor := chain[len(chain)-1]
+		included := slices.ContainsFunc(presentedCAs, func(ca *x509.Certificate) bool {
+			return bytes.Equal(ca.RawSubject, anchor.RawSubject) && bytes.Equal(ca.RawSubjectPublicKeyInfo, anchor.RawSubjectPublicKeyInfo)
+		})
+		if !included {
+			allowed = append(allowed, chain)
 		}
 	}
-	return nil
+	if len(allowed) == 0 {
+		return nil, errors.New("certchain: the trust anchor must not be included in x5c")
+	}
+	return allowed, nil
 }
 
 // SameKey reports whether a and b are the same public key; false when

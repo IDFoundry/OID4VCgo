@@ -143,6 +143,7 @@ func newProvider(dir, baseURL, identifier, caName string, clientIDs, hosts []str
 // retention) but for the status lists' ttl, its records sealed.
 func providerConfig(identifier, statusListBaseURI string, clientIDs []string, statusTTL time.Duration) walletprovider.Config {
 	return walletprovider.Config{
+		Assurance:  walletprovider.AssuranceDevelopment,
 		Identifier: identifier, ClientIDs: clientIDs,
 		WalletName: "OID4VCgo interop wallet", WalletLink: identifier,
 		StatusListBaseURI:  statusListBaseURI,

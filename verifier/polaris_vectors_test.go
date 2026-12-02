@@ -113,7 +113,7 @@ var polarisExpectedRefusals = map[string]polarisRefusal{
 	"kb-exp-string":            {ReasonHolderBinding, "key binding JWT exp claim is not a number"},
 	"issuer-sig-der":           {ReasonInvalidCredential, "verify issuer signature: the credential's signature doesn't verify with its issuer certificate's key: ecdsafixed: signature has length 70, want 64"},
 	"x5c-self-signed":          {ReasonUntrustedIssuer, "leaf certificate must not be self-signed"},
-	"x5c-includes-anchor":      {ReasonUntrustedIssuer, "is self-issued: the trust anchor must not be included"},
+	"x5c-includes-anchor":      {ReasonUntrustedIssuer, "the trust anchor must not be included in x5c (self-signed CA)"},
 	"x5c-unknown-root":         {ReasonUntrustedIssuer, "does not verify against a trusted root: x509: certificate signed by unknown authority"},
 	"x5c-leaf-expired":         {ReasonUntrustedIssuer, "does not verify against a trusted root: x509: certificate has expired or is not yet valid"},
 	"x5c-intermediate-not-ca":  {ReasonUntrustedIssuer, "parent certificate cannot sign this kind of certificate"},
@@ -356,7 +356,8 @@ func (r polarisRun) judge(t *testing.T, v polarisVector) (verdict string, reason
 	// left zero, since its Signer and Random serve requests, which this test
 	// never builds. If Verifier gains a field, set it here too or leave it
 	// zero on purpose.
-	verifier := &Verifier{cfg: Config{Assurance: AssuranceProduction}, clientID: r.settings.Audience}
+	// Each signed fixture is evaluated at the instant recorded in its manifest.
+	verifier := &Verifier{cfg: Config{Assurance: AssuranceProduction, AllowClockOffset: true}, clientID: r.settings.Audience}
 	skew := time.Duration(r.settings.MaxSkewSeconds) * time.Second
 	now := func() time.Time { return time.Unix(r.settings.Now, 0) }
 

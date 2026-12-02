@@ -240,6 +240,14 @@ implementation that relies on the latitude. Most aren't needed for the
 security of an exchange both sides run as this library does; those that
 guard against a third party say so.
 
+- **JOSE certificate paths.** For a HAIP `x5c`, the signing certificate is
+  required. A non-self-signed signing certificate pinned by the relying party
+  still undergoes the configured leaf and revocation checks. Beyond the signer,
+  omit the trust anchor (§§4.1, 5 and 6.1.1). An intermediate may be sent when a
+  verified path continues to an omitted anchor. A cross-certificate or reissued
+  certificate with the anchor's subject and public key counts as that anchor
+  on that path. A same-name rollover certificate signed by the previous key may
+  be part of a path to that key. Self-signed CA certificates in `x5c` are refused.
 - **An `x509_san_dns` request's `response_uri` must be on its DNS
   name**, always (outside the DC API). OpenID4VP 1.0 §5.9.3 lets a
   Wallet that "can establish trust in the Client Identifier ... e.g.

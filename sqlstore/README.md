@@ -74,12 +74,12 @@ alloc := &statuslist.Allocator{
 A `walletprovider.Provider`'s stores are `db.WalletProviderInstances()`,
 `db.WalletProviderInstanceKeys()` and `db.WalletProviderChallenges()`,
 with `db.StatusIndices()` for its status list indices. An instance's
-`Create` is one `INSERT` on the `id` primary key and the `UNIQUE`
-`key_thumbprint` and `credential_id` columns, so one registration key,
-and one App Attest key, registers one instance across every process
-(`credential_id` is `NULL` for an instance without one, as Android's
-and those registered before migration 0014 are); `Update` is one
-`UPDATE … WHERE id = ? AND revision = ?`. An instance key's `Create` is
+`Create` reserves each registration credential's keyed digest and inserts
+the instance in one transaction. The unique `key_thumbprint` and
+`credential_id` columns also cover registrations from earlier releases.
+Instances without an evidence credential ID store SQL `NULL`.
+`Update` compares the stored revision and both registration credentials.
+An instance key's `Create` is
 one `INSERT` on its thumbprint, the primary key, so one key belongs to
 one instance; its `Update` is one
 `UPDATE … WHERE id = ? AND revision = ? AND instance_id = ?`, and both
@@ -91,6 +91,12 @@ Migration 0016 binds a Wallet Provider's status-list period to its base
 URI. The instance store also persists revocation rules shared by every
 replica. Install or lift one with `SetRevocationRule` and use
 `Provider.RevokeWherePage` to apply it to previously registered instances.
+
+Migration 0017 adds the registration HMAC key and digest tables. Retiring
+a revoked registration removes the instance and keeps its individual
+digests. Ordinary retirement releases the digests for fresh enrollment.
+Back up and restore both tables with the instance records. Upgrade every
+writer before enabling retirement. [Wallet Provider rollout](../UPGRADING.md#wallet-provider-retirement-after-v0950)
 
 ```go
 deps := walletprovider.Dependencies{
@@ -216,6 +222,7 @@ go get github.com/idfoundry/oid4vcgo@v0.95.0 github.com/idfoundry/oid4vcgo/sqlst
 
 | sqlstore | Released with | Requires oid4vcgo | Migrations |
 |---|---|---|---|
+| Unreleased | Pending | v0.95.1-0.20261202093003-7881b27c1676 | 0001–0017 |
 | v0.21.1 | — (a patch) | v0.95.0 | 0001–0016 |
 | v0.21.0 | v0.94.0 | v0.93.1-0.20261130172842-5b5f3819e7fe | 0001–0016 |
 | v0.20.0 | v0.92.0 | v0.82.0 | 0001–0015 |

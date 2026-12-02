@@ -196,7 +196,7 @@ func (v *Verifier) checkPolicyConfig() error {
 	case len(v.Apps) == 0:
 		return fail(ErrConfig, "no allowed apps")
 	case v.Revocation == nil && !v.RevocationOptional:
-		return fail(ErrConfig, "no Revocation status provider, and RevocationOptional isn't set")
+		return fail(ErrConfig, "no Revocation status provider: configure StatusSource with a current status list")
 	}
 	for _, app := range v.Apps {
 		if app.Package == "" || len(app.SigningCertificateDigests) == 0 {
