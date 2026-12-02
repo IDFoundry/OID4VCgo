@@ -57,6 +57,10 @@ type DeferredTransactionRecord struct {
 	// AssuranceDevelopment.
 	Owner string
 
+	// AuthorizationServer is the verified token issuer that scopes the
+	// client and subject. Persist it on every new deferred record.
+	AuthorizationServer string `json:",omitempty"`
+
 	// ClientID binds this transaction to the client that originally
 	// requested it. When set, RequestDeferredCredential rejects a
 	// request whose AuthorizedRequest.ClientIdentity isn't that client —

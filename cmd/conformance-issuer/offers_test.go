@@ -224,6 +224,10 @@ func TestPreAuthorizedCodeFlow(t *testing.T) {
 
 	accessToken, _ := token["access_token"].(string)
 	now := time.Now()
+	otherKey, _ := newKeyPair(t)
+	if status, body := e.do(t, buildCredentialRequest(t, e.cfg, otherKey, accessToken, "application/json", []byte(`{}`), now)); status != http.StatusUnauthorized || body["error"] != "invalid_token" {
+		t.Fatalf("Credential Endpoint sender binding: got %d %v, want 401 invalid_token", status, body)
+	}
 	nonceResp := doJSON(t, e.client, mustRequest(t, http.MethodPost, e.cfg.Issuer+"/nonce"))
 	holderKey, _ := newKeyPair(t)
 	proof, err := buildCredentialProofJWT(holderKey, e.cfg.Client.ID, e.cfg.Issuer, nonceResp["c_nonce"].(string), now)

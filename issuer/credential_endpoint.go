@@ -33,6 +33,12 @@ const jwtProofTyp = "openid4vci-proof+jwt" //nolint:gosec // an OID4VCI typ valu
 // see the package doc comment. See resource_verifier.go for the
 // worked adaptation recipe.
 type AuthorizedRequest struct {
+	// AuthorizationServer is the issuer identifier from the verified
+	// access token. It scopes Subject and ClientIdentity. A verifier for
+	// several Authorization Servers must supply it. A single-server
+	// deployment may leave it empty to use its configured identifier.
+	AuthorizationServer string
+
 	// ClientIdentity is checked against a jwt-type key proof's "iss"
 	// claim when that claim is present (Appendix F.1); via
 	// IssueNotificationID, binds any notification_id this request
@@ -179,6 +185,9 @@ func requireClientIdentityDecision(auth AuthorizedRequest) error {
 func (iss *Issuer) checkAuthorized(auth AuthorizedRequest) error {
 	if err := requireClientIdentityDecision(auth); err != nil {
 		return err
+	}
+	if iss.authorizationServerID(auth.AuthorizationServer) == "" {
+		return newError(ErrorInvalidToken, 401, "the access token must identify a configured Authorization Server", nil)
 	}
 	if auth.Audience == nil {
 		if iss.cfg.Assurance == AssuranceProduction {
@@ -469,7 +478,7 @@ func (iss *Issuer) requestCredential(ctx context.Context, auth AuthorizedRequest
 	if err != nil {
 		return oid4vci.CredentialResponse{}, err
 	}
-	notificationID, err := iss.notificationIDFor(ctx, auth.ClientID(), auth.Subject)
+	notificationID, err := iss.notificationIDFor(ctx, auth.AuthorizationServer, auth.ClientID(), auth.Subject)
 	if err != nil {
 		return oid4vci.CredentialResponse{}, fmt.Errorf("issuer: request credential: %w", err)
 	}
@@ -526,14 +535,13 @@ func (iss *Issuer) runPrepare(ctx context.Context, auth AuthorizedRequest, req *
 	return iss.requireDeferral(auth, req.Defer)
 }
 
-// notificationIDFor issues a notification_id bound to clientID and
-// subject, already authorized, when Endpoints.Notification is set, and
-// returns "" otherwise.
-func (iss *Issuer) notificationIDFor(ctx context.Context, clientID, subject string) (string, error) {
+// notificationIDFor binds a notification_id to the original authorization
+// when the Issuer publishes a Notification Endpoint.
+func (iss *Issuer) notificationIDFor(ctx context.Context, authorizationServer, clientID, subject string) (string, error) {
 	if iss.cfg.Endpoints.Notification.IsZero() {
 		return "", nil
 	}
-	return iss.issueNotificationID(ctx, clientID, subject)
+	return iss.issueNotificationID(ctx, authorizationServer, clientID, subject)
 }
 
 // maxBatchSize returns this issuer's own effective batch_size ceiling

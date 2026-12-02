@@ -49,8 +49,13 @@ var deferralAuth = issuer.AuthorizedRequest{ClientIdentity: issuer.KnownClientID
 // transaction_id and the Wallet key its proof is bound to.
 func (f deferralFixture) deferOne(t *testing.T) (string, *ecdsa.PrivateKey) {
 	t.Helper()
+	return f.deferFor(t, deferralAuth)
+}
+
+func (f deferralFixture) deferFor(t *testing.T, auth issuer.AuthorizedRequest) (string, *ecdsa.PrivateKey) {
+	t.Helper()
 	walletKey := testP256Key(t)
-	resp, err := f.iss.RequestCredential(context.Background(), deferralAuth, issuer.CredentialRequest{
+	resp, err := f.iss.RequestCredential(context.Background(), auth, issuer.CredentialRequest{
 		CredentialConfigurationID: testSDJWTConfigID,
 		Proofs:                    map[string][]string{oid4vci.ProofTypeJWT: {buildJWTProof(t, walletKey, testIssuer, f.issueNonce(t))}},
 		Defer:                     &issuer.Deferral{Reference: "kyc-42"},
@@ -73,7 +78,8 @@ func TestDeferral_IssueLater(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if record.Status != issuer.DeferredTransactionPending || record.ClientID != "test-client" || record.Subject != "holder-1" || record.Reference != "kyc-42" ||
+	if record.Status != issuer.DeferredTransactionPending || record.ClientID != "test-client" || record.Subject != "holder-1" ||
+		record.AuthorizationServer != testIssuer || record.Reference != "kyc-42" ||
 		record.CredentialConfigurationID != testSDJWTConfigID || len(record.BindingKeys) != 1 || !record.ExpiresAt.Equal(f.clock.now.Add(time.Hour)) {
 		t.Fatalf("record = %+v", record)
 	}

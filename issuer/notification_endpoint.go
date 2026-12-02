@@ -70,14 +70,14 @@ func (iss *Issuer) IssueNotificationID(ctx context.Context, auth AuthorizedReque
 	if err := iss.checkAuthorized(auth); err != nil {
 		return "", err
 	}
-	return iss.issueNotificationID(ctx, auth.ClientID(), auth.Subject)
+	return iss.issueNotificationID(ctx, auth.AuthorizationServer, auth.ClientID(), auth.Subject)
 }
 
 // issueNotificationID is IssueNotificationID for a client and subject
 // already authorized: RequestCredential's own request, or a Deferred
 // Issuance transaction's, whose access token was checked when the
 // Wallet made the deferred Credential Request.
-func (iss *Issuer) issueNotificationID(ctx context.Context, clientID, subject string) (string, error) {
+func (iss *Issuer) issueNotificationID(ctx context.Context, authorizationServer, clientID, subject string) (string, error) {
 	if iss.deps.Notifications == nil {
 		return "", fmt.Errorf("issuer: issue notification id: notifications are not configured")
 	}
@@ -86,7 +86,10 @@ func (iss *Issuer) issueNotificationID(ctx context.Context, clientID, subject st
 		return "", fmt.Errorf("issuer: issue notification id: %w", err)
 	}
 	id := base64.RawURLEncoding.EncodeToString(raw)
-	record := NotificationRecord{Owner: iss.storeOwner(), ClientID: clientID, Subject: subject}
+	record := NotificationRecord{
+		Owner: iss.storeOwner(), AuthorizationServer: iss.authorizationServerID(authorizationServer),
+		ClientID: clientID, Subject: subject,
+	}
 	if lifetime := iss.cfg.Limits.NotificationLifetime; lifetime > 0 {
 		record.ExpiresAt = iss.deps.Clock.Now().Add(lifetime)
 	}
@@ -95,7 +98,7 @@ func (iss *Issuer) issueNotificationID(ctx context.Context, clientID, subject st
 	}
 	if err := iss.checkOwnerKept(&iss.notificationOwner, iss.deps.Notifications, func() (string, error) {
 		saved, err := iss.deps.Notifications.Get(ctx, id)
-		return saved.Owner, err
+		return iss.storedGrantOwner(saved.Owner, saved.AuthorizationServer, record.AuthorizationServer, err)
 	}); err != nil {
 		return "", fmt.Errorf("issuer: issue notification id: %w", err)
 	}
@@ -156,7 +159,7 @@ func (iss *Issuer) RequestNotification(ctx context.Context, auth AuthorizedReque
 	// already rejected any other empty case before this ever runs) —
 	// this check is deliberately skipped for that acknowledged
 	// deployment choice, not by silent default.
-	if record.ClientID != "" && auth.ClientID() != record.ClientID || record.Subject != "" && auth.Subject != record.Subject {
+	if !iss.matchesGrantOwner(record.AuthorizationServer, record.ClientID, record.Subject, auth) {
 		// The same answer as an unknown one: which notification_ids
 		// exist isn't this caller's business.
 		return newError(ErrorInvalidNotificationID, 400, unknownNotificationID, nil)

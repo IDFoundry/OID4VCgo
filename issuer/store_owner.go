@@ -2,6 +2,7 @@ package issuer
 
 import (
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"sync/atomic"
 )
@@ -16,6 +17,45 @@ import (
 // signer or policy.
 func (iss *Issuer) storeOwner() string {
 	return iss.cfg.Issuer.String()
+}
+
+// authorizationServerID resolves the issuer of a verified token, or the
+// AS stored on a record. A missing identifier is unambiguous only when
+// the Credential Issuer uses one AS (OpenID4VCI §12.2.4).
+func (iss *Issuer) authorizationServerID(id string) string {
+	servers := iss.cfg.AuthorizationServers
+	if len(servers) == 0 {
+		if id == "" || id == iss.storeOwner() {
+			return iss.storeOwner()
+		}
+		return ""
+	}
+	if id == "" && len(servers) == 1 {
+		return servers[0].String()
+	}
+	for _, server := range servers {
+		if server.String() == id {
+			return id
+		}
+	}
+	return ""
+}
+
+// matchesGrantOwner checks the AS namespace before matching the
+// original client and holder on a deferred or notification record.
+func (iss *Issuer) matchesGrantOwner(server, clientID, subject string, auth AuthorizedRequest) bool {
+	owner := iss.authorizationServerID(server)
+	return owner != "" && owner == iss.authorizationServerID(auth.AuthorizationServer) &&
+		(clientID == "" || clientID == auth.ClientID()) && (subject == "" || subject == auth.Subject)
+}
+
+// storedGrantOwner extends the first production read-back to the AS
+// binding. A single-AS store can still read older records during rollout.
+func (iss *Issuer) storedGrantOwner(owner, savedAS, expectedAS string, err error) (string, error) {
+	if err == nil && iss.authorizationServerID(savedAS) != expectedAS {
+		return "", errors.New("the store must persist the record's AuthorizationServer")
+	}
+	return owner, err
 }
 
 // owns reports whether a record with owner is this Issuer's. One with
