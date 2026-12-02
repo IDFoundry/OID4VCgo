@@ -227,7 +227,7 @@ go get github.com/idfoundry/oid4vcgo@v0.95.0 github.com/idfoundry/oid4vcgo/sqlst
 
 | sqlstore | Released with | Requires oid4vcgo | Migrations |
 |---|---|---|---|
-| Unreleased | Pending | v0.95.1-0.20261202093003-7881b27c1676 | 0001–0017 |
+| Unreleased | Pending | v0.95.1-0.20261202145908-9f95f3d15190 | 0001–0017 |
 | v0.21.1 | — (a patch) | v0.95.0 | 0001–0016 |
 | v0.21.0 | v0.94.0 | v0.93.1-0.20261130172842-5b5f3819e7fe | 0001–0016 |
 | v0.20.0 | v0.92.0 | v0.82.0 | 0001–0015 |
