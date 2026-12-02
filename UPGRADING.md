@@ -38,6 +38,16 @@ Callers can make this change before upgrading. A new production offer
 with both fields empty fails at creation. Previously issued offers
 continue to redeem according to their original terms.
 
+## HAIP certificate senders after v0.95.0
+
+When constructing a JOSE `x5c` header, send the signing certificate and
+the intermediates needed to reach the receiver's trust anchor. Omit a CA
+certificate with the anchor's subject and public key, including a
+cross-signed copy, when that CA is the receiver's only anchor. During a
+rollover, a cross-signed CA can serve as an intermediate on a verified
+path to a different configured anchor. Check the chains configured for
+signed requests, signed issuer metadata, credentials and status lists.
+
 ## SQL store after v0.21.1
 
 Set `Options.ReadWithoutSealContext` on the administrator's handle during a

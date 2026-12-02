@@ -25,7 +25,7 @@ func TestCheckX5C_RefusesTheAnchorInX5C(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := StatusListRef{Idx: 0, URI: x5cTestURI}
-	if _, _, err := CheckX5C(token, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil || !strings.Contains(err.Error(), "self-issued") {
+	if _, _, err := CheckX5C(token, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil || !strings.Contains(err.Error(), "trust anchor") {
 		t.Errorf("CheckX5C = %v, want the included anchor refused", err)
 	}
 	x5c = x5c[:1]

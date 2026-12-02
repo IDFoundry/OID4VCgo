@@ -94,6 +94,15 @@ func TestX5CIssuerKeyResolver_ChainsAreThePolicyApprovedPaths(t *testing.T) {
 			x5c[i] = base64.StdEncoding.EncodeToString(der)
 		}
 		header := map[string]any{"x5c": x5c}
+		// With the cross-certificate present, only the route to the
+		// restricting root omits its anchor. Its EKU disallows this role.
+		if _, _, err := r.ResolveIssuerKey(t.Context(), header, map[string]any{}); err == nil {
+			t.Fatal("accepted a path restricted to another role")
+		}
+		if _, err := r.ResolveIssuerChains(t.Context(), header); err == nil {
+			t.Fatal("reported a path restricted to another role")
+		}
+		header["x5c"] = x5c[:len(x5c)-1]
 		if _, _, err := r.ResolveIssuerKey(context.Background(), header, map[string]any{}); err != nil {
 			t.Fatalf("ResolveIssuerKey: %v", err)
 		}

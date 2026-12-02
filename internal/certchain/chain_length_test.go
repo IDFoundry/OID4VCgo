@@ -2,7 +2,6 @@ package certchain
 
 import (
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/base64"
 	"fmt"
 	"strings"
@@ -47,16 +46,15 @@ func TestMaxChainLength(t *testing.T) {
 	if _, _, err := VerifyChainsAt(overBound, roots, time.Time{}); err == nil || !strings.Contains(err.Error(), "more than") {
 		t.Errorf("VerifyChainsAt over the bound: %v, want refused for its length", err)
 	}
-	if err := CheckNoAnchor(overBound); err == nil || !strings.Contains(err.Error(), "more than") {
-		t.Errorf("CheckNoAnchor over the bound: %v, want refused for its length", err)
+	if _, _, err := VerifyX5CChainsAt(overBound, roots, time.Time{}); err == nil || !strings.Contains(err.Error(), "more than") {
+		t.Errorf("VerifyX5CChainsAt over the bound: %v, want refused for its length", err)
 	}
 }
 
-// CheckNoAnchor refuses a self-issued certificate after the leaf
-// without checking its signature: one whose signature doesn't verify
-// is refused too.
-func TestCheckNoAnchor_SelfIssuedWithoutSignatureCheck(t *testing.T) {
+func TestX5CSameNameRollover(t *testing.T) {
 	root, rootKey := testcert.CA(t, "root")
+	roots := x509.NewCertPool()
+	roots.AddCert(root)
 	leaf, _ := testcert.Leaf(t, "leaf", root, rootKey)
 	broken := append([]byte(nil), root.Raw...)
 	broken[len(broken)-5] ^= 1
@@ -67,16 +65,12 @@ func TestCheckNoAnchor_SelfIssuedWithoutSignatureCheck(t *testing.T) {
 	if IsSelfSigned(parsed) {
 		t.Fatal("the altered root still verifies as self-signed")
 	}
-	if err := CheckNoAnchor([][]byte{leaf.Raw, broken}); err == nil {
+	if _, _, err := VerifyX5CChainsAt([][]byte{leaf.Raw, broken}, roots, time.Time{}); err == nil {
 		t.Error("a self-issued certificate with a broken signature after the leaf was accepted")
 	}
-	// An intermediate named for itself under a different issuer name is
-	// an ordinary intermediate.
-	mid, _ := testcert.Issue(t, &x509.Certificate{
-		Subject: pkix.Name{CommonName: "intermediate"}, IsCA: true, BasicConstraintsValid: true,
-		KeyUsage: x509.KeyUsageCertSign,
-	}, root, rootKey)
-	if err := CheckNoAnchor([][]byte{leaf.Raw, mid.Raw}); err != nil {
-		t.Errorf("an intermediate: %v", err)
+	rollover, rolloverKey := testcert.Intermediate(t, "root", root, rootKey)
+	signer, _ := testcert.Leaf(t, "new signer", rollover, rolloverKey)
+	if _, _, err := VerifyX5CChainsAt([][]byte{signer.Raw, rollover.Raw}, roots, time.Time{}); err != nil {
+		t.Errorf("rollover to a new key under the original CA name: %v", err)
 	}
 }

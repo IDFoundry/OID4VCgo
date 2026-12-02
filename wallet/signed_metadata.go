@@ -75,10 +75,7 @@ func (w *Wallet) verifySignedMetadata(ctx context.Context, token, issuerURL stri
 	if err != nil {
 		return nil, fmt.Errorf("signed metadata: %w", err)
 	}
-	if err := certchain.CheckNoAnchor(x5c); err != nil {
-		return nil, fmt.Errorf("signed metadata: signer certificate: %w", err)
-	}
-	leaf, _, err := certchain.VerifyTrustedChainsAt(ctx, x5c, w.cfg.IssuerMetadataRoots, w.cfg.IssuerMetadataLeafPolicy, w.cfg.IssuerMetadataRevocation, w.deps.Clock.Now())
+	leaf, _, err := certchain.VerifyTrustedX5CAt(ctx, x5c, w.cfg.IssuerMetadataRoots, w.cfg.IssuerMetadataLeafPolicy, w.cfg.IssuerMetadataRevocation, w.deps.Clock.Now())
 	if err != nil {
 		return nil, fmt.Errorf("signed metadata: signer certificate: %w", err)
 	}
