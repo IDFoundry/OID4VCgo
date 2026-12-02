@@ -53,6 +53,7 @@ func newProvider(t *testing.T) (*walletprovider.Provider, string, *http.Client) 
 	}
 	leaf, _ := x509.ParseCertificate(leafDER)
 	p, err := walletprovider.New(walletprovider.Config{
+		Assurance:  walletprovider.AssuranceDevelopment,
 		Identifier: identifier, ClientIDs: []string{clientID}, StatusListBaseURI: identifier + "/status", StatusListSize: 1024,
 		Policy: walletprovider.Policy{
 			Platforms: map[walletprovider.Platform]walletprovider.PlatformPolicy{

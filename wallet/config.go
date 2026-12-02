@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"time"
 
 	"github.com/idfoundry/fapigo/fapihttp"
 
 	oid4vci "github.com/idfoundry/oid4vcgo"
 	"github.com/idfoundry/oid4vcgo/certrevocation"
+	"github.com/idfoundry/oid4vcgo/internal/assurancecheck"
 	"github.com/idfoundry/oid4vcgo/internal/certchain"
 	"github.com/idfoundry/oid4vcgo/internal/jose"
 )
@@ -27,6 +29,10 @@ type Config struct {
 	// rather than silently getting AssuranceDevelopment's weaker
 	// checks by omission.
 	Assurance AssuranceLevel
+
+	// AllowClockOffset permits a deliberately corrected production Clock
+	// to differ from the host by more than one minute.
+	AllowClockOffset bool
 
 	// ProofSigningAlg is the JOSE algorithm this Wallet signs jwt-type
 	// key proofs with (Appendix F.1). REQUIRED. Set it from the root
@@ -190,8 +196,8 @@ type Dependencies struct {
 	// not follow redirects itself, and must bound each request's time.
 	HTTP fapihttp.HTTPClient
 
-	// Clock supplies the current time — the jwt-type key proof's own
-	// iat claim, and a DPoP proof's own iat claim.
+	// Clock supplies the current time for proofs, requests and metadata.
+	// Nil uses the system clock.
 	Clock Clock
 
 	// Random is the source of cryptographically secure randomness for
@@ -230,9 +236,15 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 	}
 	deps.HTTP = httpClient
 	if deps.Clock == nil {
-		return nil, fmt.Errorf("wallet: dependencies: clock is required")
+		deps.Clock = ClockFunc(time.Now)
+	}
+	if c := reflect.ValueOf(deps.Clock); (c.Kind() == reflect.Func || c.Kind() == reflect.Pointer) && c.IsNil() {
+		return nil, errors.New("wallet: dependencies: Clock holds a nil implementation")
 	}
 	if cfg.Assurance == AssuranceProduction {
+		if _, err := assurancecheck.Clock(deps.Clock.Now, true, cfg.AllowClockOffset); err != nil {
+			return nil, fmt.Errorf("wallet: dependencies: %w", err)
+		}
 		if deps.Random == nil {
 			deps.Random = rand.Reader
 		}
@@ -244,10 +256,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 	if err := checkIssuerMetadataConfig(cfg); err != nil {
 		return nil, err
 	}
-	if err := validateVerifierTrust(cfg.Assurance, cfg.VerifierTrust); err != nil {
-		return nil, err
-	}
-	if err := checkAcceptX509SANDNS(cfg); err != nil {
+	if err := validateVerifierTrust(cfg); err != nil {
 		return nil, err
 	}
 	if cfg.VerifierRedirectSchemes, err = checkVerifierRedirectSchemes(cfg.VerifierRedirectSchemes); err != nil {
@@ -259,6 +268,19 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		return nil, fmt.Errorf("wallet: config: fetch: %w", err)
 	}
 	return &Wallet{cfg: cfg, deps: deps, fetcher: fetcher}, nil
+}
+
+func (w *Wallet) readClock() (time.Time, error) {
+	return assurancecheck.Clock(w.deps.Clock.Now, w.cfg.Assurance == AssuranceProduction, w.cfg.AllowClockOffset)
+}
+
+// requestClock supplies a single checked instant to the request parsers.
+func (w *Wallet) requestClock() (func() time.Time, error) {
+	now, err := w.readClock()
+	if err != nil {
+		return nil, err
+	}
+	return func() time.Time { return now }, nil
 }
 
 // checkAssuranceConfig refuses an invalid assurance level, and the

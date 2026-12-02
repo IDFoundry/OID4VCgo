@@ -3,6 +3,7 @@ package androidkey
 import (
 	"context"
 	"crypto"
+	"crypto/x509"
 	"encoding/asn1"
 	"encoding/json"
 	"errors"
@@ -84,9 +85,10 @@ type EvidenceVerifier struct {
 	// CheckConfiguration doesn't refuse it.
 	AllowUncheckedLegacyEvidence bool
 
-	// Logger receives a warning for each record AllowUncheckedLegacyEvidence
-	// lets through unjudged, naming the instance (and instance key) and
-	// what wasn't checked. Nil means slog.Default().
+	// Logger receives production policy warnings, including each accepted
+	// chain whose revocation could not be checked. Warnings for records
+	// accepted under AllowUncheckedLegacyEvidence name the instance, its
+	// instance key where applicable, and the omitted check. Nil uses slog.Default().
 	Logger *slog.Logger
 }
 
@@ -110,11 +112,33 @@ func (EvidenceVerifier) Kind() string { return EvidenceKind }
 // AllowUncheckedLegacyEvidence at every level, as that's for an upgrade
 // window in production too.
 func (e EvidenceVerifier) CheckConfiguration(assurance walletprovider.AssuranceLevel) error {
-	if assurance != walletprovider.AssuranceProduction || e.Verifier == nil {
+	if assurance != walletprovider.AssuranceProduction {
 		return nil
+	}
+	if e.Verifier == nil {
+		return fail(ErrConfig, "EvidenceVerifier has no Verifier")
 	}
 	if s, ok := e.Verifier.Revocation.(*StatusSource); ok && s != nil && s.AllowLoopback {
 		return fail(ErrConfig, "the Verifier's Revocation is a StatusSource with AllowLoopback, which walletprovider.AssuranceProduction refuses")
+	}
+	if err := e.Verifier.checkPolicyConfig(); err != nil {
+		return err
+	}
+	v := e.Verifier
+	_, statusSource := v.Revocation.(*StatusSource)
+	customRoots := slices.ContainsFunc(v.Roots, func(root *x509.Certificate) bool {
+		return !slices.ContainsFunc(googleRoots(), func(g *x509.Certificate) bool { return g.Equal(root) })
+	})
+	for _, setting := range []struct {
+		enabled bool
+		name    string
+	}{
+		{v.RevocationOptional, "RevocationOptional"}, {v.Revocation != nil && !statusSource, "custom Revocation provider"},
+		{v.AllowSoftware, "AllowSoftware"}, {v.AllowUntrustedBoot, "AllowUntrustedBoot"}, {customRoots, "custom Roots"},
+	} {
+		if setting.enabled {
+			e.logger().Warn("androidkey: production evidence verifier has an explicit policy setting", "setting", setting.name)
+		}
 	}
 	return nil
 }
@@ -170,7 +194,21 @@ func (e EvidenceVerifier) Verify(ctx context.Context, in walletprovider.Evidence
 	if rot := r.Enforced.RootOfTrust; rot != nil {
 		out.BootState, out.DeviceLocked = bootState(rot.VerifiedBootState), rot.DeviceLocked
 	}
+	if !r.RevocationChecked {
+		e.warnNoRevocation(ctx)
+	}
 	return out, nil
+}
+
+func (e EvidenceVerifier) logger() *slog.Logger {
+	if e.Logger != nil {
+		return e.Logger
+	}
+	return slog.Default()
+}
+
+func (e EvidenceVerifier) warnNoRevocation(ctx context.Context) {
+	e.logger().WarnContext(ctx, "androidkey: accepted a chain without current revocation data", "setting", "RevocationOptional")
 }
 
 // splitChain splits concatenated DER certificates, bounded as Verify

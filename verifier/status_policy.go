@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/idfoundry/oid4vcgo/internal/assurancecheck"
 	"github.com/idfoundry/oid4vcgo/statuslist"
 )
 
@@ -38,6 +39,9 @@ import (
 // mechanism this package knows. One with no status reference passes,
 // unless RequireReference is set.
 type StatusPolicy struct {
+	// AllowClockOffset permits deliberately corrected token and cache
+	// clocks to differ from the host in production.
+	AllowClockOffset bool
 	// Checker fetches and verifies each status list, and an mdoc's
 	// identifier list with its Fetcher, Roots, Options and Cache (see
 	// RequireValidStatus). Its Roots are REQUIRED. Under
@@ -140,10 +144,16 @@ func (p *StatusPolicy) validate(assurance AssuranceLevel) error {
 		return nil
 	}
 	if !p.Checker.Fetcher.HardenedForProduction() {
-		return errors.New("under AssuranceProduction, Status.Checker.Fetcher must be HardenedForProduction: none of AllowLoopback, AllowPrivate, AllowProxy and UncheckedTransport")
+		return errors.New("under AssuranceProduction, Status.Checker.Fetcher must be HardenedForProduction with address restrictions and verified TLS")
 	}
 	if p.Checker.Cache == nil {
 		return errors.New("under AssuranceProduction, Status.Checker.Cache is required (statuslist.NewCache, one shared by the process): without one every answer fetches each issuer's status list again, ignoring its ttl")
+	}
+	if _, err := assurancecheck.Clock(p.Checker.Options.Now, true, p.AllowClockOffset); err != nil {
+		return fmt.Errorf("Status.Checker.Options.Now: %w", err)
+	}
+	if err := p.Checker.Cache.ValidateForProduction(p.AllowClockOffset); err != nil {
+		return fmt.Errorf("Status.Checker.Cache: %w", err)
 	}
 	if err := checkListAge(p); err != nil {
 		return err

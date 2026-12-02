@@ -270,7 +270,9 @@ be decided again, under production assurance:
   (`issuer.AssuranceDevelopment`) in `issuerapp/app.go`, both Verifiers
   (`verifier.AssuranceDevelopment` in `verifierapp/app.go` and
   `verifierapp/dcapi.go`), and both command-line wallets
-  (`walletflow.Config.Development` in `walletapp`).
+  (`walletflow.Config.Development` in `walletapp`). The Wallet Provider
+  selects `walletprovider.AssuranceDevelopment` and accepts App Attest
+  development credentials with `AllowDevelopment`.
 - **In-memory stores.** The Authorization Server's stores (FAPIgo's
   `memstore`), the issuer's pre-authorized code, nonce, deferred
   transaction and notification stores, the Verifier's transaction store

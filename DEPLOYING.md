@@ -173,6 +173,24 @@ each, not a deployment template" says what it does differently.
 
 ## HTTP deployment
 
+### Production assurance by role
+
+| Component | Setting at deployment | What the implementation checks |
+|---|---|---|
+| Credential Issuer | Select `issuer.AssuranceProduction` and configure the required proof, nonce, storage and offer policies in the Credential Issuer checklist below. | Issuer startup checks the deployment dependencies. Offer creation also requires the caller’s explicit transaction-code choice. |
+| Wallet | Select `wallet.AssuranceProduction`. Leave `Dependencies.Clock` unset to use system time. | Proofs, authorization requests and metadata use a current clock. A supplied clock must be within one minute of the host unless `AllowClockOffset` is set for a deliberately corrected source. |
+| Verifier | Select `verifier.AssuranceProduction` and configure HTTPS origins for browser presentation. | Direct DC API and transaction entry points check the origin and verification time. Configure `AllowClockOffset` only when supplying a managed clock. |
+| Relying party status checks | Configure the allowed hosts and their TLS roots, a shared cache, the maximum signed list age and the list signer's revocation policy. | The status fetcher checks its effective transport. Private CA pools are supported. Production checks reject disabled certificate validation, TLS versions below 1.2 and weak persisted-cache keys. |
+| Wallet Provider | Set `Config.Assurance` explicitly. A readiness check can compare `Provider.Assurance()` with `AssuranceProduction`. Leave `Dependencies.Random` unset for the system cryptographic random source. | An omitted level selects development and logs the test evidence kinds and unsealed stores. An explicitly supplied production random source is logged by type. |
+| Android evidence | Configure the permitted Android apps and signing certificate digests. Configure a current revocation `StatusSource` and the platform policy's `RequireVerifiedBoot` as appropriate. | Production checks the verifier at startup and logs optional revocation, custom roots or providers, and relaxed software or boot settings. Each accepted verification or stored-evidence recheck without a current list produces a warning. |
+| Apple evidence | Configure the permitted apps and use production App Attest credentials. | Production checks the permitted apps at startup and refuses `AllowDevelopment`. |
+
+The Swift and Kotlin libraries use the Wallet configuration exposed by the
+mobile façade. The evidence verifier checks in the table run on the Wallet
+Provider serving those apps. A persistent status cache using a record
+authentication key needs at least 32 random bytes. Generate it once and
+supply the same value on replicas that read one another’s cache records.
+
 For production wallets, set `VerifierRedirectSchemes` to HTTPS only or add
 the specific app schemes of trusted Verifiers. The default permits other
 schemes outside the fixed refusal list.

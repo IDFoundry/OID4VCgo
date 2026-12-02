@@ -165,18 +165,19 @@ func InstanceFacts(in walletprovider.Instance) (Facts, bool, error) {
 // judged by Verify and isn't again. Errors wrap the Err values Verify's
 // do.
 func (v *Verifier) Recheck(ctx context.Context, f *Facts) error {
-	return v.recheck(ctx, f, false)
+	_, err := v.recheck(ctx, f, false)
+	return err
 }
 
 // recheck is Recheck, accepting Facts without validity periods, whose
 // validity it then can't judge, when allowUnrecordedValidity.
-func (v *Verifier) recheck(ctx context.Context, f *Facts, allowUnrecordedValidity bool) error {
+func (v *Verifier) recheck(ctx context.Context, f *Facts, allowUnrecordedValidity bool) (bool, error) {
 	if err := v.checkPolicyConfig(); err != nil {
-		return err
+		return false, err
 	}
 	serials, err := f.serials()
 	if err != nil {
-		return err
+		return false, err
 	}
 	// Revocation first: Google's verdict on a chain is the one the
 	// provider acts on, revoking or suspending the instance, even when
@@ -187,18 +188,18 @@ func (v *Verifier) recheck(ctx context.Context, f *Facts, allowUnrecordedValidit
 	// validity is judged only once the list can be had, so until then
 	// it's answered as undecided (ErrStatusUnavailable), not expired:
 	// fresh evidence would be judged against the same missing list.
-	_, revErr := v.checkRevocation(ctx, serials)
+	checked, revErr := v.checkRevocation(ctx, serials)
 	if errors.Is(revErr, ErrRevoked) {
-		return revErr
+		return false, revErr
 	}
 	root, err := v.recheckRootAndPolicy(f)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if revErr != nil {
-		return revErr
+		return false, revErr
 	}
-	return v.recheckValidity(f, root, allowUnrecordedValidity)
+	return checked, v.recheckValidity(f, root, allowUnrecordedValidity)
 }
 
 // recheckRootAndPolicy returns the configured root f's chain is
@@ -418,11 +419,7 @@ func (e EvidenceVerifier) unchecked(ctx context.Context, what, remedy string, at
 // warnUnchecked logs, to Logger, that AllowUncheckedLegacyEvidence let
 // a record through without judging what.
 func (e EvidenceVerifier) warnUnchecked(ctx context.Context, what string, attrs []slog.Attr) {
-	logger := e.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-	logger.LogAttrs(ctx, slog.LevelWarn, "androidkey: accepted legacy evidence unchecked (AllowUncheckedLegacyEvidence)",
+	e.logger().LogAttrs(ctx, slog.LevelWarn, "androidkey: accepted legacy evidence unchecked (AllowUncheckedLegacyEvidence)",
 		append([]slog.Attr{slog.String("unchecked", what)}, attrs...)...)
 }
 
@@ -434,8 +431,12 @@ func (e EvidenceVerifier) recheck(ctx context.Context, f *Facts, remedy string, 
 	if e.Verifier == nil {
 		return fail(ErrConfig, "EvidenceVerifier has no Verifier")
 	}
-	switch err := e.Verifier.recheck(ctx, f, e.AllowUncheckedLegacyEvidence); {
+	checked, err := e.Verifier.recheck(ctx, f, e.AllowUncheckedLegacyEvidence)
+	switch {
 	case err == nil:
+		if !checked {
+			e.warnNoRevocation(ctx)
+		}
 		if !f.ValidityRecorded() {
 			// Only AllowUncheckedLegacyEvidence lets such Facts pass.
 			e.warnUnchecked(ctx, unrecordedValidity, attrs)

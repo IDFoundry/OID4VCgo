@@ -734,3 +734,17 @@ func TestFetcher_DerivedTransportsDropped(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+func TestNewCacheCheckedStoreKey(t *testing.T) {
+	for _, key := range [][]byte{[]byte("short"), bytes.Repeat([]byte{0, 1, 2}, 12), bytes.Repeat([]byte("example-"), 5)} {
+		if _, err := NewCacheChecked(CacheOptions{StoreKey: key}); err == nil {
+			t.Error("accepted predictable cache authentication key")
+		}
+	}
+	key := sha256.Sum256([]byte("distinct test fixture"))
+	for _, k := range [][]byte{nil, key[:]} {
+		if _, err := NewCacheChecked(CacheOptions{StoreKey: k}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

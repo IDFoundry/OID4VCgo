@@ -448,6 +448,7 @@ func (p *Provider) library(cfg ServiceConfig, demo *demoVerifier, store *fileIns
 		}
 	}
 	lib, err := wp.New(wp.Config{
+		Assurance:  wp.AssuranceDevelopment,
 		Identifier: p.Issuer, ClientIDs: []string{cfg.ClientID}, WalletName: WalletName,
 		StatusListBaseURI: strings.TrimSuffix(cfg.URL, "/") + wp.StatusPath,
 		Policy:            wp.Policy{Platforms: platforms, MaxKeys: maxAttestedKeys},

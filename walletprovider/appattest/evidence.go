@@ -75,10 +75,16 @@ func (EvidenceVerifier) Kind() string { return EvidenceKind }
 // Verifier that sets AllowDevelopment, which registers development
 // builds too.
 func (e EvidenceVerifier) CheckConfiguration(assurance walletprovider.AssuranceLevel) error {
-	if assurance == walletprovider.AssuranceProduction && e.Verifier != nil && e.Verifier.AllowDevelopment {
+	if assurance != walletprovider.AssuranceProduction {
+		return nil
+	}
+	if e.Verifier == nil {
+		return fail(ErrConfig, "EvidenceVerifier has no Verifier")
+	}
+	if e.Verifier.AllowDevelopment {
 		return fail(ErrConfig, "the Verifier sets AllowDevelopment, which walletprovider.AssuranceProduction refuses")
 	}
-	return nil
+	return e.Verifier.checkApps()
 }
 
 // Verify implements walletprovider.EvidenceVerifier.

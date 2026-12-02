@@ -31,6 +31,7 @@ type BuildDCAPIAuthorizationRequestRequest struct {
 	// Wallet MUST return an error." — required specifically for
 	// signed requests (this package's only kind), never meaningful
 	// for the unsigned requests this package doesn't build.
+	// Production requires HTTPS. Development also accepts loopback HTTP.
 	ExpectedOrigins []string
 
 	// State is OPTIONAL — accepted for symmetry with
@@ -112,7 +113,7 @@ func (v *Verifier) buildDCAPIAuthorizationRequest(req BuildDCAPIAuthorizationReq
 		return BuildDCAPIAuthorizationRequestResult{}, fmt.Errorf("verifier: build dc api authorization request: expected_origins must be non-empty")
 	}
 	for _, origin := range req.ExpectedOrigins {
-		if err := weborigin.Check(origin); err != nil {
+		if err := weborigin.CheckPage(origin, v.cfg.Assurance == AssuranceDevelopment); err != nil {
 			return BuildDCAPIAuthorizationRequestResult{}, fmt.Errorf("verifier: build dc api authorization request: expected_origins: %w", err)
 		}
 	}

@@ -199,6 +199,7 @@ func signerChain(t *testing.T) (*ecdsa.PrivateKey, []*x509.Certificate) {
 
 func baseConfig() walletprovider.Config {
 	return walletprovider.Config{
+		Assurance:  walletprovider.AssuranceDevelopment,
 		Identifier: identifier, ClientIDs: []string{clientID}, WalletName: walletName, WalletLink: walletLink,
 		StatusListBaseURI: statusBase, StatusListSize: 1024, Policy: policy(),
 	}

@@ -354,6 +354,9 @@ func (f Fetcher) transport(rt http.RoundTripper) (http.RoundTripper, error) {
 	case nil:
 		return f.policy().defaultTransport(), nil
 	case *http.Transport:
+		if t == nil {
+			return nil, errors.New("statuslist: HTTP.Transport holds a nil *http.Transport")
+		}
 		return f.policy().derivedTransport(t), nil
 	default:
 		if !f.UncheckedTransport {
