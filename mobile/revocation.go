@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/idfoundry/oid4vcgo/certrevocation"
+
+	"github.com/idfoundry/oid4vcgo/internal/x509sig"
 )
 
 // crlSet holds the Certificate Revocation Lists the revocation checks
@@ -126,7 +128,7 @@ func (s *crlSet) signer(l *x509.RevocationList) (*x509.Certificate, error) {
 			continue
 		}
 		named = true
-		if l.CheckSignatureFrom(ca) == nil {
+		if x509sig.CRLFrom(l, ca) == nil {
 			return ca, nil
 		}
 	}

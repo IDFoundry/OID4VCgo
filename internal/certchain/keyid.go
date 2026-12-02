@@ -1,6 +1,7 @@
 package certchain
 
 import (
+	"crypto/fips140"
 	"crypto/sha1" //nolint:gosec // RFC 5280's key identifier method
 	"crypto/sha256"
 	"crypto/x509"
@@ -22,7 +23,12 @@ func DerivedKeyIdentifiers(cert *x509.Certificate) [][]byte {
 	if rest, err := asn1.Unmarshal(cert.RawSubjectPublicKeyInfo, &spki); err != nil || len(rest) != 0 {
 		return nil
 	}
-	sha1Sum := sha1.Sum(spki.PublicKey.Bytes) //nolint:gosec // RFC 5280's key identifier method, not a security use of SHA-1
+	// RFC 5280 method 1 is a certificate lookup identifier. Its output
+	// never authenticates a signature or substitutes for path validation.
+	var sha1Sum [sha1.Size]byte
+	fips140.WithoutEnforcement(func() {
+		sha1Sum = sha1.Sum(spki.PublicKey.Bytes) //nolint:gosec // RFC 5280 key identifier
+	})
 	sha256Sum := sha256.Sum256(spki.PublicKey.Bytes)
 	return [][]byte{sha1Sum[:], sha256Sum[:20]}
 }

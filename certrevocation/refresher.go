@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/idfoundry/fapigo/fapihttp"
+
+	"github.com/idfoundry/oid4vcgo/internal/x509sig"
 )
 
 // Defaults for a RefresherConfig field left zero, and the fixed bounds
@@ -616,7 +618,7 @@ func notSignedError(bound bool) error {
 // list, or nil when none did.
 func signerOf(list *x509.RevocationList, issuers []*x509.Certificate) *x509.Certificate {
 	for _, issuer := range issuers {
-		if bytes.Equal(list.RawIssuer, issuer.RawSubject) && list.CheckSignatureFrom(issuer) == nil {
+		if bytes.Equal(list.RawIssuer, issuer.RawSubject) && x509sig.CRLFrom(list, issuer) == nil {
 			return issuer
 		}
 	}

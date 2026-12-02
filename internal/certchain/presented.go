@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/idfoundry/oid4vcgo/internal/x509sig"
 )
 
 // MaxPresentedRSABits is the largest RSA modulus a presented
@@ -137,7 +139,7 @@ func verifyFromTop(certs []*x509.Certificate, opts x509.VerifyOptions) ([]any, e
 	}
 	var linkErr error
 	if anchored == n-1 {
-		if err := certs[n-2].CheckSignatureFrom(top); err != nil {
+		if err := x509sig.CertificateFrom(certs[n-2], top); err != nil {
 			anchored, anchors, linkErr = -1, nil, notSignedBy(n-2, err)
 		}
 	}
@@ -164,7 +166,7 @@ func verifyFromTop(certs []*x509.Certificate, opts x509.VerifyOptions) ([]any, e
 	// Below the top, the link to it already checked, or below the
 	// anchored certificate under it.
 	for i := n - 3; i >= 0; i-- {
-		if err := certs[i].CheckSignatureFrom(certs[i+1]); err != nil {
+		if err := x509sig.CertificateFrom(certs[i], certs[i+1]); err != nil {
 			return nil, notSignedBy(i, err)
 		}
 	}

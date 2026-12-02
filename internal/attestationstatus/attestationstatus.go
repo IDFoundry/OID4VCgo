@@ -17,6 +17,8 @@ import (
 
 	"github.com/idfoundry/oid4vcgo/internal/certchain"
 	"github.com/idfoundry/oid4vcgo/statuslist"
+
+	"github.com/idfoundry/oid4vcgo/internal/x509sig"
 )
 
 // Policy is how an attestation's status is checked.
@@ -127,7 +129,7 @@ func (p Policy) issuingCA(chain []*x509.Certificate) *x509.Certificate {
 	if !p.ListSignerUnderAttesterCA || len(chain) < 2 || chain[0] == nil || chain[1] == nil {
 		return nil
 	}
-	if chain[0].CheckSignatureFrom(chain[1]) != nil {
+	if x509sig.CertificateFrom(chain[0], chain[1]) != nil {
 		return nil
 	}
 	return chain[1]

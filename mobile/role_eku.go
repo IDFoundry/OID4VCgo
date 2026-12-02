@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/idfoundry/oid4vcgo/internal/certchain"
+
+	"github.com/idfoundry/oid4vcgo/internal/x509sig"
 )
 
 // oidAnyExtendedKeyUsage is anyExtendedKeyUsage (RFC 5280 §4.2.1.12).
@@ -219,7 +221,7 @@ func holdsIntermediate(pemText string) bool {
 	for _, c := range parseCertificates(pemCertificates(pemText)) {
 		// Self-signed is the certificate's own key signing it, CA flag or
 		// not (CheckSignatureFrom would also want the flag).
-		if c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature) != nil {
+		if x509sig.CertificateSignature(c, c) != nil {
 			return true
 		}
 	}
@@ -274,7 +276,7 @@ func certifiedBy(x, y *x509.Certificate, all []*x509.Certificate) bool {
 		cur := frontier[0]
 		frontier = frontier[1:]
 		for _, issuer := range all {
-			if seen[issuer] || !bytes.Equal(cur.RawIssuer, issuer.RawSubject) || cur.CheckSignatureFrom(issuer) != nil {
+			if seen[issuer] || !bytes.Equal(cur.RawIssuer, issuer.RawSubject) || x509sig.CertificateFrom(cur, issuer) != nil {
 				continue
 			}
 			if sameAnchor(issuer, y) {

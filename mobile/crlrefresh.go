@@ -18,6 +18,8 @@ import (
 	"github.com/idfoundry/fapigo/fapihttp"
 
 	"github.com/idfoundry/oid4vcgo/certrevocation"
+
+	"github.com/idfoundry/oid4vcgo/internal/x509sig"
 )
 
 // crlDistributionPoint is a "crl_distribution_points" entry: where
@@ -169,7 +171,7 @@ func pointsFromRoots(points []crlPoint, roots []string, requireHTTPS bool) ([]cr
 // isSelfSignedCA reports whether cert is a CA certificate signed by its
 // own key.
 func isSelfSignedCA(cert *x509.Certificate) bool {
-	return cert.BasicConstraintsValid && cert.IsCA && bytes.Equal(cert.RawSubject, cert.RawIssuer) && cert.CheckSignatureFrom(cert) == nil
+	return cert.BasicConstraintsValid && cert.IsCA && bytes.Equal(cert.RawSubject, cert.RawIssuer) && x509sig.CertificateFrom(cert, cert) == nil
 }
 
 // addRootPoints adds to points, of which the first explicit are the
@@ -380,7 +382,7 @@ func (s *crlSet) heldFrom(issuer *x509.Certificate) *x509.RevocationList {
 		return nil
 	}
 	for _, l := range *p {
-		if bytes.Equal(l.RawIssuer, issuer.RawSubject) && l.CheckSignatureFrom(issuer) == nil {
+		if bytes.Equal(l.RawIssuer, issuer.RawSubject) && x509sig.CRLFrom(l, issuer) == nil {
 			return l
 		}
 	}
