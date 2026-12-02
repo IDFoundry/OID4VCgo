@@ -133,22 +133,38 @@ func TestCheckPresentedChain(t *testing.T) {
 	}
 }
 
-func TestCheckNoAnchor(t *testing.T) {
+func TestX5CTrustPaths(t *testing.T) {
 	root, rootKey := testcert.CA(t, "root")
 	mid, midKey := testcert.Intermediate(t, "intermediate", root, rootKey)
 	leaf, _ := testcert.Leaf(t, "leaf", mid, midKey)
 	for name, tc := range map[string]struct {
-		chain [][]byte
-		ok    bool
+		chain  [][]byte
+		roots  []*x509.Certificate
+		anchor *x509.Certificate
 	}{
-		"leaf alone":            {[][]byte{leaf.Raw}, true},
-		"leaf and intermediate": {[][]byte{leaf.Raw, mid.Raw}, true},
-		"the anchor included":   {[][]byte{leaf.Raw, mid.Raw, root.Raw}, false},
-		"empty":                 {nil, true},
+		"pinned leaf":                     {[][]byte{leaf.Raw}, []*x509.Certificate{leaf}, leaf},
+		"unpresented intermediate anchor": {[][]byte{leaf.Raw}, []*x509.Certificate{mid}, mid},
+		"intermediate":                    {[][]byte{leaf.Raw, mid.Raw}, []*x509.Certificate{root}, root},
+		"another verified path":           {[][]byte{leaf.Raw, mid.Raw}, []*x509.Certificate{root, mid}, root},
+		"only anchor supplied":            {[][]byte{leaf.Raw, mid.Raw}, []*x509.Certificate{mid}, nil},
+		"self-signed root supplied":       {[][]byte{leaf.Raw, mid.Raw, root.Raw}, []*x509.Certificate{root}, nil},
+		"empty":                           {nil, []*x509.Certificate{root}, nil},
 	} {
-		if err := CheckNoAnchor(tc.chain); (err == nil) != tc.ok {
-			t.Errorf("%s: %v, want ok = %v", name, err, tc.ok)
-		}
+		t.Run(name, func(t *testing.T) {
+			roots := x509.NewCertPool()
+			for _, cert := range tc.roots {
+				roots.AddCert(cert)
+			}
+			_, paths, err := VerifyX5CChainsAt(tc.chain, roots, time.Time{})
+			if (err == nil) != (tc.anchor != nil) {
+				t.Fatalf("verify x5c: %v", err)
+			}
+			for _, path := range paths {
+				if !path[len(path)-1].Equal(tc.anchor) {
+					t.Fatal("reported a path with a different trust anchor")
+				}
+			}
+		})
 	}
 }
 

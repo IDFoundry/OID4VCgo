@@ -31,24 +31,20 @@ func resolveX5CLeaf(ctx context.Context, x5c []any, roots *x509.CertPool, policy
 	if err := certchain.ValidateRevocation(revocation); err != nil {
 		return nil, nil, fmt.Errorf("issuer: Revocation: %w", err)
 	}
-	leaf, chains, err := certchain.VerifyTrustedChainsAt(ctx, ders, roots, policy, revocation, certchain.TimeFrom(ctx))
+	leaf, chains, err := certchain.VerifyTrustedX5CAt(ctx, ders, roots, policy, revocation, certchain.TimeFrom(ctx))
 	if err != nil {
 		return nil, nil, fmt.Errorf("issuer: %w", err)
 	}
 	return leaf, chains, nil
 }
 
-// presentedX5CDERs decodes x5c, requiring at least one entry and no
-// trust anchor among them.
+// presentedX5CDERs decodes a nonempty x5c for path verification.
 func presentedX5CDERs(x5c []any) ([][]byte, error) {
 	if len(x5c) == 0 {
 		return nil, fmt.Errorf("issuer: x5c must be a non-empty array")
 	}
 	ders, err := certchain.DERsFromBase64(x5c)
 	if err != nil {
-		return nil, fmt.Errorf("issuer: %w", err)
-	}
-	if err := certchain.CheckNoAnchor(ders); err != nil {
 		return nil, fmt.Errorf("issuer: %w", err)
 	}
 	return ders, nil

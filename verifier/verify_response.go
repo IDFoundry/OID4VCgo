@@ -300,6 +300,9 @@ type VerifiedCredential struct {
 	// "dc+sd-jwt", credential/sdjwtvc.Verify's own resolved payload
 	// (RFC 9901 §7.1's "Processed SD-JWT Payload"), including its
 	// "status" claim when the credential has one.
+	// To identify an account with an SD-JWT VC, configure the verified
+	// issuer namespace before using its stable subject claim. See
+	// X5CIssuerKeyResolver.IssuersByCA and OpenID4VP §14.4.
 	Claims map[string]any
 
 	// MdocStatus is an "mso_mdoc" credential's revocation reference,
@@ -331,10 +334,9 @@ type VerifiedCredential struct {
 	// this is by IssuerAnchor, or give each type its own roots
 	// (X5CIssuerKeyResolver.RootsByVCT, X5ChainIssuerKeyResolver.RootsByDocType).
 	// An SD-JWT VC's "iss" in Claims is the issuer's claim, not checked
-	// against the leaf unless X5CIssuerKeyResolver.RequireIssuerName is
-	// set (SD-JWT VC §2.5 doesn't require them to correspond), and even
-	// then it holds only where no other trusted CA can issue a
-	// certificate naming that issuer.
+	// against the leaf by default (SD-JWT VC §2.5). RequireIssuerName checks
+	// the leaf name. IssuersByCA also requires a CA authorized for that
+	// name on a verified path.
 	IssuerChain [][]byte
 
 	// IssuerAnchor is the trust anchor IssuerChain was verified to (DER):

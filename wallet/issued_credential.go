@@ -259,11 +259,8 @@ func verifyIssuedSDJWTVC(ctx context.Context, p VerifyIssuedCredentialParams, no
 	if err != nil {
 		return VerifiedIssuedCredential{}, fmt.Errorf("issuer certificate: %w", err)
 	}
-	if err := certchain.CheckNoAnchor(chain); err != nil {
-		return VerifiedIssuedCredential{}, fmt.Errorf("issuer certificate: %w", err)
-	}
 	policy := IssuerLeafPolicyFor(sdjwtvc.CredentialFormat, p.IssuerLeafPolicy)
-	leaf, _, err := certchain.VerifyTrustedChainsAt(ctx, chain, p.IssuerRoots, policy, p.IssuerRevocation, now)
+	leaf, _, err := certchain.VerifyTrustedX5CAt(ctx, chain, p.IssuerRoots, policy, p.IssuerRevocation, now)
 	if err != nil {
 		return VerifiedIssuedCredential{}, fmt.Errorf("issuer certificate: %w", err)
 	}

@@ -443,6 +443,18 @@ go everyFewMinutes(func() { db.Sweep(ctx, time.Now()) }) // on every instance
 
 ## Verifier
 
+- [ ] **Scope local accounts to a verified credential issuer.** For SD-JWT VCs,
+  assign each issuer URI to its CA keys with `X5CIssuerKeyResolver.IssuersByCA`.
+  Compute each map key with `verifier.IssuerCAKeyID(ca.Raw)` from your own CA
+  configuration. Where multiple issuers share a root, assign their individual
+  issuing CAs. During a planned rollover, assign both keys to the same issuer
+  until credentials signed under the earlier key have expired. After successful
+  verification and type authorization, use the pair (bound issuer URI, stable
+  subject claim) as the account key. Select a claim that the issuer guarantees
+  is unique to that person and never reassigns. Treat missing or non-string
+  identifiers as ineligible for account lookup. The same subject from a different issuer then
+  identifies a different account. See OpenID4VP 1.0 §14.4.
+
 - [ ] **Transactions:** `verifier.NewTransactions(v,
   db.Transactions(verifier.TransactionCodec{Sealer: sealer}), cfg)`, so
   a wallet's response can reach any replica.
