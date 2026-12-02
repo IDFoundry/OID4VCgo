@@ -9,6 +9,7 @@ import (
 	"crypto/x509/pkix"
 	"fmt"
 	"math/big"
+	"net/url"
 	"time"
 
 	fapi "github.com/idfoundry/fapigo"
@@ -49,13 +50,13 @@ func exampleCA(commonName string) (*x509.Certificate, *ecdsa.PrivateKey) {
 	return cert, key
 }
 
-func exampleLeaf(commonName string, ca *x509.Certificate, caKey *ecdsa.PrivateKey) (*x509.Certificate, *ecdsa.PrivateKey) {
+func exampleLeaf(commonName string, ca *x509.Certificate, caKey *ecdsa.PrivateKey, issuerURIs ...*url.URL) (*x509.Certificate, *ecdsa.PrivateKey) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		panic(err)
 	}
 	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: commonName},
+		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: commonName}, URIs: issuerURIs,
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca, &key.PublicKey, caKey)
@@ -91,7 +92,8 @@ func ExampleVerifier_VerifyResponse() {
 	// credential issuer certificate, chained to a CA this example will
 	// configure as its own trust anchor below.
 	issuerCA, issuerCAKey := exampleCA("example-issuer-ca")
-	issuerCert, issuerKey := exampleLeaf("example-issuer", issuerCA, issuerCAKey)
+	issuerURI := &url.URL{Scheme: "https", Host: "issuer.example.com"}
+	issuerCert, issuerKey := exampleLeaf("example-issuer", issuerCA, issuerCAKey, issuerURI)
 	holderKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		panic(err)
@@ -101,8 +103,8 @@ func ExampleVerifier_VerifyResponse() {
 		panic(err)
 	}
 	sdjwt, _, err := sdjwtvc.Issue(issuerKey, oid4vci.ES256, sdjwtvc.Claims{
-		VCT: "urn:eudi:pid:1", CNF: map[string]any{"jwk": holderJWK},
-		Additional: map[string]any{"given_name": sdjwtvc.SD("Jean")},
+		Iss: issuerURI.String(), VCT: "urn:eudi:pid:1", CNF: map[string]any{"jwk": holderJWK},
+		Additional: map[string]any{"given_name": sdjwtvc.SD("Jean"), "sub": sdjwtvc.SD("user-42")},
 	}, sdjwtvc.IssueOptions{IssuerCertificate: issuerCert})
 	if err != nil {
 		panic(err)
@@ -118,7 +120,7 @@ func ExampleVerifier_VerifyResponse() {
 		panic(err)
 	}
 	query := dcql.Query{Credentials: []dcql.CredentialQuery{
-		dcql.SDJWTVCQuery("cred1", "urn:eudi:pid:1", dcql.KeyPath("given_name")),
+		dcql.SDJWTVCQuery("cred1", "urn:eudi:pid:1", dcql.KeyPath("given_name"), dcql.KeyPath("sub")),
 	}}
 
 	v, err := verifier.New(verifier.Config{
@@ -172,24 +174,39 @@ func ExampleVerifier_VerifyResponse() {
 		panic(err)
 	}
 
-	// This is the line this example exists to show: IssuerKeys is
-	// REQUIRED (VerifyResponse errors without it) and this package
-	// leaves deciding what to trust up to the caller — here,
-	// X5CIssuerKeyResolver against a pool containing issuerCA, the one
-	// CA this deployment has decided to trust.
+	// This issuer may issue PID credentials under the configured CA. During
+	// rollover, assign both authorized CA keys to the same issuer name.
 	roots := x509.NewCertPool()
 	roots.AddCert(issuerCA)
+	caID, err := verifier.IssuerCAKeyID(issuerCA.Raw)
+	if err != nil {
+		panic(err)
+	}
 	result, err := v.VerifyResponse(context.Background(), verifier.VerifyResponseRequest{
 		Query: query, Response: parsed, ExpectedNonce: built.Nonce,
 		// NoCheck keeps the example short: a deployment passes
 		// certrevocation.CRLs with its CAs' current lists.
-		IssuerKeys:       &verifier.X5CIssuerKeyResolver{Roots: roots, Revocation: certrevocation.NoCheck{}},
+		IssuerKeys: &verifier.X5CIssuerKeyResolver{
+			RootsByVCT:  map[string]*x509.CertPool{"urn:eudi:pid:1": roots},
+			IssuersByCA: map[string][]string{caID: {issuerURI.String()}},
+			Revocation:  certrevocation.NoCheck{},
+		},
 		MaxKeyBindingAge: 5 * time.Minute,
 	})
 	if err != nil {
 		panic(err)
 	}
 
-	fmt.Println(result.Credentials[0].Claims["given_name"])
-	// Output: Jean
+	// This credential profile defines sub as a stable identifier within its
+	// issuer. A second issuer can assign the same subject to a different person.
+	claims := result.Credentials[0].Claims
+	issuer, _ := claims["iss"].(string)
+	subject, _ := claims["sub"].(string)
+	if issuer == "" || subject == "" {
+		panic("missing verified account identifier")
+	}
+	type accountKey struct{ issuer, subject string }
+	accounts := map[accountKey]string{{issuerURI.String(), "user-42"}: "account-17"}
+	fmt.Println(claims["given_name"], accounts[accountKey{issuer, subject}])
+	// Output: Jean account-17
 }

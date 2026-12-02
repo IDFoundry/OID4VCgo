@@ -11,8 +11,8 @@ import (
 )
 
 // SignerChainDERs checks chain starts with signer's certificate and is
-// the chain HAIP 1.0 §6.1 has a status list signer present, one
-// verifiers of a presented chain, this module's and FAPIgo's, accept
+// ordered as HAIP 1.0 §6.1 requires of a status list signer. The
+// deployment omits the intended relying party's trust anchor
 // (CheckPresentedChain), and returns its DER encodings. Its errors
 // carry no package prefix but CheckPresentedChain's, for the caller to
 // add its own.

@@ -102,41 +102,31 @@ func TestX5CIssuerKeyResolver_IssNotBoundByDefault(t *testing.T) {
 	}
 }
 
-// ResolveIssuerChains gives the verified path from the x5c leaf to
-// Roots: a certificate the header appends that isn't on it, another
-// authority's CA, isn't in it, so IssuerAuthorized and
-// trusted_authorities checks never see it.
-func TestX5CIssuerKeyResolver_ResolveIssuerChainsIsTheVerifiedPath(t *testing.T) {
+// A cross-certificate is an intermediate only on the route to the
+// authority that signed it.
+func TestX5CIssuerKeyResolver_CrossCertificatePaths(t *testing.T) {
 	ca, caKey := testcert.CA(t, "issuer root")
-	unrelated, unrelatedKey := testcert.CA(t, "another authority")
-	roots := x509.NewCertPool()
-	roots.AddCert(ca)
+	other, otherKey := testcert.CA(t, "other authority")
 	leaf := issuerLeaf(t, ca, caKey, nil, nil)
-	// The root cross-certified by the other authority, in order after
-	// the leaf: the path ends at the configured root instead.
-	cross := testcert.CrossCertify(t, ca, unrelated, unrelatedKey)
-	header := map[string]any{"x5c": []any{
-		base64.StdEncoding.EncodeToString(leaf.Raw), base64.StdEncoding.EncodeToString(cross.Raw),
-	}}
-	chains, err := verifier.X5CIssuerKeyResolver{Roots: roots, Revocation: certrevocation.NoCheck{}}.ResolveIssuerChains(context.Background(), header)
-	if err != nil {
-		t.Fatal(err)
+	cross := testcert.CrossCertify(t, ca, other, otherKey)
+	r := verifier.X5CIssuerKeyResolver{Roots: certPool(ca), Revocation: certrevocation.NoCheck{}}
+	if _, err := r.ResolveIssuerChains(t.Context(), x5cHeader(leaf, cross)); err == nil {
+		t.Fatal("accepted the only configured anchor in x5c")
 	}
-	for _, chain := range chains {
-		for _, cert := range chain {
-			if cert.Equal(unrelated) {
-				t.Errorf("a verified path includes the unrelated CA the header appended")
-			}
-		}
-		if len(chain) != 2 || !chain[0].Equal(leaf) || !chain[1].Equal(ca) {
-			t.Errorf("path = %d certificates, want leaf → root", len(chain))
-		}
+	r.Roots = certPool(ca, other)
+	chains, err := r.ResolveIssuerChains(t.Context(), x5cHeader(leaf, cross))
+	if err != nil || len(chains) != 1 {
+		t.Fatalf("got %d paths, %v", len(chains), err)
+	}
+	chain := chains[0]
+	if len(chain) != 3 || !chain[0].Equal(leaf) || !chain[1].Equal(cross) || !chain[2].Equal(other) {
+		t.Fatal("expected leaf, cross-certificate, other authority")
 	}
 }
 
 // ResolveIssuerChains refuses an x5c that includes its trust anchor, as
 // ResolveIssuerKey does: HAIP 1.0 has the sender leave it out
-// (certchain.CheckNoAnchor).
+// .
 func TestX5CIssuerKeyResolver_ResolveIssuerChainsRefusesAnchor(t *testing.T) {
 	ca, caKey := testcert.CA(t, "issuer root")
 	roots := x509.NewCertPool()

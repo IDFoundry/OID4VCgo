@@ -1,7 +1,6 @@
 package wallet
 
 import (
-	"bytes"
 	"context"
 	"crypto/x509"
 	"fmt"
@@ -75,14 +74,8 @@ func (v X5CVerifierRoots) VerifyVerifierChain(chain [][]byte) (*x509.Certificate
 	if v.Roots == nil {
 		return nil, fmt.Errorf("wallet: X5CVerifierRoots.Roots is required")
 	}
-	if err := certchain.CheckNoAnchor(chain); err != nil {
-		return nil, fmt.Errorf("wallet: verifier certificate chain: %w", err)
-	}
-	leaf, _, err := certchain.VerifyTrustedChainsAt(context.Background(), chain, v.Roots, func(leaf *x509.Certificate, chains [][]*x509.Certificate) error {
+	leaf, _, err := certchain.VerifyTrustedX5CAt(context.Background(), chain, v.Roots, func(leaf *x509.Certificate, chains [][]*x509.Certificate) error {
 		if err := verifierLeafProfile(leaf); err != nil {
-			return err
-		}
-		if err := anchorNotIncluded(chain, chains); err != nil {
 			return err
 		}
 		if v.LeafPolicy != nil {
@@ -150,20 +143,6 @@ func verifierLeafProfile(leaf *x509.Certificate) error {
 	}
 	if leaf.KeyUsage != 0 && leaf.KeyUsage&x509.KeyUsageDigitalSignature == 0 {
 		return fmt.Errorf("the leaf's key usage doesn't allow digitalSignature")
-	}
-	return nil
-}
-
-// anchorNotIncluded refuses a presented chain that includes the trust
-// anchor any of its verified paths ends at (HAIP 1.0 §5).
-func anchorNotIncluded(presented [][]byte, chains [][]*x509.Certificate) error {
-	for _, path := range chains {
-		anchor := path[len(path)-1]
-		for _, der := range presented {
-			if bytes.Equal(der, anchor.Raw) {
-				return fmt.Errorf("the x5c chain includes its trust anchor")
-			}
-		}
 	}
 	return nil
 }

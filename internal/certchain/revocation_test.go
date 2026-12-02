@@ -43,6 +43,29 @@ func newCrossCertified(t *testing.T) crossCertified {
 	return c
 }
 
+// The same CA key can be a local anchor or an intermediate to a different
+// anchor. HAIP requires the sender to omit the anchor of the accepted path.
+func TestX5CCrossCertifiedAnchor(t *testing.T) {
+	c := newCrossCertified(t)
+	onlyA := x509.NewCertPool()
+	onlyA.AddCert(c.rootA)
+	if _, _, err := VerifyX5CChainsAt(c.ders, onlyA, time.Time{}); err == nil {
+		t.Fatal("accepted the sole anchor's subject and key in x5c")
+	}
+	if _, _, err := VerifyX5CChainsAt(c.ders[:2], onlyA, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	clean := crls(testcert.CRL(t, c.inter, c.interKey), testcert.CRL(t, c.rootA, c.rootAKey), testcert.CRL(t, c.rootB, c.rootBKey))
+	_, paths, err := VerifyTrustedX5CAt(t.Context(), c.ders, c.roots, nil, clean, time.Time{})
+	if err != nil || len(paths) != 1 || !paths[0][len(paths[0])-1].Equal(c.rootB) {
+		t.Fatalf("expected the path through the cross-certificate to root B, got %d paths, %v", len(paths), err)
+	}
+	revoked := crls(testcert.CRL(t, c.inter, c.interKey), testcert.CRL(t, c.rootA, c.rootAKey), testcert.CRL(t, c.rootB, c.rootBKey, c.crossA.SerialNumber))
+	if _, _, err := VerifyTrustedX5CAt(t.Context(), c.ders, c.roots, nil, revoked, time.Time{}); !errors.Is(err, certrevocation.ErrRevoked) {
+		t.Fatalf("cross-certificate revocation: got %v", err)
+	}
+}
+
 // With root A cross-certified by root B, a leaf has two verified
 // paths. Revoking the cross-certificate leaves the path to root A,
 // which alone is returned; revoking the intermediate, on both, leaves
