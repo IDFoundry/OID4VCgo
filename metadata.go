@@ -181,6 +181,10 @@ type ClaimsDescription struct {
 
 	// Display is OPTIONAL.
 	Display []ClaimDisplay `json:"display,omitempty"`
+
+	// AdditionalFields retains ecosystem-specific claim description members
+	// when a credential authorization request is carried through consent.
+	AdditionalFields map[string]json.RawMessage `json:"-"`
 }
 
 // IsMandatory reports c's own effective value — false unless Mandatory

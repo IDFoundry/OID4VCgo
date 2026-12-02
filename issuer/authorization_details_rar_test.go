@@ -45,6 +45,36 @@ func withCredentialAuthorizationDetails(t *testing.T) func(*server.Config, *serv
 	}
 }
 
+func TestCredentialConfigurationAtPAR(t *testing.T) {
+	cfg := issuer.Config{
+		Issuer:                            mustIssuerURL(t, testIssuer),
+		CredentialConfigurationsSupported: map[string]issuer.CredentialConfiguration{"unscoped": {}},
+	}
+	registry, err := extension.NewRARRegistry(8192, 6, issuer.AuthorizationDetailRARDefinition(cfg, 2, 4096))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id, issuer string
+		accepted   bool
+	}{
+		{"unscoped", testIssuer, true},
+		{"unknown", testIssuer, false},
+		{"foreign", "https://other-issuer.example", true},
+	} {
+		raw, err := json.Marshal([]oid4vci.AuthorizationDetail{{Type: oid4vci.AuthorizationDetailsTypeOpenIDCredential, CredentialConfigurationID: tc.id, Locations: []string{tc.issuer}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := registry.ParseRequest(raw); (err == nil) != tc.accepted {
+			t.Errorf("PAR configuration %s at %s: %v", tc.id, tc.issuer, err)
+		}
+		if _, err := registry.Parse(raw); err != nil {
+			t.Errorf("read previously granted configuration %s: %v", tc.id, err)
+		}
+	}
+}
+
 // credentialASFlow is one authorization at a test Authorization Server
 // taking openid_credential authorization_details.
 type credentialASFlow struct {

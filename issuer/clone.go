@@ -100,12 +100,21 @@ func cloneCredentialMetadata(in *oid4vci.CredentialMetadata) *oid4vci.Credential
 		// slice copies them.
 		out.Claims[i].Path = slices.Clone(c.Path)
 		out.Claims[i].Display = slices.Clone(c.Display)
+		out.Claims[i].AdditionalFields = cloneRawMembers(c.AdditionalFields)
 		if c.Mandatory != nil {
 			mandatory := *c.Mandatory
 			out.Claims[i].Mandatory = &mandatory
 		}
 	}
 	return &out
+}
+
+func cloneRawMembers(fields map[string]json.RawMessage) map[string]json.RawMessage {
+	out := maps.Clone(fields)
+	for k, v := range out {
+		out[k] = bytes.Clone(v)
+	}
+	return out
 }
 
 func cloneDisplays(in []oid4vci.Display) []oid4vci.Display {

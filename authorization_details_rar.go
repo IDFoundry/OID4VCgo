@@ -177,6 +177,11 @@ func validateNarrowedAuthorizationDetail(granted, narrowed AuthorizationDetail) 
 // aren't checked.
 // narrowerName and widerName name the two sides in the error.
 func validateNarrowerAuthorizationDetail(wider, narrower AuthorizationDetail, mayAddIdentifiers bool, narrowerName, widerName string) error {
+	wideExtensions, wideOK := extensionKey(wider.AdditionalFields)
+	narrowExtensions, narrowOK := extensionKey(narrower.AdditionalFields)
+	if !wideOK || !narrowOK || wideExtensions != narrowExtensions {
+		return fmt.Errorf("oid4vci: the %s credential extension members differ from the %s ones", narrowerName, widerName)
+	}
 	var member string
 	switch {
 	case narrower.CredentialConfigurationID != wider.CredentialConfigurationID:
@@ -217,13 +222,9 @@ func stringsWithin(sub, super []string) bool {
 	return true
 }
 
-// claimsWithin reports whether every claims description in sub equals
-// one of super's, as reflect.DeepEqual compares them, in time linear in
-// their lengths: super's are indexed by claimKey, and a description
-// claimKey can't encode is compared with reflect.DeepEqual against
-// super's that it can't encode either, since a description it can
-// encode never equals one it can't. Every description
-// AuthorizationDetailRARDefinition's Validate accepts can be encoded.
+// claimsWithin indexes the granted descriptions and looks up each requested
+// description, including its extension values. Unencodable values supplied
+// through the Go API fall back to structural comparison.
 func claimsWithin(sub, super []ClaimsDescription) bool {
 	if len(sub) == 0 {
 		return true
@@ -251,8 +252,7 @@ func claimsWithin(sub, super []ClaimsDescription) bool {
 	return true
 }
 
-// claimKey encodes c so that two descriptions have the same key exactly
-// when reflect.DeepEqual reports them equal: a nil Path or Display
+// claimKey compares extension objects independently of member order. A nil Path or Display
 // differs from an empty one, Mandatory compares by value, and each path
 // element by its dynamic type and value, with -0 equal to 0. It reports
 // false for a path element of any type but string, nil, int and
@@ -305,6 +305,13 @@ func claimKey(c ClaimsDescription) (string, bool) {
 		for _, d := range c.Display {
 			b = appendLengthPrefixed(appendLengthPrefixed(b, d.Name), d.Locale)
 		}
+	}
+	if len(c.AdditionalFields) > 0 {
+		key, ok := extensionKey(c.AdditionalFields)
+		if !ok {
+			return "", false
+		}
+		b = appendLengthPrefixed(append(b, 'E'), key)
 	}
 	return string(b), true
 }
