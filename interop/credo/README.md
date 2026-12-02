@@ -30,7 +30,8 @@ from its published npm packages. [`run.sh`](run.sh) runs every case against it, 
 | | That, the Issuer-signed JWT signed again under a self-signed certificate | Credo refuses it: `… No trusted certificate was found while validating the X.509 chain` |
 | | The request unsigned (Credo sends it by value, as a `redirect_uri` client) | the wallet refuses it: `wallet: parse authorization request link: request_uri is required` |
 | | The wallet trusts an unrelated Verifier CA | the wallet refuses the request: `parse authorization request: untrusted verifier: wallet: verifier certificate: certchain: …` |
-| Credo's holder ← OID4VCgo's issuer | SD-JWT VC PID, by pre-authorized code, from `cmd/conformance-issuer` under HAIP: a Wallet Attestation from OID4VCgo's Wallet Provider, DPoP | issued, and passes Credo's checks; the Token Response's `token_type` is `DPoP` |
+| Credo's holder ← OID4VCgo's issuer | SD-JWT VC PID, by pre-authorized code, from `cmd/conformance-issuer` under HAIP, with a Wallet Attestation from OID4VCgo's Wallet Provider, a draft-07 PoP and DPoP | issued, and passes Credo's checks; the Token Response's `token_type` is `DPoP` |
+| | The same offer type with the PoP that Credo 0.7.4 signs by default | the tap sees no `iss` and the Token Endpoint returns `401 invalid_client` with `client attestation pop verification failed` |
 | | mdoc PID, the same | issued, and passes Credo's checks |
 | | SD-JWT VC PID, the offer with a `tx_code` | issued |
 | | That, the `tx_code`'s last digit another | the issuer refuses the Token Request: `400`, `{"error":"invalid_grant","error_description":"tx_code does not match"}` |
@@ -66,10 +67,12 @@ the run itself (setup, TLS) is not a refusal.
 Credo also says what it sends, which the run asserts so that a change
 is noticed: its response encryption key, in each signed request's
 `client_metadata`, is one key with `alg` `ECDH-ES` and a `kid`
-(OpenID4VP 1.0 §8.3); and its holder's Client Attestation PoP carries
-no `iss` (the pinned draft-07 §5.2 has one, later drafts don't;
-SPECIFICATIONS.md, "Known leniencies"), which a tap in front of
-OID4VCgo's issuer logs, with each DPoP proof.
+(OpenID4VP 1.0 §8.3). Its holder's default Client Attestation PoP omits
+`iss`. OID4VCgo's HAIP configuration requires this claim under draft-07
+§5.2. The run checks the issuer's refusal of the native PoP. For the
+issuance cases, the driver supplies the client ID before Credo signs
+the PoP with its attested key. The tap checks the signed claim and
+the accompanying DPoP proof. [Driver signing service](driver/src/attestationpop.ts)
 
 ## How it's set up
 

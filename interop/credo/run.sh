@@ -503,12 +503,14 @@ AGENT=trusted OTHER_AGENT=other
 # (README finding 6); $6 false has its Key Attestations carry no c_nonce
 # (holder.ts). Its outcome is in holder-$1.json, and what it sent
 # OID4VCgo's issuer, as the tap saw it, in tap-$1.log.
+# Set DRAFT07_POP_ISSUER=false for the case using Credo's own PoP claims.
 holder_receive() {  # $1 name, $2 offer, $3 agent; then a tx_code, keys_by_thumbprint and key_attestation_nonce
   local name="$1" offer="$2" agent="$3" tx="${4:-}" thumbs="${5:-true}" nonce="${6:-true}" from
   from="$(wc -l < serve.log)"
   curl -sS --max-time 120 -X POST -H "$JSON" \
     --data "$(jq -cn --arg o "$offer" --arg a "$agent" --arg c "$CLIENT_ID" --arg t "$tx" --argjson k "$thumbs" --argjson n "$nonce" \
-      '{offer: $o, wallet_provider: $a, client_id: $c, keys_by_thumbprint: $k, key_attestation_nonce: $n}
+      --argjson pop "${DRAFT07_POP_ISSUER:-true}" \
+      '{offer: $o, wallet_provider: $a, client_id: $c, keys_by_thumbprint: $k, key_attestation_nonce: $n, draft07_pop_issuer: $pop}
         + (if $t == "" then {} else {tx_code: $t} end)')" \
     "$CONTROL/holder/receive" > "holder-$name.json" || echo '{"stage": "control", "error": "the control API failed"}' > "holder-$name.json"
   tail -n +"$((from + 1))" serve.log | grep ' tap: ' | sed 's/.* tap: //' > "tap-$name.log" || true
@@ -522,6 +524,11 @@ OUR_SDJWT="$(jq -r '.sdjwt_configuration_id' issuer-files/driver.json)" OUR_MDOC
 
 echo "### Credo's holder ← OID4VCgo's issuer"
 start_issuer base .
+DRAFT07_POP_ISSUER=false holder_receive native-pop "$(our_offer "$OUR_SDJWT")" "$AGENT"
+if jq -e '.stage == "token" and (.error | contains("status 401") and contains("client attestation pop verification failed"))' \
+    holder-native-pop.json >/dev/null && grep -qF 'POST "/token" 401 | pop iss=absent claims=aud,iat,jti | dpop ' tap-native-pop.log; then
+  ok "the draft-07 issuer refuses Credo's native Client Attestation PoP without iss"
+else bad "Credo native PoP: $(held native-pop); $(head -c 250 tap-native-pop.log)"; fi
 for c in "pid $OUR_SDJWT dc+sd-jwt" "mdoc $OUR_MDOC mso_mdoc"; do
   read -r name config format <<< "$c"
   holder_receive "$name" "$(our_offer "$config")" "$AGENT"
@@ -561,15 +568,12 @@ if jq -e '.stage == "token" and (.error | contains("Unable to determine keyId fo
     && ! grep -q '"/token"' tap-by-kid.log; then
   echo "  note  Credo's holder can't sign with the key of a Wallet Attestation whose cnf.jwk has no kid (README finding 6): $(held by-kid)"
 else bad "README finding 6 has changed: Credo's holder, looking keys up by kid alone: $(held by-kid)"; fi
-# What Credo's holder sent the Token Endpoint, of what SPECIFICATIONS.md's
-# "Known leniencies" concern: a Client Attestation PoP without iss
-# (draft-07 §5.2 has one; later drafts don't), and DPoP proofs. Asserted
-# as 0.7.4 sends them, so that a change is noticed.
-SENT_TOKEN='"/token" 200 | pop iss=absent claims=aud,iat,jti | dpop typ="dpop+jwt" alg="ES256"'
+# Check the client ID in the two accepted draft-07 PoPs on the wire.
+SENT_TOKEN="\"/token\" 200 | pop iss=\"$CLIENT_ID\" claims=aud,iat,iss,jti | dpop typ=\"dpop+jwt\" alg=\"ES256\""
 echo "        observed: $(grep -hF '"/token" 200' tap-pid.log tap-mdoc.log | head -1)"
 cat tap-pid.log tap-mdoc.log > tap-base.log
 if [[ "$(grep -cF "$SENT_TOKEN" tap-base.log || true)" -ge 2 ]]; then
-  ok "observed: Credo's holder sends a Client Attestation PoP without iss, and a DPoP proof"
+  ok "Credo signs the draft-07 Client Attestation PoP with the client ID, alongside its DPoP proof"
 else bad "observed: what Credo's holder sends the Token Endpoint changed: $(grep -hF '"/token"' tap-pid.log tap-mdoc.log | tr '\n' ';' | head -c 400)"; fi
 
 echo "### Credo's holder → OID4VCgo's verifier"

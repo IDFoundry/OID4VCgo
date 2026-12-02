@@ -7,6 +7,7 @@ import {
   Agent,
   ConsoleLogger,
   type GetTrustedIssuersForVerification,
+  JwsService,
   type LogLevel,
   type VerificationSigner,
 } from '@credo-ts/core'
@@ -15,9 +16,10 @@ import { OpenId4VcModule } from '@credo-ts/openid4vc'
 import { NativeAskar } from '@openwallet-foundation/askar-nodejs'
 import type { Express } from 'express'
 import { type Config, credentialMapper } from './issuer.js'
+import { Draft07AttestationJwsService } from './attestationpop.js'
 
 export function createAgent(app: Express, baseUrl: string, config: Config, logLevel: LogLevel) {
-  return new Agent({
+  const agent = new Agent({
     config: { logger: new ConsoleLogger(logLevel), getTrustedIssuersForVerification: trust(config) },
     dependencies: agentDependencies,
     modules: {
@@ -39,6 +41,8 @@ export function createAgent(app: Express, baseUrl: string, config: Config, logLe
       }),
     },
   })
+  agent.dependencyManager.registerInstance(JwsService, new Draft07AttestationJwsService())
+  return agent
 }
 
 export type CredoAgent = ReturnType<typeof createAgent>

@@ -16,12 +16,15 @@ import type {
   OpenId4VciResolvedCredentialOffer,
 } from '@credo-ts/openid4vc'
 import type { CredoAgent } from './agent.js'
+import { attestationPopIssuer } from './attestationpop.js'
 import { remember, withKeysByThumbprint } from './keylookup.js'
 
 export interface ReceiveRequest {
   offer: string
   tx_code?: string
   client_id: string
+  // Include the draft-07 issuer when signing the Client Attestation PoP.
+  draft07_pop_issuer?: boolean
   // The Wallet Provider's agent, by its name in the driver's config
   // (Config.wallet_providers): the driver fetches only the URLs it was
   // started with.
@@ -80,7 +83,8 @@ async function receiveInto(agent: CredoAgent, req: ReceiveRequest, result: Recei
   })
 
   result.stage = 'token'
-  const token = await holder.requestToken({ resolvedCredentialOffer: offer, txCode: req.tx_code, walletAttestationJwt })
+  const token = await attestationPopIssuer.run(req.draft07_pop_issuer ? req.client_id : undefined, () =>
+    holder.requestToken({ resolvedCredentialOffer: offer, txCode: req.tx_code, walletAttestationJwt }))
   result.token_type = token.accessTokenResponse.token_type
 
   result.stage = 'credential'
