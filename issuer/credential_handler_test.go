@@ -252,9 +252,13 @@ func TestCredentialHandler_Refusals(t *testing.T) {
 
 	t.Run("denied by Prepare", func(t *testing.T) {
 		f := newCredentialEndpointFixture(t) // each consumes its nonce
-		h, _ := newCredentialHandler(t, f, issuer.NewError(issuer.ErrorCredentialRequestDenied, "already issued"))
+		h, run := newCredentialHandler(t, f, issuer.NewError(issuer.ErrorCredentialRequestDenied, "already issued"))
 		w := postCredentialRequest(t, h, sdjwtCredentialRequestBody(t, f))
 		assertCredentialErrorResponse(t, w, http.StatusBadRequest, issuer.ErrorCredentialRequestDenied)
+		var refusal *issuer.Error
+		if len(run.errs) != 1 || !errors.As(run.errs[0], &refusal) || refusal.Code() != issuer.ErrorCredentialRequestDenied || refusal.HTTPStatus() != http.StatusBadRequest {
+			t.Errorf("OnError called with %v, want the refusal the Wallet got", run.errs)
+		}
 	})
 
 	t.Run("Prepare failure stays private", func(t *testing.T) {
@@ -294,6 +298,7 @@ func TestCredentialHandler_Refusals(t *testing.T) {
 		f := newCredentialEndpointFixture(t) // each consumes its nonce
 		var resolved string
 		var outcome []bool
+		doneCallsAtOnError := -1
 		h, err := f.iss.CredentialHandler(issuer.CredentialHandlerConfig{
 			URL: mustURL(t, testCredentialEndpoint),
 			Tokens: &fakeTokens{grant: issuer.Grant{Subject: "holder-1", Authorized: issuer.AuthorizedRequest{
@@ -305,6 +310,7 @@ func TestCredentialHandler_Refusals(t *testing.T) {
 				req.PerCredential = func(context.Context, *issuer.CredentialInstance) error { return errors.New("status list full") }
 				return func(issued bool) { outcome = append(outcome, issued) }, nil
 			},
+			OnError: func(*http.Request, error) { doneCallsAtOnError = len(outcome) },
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -318,6 +324,9 @@ func TestCredentialHandler_Refusals(t *testing.T) {
 		}
 		if len(outcome) != 1 || outcome[0] {
 			t.Errorf("done called with %v, want [false]", outcome)
+		}
+		if doneCallsAtOnError != 1 {
+			t.Errorf("done had run %d times when OnError was called, want once", doneCallsAtOnError)
 		}
 	})
 }

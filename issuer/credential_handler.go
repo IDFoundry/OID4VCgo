@@ -123,7 +123,9 @@ type CredentialHandlerConfig struct {
 	// answered by Tokens.WriteError with the status it chose: classify
 	// it as Tokens does (fapigo's resource.Error has HTTPStatus). Any
 	// other *Error is a refusal answered with its HTTPStatus, and any
-	// other error a 500 whose detail the response doesn't carry.
+	// other error a 500 whose detail the response doesn't carry. A
+	// refusal from Prepare arrives wrapped: errors.As recovers its
+	// *Error. Prepare's done has already run when OnError is called.
 	OnError func(r *http.Request, err error)
 }
 
@@ -174,11 +176,18 @@ func (iss *Issuer) serveCredential(w http.ResponseWriter, r *http.Request, cfg C
 	}
 	status, encoded, contentType, err := iss.credentialResponse(r.Context(), grant, req, prepare)
 	issued := false
-	if done != nil {
-		defer func() { done(issued) }()
+	release := func() {
+		if done != nil {
+			d := done
+			done = nil
+			d(issued)
+		}
 	}
+	defer release()
 	if err != nil {
 		WriteError(w, err)
+		// Released before OnError, so the reservation doesn't wait on it.
+		release()
 		reportError(cfg.OnError, r, err)
 		return
 	}
