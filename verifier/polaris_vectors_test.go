@@ -356,7 +356,8 @@ func (r polarisRun) judge(t *testing.T, v polarisVector) (verdict string, reason
 	// left zero, since its Signer and Random serve requests, which this test
 	// never builds. If Verifier gains a field, set it here too or leave it
 	// zero on purpose.
-	verifier := &Verifier{cfg: Config{Assurance: AssuranceProduction}, clientID: r.settings.Audience}
+	// Each signed fixture is evaluated at the instant recorded in its manifest.
+	verifier := &Verifier{cfg: Config{Assurance: AssuranceProduction, AllowClockOffset: true}, clientID: r.settings.Audience}
 	skew := time.Duration(r.settings.MaxSkewSeconds) * time.Second
 	now := func() time.Time { return time.Unix(r.settings.Now, 0) }
 
