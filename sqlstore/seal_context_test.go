@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -279,16 +280,37 @@ func TestBindRecords(t *testing.T) {
 		if err := migrating.Migrate(ctx); err != nil {
 			t.Fatal(err)
 		}
-		counts, err := migrating.CheckRecords(ctx)
+		bound := open(sqlstore.Options{SealContext: "tenant"})
+		if n, err := bound.BindRecords(ctx); n != 0 || err == nil {
+			t.Fatalf("BindRecords outside migration window = %d, %v", n, err)
+		}
+		counts, err := bound.CheckRecords(ctx)
 		if err != nil || counts["issuer_notifications"] != notifications+1 || counts["wallet_keys"] != 1 {
 			t.Fatalf("CheckRecords before binding = %v, %v", counts, err)
+		}
+		ids := map[[2]string]bool{}
+		listed, err := bound.CheckRecordIDs(ctx, func(table, id string) error {
+			k := [2]string{table, id}
+			if ids[k] {
+				return fmt.Errorf("duplicate record ID %q", k)
+			}
+			ids[k] = true
+			return nil
+		})
+		if err != nil || !maps.Equal(listed, counts) || len(ids) != notifications+3 ||
+			!ids[[2]string{"issuer_notifications", ""}] || !ids[[2]string{"wallet_keys", key.ID()}] ||
+			!ids[[2]string{"walletprovider_instances", "inst"}] || ids[[2]string{"issuer_notifications", "during"}] {
+			t.Fatalf("CheckRecordIDs before binding: counts %v, %d IDs, error %v", listed, len(ids), err)
+		}
+		stop := errors.New("stop after the first result")
+		if _, err := bound.CheckRecordIDs(ctx, func(string, string) error { return stop }); !errors.Is(err, stop) {
+			t.Fatalf("stopping a diagnostic scan: %v", err)
 		}
 		n, err := migrating.BindRecords(ctx)
 		if want := int64(notifications + 3); n != want || err != nil {
 			t.Fatalf("BindRecords = %d, %v; want %d, nil", n, err, want)
 		}
 
-		bound := open(sqlstore.Options{SealContext: "tenant"})
 		counts, err = bound.CheckRecords(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -310,8 +332,15 @@ func TestBindRecords(t *testing.T) {
 		if err := read(open(sqlstore.Options{SealContext: "another"})); !errors.Is(err, sqlstore.ErrRecordFormat) {
 			t.Fatalf("a DB with another SealContext reading the bound records = %v, want ErrRecordFormat", err)
 		}
-		if n, err := bound.BindRecords(ctx); n != 0 || err != nil {
+		if n, err := migrating.BindRecords(ctx); n != 0 || err != nil {
 			t.Fatalf("BindRecords once bound = %d, %v; want 0, nil", n, err)
+		}
+		if _, err := bound.CheckRecordIDs(ctx, func(string, string) error { return stop }); err != nil {
+			t.Fatalf("CheckRecordIDs after binding: %v", err)
+		}
+		wrong := open(sqlstore.Options{SealContext: "another"})
+		if _, err := wrong.CheckRecordIDs(ctx, func(string, string) error { return stop }); !errors.Is(err, sqlstore.ErrRecordFormat) {
+			t.Fatalf("diagnostics before authenticating the tenant marker: %v", err)
 		}
 	})
 }

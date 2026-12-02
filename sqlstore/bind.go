@@ -60,10 +60,13 @@ const bindStallLimit = 3
 // finds a record changed before it could seal it is followed by
 // another. It stops with an error, wrapping ErrRecordFormat, at a
 // record that doesn't open, and when it keeps reading records it can't
-// seal. It requires a SealContext.
+// seal. It requires both a SealContext and ReadWithoutSealContext.
 func (d *DB) BindRecords(ctx context.Context) (int64, error) {
 	if d.sealContext == "" {
 		return 0, errors.New("sqlstore: bind records: the DB has no SealContext")
+	}
+	if !d.readWithoutSealContext {
+		return 0, errors.New("sqlstore: bind records: ReadWithoutSealContext is required during a verified tenant migration")
 	}
 	var total int64
 	for _, table := range sealedTables {

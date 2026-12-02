@@ -109,7 +109,7 @@ func (d *DB) openRecord(table, key string, data []byte) ([]byte, error) {
 	case format == recordSealedInContext && d.sealContext == "":
 		return nil, fmt.Errorf("%w: the %s record is sealed in a SealContext, and the DB has none", ErrRecordFormat, table)
 	case format == recordSealed && d.sealContext != "" && !d.readWithoutSealContext:
-		return nil, fmt.Errorf("%w: the %s record is sealed without a SealContext, and the DB has one (see Options.ReadWithoutSealContext and BindRecords)", ErrRecordFormat, table)
+		return nil, fmt.Errorf("%w: the %s record was sealed without a SealContext; verify its ownership against the tenant inventory before considering a migration", ErrRecordFormat, table)
 	case format == recordSealedInContext:
 		sealContext = d.sealContext
 	}
