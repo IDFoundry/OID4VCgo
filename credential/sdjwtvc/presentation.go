@@ -1,8 +1,12 @@
 package sdjwtvc
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/idfoundry/oid4vcgo/internal/jose"
+	"github.com/idfoundry/oid4vcgo/internal/strictjson"
 )
 
 // Presentation is a parsed SD-JWT or SD-JWT+KB (RFC 9901 §4): the
@@ -17,10 +21,11 @@ import (
 type Presentation struct {
 	IssuerJWT     string
 	Disclosures   []Disclosure
-	KeyBindingJWT string // "" for a bare SD-JWT
+	KeyBindingJWT string // Empty for a bare SD-JWT. Presence alone does not establish holder binding.
 }
 
-// HasKeyBinding reports whether the parsed presentation is an SD-JWT+KB.
+// HasKeyBinding reports the presence of a Key Binding JWT. Use Verify
+// with KeyBindingRequired to authenticate it.
 func (p Presentation) HasKeyBinding() bool { return p.KeyBindingJWT != "" }
 
 // MaxBytes bounds a whole compact SD-JWT or SD-JWT+KB — issuer JWT,
@@ -74,9 +79,45 @@ func ParseMax(s string, maxBytes int) (Presentation, error) {
 	}
 
 	if last := parts[len(parts)-1]; last != "" {
+		if err := checkOptionalKeyBindingForm(last); err != nil {
+			return Presentation{}, err
+		}
 		p.KeyBindingJWT = last
 	}
 	return p, nil
+}
+
+// checkOptionalKeyBindingForm checks the compact serialization. Only
+// VerifyKeyBindingJWT authenticates the holder or its claims.
+func checkOptionalKeyBindingForm(compact string) error {
+	if compact == "" {
+		return nil
+	}
+	header, payload, err := jose.DecodeUnverified(compact)
+	if err != nil {
+		return fmt.Errorf("sdjwtvc: key binding JWT: %w", err)
+	}
+	typ, _ := header["typ"].(string)
+	if !jose.TypeIs(typ, KeyBindingTyp) {
+		return fmt.Errorf("sdjwtvc: key binding JWT typ is %q, want %q", typ, KeyBindingTyp)
+	}
+	alg, _ := header["alg"].(string)
+	if alg == "" || alg == "none" {
+		return fmt.Errorf("sdjwtvc: key binding JWT requires a signing algorithm")
+	}
+	// DecodeUnverified parsed the three parts and decoded the first two.
+	signature := compact[strings.LastIndexByte(compact, '.')+1:]
+	if signature == "" || strings.ContainsAny(compact, "\r\n") {
+		return fmt.Errorf("sdjwtvc: invalid compact key binding JWT")
+	}
+	if _, err := b64.DecodeString(signature); err != nil {
+		return fmt.Errorf("sdjwtvc: key binding JWT signature encoding: %w", err)
+	}
+	var claims map[string]json.RawMessage
+	if err := strictjson.Unmarshal(payload, &claims); err != nil || claims == nil {
+		return fmt.Errorf("sdjwtvc: key binding JWT payload must be a JSON object")
+	}
+	return nil
 }
 
 // SDJWT returns the bare SD-JWT compact serialization for p's current

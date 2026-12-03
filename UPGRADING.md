@@ -7,6 +7,14 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## SD-JWT VC verification after v0.96.0
+
+Issuers using SHA-384 or SHA-512 must declare the digest in the signed
+`_sd_alg` claim. Verification uses SHA-256 when that claim is absent,
+including for applications that previously set `VerifyOptions.HashAlg`.
+An SD-JWT without a holder proof ends with a tilde. Verifiers that need
+proof of possession must continue to require and verify the Key Binding JWT.
+
 ## Authorization Servers and Wallets after v0.95.0
 
 OID4VCgo now requires FAPIgo v0.89.0. Its SQL module and the passport

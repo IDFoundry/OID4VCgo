@@ -59,19 +59,21 @@ func hashString(alg HashAlg, s string) (string, error) {
 	return b64.EncodeToString(h.Sum(nil)), nil
 }
 
-// PayloadHashAlg is the hash algorithm an Issuer-signed JWT's payload
-// declares in "_sd_alg", or fallback when it has none (RFC 9901
-// §4.1.1: "the value MUST be a case-sensitive string"). A non-string
-// _sd_alg is an error, not the fallback: it would otherwise resolve the
-// disclosures under an algorithm the issuer didn't declare.
-func PayloadHashAlg(payload map[string]any, fallback HashAlg) (HashAlg, error) {
+// PayloadHashAlg returns the supported disclosure digest named by _sd_alg,
+// or SHA-256 when absent (RFC 9901 §§4.1.1, 7.1). The second argument is
+// retained for source compatibility.
+func PayloadHashAlg(payload map[string]any, _ HashAlg) (HashAlg, error) {
 	raw, present := payload["_sd_alg"]
 	if !present {
-		return fallback, nil
+		return DefaultHashAlg, nil
 	}
 	declared, ok := raw.(string)
 	if !ok || declared == "" {
 		return "", fmt.Errorf("sdjwtvc: _sd_alg must be a non-empty string, got %T", raw)
 	}
-	return HashAlg(declared), nil
+	alg := HashAlg(declared)
+	if _, err := newHash(alg); err != nil {
+		return "", err
+	}
+	return alg, nil
 }

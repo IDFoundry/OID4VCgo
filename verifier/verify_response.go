@@ -921,6 +921,9 @@ func (v *Verifier) verifySDJWTVCPresentation(ctx context.Context, cq dcql.Creden
 	// when presenting an SD-JWT VC"), and that KB-JWT is verified: one
 	// left unchecked could be replayed from another presentation.
 	_, bound := payload["cnf"]
+	if !bound && !strings.HasSuffix(compact, "~") {
+		return nil, nil, newError(ReasonMalformed, "unbound credential carries a key binding component", nil)
+	}
 	requireHolderBinding := cq.RequiresCryptographicHolderBinding() || bound
 	keyBindingRequirement := sdjwtvc.KeyBindingNotRequired
 	var holderPub crypto.PublicKey

@@ -79,6 +79,38 @@ func unboundQuery(t *testing.T) dcql.Query {
 	return q
 }
 
+func TestVerifyResponse_UnboundCredentialSerialization(t *testing.T) {
+	ca, caKey := testcert.CA(t, "issuer root")
+	leaf, key := testcert.Leaf(t, "issuer", ca, caKey)
+	bare := leafSignedPresentation(t, key, leaf)
+	pres, err := sdjwtvc.Parse(bare)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, holder := testcert.Leaf(t, "holder", ca, caKey)
+	kb, err := sdjwtvc.NewKeyBindingJWT(holder, jose.ES256, pres, sdjwtvc.SHA256, sdjwtvc.KeyBindingClaims{Audience: "client", Nonce: "n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := newTestVerifier(t)
+	for _, compact := range []string{bare, bare + kb} {
+		result, err := v.VerifyResponse(context.Background(), verifier.VerifyResponseRequest{
+			Query: unboundQuery(t), Response: verifier.ParsedResponse{VPToken: map[string][]string{"pid": {compact}}},
+			ExpectedNonce: "n", MaxKeyBindingAge: time.Hour, IssuerKeys: fixedSDJWTVCIssuerKeyResolver{leaf.PublicKey, jose.ES256},
+		})
+		if compact == bare {
+			if err != nil || len(result.Credentials) != 1 {
+				t.Fatalf("bare credential = %+v, %v", result, err)
+			}
+			continue
+		}
+		var refused *verifier.Error
+		if !errors.As(err, &refused) || refused.Reason() != verifier.ReasonMalformed {
+			t.Fatalf("unbound credential with a KB-JWT = %v, want malformed", err)
+		}
+	}
+}
+
 // An answer repeating one issuer chain across its presentations, each a
 // credential of its own, has the chain verified once: the revocation
 // check, run once per verified path, runs once for the three.
