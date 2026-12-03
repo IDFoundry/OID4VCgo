@@ -748,8 +748,9 @@ either, or with both, or a bound out of range, `NewWallet` is
 `status_cache_max_age_seconds` is how long `CheckStatus` uses a status
 or identifier list it fetched before asking its server again: 0 means
 5 minutes, and it may be at most 86400 (`invalid_input` otherwise). A
-list is never used past its own `ttl` or `exp`, nor past the
-`Cache-Control: max-age` it was served with. Asking again sends the
+list is never cached past its own `ttl` or `exp`. A Token Status List uses
+HTTP freshness when it carries neither signed claim. For an ISO identifier
+list, HTTP freshness can also shorten the cache interval. Asking again sends the
 list's `ETag` and `Last-Modified` back, so a list its server still
 serves costs a `304 Not Modified`, not the list. Longer means fewer
 requests, and a revocation seen that much later. Wallets and readers

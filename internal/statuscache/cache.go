@@ -65,10 +65,13 @@ type Store interface {
 // memo of what the verification found that depends on the token's
 // bytes alone, which later callers Recheck, with its size in bytes.
 type Verified struct {
-	Iat       int64
-	Exp, TTL  *int64
-	Memo      any
-	MemoBytes int
+	Iat      int64
+	Exp, TTL *int64
+	// PreferSignedFreshness gives a Token Status List's signed exp or
+	// ttl precedence over HTTP freshness (draft-14 §8.2).
+	PreferSignedFreshness bool
+	Memo                  any
+	MemoBytes             int
 }
 
 // Verify verifies token as the calling checker would without a cache.
@@ -128,8 +131,9 @@ type entry struct {
 	token []byte
 	// iat, exp and ttl are the verified token's, which bound how long a
 	// fetch that finds it unchanged keeps it.
-	iat      int64
-	exp, ttl *int64
+	iat                   int64
+	exp, ttl              *int64
+	preferSignedFreshness bool
 	fetchMeta
 	at      time.Time
 	size    int64
@@ -568,7 +572,10 @@ func (c *Cache) settleNotModified(k key, fk flightKey, f *flight, recheck Rechec
 	err := recheck(prior.memo)
 	if err == nil {
 		f.memo, f.ok = prior.memo, true
-		c.store(k, prior.digest, Verified{Iat: prior.iat, Exp: prior.exp, TTL: prior.ttl, Memo: prior.memo, MemoBytes: int(prior.size)}, f.at, f.fetchMeta)
+		c.store(k, prior.digest, Verified{
+			Iat: prior.iat, Exp: prior.exp, TTL: prior.ttl, PreferSignedFreshness: prior.preferSignedFreshness,
+			Memo: prior.memo, MemoBytes: int(prior.size),
+		}, f.at, f.fetchMeta)
 		if f.validators != f.held {
 			c.resave(k, prior.digest, f.validators)
 		} else {
@@ -604,11 +611,11 @@ func (c *Cache) endFlight(fk flightKey, f *flight) {
 }
 
 // expiry is when a token verified as v, fetched at with a response
-// fresh for maxAge, if it said, leaves the cache: the earliest of its
-// exp, its iat plus ttl, at plus maxAge, and at plus MaxAge.
+// fresh for maxAge, leaves the cache. The local bound always applies.
 func (c *Cache) expiry(v Verified, at time.Time, maxAge *time.Duration) time.Time {
 	expires := at.Add(c.opts.MaxAge)
-	if maxAge != nil {
+	useHTTPAge := !v.PreferSignedFreshness || (v.Exp == nil && v.TTL == nil)
+	if maxAge != nil && useHTTPAge {
 		expires = earlier(expires, at.Add(max(*maxAge, 0)))
 	}
 	if v.Exp != nil {
@@ -662,7 +669,8 @@ func (c *Cache) store(k key, digest [sha256.Size]byte, v Verified, at time.Time,
 		}
 		c.remove(e)
 	}
-	c.insert(&entry{key: k, digest: digest, memo: v.Memo, iat: v.Iat, exp: v.Exp, ttl: v.TTL, fetchMeta: meta, size: size, expires: expires})
+	c.insert(&entry{key: k, digest: digest, memo: v.Memo, iat: v.Iat, exp: v.Exp, ttl: v.TTL,
+		preferSignedFreshness: v.PreferSignedFreshness, fetchMeta: meta, size: size, expires: expires})
 }
 
 // refuse keeps f's token, which a check refused, as a failure under fk,

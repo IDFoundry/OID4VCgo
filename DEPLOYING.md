@@ -278,6 +278,19 @@ Use each detail's `Type` to select its profile before reading its fields.
   from `haip.RecommendedIssuerConfig` (jwt proofs carrying a key
   attestation) and the Authorization Server's settings from
   `haip.RecommendedAuthorizationServerConfig`.
+- [ ] **Agree on attestation status with every Wallet Provider.** Set
+  `RequireStatus: true` on both `issuer.StatusListAttestationStatus` and
+  `haip.WalletAttestationStatusList` if revocation is part of the trust
+  agreement. Leaving it false accepts attestations issued without a list
+  reference until they expire. The conformance issuer accepts this optional
+  form. For both checkers, set `Checker.Options.MaxAge` above the longest
+  normal interval between list signatures, allowing for clock differences
+  and delivery. Keep it below the list and attestation lifetimes and the
+  Authorization Server's `MaxClientAttestationLifetime` where a tighter
+  bound is needed. For a provider signing every five minutes, 15 minutes
+  allows two missed refreshes. Use `AnyListAge: true` to record a decision
+  to rely on the token's validity window. Existing configurations with
+  neither setting use that same window.
 - [ ] **Lifetimes within production's bounds.** Under
   `AssuranceProduction`, `New` refuses a
   `Limits.CredentialOfferLifetime` over
@@ -450,7 +463,8 @@ if err := db.CheckSchema(ctx); err != nil { … } // migrated by the deployment 
 alloc := &statuslist.Allocator{Lists: lists, Store: db.StatusIndices()} // one per process
 for _, l := range lists { // a Publisher for each list, served at its URI
 	pub := &statuslist.Publisher{URI: l.URI, Signer: key, Chain: chain,
-		Statuses: alloc.Statuses(l.URI), Tokens: db.StatusListTokens()}
+		Statuses: alloc.Statuses(l.URI), Tokens: db.StatusListTokens(),
+		Lifetime: time.Hour, TTL: 5 * time.Minute}
 	mux.Handle(pathOf(l.URI), pub)
 }
 
@@ -688,6 +702,36 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
   sweepers refuse a conflicting configuration at startup. For a new period,
   provision a new list namespace and keep serving and updating the old one
   until every attestation referencing it expires.
+- [ ] **Publish fresh attestation status.** For a five-minute refresh interval
+  set `walletprovider.Config.StatusListTTL = 5 * time.Minute` and
+  `StatusListLifetime = time.Hour`. Serve the same list URIs and use shared
+  status indices and tokens across replicas. Monitor signed `iat` from each
+  serving path against the relying parties' age bound. A Token Status List's
+  signed `ttl` and `exp` govern its cache lifetime within the local cache cap.
+  HTTP freshness supplies the interval when both claims are absent.
+- [ ] **Rotate the Wallet Provider's attestation signing key.** Issue both
+  signing leaves under an intermediate dedicated to this Wallet Provider.
+  Configure each replica's `Dependencies.Chain` with its leaf followed by
+  that intermediate, omitting the trust anchor. Keep the old chain valid
+  throughout the overlap. Install `ListSignerUnderAttesterCA: true` on
+  both attestation status checkers before rolling the first replica. A
+  Key Attestation supplies the intermediate in its signed `x5c`; a Wallet
+  Attestation verified by the Authorization Server supplies its validated
+  path. A CA shared with another provider grants excessive signing authority.
+
+  Roll replicas using the existing provider identifier, list base URI,
+  period and shared stores. During the overlap, check an old and a new
+  Wallet Attestation at the AS and an old and a new Key Attestation at the
+  issuer, including a known revoked instance. Either replica can publish
+  each list. Keep both paths trusted through the last old attestation's
+  lifetime, the allowed clock skew and any pending deferred status checks.
+  If the window must be shortened, lower both attestation TTLs in advance,
+  wait out the previous TTLs, and restore them after rotation.
+
+  Deployments using registered keys, leaf-only Key Attestations or the
+  default same-key list policy must drain the old attestations and their
+  pending deferred work while the old signer still serves their lists.
+  Resume issuance with the new signer after that drain.
 - [ ] **Install an incident rule before bulk revocation.** On every replica,
   use the shared SQL instance store or configure a shared `RevocationRules`
   implementation. For an evidence kind, app, or app version, install a

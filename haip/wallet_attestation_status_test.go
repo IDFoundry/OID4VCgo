@@ -201,3 +201,63 @@ func TestWalletAttestationStatusList_CheckConfiguration(t *testing.T) {
 		t.Errorf("CheckConfiguration(development) with a loopback Fetcher: %v", err)
 	}
 }
+
+func TestAttestationStatusAgePolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		maxAge time.Duration
+		anyAge bool
+		valid  bool
+	}{
+		{"existing default", 0, false, true}, {"explicit default", 0, true, true},
+		{"bounded", time.Minute, false, true}, {"negative", -time.Second, false, false},
+		{"conflicting", time.Minute, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := statuslist.Checker{Roots: x509.NewCertPool(), Cache: statuslist.NewCache(statuslist.CacheOptions{}),
+				Options: statuslist.VerifyOptions{MaxAge: tc.maxAge, Revocation: certrevocation.NoCheck{}}}
+			k := issuer.StatusListAttestationStatus{Checker: c, AnyListAge: tc.anyAge}
+			w := haip.WalletAttestationStatusList{Checker: c, AnyListAge: tc.anyAge}
+			for _, err := range []error{k.CheckConfiguration(issuer.AssuranceDevelopment), k.CheckConfiguration(issuer.AssuranceProduction),
+				w.CheckConfiguration(server.AssuranceDevelopment), w.CheckConfiguration(server.AssuranceProduction)} {
+				if (err == nil) != tc.valid {
+					t.Errorf("CheckConfiguration = %v, want accepted %t", err, tc.valid)
+				}
+			}
+		})
+	}
+}
+
+func TestAttestationStatusChecksSignedAge(t *testing.T) {
+	ca, caKey := testcert.CA(t, "provider")
+	leaf, key := attesterUnder(t, walletProvider, ca, caKey)
+	roots := x509.NewCertPool()
+	roots.AddCert(ca)
+	list := teststatuslist.ServeJWT(t)
+	list.Publish(t, key, []*x509.Certificate{leaf}, 0)
+	claim := list.Claim(0)
+	raw, err := json.Marshal(claim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cache := range []*statuslist.Cache{nil, statuslist.NewCache(statuslist.CacheOptions{})} {
+		now := time.Now()
+		c := statuslist.Checker{Fetcher: list.Fetcher, Roots: roots, Cache: cache, Options: statuslist.VerifyOptions{Now: func() time.Time { return now }, MaxAge: time.Minute}}
+		k := issuer.StatusListAttestationStatus{Checker: c, RequireStatus: true}
+		w := haip.WalletAttestationStatusList{Checker: c, RequireStatus: true}
+		ka := issuer.VerifiedKeyAttestation{SignerKey: leaf.PublicKey, Claims: attestation.VerifiedClaims{Status: claim}}
+		wa := server.VerifiedClientAttestation{SignerKey: leaf.PublicKey, Claims: map[string]json.RawMessage{"status": raw}}
+		if err := k.CheckAttestationStatus(t.Context(), ka); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.CheckClientAttestationStatus(t.Context(), wa); err != nil {
+			t.Fatal(err)
+		}
+		now = now.Add(2 * time.Minute)
+		for _, err := range []error{k.CheckAttestationStatus(t.Context(), ka), w.CheckClientAttestationStatus(t.Context(), wa)} {
+			if err == nil || errors.Is(err, issuer.ErrKeyAttestationRevoked) || errors.Is(err, server.ErrClientAttestationRevoked) {
+				t.Fatalf("over-age list: got %v, want indeterminate status", err)
+			}
+		}
+	}
+}

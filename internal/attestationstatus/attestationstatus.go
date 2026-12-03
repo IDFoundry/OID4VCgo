@@ -31,6 +31,9 @@ type Policy struct {
 	// RequireStatus refuses an attestation without a status claim.
 	RequireStatus bool
 
+	// AnyListAge explicitly accepts the checker's default age policy.
+	AnyListAge bool
+
 	// ListSignerUnderAttesterCA also accepts a list signed under the CA
 	// that issued the attestation's signing certificate; otherwise only
 	// a list signed with the attestation's own key is.
@@ -65,6 +68,10 @@ func (p Policy) Validate(production bool) error {
 		return fmt.Errorf("%s.Roots is required: the trust anchors for status list signers", prefix)
 	case o.Issuer != "" || o.IssuerKey != nil || o.UnboundSigner != nil:
 		return fmt.Errorf("%s.Options's Issuer, IssuerKey and UnboundSigner must be unset: each check binds the list's signer to the attestation's", prefix)
+	case o.MaxAge < 0:
+		return fmt.Errorf("%s.Options.MaxAge must be non-negative", prefix)
+	case o.MaxAge > 0 && p.AnyListAge:
+		return fmt.Errorf("choose one of %s.Options.MaxAge and AnyListAge", prefix)
 	case !production:
 		return nil
 	case !p.Checker.Fetcher.HardenedForProduction():

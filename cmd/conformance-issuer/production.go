@@ -272,7 +272,7 @@ func (b *productionBackend) statusChecker(roots *x509.CertPool) statuslist.Check
 	return statuslist.Checker{
 		Fetcher: b.statusFetcher,
 		Roots:   roots,
-		Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}},
+		Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}, MaxAge: 15 * time.Minute},
 		Cache:   b.statusCache,
 	}
 }

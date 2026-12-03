@@ -330,7 +330,12 @@ they're not yet closed in the library.
   libraries' wallet and reader as `status_max_age_seconds` or
   `status_any_age`. A revocation then takes effect within that bound
   whatever is served, or within the old list's exp where the bound is
-  declined.
+  declined. The Key Attestation and Wallet Attestation status checkers
+  also take `Checker.Options.MaxAge`. With this unset, a list with an
+  `exp` can remain acceptable through that expiry while the attestation
+  is usable. The AS also applies `MaxClientAttestationLifetime`. See the
+  Credential Issuer and Wallet Provider sections of DEPLOYING.md for
+  a bounded configuration and signer rotation.
 - **Integers beyond 2^53 − 1.** A JSON number decodes to a float64,
   which holds every integer exactly only up to 2^53 − 1: 2^53 + 1
   reads back as 2^53. So none reaches a DCQL `values` filter or an

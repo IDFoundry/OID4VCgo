@@ -44,11 +44,10 @@ func TestCache_NotModifiedExpired(t *testing.T) {
 	}
 }
 
-// A response's Cache-Control max-age, less its Age, shortens how long
-// its token is kept.
+// HTTP freshness supplies a fallback when the issuer omits exp and ttl.
 func TestCache_HonoursMaxAge(t *testing.T) {
 	s := newCacheServer(t)
-	s.set(func(s *cacheServer) { s.cacheControl = "public, max-age=20" })
+	s.set(func(s *cacheServer) { s.expIn, s.cacheControl = 0, "public, max-age=20" })
 	c := s.checker(NewCache(CacheOptions{Now: s.clock.Now}))
 	s.check(t, c, "/l", 0, false)
 	s.clock.Add(19 * time.Second)
@@ -57,6 +56,46 @@ func TestCache_HonoursMaxAge(t *testing.T) {
 	s.clock.Add(time.Second)
 	s.check(t, c, "/l", 0, false)
 	s.wantFetches(t, 2, "at max-age")
+}
+
+func TestCache_SignedFreshnessTakesPriority(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		cwt  bool
+		ttl  *int64
+		exp  time.Duration
+	}{
+		{"JWT/exp", false, nil, time.Hour}, {"JWT/ttl", false, new(int64(90)), 0},
+		{"JWT/both", false, new(int64(90)), time.Hour},
+		// The ISO CWT profile used by Checker requires exp on every list.
+		{"CWT/exp", true, nil, time.Hour}, {"CWT/both", true, new(int64(90)), time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newCacheServer(t)
+			s.set(func(s *cacheServer) {
+				s.expIn, s.ttl, s.etag, s.cacheControl = tc.exp, tc.ttl, true, "max-age=1"
+			})
+			c := s.checker(NewCache(CacheOptions{Now: s.clock.Now, MaxAge: time.Minute}))
+			check := func() { s.check(t, c, "/l", 0, tc.cwt) }
+			check()
+			s.clock.Add(5 * time.Second)
+			check()
+			s.wantFetches(t, 1, "HTTP max-age elapsed")
+			s.clock.Add(55 * time.Second)
+			check()
+			if got := s.notModifieds.Load(); got != 1 {
+				t.Fatalf("304 responses = %d, want 1", got)
+			}
+			s.clock.Add(5 * time.Second)
+			check()
+			s.wantFetches(t, 2, "HTTP max-age elapsed after 304")
+			if tc.ttl != nil {
+				s.clock.Add(25 * time.Second)
+				check()
+				s.wantFetches(t, 3, "original signed ttl elapsed after 304")
+			}
+		})
+	}
 }
 
 func TestFreshFor(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/idfoundry/oid4vcgo/certrevocation"
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"
 	"github.com/idfoundry/oid4vcgo/identifierlist"
 	"github.com/idfoundry/oid4vcgo/internal/testcert"
@@ -73,6 +74,13 @@ func TestRequireValidStatus_IdentifierList(t *testing.T) {
 	}
 	if err := accept(ctx, "id", pinned("/same", 0xcc, iaca)); !errors.Is(err, identifierlist.ErrRevoked) {
 		t.Errorf("pinned, on the list: %v, want ErrRevoked", err)
+	}
+	revoked := checker
+	revoked.Options.Revocation = (revocationFixture{ca: iaca, caKey: iacaKey}).crls(t, sameCert)
+	for _, result := range []verifier.VerifyResponseResult{credential("/same", 0xcd, dsChain), pinned("/same", 0xcd, iaca)} {
+		if err := verifier.RequireValidStatus(revoked)(ctx, "id", result); !errors.Is(err, certrevocation.ErrRevoked) {
+			t.Errorf("list signed by a revoked leaf: %v, want certificate revocation", err)
+		}
 	}
 	refusing := verifier.RequireValidStatusFrom(checker, func(string, *x509.Certificate, [][]*x509.Certificate) error { return errors.New("not a Status Issuer") })
 	if err := refusing(ctx, "id", credential("/other", 0xcd, nil)); err == nil || !strings.Contains(err.Error(), "not a Status Issuer") {

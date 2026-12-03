@@ -3,6 +3,7 @@ package issuer_test
 import (
 	"context"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -17,6 +18,53 @@ import (
 	"github.com/idfoundry/oid4vcgo/issuer"
 	"github.com/idfoundry/oid4vcgo/statuslist"
 )
+
+func TestDeferredIssuanceAcrossAttesterRotation(t *testing.T) {
+	root, rootKey := testcert.CA(t, "root")
+	ca, caKey := testcert.Intermediate(t, "Wallet Provider", root, rootKey)
+	oldLeaf, oldKey := testcert.Leaf(t, "old attester", ca, caKey)
+	newLeaf, newKey := testcert.Leaf(t, "new attester", ca, caKey)
+	roots := x509.NewCertPool()
+	roots.AddCert(root)
+	list := teststatuslist.ServeJWT(t)
+	list.Publish(t, oldKey, []*x509.Certificate{oldLeaf, ca}, 0)
+	f := newDeferralFixture(t, func(_ *issuer.Config, d *issuer.Dependencies) {
+		d.AttestationVerifier = issuer.X5CAttestationVerifier{Roots: roots, SingleWalletProvider: true}
+		d.AttestationStatus = issuer.StatusListAttestationStatus{
+			Checker:       statuslist.Checker{Fetcher: list.Fetcher, Roots: roots, Options: statuslist.VerifyOptions{MaxAge: 15 * time.Minute}},
+			RequireStatus: true, ListSignerUnderAttesterCA: true,
+		}
+	})
+	holder := testP256Key(t)
+	nonce := f.issueNonce(t)
+	exp := time.Now().Add(time.Hour).Unix()
+	header := attestation.Header{X5C: []string{base64.StdEncoding.EncodeToString(oldLeaf.Raw), base64.StdEncoding.EncodeToString(ca.Raw)}}
+	ka, err := attestation.Issue(oldKey, jose.ES256, header, attestation.Claims{
+		IssuedAt: time.Now().Unix(), ExpiresAt: &exp, Nonce: nonce,
+		AttestedKeys: []json.RawMessage{jwkJSON(t, &holder.PublicKey)}, Status: list.Claim(0),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := f.iss.RequestCredential(t.Context(), deferralAuth, issuer.CredentialRequest{
+		CredentialConfigurationID: testSDJWTConfigID,
+		Proofs:                    map[string][]string{oid4vci.ProofTypeJWT: {jwtProofWithKeyAttestation(t, holder, nonce, ka)}}, Defer: &issuer.Deferral{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list.Publish(t, newKey, []*x509.Certificate{newLeaf, ca}, 0)
+	if err := f.iss.IssueDeferredCredential(t.Context(), resp.TransactionID, issuer.DeferredIssuance{SDJWTClaims: testSDJWTClaims()}); err != nil {
+		t.Fatal(err)
+	}
+	poll, err := f.iss.RequestDeferredCredential(t.Context(), deferralAuth, issuer.DeferredCredentialRequest{TransactionID: resp.TransactionID})
+	if err != nil || len(poll.Credentials) != 1 {
+		t.Fatalf("deferred poll = %+v, %v", poll, err)
+	}
+	if got := list.Fetches.Load(); got != 2 {
+		t.Errorf("list fetched %d times, want an initial check and a deferred recheck", got)
+	}
+}
 
 // TestRequestCredential_StatusListAttestationStatus: a key attestation
 // whose status list entry is VALID is accepted; one revoked or

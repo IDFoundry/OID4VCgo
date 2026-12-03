@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/idfoundry/oid4vcgo/certrevocation"
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"
 	"github.com/idfoundry/oid4vcgo/internal/cose"
 	"github.com/idfoundry/oid4vcgo/internal/testcert"
@@ -97,6 +98,13 @@ func TestRequireValidStatus_MdocSignerUnderTheDocumentSignersIACA(t *testing.T) 
 	}
 	if err := strict(ctx, "id", credential("/other", nil)); err == nil {
 		t.Error("accepted a list signed under another trusted IACA")
+	}
+	revoked := checker
+	revoked.Options.Revocation = (revocationFixture{ca: iaca, caKey: iacaKey}).crls(t, signers["/same"].cert)
+	for _, result := range []verifier.VerifyResponseResult{credential("/same", nil), credential("/same", iaca.Raw)} {
+		if err := verifier.RequireValidStatus(revoked)(ctx, "id", result); !errors.Is(err, certrevocation.ErrRevoked) {
+			t.Errorf("list signed by a revoked leaf: %v, want certificate revocation", err)
+		}
 	}
 	// ISO/IEC 18013-5 §12.3.6.3: exp present, x5chain protected.
 	if err := strict(ctx, "id", credential("/no-exp", nil)); err == nil || !strings.Contains(err.Error(), "missing the required exp") {
