@@ -106,11 +106,10 @@ func ParseNFCDataHandover(hs []byte) (NFCDataParameters, error) {
 }
 
 // parseNFCDataCarriers finds the one classic NFC carrier among carriers
-// and parses its fields. An mdoc's (limits) must carry both data-field
-// limits; a reader's needn't, since ISO/IEC 18013-5 (second edition)
-// §9.2.2 Table 1 has the reader not use them, and any it sends are
-// parsed and ignored.
-func parseNFCDataCarriers(carriers []ndefRecord, limits bool) (NFCDataParameters, error) {
+// and parses its fields. ISO/IEC 18013-5 (second edition) §9.2.2 Table 1
+// assigns both limits to the mdoc. For compatibility with earlier readers,
+// we check any fields they send and ignore their values.
+func parseNFCDataCarriers(carriers []ndefRecord, requireLimits bool) (NFCDataParameters, error) {
 	var selected *NFCDataParameters
 	for _, carrier := range carriers {
 		if carrier.tnf != 4 || string(carrier.typ) != nfcDataType {
@@ -119,37 +118,14 @@ func parseNFCDataCarriers(carriers []ndefRecord, limits bool) (NFCDataParameters
 		if selected != nil {
 			return NFCDataParameters{}, fmt.Errorf("proximity: duplicate NFC data carrier")
 		}
-		b := carrier.payload
-		p := NFCDataParameters{}
-		if len(b) == 0 || b[0] != 1 {
-			return p, fmt.Errorf("proximity: unsupported NFC data carrier version")
+		if len(carrier.payload) == 0 || carrier.payload[0] != 1 {
+			return NFCDataParameters{}, fmt.Errorf("proximity: unsupported NFC data carrier version")
 		}
-		b = b[1:]
-		for len(b) > 0 {
-			if len(b) < 3 || int(b[0]) > len(b)-1 || b[0] < 2 || b[0] > 4 {
-				return p, fmt.Errorf("proximity: invalid NFC data field")
-			}
-			n := 0
-			for _, v := range b[2 : 1+int(b[0])] {
-				n = n*256 + int(v)
-			}
-			switch b[1] {
-			case 1:
-				if p.MaxCommand != 0 || b[0] > 3 {
-					return p, fmt.Errorf("proximity: invalid NFC command limit")
-				}
-				p.MaxCommand = n
-			case 2:
-				if p.MaxResponse != 0 {
-					return p, fmt.Errorf("proximity: duplicate NFC response limit")
-				}
-				p.MaxResponse = n
-			default:
-				return p, fmt.Errorf("proximity: unsupported NFC data field")
-			}
-			b = b[1+int(b[0]):]
+		p, err := parseNFCDataFields(carrier.payload[1:])
+		if err != nil {
+			return p, err
 		}
-		if !limits {
+		if !requireLimits {
 			p = NFCDataParameters{}
 		} else if err := p.validate(); err != nil {
 			return p, err
@@ -160,6 +136,39 @@ func parseNFCDataCarriers(carriers []ndefRecord, limits bool) (NFCDataParameters
 		return NFCDataParameters{}, fmt.Errorf("proximity: no classic NFC data carrier")
 	}
 	return *selected, nil
+}
+
+func parseNFCDataFields(b []byte) (NFCDataParameters, error) {
+	var p NFCDataParameters
+	var seenCommand, seenResponse bool
+	for len(b) > 0 {
+		size := int(b[0])
+		if size < 2 || size > 4 || size >= len(b) {
+			return p, fmt.Errorf("proximity: invalid NFC data field")
+		}
+		n := 0
+		for _, v := range b[2 : 1+size] {
+			n = n*256 + int(v)
+		}
+		switch b[1] {
+		case 1:
+			if seenCommand || size > 3 {
+				return p, fmt.Errorf("proximity: invalid NFC command limit")
+			}
+			seenCommand = true
+			p.MaxCommand = n
+		case 2:
+			if seenResponse {
+				return p, fmt.Errorf("proximity: duplicate NFC response limit")
+			}
+			seenResponse = true
+			p.MaxResponse = n
+		default:
+			return p, fmt.Errorf("proximity: unsupported NFC data field")
+		}
+		b = b[1+size:]
+	}
+	return p, nil
 }
 
 // NewNFCDataReaderSession binds a validated static NFC data handover to the

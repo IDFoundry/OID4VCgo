@@ -90,9 +90,17 @@ overrides of FAPI 2.0.
 > API in Chrome on the Android emulator, with the demo Android wallet
 > as its Credential Manager provider; both DC API protocols are also
 > run against Multipaz, and OpenID4VP's against EUDI's Verifier.
-> `proximity` is run, message by message, against Multipaz as reader
-> and as holder, and tested against ISO/IEC 18013-5 Annex D, not yet
-> between two devices.
+>
+> The `proximity` tests cover the ISO/IEC 18013-5:2021 Annex D vectors
+> and exchange messages with Multipaz in both reader and holder roles.
+> Two iPhones completed QR-to-BLE presentations in both directions and
+> both BLE modes. Two Android phones tested NFC engagement with OID4VCgo
+> and Multipaz in both roles while OID4VCgo's NFC APDU code was in Kotlin.
+> The iPhone–Android presentation tests and a phone retest of the Go NFC
+> APDU implementation remain open. [iPhone results](mobile/MOBILE.md#phase-10-findings-the-demos) ·
+> [Android results](https://github.com/IDFoundry/OID4VCgo/pull/659) ·
+> [Cross-platform test plan](https://github.com/IDFoundry/OID4VCgo/issues/933)
+>
 > See [ARCHITECTURE.md](ARCHITECTURE.md) for the full package-by-package
 > status and what, if anything, remains.
 

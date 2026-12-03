@@ -138,6 +138,7 @@ func TestNFCDataRequestCarriesNoLimits(t *testing.T) {
 		"ours":         hr,
 		"version only": legacy([]byte{1}),
 		"with limits":  legacy(nfcDataPayload(NFCDataParameters{255, 256})),
+		"zero limits":  legacy(nfcDataPayload(NFCDataParameters{})),
 	} {
 		h, err := NewNFCNegotiatedDataDeviceSession(nil, own)
 		if err != nil {
@@ -160,6 +161,49 @@ func TestNFCDataRequestCarriesNoLimits(t *testing.T) {
 	}
 	if _, err := h.HandleHandoverRequest(legacy([]byte{2})); err == nil {
 		t.Error("accepted an NFC carrier of another version")
+	}
+}
+
+func TestNFCDataRejectsDuplicateLimits(t *testing.T) {
+	limits := NFCDataParameters{255, 256}
+	holder, err := NewNFCNegotiatedDataDeviceSession(nil, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hr, err := NewNFCHandoverRequestWithNFCData(nil, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs, err := holder.HandleHandoverRequest(hr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withPayload := func(message, payload []byte) []byte {
+		t.Helper()
+		records, err := parseNDEF(message)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range records {
+			if string(records[i].typ) == nfcDataType {
+				records[i].payload = payload
+			}
+		}
+		encoded, err := encodeNDEF(records)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return encoded
+	}
+	for name, fieldType := range map[string]byte{"command": 1, "response": 2} {
+		// Prepend a zero-valued occurrence to the two valid limits.
+		payload := append([]byte{1, 2, fieldType, 0}, nfcDataPayload(limits)[1:]...)
+		if _, err := ParseNFCDataHandover(withPayload(hs, payload)); err == nil {
+			t.Errorf("Handover Select accepted a duplicate %s limit", name)
+		}
+		if _, err := NewNFCNegotiatedDataReaderSession(hs, withPayload(hr, payload), devReader()...); err == nil {
+			t.Errorf("Handover Request accepted a duplicate %s limit", name)
+		}
 	}
 }
 
