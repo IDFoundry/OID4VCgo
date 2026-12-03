@@ -270,6 +270,19 @@ type ProtectedEndpointConfig struct {
 
 	// Tokens checks each request's access token. REQUIRED.
 	Tokens AccessTokenVerifier
+
+	// OnError, if set, receives the request and the cause once, after
+	// the handler writes an error response to a POST. Tokens.WriteError
+	// decides the status for a token verification error. Otherwise use
+	// errors.As to find an *Error and its HTTPStatus. Other failures
+	// receive a generic 500. When logging, omit tokens, proofs and
+	// credential contents from the request and application errors.
+	OnError func(r *http.Request, err error)
+}
+
+func (cfg *ProtectedEndpointConfig) writeError(w http.ResponseWriter, r *http.Request, err error) {
+	WriteError(w, err)
+	reportError(cfg.OnError, r, err)
 }
 
 // validate checks cfg for handler, defaulting its URL to published.
@@ -314,9 +327,10 @@ type DeferredCredentialHandlerConfig struct {
 	// was created for, so grant.Subject is the transaction's own, and
 	// the grant still covers the transaction's credential configuration
 	// (§9), so a poll the endpoint will refuse never makes the
-	// deployment issue. Its error is a 500 whose detail the Wallet
-	// never sees, except ErrDeferredTransactionResolved: a concurrent
-	// poll resolved tx first, and this poll is answered from the store.
+	// deployment issue. Returning an *Error or wrapping one sends its
+	// public refusal to the Wallet. Other failures get a generic 500.
+	// ErrDeferredTransactionResolved means a concurrent poll resolved
+	// tx first, and this poll is answered from the store.
 	//
 	// The handler runs Resolve once at a time per transaction: a poll
 	// arriving while another's Resolve for the same transaction is
@@ -345,7 +359,7 @@ func (iss *Issuer) DeferredCredentialHandler(cfg DeferredCredentialHandlerConfig
 	}
 	var resolving sync.Map // transaction_ids whose Resolve is running
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		grant, body, ok := authorizePost(w, r, cfg.URL, cfg.Tokens, MaxCredentialRequestBytes, ErrorInvalidCredentialRequest, nil)
+		grant, body, ok := authorizePost(w, r, cfg.URL, cfg.Tokens, MaxCredentialRequestBytes, ErrorInvalidCredentialRequest, cfg.OnError)
 		if !ok {
 			return
 		}
@@ -356,40 +370,40 @@ func (iss *Issuer) DeferredCredentialHandler(cfg DeferredCredentialHandlerConfig
 			err = iss.checkDeferredCredentialRequest(grant.Authorized, req)
 		}
 		if err != nil {
-			WriteError(w, err)
+			cfg.writeError(w, r, err)
 			return
 		}
 		if cfg.Resolve != nil {
 			if err := iss.resolvePending(r.Context(), &resolving, grant, req.TransactionID, cfg.Resolve); err != nil {
-				writePrepareError(w, err)
+				cfg.writeError(w, r, err)
 				return
 			}
 		}
-		iss.writeDeferredResult(w, r, grant, req)
+		if err := iss.writeDeferredResult(w, r, grant, req); err != nil {
+			cfg.writeError(w, r, err)
+		}
 	}), nil
 }
 
 // writeDeferredResult answers a checked Deferred Credential Request
 // with RequestDeferredCredential's result, encrypted when the Wallet
 // asked for that.
-func (iss *Issuer) writeDeferredResult(w http.ResponseWriter, r *http.Request, grant Grant, req DeferredCredentialRequest) {
+func (iss *Issuer) writeDeferredResult(w http.ResponseWriter, r *http.Request, grant Grant, req DeferredCredentialRequest) error {
 	result, err := iss.RequestDeferredCredential(r.Context(), grant.Authorized, req)
 	if err != nil {
-		WriteError(w, err)
-		return
+		return err
 	}
 	status, plain := result.wire()
 	resultJSON, err := json.Marshal(plain)
 	if err != nil {
-		WriteError(w, fmt.Errorf("issuer: deferred credential handler: %w", err))
-		return
+		return fmt.Errorf("issuer: deferred credential handler: %w", err)
 	}
 	encoded, contentType, err := iss.EncryptResponseBody(resultJSON, req.ResponseEncryption)
 	if err != nil {
-		WriteError(w, err)
-		return
+		return err
 	}
 	writeCredentialResponse(w, status, encoded, contentType)
+	return nil
 }
 
 // NotificationEndpointHandler serves the Notification Endpoint (§11).
@@ -403,17 +417,17 @@ func (iss *Issuer) NotificationEndpointHandler(cfg ProtectedEndpointConfig) (htt
 		return nil, err
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		grant, body, ok := authorizePost(w, r, cfg.URL, cfg.Tokens, MaxNotificationRequestBytes, ErrorInvalidNotificationRequest, nil)
+		grant, body, ok := authorizePost(w, r, cfg.URL, cfg.Tokens, MaxNotificationRequestBytes, ErrorInvalidNotificationRequest, cfg.OnError)
 		if !ok {
 			return
 		}
 		req, err := ParseNotificationRequest(body)
 		if err != nil {
-			WriteError(w, err)
+			cfg.writeError(w, r, err)
 			return
 		}
 		if err := iss.RequestNotification(r.Context(), grant.Authorized, req); err != nil {
-			WriteError(w, err)
+			cfg.writeError(w, r, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -443,17 +457,6 @@ func (iss *Issuer) encodeCredentialResponse(result oid4vci.CredentialResponse, e
 		return nil, "", fmt.Errorf("issuer: credential handler: %w", err)
 	}
 	return iss.EncryptResponseBody(resultJSON, enc)
-}
-
-// writePrepareError writes a Prepare error: a *Error as it is, anything
-// else as a 500 that doesn't reveal it.
-func writePrepareError(w http.ResponseWriter, err error) {
-	var issErr *Error
-	if errors.As(err, &issErr) {
-		issErr.WriteJSON(w)
-		return
-	}
-	http.Error(w, "server_error", http.StatusInternalServerError)
 }
 
 // resolvePending calls resolve for transactionID when it's pending,
