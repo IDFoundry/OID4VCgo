@@ -799,6 +799,7 @@ func TestTransactions_RepeatedRefusalWrittenOnce(t *testing.T) {
 	refused := 0
 	f := newMdocTxFixture(t, mdocTxOptions{store: store, tweak: func(cfg *verifier.TransactionsConfig) {
 		cfg.OnRefused = func(context.Context, string, error) { refused++ }
+		cfg.OnError = func(_ context.Context, err error) { t.Errorf("unexpected operational error: %v", err) }
 	}})
 	ctx := context.Background()
 	begun := f.begin(testBinding)
