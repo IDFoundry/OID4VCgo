@@ -157,7 +157,7 @@ func ExampleStatusListAttestationStatus() {
 			Checker: statuslist.Checker{
 				Fetcher: statuslist.Fetcher{}, // public https addresses only: the uri is the attestation's
 				Roots:   walletProviderRoots,
-				Options: statuslist.VerifyOptions{Revocation: crls.Checker()},
+				Options: statuslist.VerifyOptions{Revocation: crls.Checker(), MaxAge: 15 * time.Minute},
 				Cache:   statusCache,
 			},
 			RequireStatus: true,

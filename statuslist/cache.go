@@ -123,9 +123,10 @@ const DefaultCacheMaxFailureAge = statuscache.DefaultMaxFailureAge
 // verified it in full, and keeps what that check found that depends on
 // the token's bytes alone: that its signature verifies under the leaf
 // of the signer's chain it carries, that chain, its claims and its list
-// decompressed — not the token. It keeps a token until the earliest of
-// its exp, its iat plus its ttl, MaxAge after it was fetched, and the
-// Cache-Control max-age its response gave, less its Age. An expired
+// decompressed — not the token. A Status List Token is kept until its
+// exp or its iat plus ttl, whichever comes first. With neither claim,
+// the cache uses HTTP max-age less Age (draft-14 §8.2). The local
+// CacheOptions.MaxAge bounds every fetch and revalidation. An expired
 // token is never used: a check that can't fetch it afresh fails,
 // however recently it was valid.
 //
@@ -339,7 +340,7 @@ func (c *Cache) check(ctx context.Context, fetcher Fetcher, ref StatusListRef, m
 			used = m
 			return statuscache.Verified{
 				Iat: m.parsed.claims.Iat, Exp: m.parsed.claims.Exp, TTL: m.parsed.claims.TTL,
-				Memo: m, MemoBytes: m.bytes(),
+				PreferSignedFreshness: true, Memo: m, MemoBytes: m.bytes(),
 			}, nil
 		},
 		func(memo any) error {

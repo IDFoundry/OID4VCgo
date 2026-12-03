@@ -92,7 +92,7 @@ func TestRequireValidStatus(t *testing.T) {
 	roots.AddCert(ca)
 	var uri string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		sl, err := statuslist.New(statuslist.Bits1, []uint8{0, 1}, "")
+		sl, err := statuslist.New(statuslist.Bits2, []uint8{0, 1, 2, 3}, "")
 		if err != nil {
 			t.Error(err)
 			return
@@ -139,9 +139,12 @@ func TestRequireValidStatus(t *testing.T) {
 			t.Errorf("%s: %v, want refused=%v", name, err, tc.refused)
 		}
 	}
-	var notValid *statuslist.NotValidError
-	if err := accept(ctx, "id", verifier.VerifyResponseResult{Credentials: []verifier.VerifiedCredential{withStatus(1, uri)}}); !errors.As(err, &notValid) || notValid.Status != statuslist.StatusInvalid {
-		t.Errorf("revoked: %v, want a NotValidError", err)
+	for idx, want := range []statuslist.StatusType{statuslist.StatusInvalid, statuslist.StatusSuspended, 3} {
+		var notValid *statuslist.NotValidError
+		err := accept(ctx, "id", verifier.VerifyResponseResult{Credentials: []verifier.VerifiedCredential{withStatus(float64(idx+1), uri)}})
+		if !errors.As(err, &notValid) || notValid.Status != want {
+			t.Errorf("status %d: %v, want a NotValidError reporting that status", want, err)
+		}
 	}
 	// Unless a StatusIssuerPolicy decides who may sign it.
 	anySigner := verifier.RequireValidStatusFrom(statuslist.Checker{

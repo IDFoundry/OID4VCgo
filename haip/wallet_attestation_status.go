@@ -23,7 +23,7 @@ import (
 //	walletStatus := haip.WalletAttestationStatusList{
 //		Checker: statuslist.Checker{
 //			Roots:   walletProviderRoots,
-//			Options: statuslist.VerifyOptions{Revocation: certrevocation.CRLs{...}},
+//			Options: statuslist.VerifyOptions{Revocation: certrevocation.CRLs{...}, MaxAge: 15 * time.Minute},
 //			Cache:   statusCache,
 //		},
 //		RequireStatus: true,
@@ -84,6 +84,12 @@ type WalletAttestationStatusList struct {
 	// one its Wallet Provider couldn't revoke before it expires. Unset,
 	// such an attestation passes.
 	RequireStatus bool
+
+	// AnyListAge explicitly leaves freshness to the signed exp and the
+	// statuslist defaults. Set Checker.Options.MaxAge to limit time
+	// since signing, or set AnyListAge to accept that default policy.
+	// Existing configurations with both unset use the default policy.
+	AnyListAge bool
 
 	// ListSignerUnderAttesterCA also accepts a Status List Token whose
 	// signer's verified path passes through the CA that issued the
@@ -150,5 +156,5 @@ func (s WalletAttestationStatusList) CheckConfiguration(assurance server.Assuran
 // checker is the key attestation checker this one's checks are made
 // with: the same binding and status rules, for a Wallet Attestation.
 func (s WalletAttestationStatusList) checker() issuer.StatusListAttestationStatus {
-	return issuer.StatusListAttestationStatus{Checker: s.Checker, RequireStatus: s.RequireStatus, ListSignerUnderAttesterCA: s.ListSignerUnderAttesterCA}
+	return issuer.StatusListAttestationStatus{Checker: s.Checker, RequireStatus: s.RequireStatus, AnyListAge: s.AnyListAge, ListSignerUnderAttesterCA: s.ListSignerUnderAttesterCA}
 }

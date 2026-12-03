@@ -19,7 +19,7 @@ import (
 //	AttestationStatus: issuer.StatusListAttestationStatus{
 //		Checker: statuslist.Checker{
 //			Roots:   walletProviderRoots,
-//			Options: statuslist.VerifyOptions{Revocation: certrevocation.CRLs{...}},
+//			Options: statuslist.VerifyOptions{Revocation: certrevocation.CRLs{...}, MaxAge: 15 * time.Minute},
 //			Cache:   statusCache,
 //		},
 //		RequireStatus: true,
@@ -67,6 +67,12 @@ type StatusListAttestationStatus struct {
 	// such an attestation passes.
 	RequireStatus bool
 
+	// AnyListAge explicitly leaves freshness to the signed exp and the
+	// statuslist defaults. Set Checker.Options.MaxAge to limit time
+	// since signing, or set AnyListAge to accept that default policy.
+	// Existing configurations with both unset use the default policy.
+	AnyListAge bool
+
 	// ListSignerUnderAttesterCA also accepts a Status List Token whose
 	// signer's verified path passes through the CA that issued the
 	// attestation's signing certificate — the x5c header's second
@@ -104,5 +110,5 @@ func (s StatusListAttestationStatus) CheckConfiguration(assurance AssuranceLevel
 }
 
 func (s StatusListAttestationStatus) policy() attestationstatus.Policy {
-	return attestationstatus.Policy{Checker: s.Checker, RequireStatus: s.RequireStatus, ListSignerUnderAttesterCA: s.ListSignerUnderAttesterCA}
+	return attestationstatus.Policy{Checker: s.Checker, RequireStatus: s.RequireStatus, AnyListAge: s.AnyListAge, ListSignerUnderAttesterCA: s.ListSignerUnderAttesterCA}
 }
