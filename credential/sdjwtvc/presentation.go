@@ -41,9 +41,10 @@ func (p Presentation) HasKeyBinding() bool { return p.KeyBindingJWT != "" }
 const MaxBytes = 1 << 20 // 1 MiB
 
 // Parse splits a compact SD-JWT or SD-JWT+KB into its parts (RFC 9901
-// §4) without verifying anything — the issuer JWT's signature, the
-// disclosure/digest matching, and any Key Binding JWT are all checked
-// by Verify. It rejects a presentation larger than MaxBytes, but
+// §4). It decodes the Disclosures and checks the compact form of any
+// Key Binding JWT. Verify authenticates the issuer and checks the
+// Disclosure digests. Use Verify with KeyBindingRequired to authenticate
+// the holder. Parse rejects a presentation larger than MaxBytes, but
 // decodes every Disclosure of one within it, whether or not a digest
 // references it: about half a second of CPU for a mebibyte of minimal
 // Disclosures. So don't Parse a presentation or credential someone

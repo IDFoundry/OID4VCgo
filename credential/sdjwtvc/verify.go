@@ -326,10 +326,9 @@ func checkValidityWindow(claims map[string]any, now func() time.Time, skew time.
 	return nil
 }
 
-// verifyKeyBindingIfRequired is Verify's own final RFC 9901 §7.3 step
-// — a no-op unless opts.RequireKeyBinding is KeyBindingRequired — split
-// out purely to keep Verify under the linter's own cognitive
-// complexity ceiling.
+// verifyKeyBindingIfRequired authenticates a required Key Binding JWT
+// per RFC 9901 §7.3. With optional key binding it checks the compact
+// form of any JWT the holder supplied.
 func verifyKeyBindingIfRequired(pres Presentation, opts VerifyOptions, hashAlg HashAlg) error {
 	if opts.RequireKeyBinding != KeyBindingRequired {
 		return checkOptionalKeyBindingForm(pres.KeyBindingJWT)
