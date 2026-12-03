@@ -133,6 +133,36 @@ func TestSelectedSDJWTVCClaimPaths_ValuesSelectClaimSetOption(t *testing.T) {
 	}
 }
 
+// Nested wildcards resolve to held indices in the winning option. A claim
+// named by more than one option keeps the same matching indices.
+func TestSelectedSDJWTVCClaimPaths_FilteredWildcards(t *testing.T) {
+	path := dcql.Path{dcql.PathKey("groups"), dcql.Wildcard, dcql.Wildcard}
+	claims := map[string]any{"vct": "urn:test", "groups": []any{[]any{"green", "blue"}, []any{"blue", "green", "blue"}}}
+	q := sdjwtQuery(t, []dcql.ClaimsQuery{
+		{ID: "blue", Path: path, Values: []any{"blue"}},
+		{ID: "name", Path: key("name")},
+	}, [][]string{{"blue", "name"}, {"blue"}})
+	if err := q.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := q.SelectedSDJWTVCClaimPaths(claims)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := json.Marshal(paths)
+	if string(got) != `[["groups",0,1],["groups",1,0],["groups",1,2]]` {
+		t.Errorf("selected paths = %s", got)
+	}
+	// The same credential also satisfies the unfiltered request for every
+	// group element. A wildcard must remain a wildcard in that preview.
+	q.Claims, q.ClaimSets = []dcql.ClaimsQuery{{Path: path}}, nil
+	unfiltered, err := q.SelectedSDJWTVCClaimPaths(claims)
+	got, _ = json.Marshal(unfiltered)
+	if err != nil || string(got) != `[["groups",null,null]]` {
+		t.Errorf("unfiltered paths = %s, %v", got, err)
+	}
+}
+
 // TestSatisfiedBySDJWTVCPresentation_IndexIsAnyElement: in a
 // presentation, which holds only the disclosed elements, an index
 // selects any of them; a credential held whole is checked by position.

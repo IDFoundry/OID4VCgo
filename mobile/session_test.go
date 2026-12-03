@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1106,6 +1107,17 @@ func TestSessions_PreviewShowsAlwaysDisclosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	preview := mustText(t)(p.Preview(`{"pid":["` + sdjwt + `"]}`))
+	var decoded struct {
+		Disclosures []struct {
+			Names []string `json:"always_sent_registered"`
+		} `json:"disclosures"`
+	}
+	if err := json.Unmarshal([]byte(preview), &decoded); err != nil || len(decoded.Disclosures) != 1 {
+		t.Fatalf("preview = %s, %v", preview, err)
+	}
+	if !slices.Contains(decoded.Disclosures[0].Names, "vct") || !slices.Contains(decoded.Disclosures[0].Names, "cnf") {
+		t.Errorf("preview omitted credential type or holder key: %v", decoded.Disclosures[0].Names)
+	}
 	if !strings.Contains(preview, `"always_disclosed":[["nationality"]]`) {
 		t.Errorf("Preview = %s, want always_disclosed naming nationality", preview)
 	}

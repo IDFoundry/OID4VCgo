@@ -3,6 +3,7 @@ package dcql
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 )
 
 // pathElementKind is PathElement's own closed set of forms (§7): a
@@ -147,6 +148,49 @@ func (p Path) Select(root any) ([]any, error) {
 		selection = next
 	}
 	return selection, nil
+}
+
+// visitValues evaluates a holder's path and supplies the concrete array
+// indices for each selected value. The callback may retain a copy of path.
+func (p Path) visitValues(root any, visit func(Path, any)) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	found := false
+	err := p.walkValues(root, 0, slices.Clone(p), func(path Path, value any) {
+		found = true
+		visit(path, value)
+	})
+	if err == nil && !found {
+		return fmt.Errorf("dcql: path: selection is empty")
+	}
+	return err
+}
+
+func (p Path) walkValues(node any, at int, concrete Path, visit func(Path, any)) error {
+	for ; at < len(p); at++ {
+		elem := p[at]
+		if elem.IsWildcard() {
+			array, ok := node.([]any)
+			if !ok {
+				return fmt.Errorf("dcql: path: select wildcard: not an array")
+			}
+			for index, child := range array {
+				concrete[at] = PathIndex(index)
+				if err := p.walkValues(child, at+1, concrete, visit); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		next, err := elem.selectFrom([]any{node})
+		if err != nil || len(next) == 0 {
+			return err
+		}
+		node = next[0]
+	}
+	visit(concrete, node)
+	return nil
 }
 
 // selectFrom applies elem to every element of selection per §7.1.1,

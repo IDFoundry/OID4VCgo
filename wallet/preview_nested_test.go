@@ -125,6 +125,65 @@ func TestPreview_PlaintextInsideArrays(t *testing.T) {
 	}
 }
 
+// The issuer allows each degree to be shared separately, but issues the
+// colors as a group. Consent shows which held values the request selects
+// and which extra values accompany them in the signed presentation.
+func TestPreview_FilteredArrayPresentation(t *testing.T) {
+	ca, caKey := testcert.CA(t, "consent CA")
+	leaf, signer := testcert.Leaf(t, "consent issuer", ca, caKey)
+	exp := time.Now().Add(time.Hour).Unix()
+	credential, _, err := sdjwtvc.Issue(signer, jose.ES256, sdjwtvc.Claims{
+		VCT: "urn:x", Exp: &exp, Additional: map[string]any{
+			"degrees": []any{
+				sdjwtvc.SDElement(map[string]any{"type": "MSc", "college": "First"}),
+				sdjwtvc.SDElement(map[string]any{"type": "BSc", "college": "Second"}),
+			},
+			"colors": sdjwtvc.SD([]any{"green", "blue"}),
+			"jti":    sdjwtvc.SD("optional-id"),
+		},
+	}, sdjwtvc.IssueOptions{IssuerCertificate: leaf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := dcql.Query{Credentials: []dcql.CredentialQuery{{
+		ID: "q", Format: sdjwtvc.CredentialFormat, Meta: json.RawMessage(`{"vct_values":["urn:x"]}`),
+		RequireCryptographicHolderBinding: new(bool),
+		Claims: []dcql.ClaimsQuery{
+			{Path: dcql.Path{dcql.PathKey("degrees"), dcql.Wildcard, dcql.PathKey("type")}, Values: []any{"BSc"}},
+			{Path: dcql.Path{dcql.PathKey("colors"), dcql.Wildcard}, Values: []any{"blue"}},
+		},
+	}}}
+	held := []wallet.HeldCredential{{Format: sdjwtvc.CredentialFormat, Credential: credential}}
+	preview, err := wallet.PreviewPresentation(t.Context(), query, held, nil)
+	if err != nil || len(preview) != 1 {
+		t.Fatalf("Preview = %+v, %v", preview, err)
+	}
+	claims, _ := json.Marshal(preview[0].Claims)
+	along, _ := json.Marshal(preview[0].DisclosedAlong)
+	if string(claims) != `[["degrees",1,"type"],["colors",1]]` || string(along) != `[["colors",0],["degrees",1,"college"]]` {
+		t.Errorf("preview selected %s, accompanies %s", claims, along)
+	}
+	if slices.Contains(preview[0].AlwaysSentRegistered, "jti") {
+		t.Error("selectively disclosable jti listed as always sent")
+	}
+	result, err := wallet.PresentCredentials(t.Context(), wallet.PresentationRequest{Query: query, Credentials: held, Audience: "x509_hash:consent", Nonce: "consent"})
+	if err != nil || len(result["q"]) != 1 {
+		t.Fatalf("presentation = %v, %v", result, err)
+	}
+	verified, _, err := sdjwtvc.Verify(result["q"][0], signer.Public(), jose.ES256, sdjwtvc.VerifyOptions{RequireKeyBinding: sdjwtvc.KeyBindingNotRequired})
+	if err != nil {
+		t.Fatal(err)
+	}
+	degrees, _ := json.Marshal(verified["degrees"])
+	colors, _ := json.Marshal(verified["colors"])
+	if string(degrees) != `[{"college":"Second","type":"BSc"}]` || string(colors) != `["green","blue"]` {
+		t.Errorf("verifier received degrees %s, colors %s", degrees, colors)
+	}
+	if _, present := verified["jti"]; present {
+		t.Error("verifier received the unrequested credential identifier")
+	}
+}
+
 // jsonLeaves are the leaves of a resolved JSON value v, at path.
 func jsonLeaves(path dcql.Path, v any) []dcql.Path {
 	var out []dcql.Path

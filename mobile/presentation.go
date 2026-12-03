@@ -220,7 +220,8 @@ func selection(selectionJSON string) (walletflow.Selection, error) {
 // Preview returns what responding with selectionJSON — {query ID:
 // [credential ID]}, the app's choice from Queries — would disclose:
 // {"abi", "disclosures": [{"query_id", "credential_id", "claims":
-// [claim path], "always_disclosed": [claim path], "retained": [claim
+// [claim path], "always_disclosed": [claim path], "always_sent_registered":
+// [claim name], "retained": [claim
 // path]}]}, a claim path being a JSON array of keys (and indexes, or
 // null for every element). always_disclosed are the SD-JWT VC claims
 // disclosed beyond claims: those its issuer didn't make selectively
@@ -228,7 +229,8 @@ func selection(selectionJSON string) (walletflow.Selection, error) {
 // plaintext members of a disclosed object or array element a claim
 // sits within, and the other elements of an array disclosed as one.
 // Each is a leaf (an index counts the credential's elements). Show them
-// with claims. retained are the claims the
+// with claims. always_sent_registered names the signed credential metadata
+// shared in every presentation. retained are the claims the
 // Verifier says it will keep (an mdoc's intent_to_retain): show that
 // with them. A selection that doesn't answer the request as it asks
 // is invalid_selection.
@@ -247,6 +249,7 @@ func (p *Presentation) Preview(selectionJSON string) (string, error) {
 		Claims       []dcql.Path `json:"claims"`
 		Always       []dcql.Path `json:"always_disclosed"`
 		Retained     []dcql.Path `json:"retained"`
+		Registered   []string    `json:"always_sent_registered"`
 	}
 	out := struct {
 		result
@@ -261,7 +264,14 @@ func (p *Presentation) Preview(selectionJSON string) (string, error) {
 		if retained == nil {
 			retained = []dcql.Path{}
 		}
-		out.Disclosures = append(out.Disclosures, disclosure{d.QueryID, d.CredentialID, d.Claims, always, retained})
+		registered := d.AlwaysSentRegistered
+		if registered == nil {
+			registered = []string{}
+		}
+		out.Disclosures = append(out.Disclosures, disclosure{
+			QueryID: d.QueryID, CredentialID: d.CredentialID, Claims: d.Claims,
+			Always: always, Retained: retained, Registered: registered,
+		})
 	}
 	return marshal(out)
 }

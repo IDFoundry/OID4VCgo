@@ -37,11 +37,17 @@ type PreviewedCredential struct {
 	// an object or array the Verifier receives empty (one holding only
 	// decoys, or only claims not sent) is a leaf itself, as a literal {}
 	// or [] is. An index counts the elements the holder's credential
-	// has. The
-	// registered JWT and SD-JWT VC claims (iss, vct, cnf, iat, nbf, exp,
-	// status, jti) aside. Show them with Claims. None for an mdoc, whose
-	// every element is selectively disclosed.
+	// has. AlwaysSentRegistered lists the registered credential metadata
+	// separately. Show both with Claims. None for an mdoc, whose every
+	// element is selectively disclosed.
 	AlwaysDisclosed []dcql.Path
+
+	// AlwaysSentRegistered names the credential metadata sent in the signed
+	// SD-JWT payload regardless of selection: cnf, exp, iat, iss, jti, nbf,
+	// status, vct and vct#integrity, when present in plaintext. The names
+	// are sorted. For instance, jti can identify the same credential on
+	// later presentations. An mdoc has no such JWT metadata.
+	AlwaysSentRegistered []string
 
 	// DisclosedAlong are the AlwaysDisclosed claims sent only because a
 	// claim in Claims is: those sharing its Disclosure, not those every
@@ -120,19 +126,16 @@ func PreviewPresentation(ctx context.Context, query dcql.Query, candidates []Hel
 
 // previewedCredential is held, answering cq (whose ID is id) with paths.
 func previewedCredential(id string, held HeldCredential, cq dcql.CredentialQuery, paths []dcql.Path) PreviewedCredential {
-	always, along := alwaysDisclosed(held, paths)
-	return PreviewedCredential{QueryID: id, Credential: held, Claims: paths, AlwaysDisclosed: always, DisclosedAlong: along, Retained: retainedClaims(cq, paths)}
+	preview := PreviewedCredential{QueryID: id, Credential: held, Claims: paths, Retained: retainedClaims(cq, paths)}
+	preview.addSDJWTDisclosures()
+	return preview
 }
 
-// registeredClaims are an SD-JWT VC's registered members: about the
-// credential, not its holder, and shown to a holder as its type and
-// issuer, not as disclosed claims.
-var registeredClaims = map[string]bool{
-	"iss": true, "vct": true, "vct#integrity": true, "cnf": true, "iat": true, "nbf": true, "exp": true, "status": true, "jti": true,
-	"_sd": true, "_sd_alg": true,
-}
+// registeredPreviewClaims are the metadata reported separately in consent,
+// sorted so different copies with the same metadata produce the same list.
+var registeredPreviewClaims = []string{"cnf", "exp", "iat", "iss", "jti", "nbf", "status", "vct", "vct#integrity"}
 
-// alwaysDisclosed is what presenting held for paths discloses beyond
+// addSDJWTDisclosures records what presenting the credential discloses beyond
 // paths themselves, for an SD-JWT VC: every leaf of the credential that
 // the Disclosures a presentation for paths sends (as
 // sdjwtvc.SelectDisclosuresAt picks them, the same as Respond) reveal,
@@ -142,49 +145,90 @@ var registeredClaims = map[string]bool{
 // the plaintext members of a disclosed object or array element
 // (selecting address.street sends the address Disclosure, and with it
 // address.country), and the other elements of an array disclosed as
-// one (selecting nationalities[0] sends them all). along is the part of
+// one (selecting nationalities[0] sends them all). DisclosedAlong is the part of
 // always a presentation selecting nothing wouldn't reveal. Leaves are
 // paths into the holder's credential: an index counts the elements it
 // has, as SelectDisclosuresAt's do.
-func alwaysDisclosed(held HeldCredential, paths []dcql.Path) (always, along []dcql.Path) {
+func (p *PreviewedCredential) addSDJWTDisclosures() {
+	held, paths := p.Credential, p.Claims
 	if held.Format != sdjwtvc.CredentialFormat {
-		return nil, nil
+		return
 	}
 	pres, hashAlg, _, err := resolveHeldSDJWTVC(held.Credential)
 	if err != nil {
-		return nil, nil
+		return
 	}
 	payload, err := rawSDJWTVCPayload(pres)
 	if err != nil {
-		return nil, nil
+		return
+	}
+	for _, name := range registeredPreviewClaims {
+		if _, present := payload[name]; present {
+			p.AlwaysSentRegistered = append(p.AlwaysSentRegistered, name)
+		}
 	}
 	selected, err := sdjwtvc.SelectDisclosuresAt(payload, hashAlg, pres.Disclosures, sdjwtvcDisclosurePaths(paths))
 	if err != nil {
-		return nil, nil
+		return
 	}
 	byDigest, err := disclosuresByDigest(pres.Disclosures, hashAlg)
 	if err != nil {
-		return nil, nil
+		return
 	}
 	sent := make(map[string]bool, len(selected))
 	for _, d := range selected {
 		digest, err := d.Digest(hashAlg)
 		if err != nil {
-			return nil, nil
+			return
 		}
 		sent[digest] = true
 	}
+	requested := newPreviewPathIndex(paths)
 	plaintext := revealedLeaves(payload, byDigest, nil)
 	for _, leaf := range revealedLeaves(payload, byDigest, sent) {
-		if slices.ContainsFunc(paths, func(p dcql.Path) bool { return p.Covers(leaf) }) {
+		if requested.covers(leaf) {
 			continue
 		}
-		always = append(always, leaf)
+		p.AlwaysDisclosed = append(p.AlwaysDisclosed, leaf)
 		if !slices.ContainsFunc(plaintext, func(p dcql.Path) bool { return slices.Equal(p, leaf) }) {
-			along = append(along, leaf)
+			p.DisclosedAlong = append(p.DisclosedAlong, leaf)
 		}
 	}
-	return always, along
+}
+
+// A value-filtered wildcard may select many individual array indices.
+// Index the paths once so each leaf visits only relevant prefix branches.
+type previewPathIndex struct {
+	selected bool
+	children map[dcql.PathElement]*previewPathIndex
+}
+
+func newPreviewPathIndex(paths []dcql.Path) *previewPathIndex {
+	root := &previewPathIndex{}
+	for _, path := range paths {
+		node := root
+		for _, elem := range path {
+			if node.children == nil {
+				node.children = make(map[dcql.PathElement]*previewPathIndex)
+			}
+			if node.children[elem] == nil {
+				node.children[elem] = &previewPathIndex{}
+			}
+			node = node.children[elem]
+		}
+		node.selected = len(path) != 0
+	}
+	return root
+}
+
+// covers follows dcql.Path.Covers for a concrete credential leaf. A path
+// may select an entire container or select an index through a wildcard.
+func (n *previewPathIndex) covers(leaf dcql.Path) bool {
+	if n == nil || n.selected || len(leaf) == 0 {
+		return n != nil && n.selected
+	}
+	return n.children[leaf[0]].covers(leaf[1:]) ||
+		(leaf[0].IsIndex() && n.children[dcql.Wildcard].covers(leaf[1:]))
 }
 
 // disclosuresByDigest indexes disclosures by their digest under alg.
@@ -206,7 +250,7 @@ func disclosuresByDigest(disclosures []sdjwtvc.Disclosure, alg sdjwtvc.HashAlg) 
 func revealedLeaves(payload map[string]any, byDigest map[string]sdjwtvc.Disclosure, sent map[string]bool) []dcql.Path {
 	var out []dcql.Path
 	for _, m := range revealedMembers(payload, byDigest, sent) {
-		if registeredClaims[m.name] {
+		if slices.Contains(registeredPreviewClaims, m.name) {
 			continue
 		}
 		out = appendRevealedLeaves(out, dcql.Path{dcql.PathKey(m.name)}, m.value, byDigest, sent, 1)

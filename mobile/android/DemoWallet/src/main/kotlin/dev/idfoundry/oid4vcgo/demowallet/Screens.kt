@@ -803,6 +803,19 @@ private fun LazyListScope.candidates(model: WalletModel, query: Presentation.Que
     }
 }
 
+private fun metadataLabel(name: String): String = when (name) {
+    "cnf" -> "holder public key"
+    "exp" -> "expiration time"
+    "iat" -> "issue time"
+    "iss" -> "issuer"
+    "jti" -> "credential identifier"
+    "nbf" -> "validity start"
+    "status" -> "status reference"
+    "vct" -> "credential type"
+    "vct#integrity" -> "credential type integrity"
+    else -> name
+}
+
 /** What sharing the selection discloses, by credential, with each claim's value; or why it can't be shared. */
 private fun LazyListScope.disclosures(model: WalletModel, p: Presentation) {
     model.previewError?.let {
@@ -816,6 +829,9 @@ private fun LazyListScope.disclosures(model: WalletModel, p: Presentation) {
         // Claims the issuer didn't make selectively disclosable are shared
         // too, whatever the selection.
         items(d.claims + d.alwaysDisclosed) { path -> DisclosedRow(path, model.candidateClaims[d.credentialID], Credentials.isUnregistered(path, d.queryID, p), path in d.retained) }
+        if (d.alwaysSentRegistered.isNotEmpty()) {
+            item { Labeled("Credential details always shared", d.alwaysSentRegistered.joinToString(", ", transform = ::metadataLabel)) }
+        }
     }
 }
 

@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -19,7 +20,7 @@ import (
 
 // The preview names the claims the issuer didn't make selectively
 // disclosable too: the Verifier receives them whatever the selection.
-// Registered members (iss, vct, cnf, iat, exp, ...) aren't among them.
+// The signed credential metadata is listed separately from those claims.
 func TestPreviewPresentation_AlwaysDisclosed(t *testing.T) {
 	ca, caKey := testcert.CA(t, "preview test CA")
 	leaf, leafKey := testcert.Leaf(t, "preview test issuer", ca, caKey)
@@ -33,8 +34,11 @@ func TestPreviewPresentation_AlwaysDisclosed(t *testing.T) {
 	}
 	exp := time.Now().Add(time.Hour).Unix()
 	credential, _, err := sdjwtvc.Issue(leafKey, jose.ES256, sdjwtvc.Claims{
-		VCT: "urn:eudi:pid:1", Exp: &exp, CNF: map[string]any{"jwk": holderJWK},
+		VCT: "urn:eudi:pid:1", Iss: "https://issuer.example", Exp: &exp, Nbf: new(int64),
+		Status: map[string]any{"status_list": map[string]any{"idx": 3, "uri": "https://issuer.example/status"}},
+		CNF:    map[string]any{"jwk": holderJWK},
 		Additional: map[string]any{
+			"jti": "credential-id", "iat": int64(1),
 			"given_name":  sdjwtvc.SD("Alice"),
 			"nationality": "SG",
 			"address":     map[string]any{"country": "SG", "street_address": sdjwtvc.SD("1 Main St")},
@@ -66,6 +70,10 @@ func TestPreviewPresentation_AlwaysDisclosed(t *testing.T) {
 		got, err := preview()
 		if err != nil || len(got) != 1 {
 			t.Fatalf("%s = %+v, %v", name, got, err)
+		}
+		wantNames := []string{"cnf", "exp", "iat", "iss", "jti", "nbf", "status", "vct"}
+		if !slices.Equal(got[0].AlwaysSentRegistered, wantNames) {
+			t.Errorf("%s: credential metadata = %v, want %v", name, got[0].AlwaysSentRegistered, wantNames)
 		}
 		always, _ := json.Marshal(got[0].AlwaysDisclosed)
 		if want := `[["address","country"],["nationality"]]`; string(always) != want {

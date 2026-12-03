@@ -53,9 +53,10 @@ func SelectDisclosures(payload map[string]any, alg HashAlg, all []Disclosure, pa
 // Disclosure within it, even one another path only walked through.
 func SelectDisclosuresAt(payload map[string]any, alg HashAlg, all []Disclosure, paths [][]any) ([]Disclosure, error) {
 	s := disclosureSelection{
-		byDigest: make(map[string]Disclosure, len(all)),
-		selected: make(map[string]Disclosure),
-		whole:    make(map[string]bool),
+		byDigest:      make(map[string]Disclosure, len(all)),
+		selected:      make(map[string]Disclosure),
+		whole:         make(map[string]bool),
+		indexedArrays: make(map[arrayView][]arrayElement),
 	}
 	for _, d := range all {
 		digest, err := d.Digest(alg)
@@ -85,9 +86,17 @@ func SelectDisclosuresAt(payload map[string]any, alg HashAlg, all []Disclosure, 
 // later path that selects its whole value must still include them:
 // which paths come first doesn't change what is selected.
 type disclosureSelection struct {
-	byDigest map[string]Disclosure
-	selected map[string]Disclosure
-	whole    map[string]bool
+	byDigest      map[string]Disclosure
+	selected      map[string]Disclosure
+	whole         map[string]bool
+	indexedArrays map[arrayView][]arrayElement
+}
+
+// arrayView identifies one slice for this selection. Views sharing their
+// first element can differ in length when the caller builds a payload in Go.
+type arrayView struct {
+	first  *any
+	length int
 }
 
 // selectPath walks node — a raw, not-yet-resolved SD-JWT subtree —
@@ -144,14 +153,24 @@ func (s disclosureSelection) selectElements(node any, index int, rest []any) err
 	if !ok {
 		return fmt.Errorf("sdjwtvc: select disclosures: path element %v: not an array", indexComponent(index))
 	}
-	elements := resolveElements(arr, s.byDigest)
 	if index != -1 {
+		if index >= len(arr) {
+			return nil
+		}
+		// A filtered wildcard can select many concrete indices in the same
+		// array. Resolve its disclosures and decoys once for all those paths.
+		view := arrayView{first: &arr[0], length: len(arr)}
+		elements, cached := s.indexedArrays[view]
+		if !cached {
+			elements = resolveElements(arr, s.byDigest)
+			s.indexedArrays[view] = elements
+		}
 		if index >= len(elements) {
 			return nil
 		}
 		return s.selectElement(elements[index], rest)
 	}
-	for _, el := range elements {
+	for _, el := range resolveElements(arr, s.byDigest) {
 		if !walkable(el.value, rest) {
 			continue
 		}

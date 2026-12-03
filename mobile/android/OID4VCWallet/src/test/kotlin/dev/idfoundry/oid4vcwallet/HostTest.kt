@@ -12,6 +12,15 @@ import java.io.IOException
 /** What runs on the host JVM: nothing here loads the Go library. */
 class HostTest {
     @Test
+    fun disclosureDecodesRegisteredMetadataFromCurrentAndOlderCores() {
+        val json = kotlinx.serialization.json.Json
+        val old = """{"query_id":"q","credential_id":"c","claims":[]}"""
+        val current = """{"query_id":"q","credential_id":"c","claims":[],"always_sent_registered":["jti","status"]}"""
+        assertEquals(emptyList<String>(), json.decodeFromString<Presentation.Disclosure>(old).alwaysSentRegistered)
+        assertEquals(listOf("jti", "status"), json.decodeFromString<Presentation.Disclosure>(current).alwaysSentRegistered)
+    }
+
+    @Test
     fun walletExceptionParsing() {
         fun parse(text: String) = WalletException.from(Exception(text))
         val pin = parse("[protocol:invalid_grant] walletflow: token: wrong tx_code")

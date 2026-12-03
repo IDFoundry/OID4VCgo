@@ -1716,6 +1716,8 @@ public class Presentation internal constructor(private val handle: MobilePresent
          * `intent_to_retain`): show that with them.
          */
         val retained: List<List<PathElement>> = emptyList(),
+        /** Names of signed credential metadata shared with every verifier, such as the credential identifier, holder key and status reference. */
+        @SerialName("always_sent_registered") val alwaysSentRegistered: List<String> = emptyList(),
     )
 
     /** What responding or declining sent. */
