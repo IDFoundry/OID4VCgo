@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.96.1](https://github.com/IDFoundry/OID4VCgo/compare/v0.96.0...v0.96.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **proximity:** reject duplicate NFC data-field limits ([67cc3f1](https://github.com/IDFoundry/OID4VCgo/commit/67cc3f10a0b339ba293fcd6e4d509da3bf289da7))
+* **sdjwtvc:** enforce digest and compact form during verification ([375210c](https://github.com/IDFoundry/OID4VCgo/commit/375210c75f8408be8b0557f1e8e510483d62136c))
+* **statuslist:** honor signed freshness and verify attester rotation ([efab8a2](https://github.com/IDFoundry/OID4VCgo/commit/efab8a240368d5a49e5798001adf64af4040a17d))
+* **wallet:** align SD-JWT disclosures with holder consent ([0df9caa](https://github.com/IDFoundry/OID4VCgo/commit/0df9caa7f7266509af0fec0e686f667224657fd0))
+
 ## [0.96.0](https://github.com/IDFoundry/OID4VCgo/compare/v0.95.0...v0.96.0) (2026-12-02)
 
 
