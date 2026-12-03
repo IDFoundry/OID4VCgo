@@ -31,18 +31,16 @@ const (
 	// JWT, or with one that fails verification.
 	KeyBindingRequired
 
-	// KeyBindingNotRequired accepts a presentation with no Key Binding
-	// JWT. It does not verify one even if the Holder sent one anyway —
-	// a caller that cares about an opportunistically-presented Key
-	// Binding JWT should require it instead.
+	// KeyBindingNotRequired accepts a bare SD-JWT. If a Key Binding JWT
+	// is present, only its compact form is checked. Select KeyBindingRequired
+	// to authenticate its signature and claims.
 	KeyBindingNotRequired
 )
 
 // VerifyOptions configures Verify.
 type VerifyOptions struct {
-	// HashAlg is used only if the payload omits _sd_alg; the payload's
-	// own _sd_alg, when present, always takes precedence (RFC 9901
-	// §4.1.1). Defaults to DefaultHashAlg.
+	// Deprecated: RFC 9901 §4.1.1 requires SHA-256 when _sd_alg is
+	// absent. Verify always uses the signed declaration or that default.
 	HashAlg HashAlg
 
 	// RequireKeyBinding is REQUIRED — see KeyBindingRequirement's own
@@ -235,11 +233,7 @@ func verifyIssuerJWT(issuerJWT string, issuerPub crypto.PublicKey, issuerAlg oid
 		return nil, nil, "", err
 	}
 
-	fallback := opts.HashAlg
-	if fallback == "" {
-		fallback = DefaultHashAlg
-	}
-	hashAlg, err := PayloadHashAlg(decoded, fallback)
+	hashAlg, err := PayloadHashAlg(decoded, DefaultHashAlg)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -332,13 +326,12 @@ func checkValidityWindow(claims map[string]any, now func() time.Time, skew time.
 	return nil
 }
 
-// verifyKeyBindingIfRequired is Verify's own final RFC 9901 §7.3 step
-// — a no-op unless opts.RequireKeyBinding is KeyBindingRequired — split
-// out purely to keep Verify under the linter's own cognitive
-// complexity ceiling.
+// verifyKeyBindingIfRequired authenticates a required Key Binding JWT
+// per RFC 9901 §7.3. With optional key binding it checks the compact
+// form of any JWT the holder supplied.
 func verifyKeyBindingIfRequired(pres Presentation, opts VerifyOptions, hashAlg HashAlg) error {
 	if opts.RequireKeyBinding != KeyBindingRequired {
-		return nil
+		return checkOptionalKeyBindingForm(pres.KeyBindingJWT)
 	}
 	if opts.HolderPublicKey == nil {
 		return fmt.Errorf("sdjwtvc: VerifyOptions.RequireKeyBinding is KeyBindingRequired but HolderPublicKey is nil")
