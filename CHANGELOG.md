@@ -14,7 +14,6 @@
 
 ### Features
 
-* **issuer:** report the credential handler's errors through OnError ([84700f9](https://github.com/IDFoundry/OID4VCgo/commit/84700f9e73512b09d5c6d02bc77b714d70f1dbdf))
 * **issuer:** report the credential handler's errors through OnError ([f55e4b5](https://github.com/IDFoundry/OID4VCgo/commit/f55e4b514163df9db8858919519f80e0804d6cb5))
 * **mdoc:** select signed age attestations for device retrieval ([589fa89](https://github.com/IDFoundry/OID4VCgo/commit/589fa898fccfd135a433b34ff0b9eba2c74763cf))
 * **verifier:** bind issuer names to verified CA keys and enforce HAIP anchor omission ([d7b28de](https://github.com/IDFoundry/OID4VCgo/commit/d7b28defd5e6ef2cefb3dbb9c48935d14e749bbc))
@@ -31,7 +30,6 @@
 * **issuer:** release the reservation before OnError, and document recovering Prepare's refusal ([7d93f17](https://github.com/IDFoundry/OID4VCgo/commit/7d93f174339e72acf4211a0a8e4ab7f0067c00dc))
 * **issuer:** report the error the credential handler's response carries ([167a58b](https://github.com/IDFoundry/OID4VCgo/commit/167a58b2977838e6ff53693addd1f6c0ee6f3279))
 * **issuer:** require an explicit transaction-code choice for production offers ([f9d0652](https://github.com/IDFoundry/OID4VCgo/commit/f9d0652b418f60aad856336a787c26ee4d75a5b9))
-* **pki:** check certificate algorithms before signature verification in FIPS mode ([6d62008](https://github.com/IDFoundry/OID4VCgo/commit/6d620081a73909c79991ee8504328e73591af43f))
 * **pki:** check certificate algorithms before signature verification in FIPS mode ([5c07ad5](https://github.com/IDFoundry/OID4VCgo/commit/5c07ad5a868af7f528600b4b653a8b49cac931a0))
 * **sqlstore:** require an explicit tenant binding window ([4179f20](https://github.com/IDFoundry/OID4VCgo/commit/4179f207b45a7b4384dfe0d398024853fa3d7480))
 * **walletprovider:** preserve registration refusals across retirement and restore ([7881b27](https://github.com/IDFoundry/OID4VCgo/commit/7881b27c1676176d365db2d8008fc544189f22ff))
