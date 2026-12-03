@@ -1718,7 +1718,21 @@ public class Presentation internal constructor(private val handle: MobilePresent
         val retained: List<List<PathElement>> = emptyList(),
         /** Names of signed credential metadata shared with every verifier, such as the credential identifier, holder key and status reference. */
         @SerialName("always_sent_registered") val alwaysSentRegistered: List<String> = emptyList(),
-    )
+    ) {
+        // Existing JVM callers may supply all five arguments or use Kotlin's defaults.
+        @Deprecated("Binary compatibility", level = DeprecationLevel.HIDDEN)
+        public constructor(
+            queryID: String, credentialID: String, claims: List<List<PathElement>>,
+            alwaysDisclosed: List<List<PathElement>> = emptyList(), retained: List<List<PathElement>> = emptyList(),
+        ) : this(queryID, credentialID, claims, alwaysDisclosed, retained, emptyList())
+
+        @Deprecated("Binary compatibility", level = DeprecationLevel.HIDDEN)
+        public fun copy(
+            queryID: String = this.queryID, credentialID: String = this.credentialID,
+            claims: List<List<PathElement>> = this.claims, alwaysDisclosed: List<List<PathElement>> = this.alwaysDisclosed,
+            retained: List<List<PathElement>> = this.retained,
+        ): Disclosure = Disclosure(queryID, credentialID, claims, alwaysDisclosed, retained, alwaysSentRegistered)
+    }
 
     /** What responding or declining sent. */
     @Serializable
