@@ -1,11 +1,13 @@
 package issuer_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -166,6 +168,109 @@ func TestNotificationEndpointHandler(t *testing.T) {
 	tokens.err = errors.New("expired")
 	if w := postCredentialRequest(t, h, `{}`); w.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want the token verifier's 401", w.Code)
+	}
+}
+
+func TestProtectedEndpointHandlers_OnError(t *testing.T) {
+	deps := validDependencies(t)
+	transactions, notifications := newFakeDeferredTransactionStore(), newFakeNotificationStore()
+	events := &fakeNotificationHandler{}
+	deps.DeferredTransactions, deps.Notifications, deps.NotificationHandler = transactions, notifications, events
+	transactions.put("record-1", issuer.DeferredTransactionRecord{ClientID: "client-a", Status: issuer.DeferredTransactionPending})
+	notifications.put("record-1", issuer.NotificationRecord{ClientID: "client-a"})
+	iss := newTestIssuer(t, validConfig(t), deps)
+
+	var resolveErr error
+	deferred := func(cfg issuer.ProtectedEndpointConfig) (http.Handler, error) {
+		return iss.DeferredCredentialHandler(issuer.DeferredCredentialHandlerConfig{
+			ProtectedEndpointConfig: cfg,
+			Resolve: func(context.Context, issuer.Grant, string, issuer.DeferredTransactionRecord) error {
+				return resolveErr
+			},
+		})
+	}
+	failed := errors.New("private backend detail")
+	denied := issuer.NewError(issuer.ErrorInsufficientScope, "additional scope required")
+	for _, endpoint := range []struct {
+		name, body string
+		success    int
+		handler    func(issuer.ProtectedEndpointConfig) (http.Handler, error)
+	}{
+		{"deferred", `{"transaction_id":"record-1"}`, http.StatusAccepted, deferred},
+		{"notification", `{"notification_id":"record-1","event":"credential_accepted"}`, http.StatusNoContent, iss.NotificationEndpointHandler},
+	} {
+		for _, tc := range []struct {
+			name, method, body string
+			status             int
+			tokenErr, appErr   error
+		}{
+			{"success", http.MethodPost, endpoint.body, endpoint.success, nil, nil},
+			{"method", http.MethodGet, "", http.StatusMethodNotAllowed, nil, nil},
+			{"token challenge", http.MethodPost, endpoint.body, http.StatusUnauthorized, failed, nil},
+			{"invalid request", http.MethodPost, "{}", http.StatusBadRequest, nil, nil},
+			{"unknown record", http.MethodPost, strings.ReplaceAll(endpoint.body, "record-1", "unknown"), http.StatusBadRequest, nil, nil},
+			{"application failure", http.MethodPost, endpoint.body, http.StatusInternalServerError, nil, failed},
+			{"application refusal", http.MethodPost, endpoint.body, http.StatusForbidden, nil, denied},
+		} {
+			t.Run(endpoint.name+"/"+tc.name, func(t *testing.T) {
+				tokens := clientGrant("client-a")
+				tokens.err, resolveErr, events.err = tc.tokenErr, tc.appErr, tc.appErr
+				cfg := protectedEndpoint(t, tokens)
+				r := httptest.NewRequest(tc.method, "/"+endpoint.name, strings.NewReader(tc.body))
+				r.Header.Set("Content-Type", "application/json")
+				w := httptest.NewRecorder()
+				var reported []error
+				cfg.OnError = func(request *http.Request, err error) {
+					if request != r || w.Code != tc.status {
+						t.Errorf("callback received original request = %t, status at callback = %d", request == r, w.Code)
+					}
+					reported = append(reported, err)
+				}
+				h, err := endpoint.handler(cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				h.ServeHTTP(w, r)
+				if w.Code != tc.status {
+					t.Fatalf("response = %d %s, want %d", w.Code, w.Body, tc.status)
+				}
+				if tc.method != http.MethodPost || tc.status < 400 {
+					if len(reported) != 0 {
+						t.Errorf("unexpected callback errors: %v", reported)
+					}
+					return
+				}
+				if len(reported) != 1 {
+					t.Fatalf("callback errors = %v, want exactly one", reported)
+				}
+				if tc.tokenErr != nil {
+					if !errors.Is(reported[0], tc.tokenErr) || w.Header().Get("WWW-Authenticate") != `DPoP error="invalid_token"` {
+						t.Errorf("token refusal = %v, challenge = %v", reported, w.Header())
+					}
+					return
+				}
+				if w.Header().Get("DPoP-Nonce") != "next-nonce" || (tc.appErr != nil && !errors.Is(reported[0], tc.appErr)) {
+					t.Errorf("response headers = %v, callback error = %v", w.Header(), reported[0])
+				}
+				if tc.status == http.StatusInternalServerError {
+					if w.Body.String() != "server_error\n" {
+						t.Errorf("unexpected public error body %q", w.Body)
+					}
+					return
+				}
+				var refusal *issuer.Error
+				if !errors.As(reported[0], &refusal) {
+					t.Fatalf("callback error %v did not contain an issuer refusal", reported[0])
+				}
+				assertCredentialErrorResponse(t, w, refusal.HTTPStatus(), refusal.Code())
+				if tc.status == http.StatusForbidden {
+					want := []string{`DPoP error="insufficient_scope"`, `Bearer error="insufficient_scope"`}
+					if got := w.Header().Values("WWW-Authenticate"); !slices.Equal(got, want) {
+						t.Errorf("scope challenges = %q, want %q", got, want)
+					}
+				}
+			})
+		}
 	}
 }
 
