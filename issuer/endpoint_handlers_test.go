@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -189,7 +190,7 @@ func TestProtectedEndpointHandlers_OnError(t *testing.T) {
 		})
 	}
 	failed := errors.New("private backend detail")
-	denied := issuer.NewError(issuer.ErrorCredentialRequestDenied, "request denied")
+	denied := issuer.NewError(issuer.ErrorInsufficientScope, "additional scope required")
 	for _, endpoint := range []struct {
 		name, body string
 		success    int
@@ -209,7 +210,7 @@ func TestProtectedEndpointHandlers_OnError(t *testing.T) {
 			{"invalid request", http.MethodPost, "{}", http.StatusBadRequest, nil, nil},
 			{"unknown record", http.MethodPost, strings.ReplaceAll(endpoint.body, "record-1", "unknown"), http.StatusBadRequest, nil, nil},
 			{"application failure", http.MethodPost, endpoint.body, http.StatusInternalServerError, nil, failed},
-			{"application refusal", http.MethodPost, endpoint.body, http.StatusBadRequest, nil, denied},
+			{"application refusal", http.MethodPost, endpoint.body, http.StatusForbidden, nil, denied},
 		} {
 			t.Run(endpoint.name+"/"+tc.name, func(t *testing.T) {
 				tokens := clientGrant("client-a")
@@ -262,6 +263,12 @@ func TestProtectedEndpointHandlers_OnError(t *testing.T) {
 					t.Fatalf("callback error %v did not contain an issuer refusal", reported[0])
 				}
 				assertCredentialErrorResponse(t, w, refusal.HTTPStatus(), refusal.Code())
+				if tc.status == http.StatusForbidden {
+					want := []string{`DPoP error="insufficient_scope"`, `Bearer error="insufficient_scope"`}
+					if got := w.Header().Values("WWW-Authenticate"); !slices.Equal(got, want) {
+						t.Errorf("scope challenges = %q, want %q", got, want)
+					}
+				}
 			})
 		}
 	}
