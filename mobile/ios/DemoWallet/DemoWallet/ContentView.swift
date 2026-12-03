@@ -861,11 +861,30 @@ struct RequestView: View {
                                      unregistered: Self.isUnregistered(paths[i], query: d.queryID, in: p),
                                      retained: d.retained.contains(paths[i]))
                     }
+                    if !d.alwaysSentRegistered.isEmpty {
+                        LabeledContent("Credential details always shared",
+                                       value: d.alwaysSentRegistered.map(Self.metadataLabel).joined(separator: ", "))
+                    }
                 } header: {
                     ShareHeader(holder: Holder(claims: model.candidateClaims[d.credentialID]),
                                 title: p.queries.flatMap(\.credentials).first { $0.id == d.credentialID }.map(CredentialRow.title) ?? "credential")
                 }
             }
+        }
+    }
+
+    private static func metadataLabel(_ name: String) -> String {
+        switch name {
+        case "cnf": "holder public key"
+        case "exp": "expiration time"
+        case "iat": "issue time"
+        case "iss": "issuer"
+        case "jti": "credential identifier"
+        case "nbf": "validity start"
+        case "status": "status reference"
+        case "vct": "credential type"
+        case "vct#integrity": "credential type integrity"
+        default: name
         }
     }
 

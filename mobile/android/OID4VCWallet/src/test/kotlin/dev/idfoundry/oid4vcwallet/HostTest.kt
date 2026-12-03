@@ -12,6 +12,37 @@ import java.io.IOException
 /** What runs on the host JVM: nothing here loads the Go library. */
 class HostTest {
     @Test
+    fun compiledDisclosureCallersKeepRegisteredConsentMetadata() {
+        val type = Presentation.Disclosure::class.java
+        val text = String::class.java
+        val list = List::class.java
+        val empty = emptyList<List<PathElement>>()
+        val oldConstructor = type.getConstructor(text, text, list, list, list)
+        val old = oldConstructor.newInstance("query", "credential", empty, empty, empty)
+        assertEquals(emptyList<String>(), old.alwaysSentRegistered)
+        val integer = Int::class.javaPrimitiveType
+        val marker = Class.forName("kotlin.jvm.internal.DefaultConstructorMarker")
+        val defaultConstructor = type.getConstructor(text, text, list, list, list, integer, marker)
+        assertEquals(old, defaultConstructor.newInstance("query", "credential", empty, null, null, 0b11000, null))
+
+        val current = old.copy(alwaysSentRegistered = listOf("jti"))
+        val oldCopy = type.getMethod("copy", text, text, list, list, list)
+        assertEquals(current, oldCopy.invoke(current, "query", "credential", empty, empty, empty))
+        val defaultCopy = type.getMethod("copy\$default", type, text, text, list, list, list, integer, Any::class.java)
+        val renamed = defaultCopy.invoke(null, current, "next", null, null, null, null, 0b11110, null) as Presentation.Disclosure
+        assertEquals(current.copy(queryID = "next"), renamed)
+    }
+
+    @Test
+    fun disclosureDecodesRegisteredMetadataFromCurrentAndOlderCores() {
+        val json = kotlinx.serialization.json.Json
+        val old = """{"query_id":"q","credential_id":"c","claims":[]}"""
+        val current = """{"query_id":"q","credential_id":"c","claims":[],"always_sent_registered":["jti","status"]}"""
+        assertEquals(emptyList<String>(), json.decodeFromString<Presentation.Disclosure>(old).alwaysSentRegistered)
+        assertEquals(listOf("jti", "status"), json.decodeFromString<Presentation.Disclosure>(current).alwaysSentRegistered)
+    }
+
+    @Test
     fun walletExceptionParsing() {
         fun parse(text: String) = WalletException.from(Exception(text))
         val pin = parse("[protocol:invalid_grant] walletflow: token: wrong tx_code")

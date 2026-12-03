@@ -7,6 +7,16 @@ import XCTest
 @testable import OID4VCWallet
 
 final class OID4VCWalletTests: XCTestCase {
+    func testDisclosureDecodesRegisteredMetadataFromCurrentAndOlderCores() throws {
+        var json: [String: Any] = ["query_id": "q", "credential_id": "c", "claims": [], "always_disclosed": [], "retained": []]
+        func decode() throws -> Presentation.Disclosure {
+            try JSONDecoder().decode(Presentation.Disclosure.self, from: JSONSerialization.data(withJSONObject: json))
+        }
+        XCTAssertEqual(try decode().alwaysSentRegistered, [])
+        json["always_sent_registered"] = ["jti", "status"]
+        XCTAssertEqual(try decode().alwaysSentRegistered, ["jti", "status"])
+    }
+
     func testABIVersion() {
         XCTAssertEqual(OID4VC.abiVersion, 16)
         XCTAssertTrue(OID4VC.isTestBuild, "the tests run on the mobiletest build")

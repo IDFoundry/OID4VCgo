@@ -90,6 +90,9 @@ type Disclosure struct {
 	// (wallet.PreviewedCredential.AlwaysDisclosed). Show them with
 	// Claims.
 	AlwaysDisclosed []dcql.Path
+	// AlwaysSentRegistered names the SD-JWT credential metadata every
+	// presentation shares. Show these names with Claims and AlwaysDisclosed.
+	AlwaysSentRegistered []string
 	// Retained are the claims the Verifier says it intends to keep: an
 	// mdoc's elements its query marks intent_to_retain (OpenID4VP
 	// Appendix B.2.4). Show them to the holder with Claims, as ISO/IEC
@@ -438,7 +441,7 @@ func (p *Presentation) Preview(ctx context.Context, sel Selection) ([]Disclosure
 	ids := p.idsByCredential()
 	out := make([]Disclosure, 0, len(preview))
 	for _, c := range preview {
-		out = append(out, Disclosure{QueryID: c.QueryID, CredentialID: ids[c.Credential.Credential], Claims: c.Claims, AlwaysDisclosed: c.AlwaysDisclosed, Retained: c.Retained})
+		out = append(out, Disclosure{QueryID: c.QueryID, CredentialID: ids[c.Credential.Credential], Claims: c.Claims, AlwaysDisclosed: c.AlwaysDisclosed, AlwaysSentRegistered: c.AlwaysSentRegistered, Retained: c.Retained})
 	}
 	return out, nil
 }
@@ -684,11 +687,15 @@ func previewByCredential(ctx context.Context, query dcql.Query, held map[string]
 // sameDisclosure reports whether a and b disclose the same claims.
 func sameDisclosure(a, b wallet.PreviewedCredential) bool {
 	return samePaths(a.Claims, b.Claims) && samePaths(a.AlwaysDisclosed, b.AlwaysDisclosed) &&
-		samePaths(a.DisclosedAlong, b.DisclosedAlong) && samePaths(a.Retained, b.Retained)
+		samePaths(a.DisclosedAlong, b.DisclosedAlong) && samePaths(a.Retained, b.Retained) &&
+		slices.Equal(a.AlwaysSentRegistered, b.AlwaysSentRegistered)
 }
 
 // samePaths reports whether a and b hold the same paths, in any order.
 func samePaths(a, b []dcql.Path) bool {
+	if slices.EqualFunc(a, b, slices.Equal[dcql.Path]) {
+		return true
+	}
 	within := func(paths, in []dcql.Path) bool {
 		for _, p := range paths {
 			if !slices.ContainsFunc(in, func(q dcql.Path) bool { return slices.Equal(p, q) }) {

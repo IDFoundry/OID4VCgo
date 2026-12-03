@@ -1453,7 +1453,15 @@ public final class Presentation: @unchecked Sendable {
         /// The claims the Verifier says it will keep (an mdoc query's
         /// `intent_to_retain`): show that with them.
         public let retained: [[PathElement]]
-        enum CodingKeys: String, CodingKey { case queryID = "query_id", credentialID = "credential_id", claims, alwaysDisclosed = "always_disclosed", retained }
+        /// Names of signed credential metadata shared with every verifier, such
+        /// as the credential identifier, holder key and status reference.
+        public var alwaysSentRegistered: [String] { registeredNames ?? [] }
+        private let registeredNames: [String]?
+
+        enum CodingKeys: String, CodingKey {
+            case queryID = "query_id", credentialID = "credential_id", claims, alwaysDisclosed = "always_disclosed", retained
+            case registeredNames = "always_sent_registered"
+        }
     }
 
     /// What responding or declining sent.

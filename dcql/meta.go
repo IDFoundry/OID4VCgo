@@ -119,26 +119,39 @@ func (c CredentialQuery) MdocMeta() (MdocMeta, error) {
 // presentation discloses uses SatisfiedBySDJWTVCPresentation, which
 // differs only in array indices.
 func (c CredentialQuery) SatisfiedBySDJWTVCClaims(claims map[string]any) error {
-	_, err := c.SelectedSDJWTVCClaimPaths(claims)
+	if err := c.checkVCT(claims); err != nil {
+		return err
+	}
+	_, err := c.selectedClaimPaths(presentPaths(func(p Path) ([]any, error) { return p.Select(claims) }))
 	return err
 }
 
-// SelectedSDJWTVCClaimPaths is SatisfiedBySDJWTVCClaims's own richer
-// twin: on success, it also returns exactly which Claims entries'
-// own Paths the winning combination resolved — the no-claim_sets
-// case's own c.Claims (all of them), or the first satisfiable
-// c.ClaimSets option's own Paths — §6.4.1's own "the Wallet MUST NOT
-// send selectively disclosable claims that have not been selected"
-// needs to know precisely this to build a minimally-disclosing
-// Presentation (see wallet.PresentSDJWTVC's own doc comment for where
-// this feeds in); SatisfiedBySDJWTVCClaims itself only needs the
-// pass/fail outcome, so it discards the paths.
+// SelectedSDJWTVCClaimPaths returns the paths selected from the holder's
+// credential by the first satisfiable claims option (OpenID4VP §6.4.1).
+// A wildcard with values returns the concrete indices whose values match.
+// Other paths retain their requested form.
 func (c CredentialQuery) SelectedSDJWTVCClaimPaths(claims map[string]any) ([]Path, error) {
 	if err := c.checkVCT(claims); err != nil {
 		return nil, err
 	}
-	return c.selectedClaimPaths(func(p Path) ([]any, error) {
-		return p.Select(claims)
+	selectPath := presentPaths(func(p Path) ([]any, error) { return p.Select(claims) })
+	return c.selectedClaimPaths(func(cl ClaimsQuery) ([]Path, error) {
+		if len(cl.Values) == 0 || !slices.Contains(cl.Path, Wildcard) {
+			return selectPath(cl)
+		}
+		var paths []Path
+		err := cl.Path.visitValues(claims, func(path Path, value any) {
+			if anyValueMatches([]any{value}, cl.Values) {
+				paths = append(paths, slices.Clone(path))
+			}
+		})
+		if err != nil {
+			return nil, fmt.Errorf("claim at path %v is not present: %w", cl.Path, err)
+		}
+		if len(paths) == 0 {
+			return nil, fmt.Errorf("claim at path %v has none of the requested values", cl.Path)
+		}
+		return paths, nil
 	})
 }
 
@@ -215,7 +228,7 @@ func (c CredentialQuery) SelectedMdocClaimPaths(docType string, nameSpaces map[s
 	if err := c.checkDocType(docType); err != nil {
 		return nil, err
 	}
-	return c.selectedClaimPaths(mdocElement(nameSpaces))
+	return c.selectedClaimPaths(presentPaths(mdocElement(nameSpaces)))
 }
 
 // SatisfiedMdocClaimPaths is SatisfiedByMdocClaims for what a Verifier
@@ -262,42 +275,23 @@ func mdocElement(nameSpaces map[string]map[string]any) func(Path) ([]any, error)
 	}
 }
 
-// selectedClaimPaths implements §6.4.1's own "Selecting Claims" rules,
-// format-agnostically: present checks whether one Claims Query's own
-// Path is actually present in the credential being matched. On
-// success it returns exactly which Paths the winning combination
-// resolved (§6.4.1's own "selected" claims — see
-// SelectedSDJWTVCClaimPaths's own doc comment for why a caller needs
-// this, not just the pass/fail outcome).
-//
-//   - If c.Claims is empty, there's nothing more to check (§6.4.1's
-//     "claims is absent" case is a Presentation-construction concern —
-//     which claims to disclose — not a matching one: a credential
-//     already either has, or doesn't have, the format's own mandatory
-//     claims regardless of what a Claims Query asks for) — an empty,
-//     non-nil slice is returned, since nothing was selected.
-//   - If c.Claims is set but c.ClaimSets is empty, every one of
-//     c.Claims must resolve ("the Verifier requests all claims listed
-//     in claims"), and every one of their own Paths is returned.
-//   - If both are set, at least one c.ClaimSets option must resolve in
-//     full — checked in the given order, since "the Wallet SHOULD
-//     return the first option that it can satisfy" (most-preferred
-//     first); this function reports satisfaction as soon as it finds
-//     one, without checking whether a later option might also match,
-//     and returns exactly that option's own Paths.
-func (c CredentialQuery) selectedClaimPaths(present func(Path) ([]any, error)) ([]Path, error) {
+// selectedClaimPaths returns all selected paths without claim_sets, or the
+// first fully satisfiable option's paths when there are alternatives
+// (OpenID4VP §6.4.1). selectClaim resolves each claim for this role.
+func (c CredentialQuery) selectedClaimPaths(selectClaim claimSelector) ([]Path, error) {
 	if len(c.ClaimSets) == 0 {
 		paths := make([]Path, 0, len(c.Claims))
 		for _, cl := range c.Claims {
-			if err := presentAt(cl, present); err != nil {
+			selected, err := selectClaim(cl)
+			if err != nil {
 				return nil, err
 			}
-			paths = append(paths, cl.Path)
+			paths = append(paths, selected...)
 		}
 		return paths, nil
 	}
 
-	byID, presentOnce := c.claimLookup(present)
+	byID, presentOnce := c.claimLookup(selectClaim)
 	var lastErr error
 	for _, option := range c.ClaimSets {
 		paths, err := claimSetOptionPaths(option, byID, presentOnce)
@@ -317,10 +311,11 @@ func (c CredentialQuery) selectedClaimPaths(present func(Path) ([]any, error)) (
 // a presentation that satisfies several may carry any of them, and
 // every claim of a satisfied option has passed its values filter.
 func (c CredentialQuery) satisfiedClaimPaths(present func(Path) ([]any, error)) ([]Path, error) {
+	selectClaim := presentPaths(present)
 	if len(c.ClaimSets) == 0 {
-		return c.selectedClaimPaths(present)
+		return c.selectedClaimPaths(selectClaim)
 	}
-	byID, presentOnce := c.claimLookup(present)
+	byID, presentOnce := c.claimLookup(selectClaim)
 	paths := []Path{}
 	kept := map[string]bool{}
 	satisfied := false
@@ -344,57 +339,62 @@ func (c CredentialQuery) satisfiedClaimPaths(present func(Path) ([]any, error)) 
 	return paths, nil
 }
 
-// claimLookup is c's claims by ID, and a check of one of them with
-// present that looks each up once, however many options name it.
-func (c CredentialQuery) claimLookup(present func(Path) ([]any, error)) (map[string]ClaimsQuery, func(ClaimsQuery) error) {
+// claimSelector returns the paths disclosed for one claim in this credential.
+type claimSelector func(ClaimsQuery) ([]Path, error)
+
+// claimLookup checks each claim once even when several options name it.
+func (c CredentialQuery) claimLookup(selectClaim claimSelector) (map[string]ClaimsQuery, claimSelector) {
 	byID := make(map[string]ClaimsQuery, len(c.Claims))
 	for _, cl := range c.Claims {
 		byID[cl.ID] = cl
 	}
-	checked := make(map[string]error, len(c.Claims))
-	return byID, func(cl ClaimsQuery) error {
-		err, ok := checked[cl.ID]
+	type result struct {
+		paths []Path
+		err   error
+	}
+	checked := make(map[string]result, len(c.Claims))
+	return byID, func(cl ClaimsQuery) ([]Path, error) {
+		r, ok := checked[cl.ID]
 		if !ok {
-			err = presentAt(cl, present)
-			checked[cl.ID] = err
+			r.paths, r.err = selectClaim(cl)
+			checked[cl.ID] = r
 		}
-		return err
+		return r.paths, r.err
 	}
 }
 
 // claimSetOptionPaths checks one claim_sets option (a list of
-// claims[].id values) with check, using byID to resolve each id
+// claims[].id values) with selectClaim, using byID to resolve each id
 // to its own Path, returning those Paths on success.
-func claimSetOptionPaths(option []string, byID map[string]ClaimsQuery, check func(ClaimsQuery) error) ([]Path, error) {
+func claimSetOptionPaths(option []string, byID map[string]ClaimsQuery, selectClaim claimSelector) ([]Path, error) {
 	paths := make([]Path, 0, len(option))
 	for _, id := range option {
 		cl, ok := byID[id]
 		if !ok {
 			return nil, fmt.Errorf("references unknown claim id %q", id)
 		}
-		if err := check(cl); err != nil {
+		selected, err := selectClaim(cl)
+		if err != nil {
 			return nil, fmt.Errorf("claim %q: %w", id, err)
 		}
-		paths = append(paths, cl.Path)
+		paths = append(paths, selected...)
 	}
 	return paths, nil
 }
 
-// presentAt is §6.4.1's atom of "is this claim actually there", shared
-// by both selectedClaimPaths branches: cl's Path must select something,
-// and when cl has Values, one of the selected values must equal one of
-// them (§6.3). The Wallet applies Values as a filter; the Verifier
-// applies the same check to what it received, so a Presentation whose
-// claim has another value doesn't satisfy the query.
-func presentAt(cl ClaimsQuery, present func(Path) ([]any, error)) error {
-	selected, err := present(cl.Path)
-	if err != nil {
-		return fmt.Errorf("claim at path %v is not present: %w", cl.Path, err)
+// presentPaths retains the query path when its selected values satisfy §6.3.
+// It is shared by the verifier, mdocs and unfiltered wallet paths.
+func presentPaths(present func(Path) ([]any, error)) claimSelector {
+	return func(cl ClaimsQuery) ([]Path, error) {
+		selected, err := present(cl.Path)
+		if err != nil {
+			return nil, fmt.Errorf("claim at path %v is not present: %w", cl.Path, err)
+		}
+		if len(cl.Values) > 0 && !anyValueMatches(selected, cl.Values) {
+			return nil, fmt.Errorf("claim at path %v has none of the requested values", cl.Path)
+		}
+		return []Path{cl.Path}, nil
 	}
-	if len(cl.Values) > 0 && !anyValueMatches(selected, cl.Values) {
-		return fmt.Errorf("claim at path %v has none of the requested values", cl.Path)
-	}
-	return nil
 }
 
 // credentialTypes are the types an SD-JWT VC is of: its vct, and each of

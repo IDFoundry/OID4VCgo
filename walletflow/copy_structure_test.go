@@ -25,11 +25,13 @@ func TestPresentation_RefusesCopyDisclosingOtherwise(t *testing.T) {
 	fine := sdjwtvc.SD(map[string]any{"street": sdjwtvc.SD("1 Main St"), "locality": sdjwtvc.SD("Town")})
 	coarse := sdjwtvc.SD(map[string]any{"street": "1 Main St", "locality": "Town"})
 	for name, tc := range map[string]struct {
-		second any
-		want   error
+		second        any
+		addIdentifier bool
+		want          error
 	}{
-		"copies disclosing alike":     {fine, nil},
-		"copies disclosing otherwise": {coarse, walletflow.ErrCredentialChanged},
+		"copy adds signed identifier": {second: fine, addIdentifier: true, want: walletflow.ErrCredentialChanged},
+		"copies disclosing alike":     {second: fine},
+		"copies disclosing otherwise": {second: coarse, want: walletflow.ErrCredentialChanged},
 	} {
 		t.Run(name, func(t *testing.T) {
 			issued := 0
@@ -41,6 +43,9 @@ func TestPresentation_RefusesCopyDisclosingOtherwise(t *testing.T) {
 				for _, ci := range batch {
 					additional := maps.Clone(ci.SDJWTClaims.Additional)
 					additional["address"] = addr
+					if issued > 1 && tc.addIdentifier {
+						additional["jti"] = "replacement-credential"
+					}
 					ci.SDJWTClaims.Additional = additional
 				}
 			}

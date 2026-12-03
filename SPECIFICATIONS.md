@@ -314,13 +314,14 @@ guard against a third party say so.
   `haip.RecommendedJWTKeyAttestationProofType` is HAIP's other
   combination, a `jwt` proof carrying the key attestation in its
   `key_attestation` header.
-- **A claim whose value isn't among its claims query's `values`**
-  fails the Credential Query at the Verifier. OpenID4VP 1.0 §6.3 has
-  the Wallet return such a claim only when its value matches, which
-  this library's wallet does; the Verifier checks the same of what it
-  received (`ReasonNotAnswered`), so a Wallet that returns the claim
-  anyway has its response refused, `verifier.Transactions` answering
-  the Response URI's POST with 400 `invalid_request`.
+- **DCQL value matching** follows OpenID4VP 1.0 §§6.3–6.4.1. For
+  an SD-JWT VC wildcard with `values`, the Wallet selects the matching
+  elements by their indices in the held credential. Where the issuer
+  made several values inseparable, the consent preview also lists the
+  other values that their disclosure carries. The Verifier considers a
+  requested path answered when at least one disclosed value matches.
+  Applications making an authorization decision must check the values
+  they rely on.
 - **An mdoc's ECDSA algorithm must match its key's curve**: ES256 with
   P-256, ES384 with P-384, ES512 with P-521, for issuer, device and
   reader authentication and CWT status and identifier lists. RFC 9053
