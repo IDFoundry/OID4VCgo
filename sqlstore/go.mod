@@ -5,7 +5,7 @@ go 1.26.11
 require (
 	github.com/idfoundry/fapigo v0.90.0
 	github.com/idfoundry/fapigo/sqlstore v0.14.0
-	github.com/idfoundry/oid4vcgo v0.95.1-0.20261202145908-9f95f3d15190
+	github.com/idfoundry/oid4vcgo v0.97.1-0.20261204103625-6751dd715ccf
 	github.com/jackc/pgx/v5 v5.13.0
 	modernc.org/sqlite v1.63.0
 )
