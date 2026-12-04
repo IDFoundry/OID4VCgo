@@ -107,6 +107,11 @@ type CacheStore interface {
 	Remove(name string) error
 }
 
+// CacheStoreContext augments CacheStore for remote stores. Concurrent checks
+// sharing a download share its store read until the last waiting caller leaves.
+// An optional TouchContext(context.Context, string) error records a cache hit.
+type CacheStoreContext = statuscache.ContextStore
+
 // DefaultCacheMaxAge is CacheOptions.MaxAge's default: 5 minutes.
 const DefaultCacheMaxAge = statuscache.DefaultMaxAge
 

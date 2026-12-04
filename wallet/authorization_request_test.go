@@ -556,3 +556,37 @@ func TestParseAuthorizationRequest_RequiresHTTPSResponseURI(t *testing.T) {
 		})
 	}
 }
+
+type requestRevocationCheck func(context.Context, certrevocation.Check) error
+
+func (check requestRevocationCheck) CheckRevocation(ctx context.Context, c certrevocation.Check) error {
+	return check(ctx, c)
+}
+
+func TestParseAuthorizationRequestTrustContextAndClock(t *testing.T) {
+	v, clientID, trust := newTestVerifier(t)
+	built, err := v.BuildAuthorizationRequest(verifier.BuildAuthorizationRequestRequest{Query: testQuery(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	ctx := t.Context()
+	called := false
+	roots := trust.(wallet.X5CVerifierRoots)
+	roots.Revocation = requestRevocationCheck(func(got context.Context, check certrevocation.Check) error {
+		called = true
+		if got != ctx || !now.Equal(check.Now) {
+			t.Errorf("certificate checker received a different context or time: %v", check.Now)
+		}
+		return nil
+	})
+	params := wallet.ParseAuthorizationRequestParams{RequestObject: built.RequestObject, ClientID: clientID, VerifierTrust: roots, Now: func() time.Time { return now }}
+	if _, err := wallet.ParseAuthorizationRequestContext(ctx, params); err != nil || !called {
+		t.Fatalf("verification called checker = %t, error = %v", called, err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := wallet.ParseAuthorizationRequestContext(cancelled, params); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled verification: %v", err)
+	}
+}

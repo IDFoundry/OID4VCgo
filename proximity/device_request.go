@@ -2,6 +2,7 @@ package proximity
 
 import (
 	"bytes"
+	"context"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -103,7 +104,12 @@ type RequestAuthentication struct {
 // session. Call it after HandleSessionEstablishment, before the consent
 // prompt, which shows the result.
 func (s *DeviceSession) VerifyDeviceRequest(req *DeviceRequest, t ReaderTrust) RequestAuthentication {
-	return VerifyDeviceRequest(req, s.sessionTranscriptBytes, t)
+	return s.VerifyDeviceRequestContext(context.Background(), req, t)
+}
+
+// VerifyDeviceRequestContext passes ctx to certificate revocation checks.
+func (s *DeviceSession) VerifyDeviceRequestContext(ctx context.Context, req *DeviceRequest, t ReaderTrust) RequestAuthentication {
+	return VerifyDeviceRequestContext(ctx, req, s.sessionTranscriptBytes, t)
 }
 
 // VerifyDeviceRequest checks every reader signature req carries over
@@ -133,11 +139,16 @@ func (s *DeviceSession) VerifyDeviceRequest(req *DeviceRequest, t ReaderTrust) R
 // none of them, and calling it again with other roots or another time
 // gives that call's own result.
 func VerifyDeviceRequest(req *DeviceRequest, sessionTranscriptBytes []byte, t ReaderTrust) RequestAuthentication {
+	return VerifyDeviceRequestContext(context.Background(), req, sessionTranscriptBytes, t)
+}
+
+// VerifyDeviceRequestContext passes ctx to certificate revocation checks.
+func VerifyDeviceRequestContext(ctx context.Context, req *DeviceRequest, sessionTranscriptBytes []byte, t ReaderTrust) RequestAuthentication {
 	if req == nil || !req.decoded {
 		return invalidRequest(errors.New("proximity: not a DeviceRequest from DecodeDeviceRequest"))
 	}
 	if len(req.readerAuthAll) == 0 {
-		return RequestAuthentication{Reader: documentReader(req.docs, sessionTranscriptBytes, t)}
+		return RequestAuthentication{Reader: documentReader(ctx, req.docs, sessionTranscriptBytes, t)}
 	}
 	transcript, err := sessionTranscript(sessionTranscriptBytes)
 	if err != nil {
@@ -182,7 +193,7 @@ func VerifyDeviceRequest(req *DeviceRequest, sessionTranscriptBytes []byte, t Re
 	signed := req.info != nil
 	var firstErr error
 	for i, s := range signers {
-		if _, err := readerauth.VerifyTrust(s.ders, t.internal()); err != nil {
+		if _, err := readerauth.VerifyTrust(ctx, s.ders, t.internal()); err != nil {
 			if i == 0 {
 				firstErr = err
 			}
@@ -225,10 +236,10 @@ var readerWeakness = map[ReaderStatus]int{
 // unauthenticated, then untrusted): a reader can't attach an unsigned or
 // untrusted request for one document to a trusted one for another and
 // have the wallet show the trusted name for both.
-func documentReader(docs []DocRequest, sessionTranscriptBytes []byte, t ReaderTrust) ReaderAuthentication {
+func documentReader(ctx context.Context, docs []DocRequest, sessionTranscriptBytes []byte, t ReaderTrust) ReaderAuthentication {
 	var reader ReaderAuthentication
 	for i, d := range docs {
-		got := VerifyReaderAuth(d, sessionTranscriptBytes, t)
+		got := VerifyReaderAuthContext(ctx, d, sessionTranscriptBytes, t)
 		if i > 0 && got.Status == ReaderTrusted && reader.Status == ReaderTrusted && !got.Chain[0].Equal(reader.Chain[0]) {
 			got = ReaderAuthentication{Status: ReaderUntrusted, Chain: got.Chain, Err: errors.New("the documents are signed by different readers")}
 		}

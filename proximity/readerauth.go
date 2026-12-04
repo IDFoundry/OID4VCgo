@@ -1,6 +1,7 @@
 package proximity
 
 import (
+	"context"
 	"crypto"
 	"crypto/x509"
 	"errors"
@@ -27,8 +28,8 @@ type ReaderTrust struct {
 	// revocation: only a verified path LeafPolicy approves and
 	// Revocation passes recognizes the reader, and a revoked
 	// certificate leaves it unrecognized, with an error wrapping
-	// certrevocation.ErrRevoked. Its context is context.Background():
-	// a certrevocation.CRLs's Lists should keep its lists in memory.
+	// certrevocation.ErrRevoked. Context-taking verification methods
+	// pass their caller's context to this checker.
 	// nil checks no revocation; see certrevocation.
 	Revocation certrevocation.Checker
 	// Now is when the certificates must be valid; zero: the current
@@ -104,12 +105,22 @@ type ReaderAuthentication struct {
 // to t.Roots. Call it after HandleSessionEstablishment, before the
 // consent prompt, which shows the result.
 func (s *DeviceSession) VerifyReaderAuth(req DocRequest, t ReaderTrust) ReaderAuthentication {
-	return VerifyReaderAuth(req, s.sessionTranscriptBytes, t)
+	return s.VerifyReaderAuthContext(context.Background(), req, t)
+}
+
+// VerifyReaderAuthContext passes ctx to certificate revocation checks.
+func (s *DeviceSession) VerifyReaderAuthContext(ctx context.Context, req DocRequest, t ReaderTrust) ReaderAuthentication {
+	return VerifyReaderAuthContext(ctx, req, s.sessionTranscriptBytes, t)
 }
 
 // VerifyReaderAuth is DeviceSession.VerifyReaderAuth for the session
 // whose SessionTranscriptBytes is sessionTranscriptBytes.
 func VerifyReaderAuth(req DocRequest, sessionTranscriptBytes []byte, t ReaderTrust) ReaderAuthentication {
+	return VerifyReaderAuthContext(context.Background(), req, sessionTranscriptBytes, t)
+}
+
+// VerifyReaderAuthContext passes ctx to certificate revocation checks.
+func VerifyReaderAuthContext(ctx context.Context, req DocRequest, sessionTranscriptBytes []byte, t ReaderTrust) ReaderAuthentication {
 	if len(req.ReaderAuth) == 0 {
 		return ReaderAuthentication{Status: ReaderUnauthenticated, Err: errors.New("the request carries no reader authentication")}
 	}
@@ -124,7 +135,7 @@ func VerifyReaderAuth(req DocRequest, sessionTranscriptBytes []byte, t ReaderTru
 	if err := readerauth.VerifySignature(req.ReaderAuth, detached, chain[0]); err != nil {
 		return ReaderAuthentication{Status: ReaderInvalid, Chain: chain, Err: err}
 	}
-	if _, err := readerauth.VerifyTrust(ders, t.internal()); err != nil {
+	if _, err := readerauth.VerifyTrust(ctx, ders, t.internal()); err != nil {
 		return ReaderAuthentication{Status: ReaderUntrusted, Chain: chain, Err: err}
 	}
 	return ReaderAuthentication{Status: ReaderTrusted, Chain: chain}

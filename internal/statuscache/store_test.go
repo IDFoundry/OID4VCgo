@@ -50,6 +50,73 @@ func (s *memStore) len() int {
 	return len(s.records)
 }
 
+type storeContextKey struct{}
+
+type cancelableStore struct {
+	*memStore
+	reading  chan struct{}
+	canceled chan struct{}
+}
+
+func (s *cancelableStore) LoadContext(ctx context.Context, name string) ([]byte, error) {
+	if ctx.Value(storeContextKey{}) == "first" {
+		close(s.reading)
+		<-ctx.Done()
+		close(s.canceled)
+		return nil, ctx.Err()
+	}
+	return s.Load(name)
+}
+
+func (s *cancelableStore) SaveContext(ctx context.Context, name string, record []byte) error {
+	if ctx.Value(storeContextKey{}) != "retry" {
+		return errors.New("missing request context")
+	}
+	return s.Save(name, record)
+}
+
+func (s *cancelableStore) RemoveContext(ctx context.Context, name string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return s.Remove(name)
+}
+
+func TestRemoteStoreReleasesCanceledReadAndAcceptsRetry(t *testing.T) {
+	store := &cancelableStore{newMemStore(), make(chan struct{}), make(chan struct{})}
+	now := time.Unix(1_000_000, 0)
+	cache := New(Options{Now: func() time.Time { return now }, Store: store})
+	server := &server{token: "v1"}
+	var count counter
+	check := func(ctx context.Context) error {
+		return cache.Check(ctx, "u", "m", "", server.fetch, tokenVerify(&count, "v1", Verified{Iat: now.Unix(), Exp: ptr(now.Unix() + 3600)}), count.rechecks(nil))
+	}
+	ctx, cancel := context.WithCancel(context.WithValue(t.Context(), storeContextKey{}, "first"))
+	defer cancel()
+	result := make(chan error, 1)
+	go func() { result <- check(ctx) }()
+	select {
+	case <-store.reading:
+	case <-time.After(3 * time.Second):
+		t.Fatal("store did not receive the caller context")
+	}
+	cancel()
+	if err := <-result; !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled check returned %v", err)
+	}
+	select {
+	case <-store.canceled:
+	case <-time.After(3 * time.Second):
+		t.Fatal("store read did not stop after its caller canceled")
+	}
+	if err := check(context.WithValue(t.Context(), storeContextKey{}, "retry")); err != nil {
+		t.Fatal(err)
+	}
+	if store.len() != 1 {
+		t.Fatal("retry did not save the verified token with its caller context")
+	}
+}
+
 // tokenVerify is a Verify that passes only the token want.
 func tokenVerify(n *counter, want string, v Verified) Verify {
 	return func(token []byte) (Verified, error) {
@@ -100,7 +167,7 @@ func TestStore_RevalidatedAcrossProcesses(t *testing.T) {
 	if err := third.Check(ctx, "u", "m", "", s.fetch, tokenVerify(&n, "v2", v), n.rechecks(nil)); err != nil {
 		t.Fatal(err)
 	}
-	r := third.load(key{"u", "m"})
+	r := third.load(t.Context(), key{"u", "m"})
 	if r == nil || string(r.Token) != "v2" || r.ETag != `"v2"` {
 		t.Errorf("record %+v, want v2's", r)
 	}
@@ -208,7 +275,7 @@ func TestStore_NewValidatorsKept(t *testing.T) {
 	if err := c.Check(ctx, "u", "m", "", fetch, tokenVerify(&n, "v1", v), n.rechecks(nil)); err != nil {
 		t.Fatal(err)
 	}
-	if r := c.load(key{"u", "m"}); r == nil || r.ETag != `"b"` || string(r.Token) != "v1" {
+	if r := c.load(t.Context(), key{"u", "m"}); r == nil || r.ETag != `"b"` || string(r.Token) != "v1" {
 		t.Errorf("record %+v, want v1 under the 304's ETag", r)
 	}
 }

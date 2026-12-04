@@ -132,8 +132,8 @@ type VerifyOptions struct {
 	// accepted only through a verified path LeafPolicy approves and
 	// Revocation passes, and one signed by a revoked certificate is
 	// refused with an error wrapping certrevocation.ErrRevoked.
-	// Checker.Check asks it with its own context, CheckX5C and
-	// CheckCWTX5Chain with context.Background(). nil checks no
+	// Checker.Check, CheckX5CContext and CheckCWTX5ChainContext pass
+	// their caller's context. nil checks no
 	// revocation; see certrevocation.
 	Revocation certrevocation.Checker
 
