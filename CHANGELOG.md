@@ -6,7 +6,6 @@
 ### ⚠ BREAKING CHANGES
 
 * **deps:** Wrap software and hardware signers with keys.HoldSigner when supplying keys.SignerSpec.Signer. Production credential endpoints require a verifier configured with resource.AssuranceProduction.
-* **deps:** Wrap software and hardware signers with keys.HoldSigner when setting keys.SignerSpec.Signer. Production credential endpoints require a verifier constructed with resource.AssuranceProduction.
 * **issuer:** require production token verifier assurance at protected endpoints
 
 ### Features
@@ -18,7 +17,6 @@
 
 ### Bug Fixes
 
-* **deps:** pin the FAPIgo resource verifier assurance accessor ([abd88ae](https://github.com/IDFoundry/OID4VCgo/commit/abd88ae8514eb4b4f9c889229cd1da0827d9328c))
 * **deps:** require FAPIgo v0.90.0 across modules ([2649fc6](https://github.com/IDFoundry/OID4VCgo/commit/2649fc61c4b1f5ba75ee586dc85d07c2085b0923))
 * **issuer:** require production token verifier assurance at protected endpoints ([cf2de3a](https://github.com/IDFoundry/OID4VCgo/commit/cf2de3a25c1aeb422c04ed1abb768599c8960aa4))
 * **mdoc:** encode floats at their shortest exact CBOR width ([9688ff5](https://github.com/IDFoundry/OID4VCgo/commit/9688ff5299deee0b54b15fc98999349d1a824e8c))

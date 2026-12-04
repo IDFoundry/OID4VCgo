@@ -6,11 +6,9 @@
 ### ⚠ BREAKING CHANGES
 
 * **deps:** Wrap software and hardware signers with keys.HoldSigner when supplying keys.SignerSpec.Signer. Production credential endpoints require a verifier configured with resource.AssuranceProduction.
-* **deps:** Wrap software and hardware signers with keys.HoldSigner when setting keys.SignerSpec.Signer. Production credential endpoints require a verifier constructed with resource.AssuranceProduction.
 
 ### Bug Fixes
 
-* **deps:** pin the FAPIgo resource verifier assurance accessor ([abd88ae](https://github.com/IDFoundry/OID4VCgo/commit/abd88ae8514eb4b4f9c889229cd1da0827d9328c))
 * **deps:** require FAPIgo v0.90.0 across modules ([2649fc6](https://github.com/IDFoundry/OID4VCgo/commit/2649fc61c4b1f5ba75ee586dc85d07c2085b0923))
 * **sqlstore:** select a compatible root for standalone consumers ([1d3e00e](https://github.com/IDFoundry/OID4VCgo/commit/1d3e00e556ac7231c44f2a85636afad5ecb75e74))
 
