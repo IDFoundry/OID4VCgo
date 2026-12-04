@@ -108,8 +108,8 @@ func certPool(pemText string) (*x509.CertPool, error) {
 // returned before the wallet would keep it: wallet.VerifyIssuedCredential
 // (its signature and certificate chain under trust, its type and
 // validity, and its binding to one of
-// holders, each holder key binding exactly one credential), then, when
-// it references a Token Status List, that its status there is VALID.
+// holders, each holder key binding exactly one credential), then checks
+// any Token Status List and mdoc identifier-list entries it names.
 func verifyCredentials(ctx context.Context, trust issuerTrust, conf oid4vci.CredentialConfigurationMetadata, credentials []oid4vci.IssuedCredential, holders []crypto.PublicKey) error {
 	unbound := append([]crypto.PublicKey(nil), holders...)
 	for i, ic := range credentials {
