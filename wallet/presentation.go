@@ -60,9 +60,9 @@ type HeldCredential struct {
 	// presented: a Key Binding JWT for "dc+sd-jwt" (must correspond
 	// to the public key the credential's own "cnf" claim declares,
 	// RFC 7800), or a DeviceSignature for "mso_mdoc" (must correspond
-	// to DeviceKeyInfo.DeviceKey, ISO/IEC 18013-5 §12.3.4) — a
-	// mismatch is caught by whichever Verifier receives the resulting
-	// Presentation, not by this package.
+	// to DeviceKeyInfo.DeviceKey, ISO/IEC 18013-5 §12.3.4). The
+	// Verifier checks that binding. VPFormats also checks a supplied
+	// mdoc signer when the request constrains device authentication.
 	HolderKey crypto.Signer
 
 	// HolderKeyAlg is the JOSE algorithm HolderKey signs with —
