@@ -290,6 +290,26 @@ release's. `WP_PORT` (22441, and the three ports after) moves the Wallet
 Providers and their admin listeners. `WORK` keeps the run's files; `driver.log` has
 Multipaz's own logging.
 
+### Offline Annex C response
+
+The [recorded Annex C exchange](../../mdocdcapi/testdata/multipaz/annex_c_response.json)
+comes from the pinned Multipaz driver. Multipaz creates the signed request, issues a
+sample mDL, encrypts the holder's response, and opens it as the verifier. The
+Go test compares the session transcript and the entire decrypted DeviceResponse
+with Multipaz's bytes, then verifies the disclosed claims and the issuer chain
+at the recorded time. It runs offline with Go alone.
+
+To regenerate the fixture from the repository root, run
+
+```sh
+(cd interop/multipaz/driver && ./gradlew --no-daemon installDist)
+interop/multipaz/driver/build/install/multipaz-interop/bin/multipaz-interop -annex-c-fixture mdocdcapi/testdata/multipaz/annex_c_response.json
+go test -count=1 ./mdocdcapi -run TestMultipazAnnexCResponse
+```
+
+The generator creates fresh synthetic keys, certificates and a nonce on each run.
+The fixture includes only the test recipient's private key, so Go can open the recorded response.
+
 ### The second-edition fixture bundle
 
 The second-edition requests are also checked in, for `proximity`'s Go
