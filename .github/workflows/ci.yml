@@ -236,6 +236,19 @@ jobs:
           check-latest: true
           cache-dependency-path: sqlstore/go.sum
 
+      # The consumer supplies the SQL candidate locally. Go resolves its root
+      # dependency as it would for an application installing this module.
+      - name: Build sqlstore from a standalone consumer
+        env:
+          GOWORK: "off"
+        run: |
+          cd "$(mktemp -d)"
+          go mod init example.com/sqlstore-consumer
+          go mod edit -require=github.com/idfoundry/oid4vcgo/sqlstore@v0.0.0 \
+            -replace=github.com/idfoundry/oid4vcgo/sqlstore="$GITHUB_WORKSPACE/sqlstore"
+          go list -mod=mod -m github.com/idfoundry/oid4vcgo
+          go build -mod=mod github.com/idfoundry/oid4vcgo/sqlstore
+
       - name: go vet
         run: go vet ./...
 
