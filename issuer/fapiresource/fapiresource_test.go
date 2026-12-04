@@ -58,6 +58,12 @@ func TestVerifyRefusesMissingToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
+	if err := v.CheckConfiguration(issuer.AssuranceDevelopment); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.CheckConfiguration(issuer.AssuranceProduction); err == nil {
+		t.Fatal("accepted development resource verifier in production")
+	}
 	endpoint, _ := url.Parse("https://issuer.example.com/credential")
 	_, err = v.Verify(httptest.NewRequest(http.MethodPost, "/credential", nil), endpoint)
 	if err == nil {

@@ -51,6 +51,26 @@ func New(v *resource.Verifier) (*Verifier, error) {
 	return &Verifier{resource: v}, nil
 }
 
+// CheckConfiguration checks the underlying verifier's construction assurance.
+func (v *Verifier) CheckConfiguration(assurance issuer.AssuranceLevel) error {
+	if v == nil || v.resource == nil {
+		return errors.New("resource verifier is required")
+	}
+	if assurance != issuer.AssuranceProduction {
+		return nil
+	}
+	level, ok := any(v.resource).(interface {
+		AssuranceLevel() resource.AssuranceLevel
+	})
+	if !ok {
+		return errors.New("production requires a FAPIgo resource verifier that reports its assurance level")
+	}
+	if level.AssuranceLevel() != resource.AssuranceProduction {
+		return errors.New("resource verifier must use resource.AssuranceProduction")
+	}
+	return nil
+}
+
 // Verify implements issuer.AccessTokenVerifier. The Grant's
 // ClientIdentity is the token's client_id, or issuer.NoClientIdentity{}
 // for a token that names no client — such as one
