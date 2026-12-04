@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"github.com/idfoundry/oid4vcgo/sealing"
 )
 
 // bindingSchema resolves a legacy PostgreSQL handle's schema on the same
@@ -34,7 +36,7 @@ func (d *DB) enrollMarker(ctx context.Context, q querier) error {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	sealed, err := d.sealer.Seal([]byte(markerPlaintext), recordAD(d.sealContext, "tenant_binding", "1"))
+	sealed, err := sealing.SealContext(ctx, d.sealer, []byte(markerPlaintext), recordAD(d.sealContext, "tenant_binding", "1"))
 	if err != nil {
 		return fmt.Errorf("seal tenant marker: %w", err)
 	}
@@ -69,7 +71,10 @@ func (d *DB) readMarker(ctx context.Context, q querier, schema string) ([]byte, 
 		}
 		return nil, err
 	}
-	plain, err := d.sealer.Open(sealed, recordAD(d.sealContext, "tenant_binding", "1"))
+	plain, err := sealing.OpenContext(ctx, d.sealer, sealed, recordAD(d.sealContext, "tenant_binding", "1"))
+	if canceled := openCancellation(ctx, err); canceled != nil {
+		return nil, canceled
+	}
 	if err != nil || !bytes.Equal(plain, []byte(markerPlaintext)) {
 		return nil, fmt.Errorf("%w: tenant marker does not open in this SealContext", ErrRecordFormat)
 	}
@@ -144,7 +149,11 @@ func (d *DB) checkTableRecords(ctx context.Context, q querier, schema, table str
 			return 0, err
 		}
 		if len(stored) > 0 && stored[0] == recordSealedInContext {
-			if _, err := d.sealer.Open(stored[1:], recordAD(d.sealContext, table, id)); err == nil {
+			_, err := sealing.OpenContext(ctx, d.sealer, stored[1:], recordAD(d.sealContext, table, id))
+			if canceled := openCancellation(ctx, err); canceled != nil {
+				return 0, canceled
+			}
+			if err == nil {
 				continue
 			}
 		}

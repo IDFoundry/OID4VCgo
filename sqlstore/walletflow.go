@@ -56,11 +56,11 @@ func (d *DB) Credentials() *CredentialStore {
 			upsert: d.sql.credentialUpsert, get: d.sql.credentialGet, getForUpdate: d.sql.credentialGetForUpdate,
 			update: d.sql.credentialUpdate, list: d.sql.credentialList, delete: d.sql.credentialDelete,
 		}, rowOf: func(walletflow.StoredCredential) row { return row{} },
-		encode: func(id string, c walletflow.StoredCredential) ([]byte, error) {
+		encode: func(ctx context.Context, id string, c walletflow.StoredCredential) ([]byte, error) {
 			if c.Claims != nil {
 				c.Claims, _ = textKeyed(c.Claims).(map[string]any)
 			}
-			return d.encodeRecord("wallet_credentials", id, c)
+			return d.encodeRecord(ctx, "wallet_credentials", id, c)
 		},
 	}}
 }
@@ -198,10 +198,12 @@ func (s *AuthorizationStore) SealsRecords() bool { return s.t.d.sealer != nil }
 // back with from: for a record holding a fapi.Secret, which refuses to
 // be encoded.
 func withEncoding[T, R any](t *table[T], to func(T) R, from func(R) T) *table[T] {
-	t.encode = func(id string, v T) ([]byte, error) { return t.d.encodeRecord(t.name, id, to(v)) }
-	t.decode = func(id string, data []byte) (T, error) {
+	t.encode = func(ctx context.Context, id string, v T) ([]byte, error) {
+		return t.d.encodeRecord(ctx, t.name, id, to(v))
+	}
+	t.decode = func(ctx context.Context, id string, data []byte) (T, error) {
 		var r R
-		if err := t.d.decodeRecord(t.name, id, data, &r); err != nil {
+		if err := t.d.decodeRecord(ctx, t.name, id, data, &r); err != nil {
 			var zero T
 			return zero, err
 		}

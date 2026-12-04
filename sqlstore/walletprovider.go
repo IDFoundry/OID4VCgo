@@ -30,7 +30,7 @@ func insertNew[T any](t *table[T], ctx context.Context, id string, v T) error {
 	if !storableKeys(id) || !storableArgs(t.rowOf(v).extra) {
 		return errUnstorableKey
 	}
-	vals, err := t.values(id, v)
+	vals, err := t.values(ctx, id, v)
 	if err != nil {
 		return err
 	}
@@ -109,12 +109,12 @@ func (d *DB) WalletProviderInstances() *InstanceStore {
 			return row{extra: []any{in.KeyThumbprint, revisionArg(in.Revision), credentialIDArg(in.CredentialID)}}
 		},
 	}
-	t.encode = func(id string, in walletprovider.Instance) ([]byte, error) {
-		return d.encodeRecord(t.name, id, instanceRecord{Instance: in, Key: in.Key})
+	t.encode = func(ctx context.Context, id string, in walletprovider.Instance) ([]byte, error) {
+		return d.encodeRecord(ctx, t.name, id, instanceRecord{Instance: in, Key: in.Key})
 	}
-	t.decode = func(id string, data []byte) (walletprovider.Instance, error) {
+	t.decode = func(ctx context.Context, id string, data []byte) (walletprovider.Instance, error) {
 		var r instanceRecord
-		if err := d.decodeRecord(t.name, id, data, &r); err != nil {
+		if err := d.decodeRecord(ctx, t.name, id, data, &r); err != nil {
 			return walletprovider.Instance{}, err
 		}
 		if r.ID != id {
@@ -154,7 +154,7 @@ func (s *InstanceStore) Create(ctx context.Context, in walletprovider.Instance) 
 		return errUnstorableKey
 	}
 	in.Revision = 1
-	vals, err := s.t.values(in.ID, in)
+	vals, err := s.t.values(ctx, in.ID, in)
 	if err != nil {
 		return err
 	}
@@ -211,7 +211,7 @@ func updateRevision[T any](ctx context.Context, t *table[T], r revisioned, id st
 	// A revision past math.MaxInt64, or a fixed value no row can hold,
 	// matches no row.
 	if rev < math.MaxInt64 && storableKeys(fixed) && storableArgs(otherFixed) {
-		data, err := t.encodeOf(id, next)
+		data, err := t.encodeOf(ctx, id, next)
 		if err != nil {
 			return wpNotFound(r.what, id, err)
 		}
@@ -269,7 +269,7 @@ func (s *InstanceStore) List(ctx context.Context, after string, limit int) ([]wa
 		if err := rows.Scan(&id, &data); err != nil {
 			return nil, fmt.Errorf("sqlstore: list wallet instances: %w", err)
 		}
-		in, err := s.t.decodeOf(id, data)
+		in, err := s.t.decodeOf(ctx, id, data)
 		if err != nil {
 			return nil, fmt.Errorf("sqlstore: list wallet instances: %w", err)
 		}
@@ -324,12 +324,12 @@ func (d *DB) WalletProviderInstanceKeys() *InstanceKeyStore {
 			return row{sweepAfter: k.RetainUntil, extra: []any{k.InstanceID, revisionArg(k.Revision)}}
 		},
 	}
-	t.encode = func(id string, k walletprovider.InstanceKey) ([]byte, error) {
-		return d.encodeRecord(t.name, id, instanceKeyRecord{InstanceKey: k, Key: k.Key})
+	t.encode = func(ctx context.Context, id string, k walletprovider.InstanceKey) ([]byte, error) {
+		return d.encodeRecord(ctx, t.name, id, instanceKeyRecord{InstanceKey: k, Key: k.Key})
 	}
-	t.decode = func(id string, data []byte) (walletprovider.InstanceKey, error) {
+	t.decode = func(ctx context.Context, id string, data []byte) (walletprovider.InstanceKey, error) {
 		var r instanceKeyRecord
-		if err := d.decodeRecord(t.name, id, data, &r); err != nil {
+		if err := d.decodeRecord(ctx, t.name, id, data, &r); err != nil {
 			return walletprovider.InstanceKey{}, err
 		}
 		if r.Thumbprint != id {
@@ -422,7 +422,7 @@ func (s *InstanceKeyStore) list(ctx context.Context, what string, limit int, aft
 		if err := rows.Scan(&id, &data); err != nil {
 			return nil, fmt.Errorf("sqlstore: %s: %w", what, err)
 		}
-		k, err := s.t.decodeOf(id, data)
+		k, err := s.t.decodeOf(ctx, id, data)
 		if err != nil {
 			return nil, fmt.Errorf("sqlstore: %s: %w", what, err)
 		}
@@ -456,9 +456,9 @@ func (d *DB) WalletProviderChallenges() *ChallengeStore {
 		d: d, name: "walletprovider_challenges", sql: tableSQL{insert: d.sql.wpChallengeInsert, consume: d.sql.wpChallengeConsume},
 		rowOf: func(rec walletprovider.ChallengeRecord) row { return row{sweepAfter: rec.ExpiresAt} },
 	}
-	t.decode = func(id string, data []byte) (walletprovider.ChallengeRecord, error) {
+	t.decode = func(ctx context.Context, id string, data []byte) (walletprovider.ChallengeRecord, error) {
 		var rec walletprovider.ChallengeRecord
-		if err := d.decodeRecord(t.name, id, data, &rec); err != nil {
+		if err := d.decodeRecord(ctx, t.name, id, data, &rec); err != nil {
 			return rec, err
 		}
 		if rec.Value != id {

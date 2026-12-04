@@ -48,6 +48,10 @@ takes too). With a Sealer, the issuer stores declare they
 seal their records (`sealing.Store`), which an issuer under
 `AssuranceProduction` requires of every store holding holders' data.
 
+A remote key service can implement `sealing.SealerContext` to receive the operation's cancellation and deadline,
+including for tenant migration and diagnostics. A canceled open leaves a
+one-time record available to consume on retry.
+
 walletflow's stores are `db.Credentials()`, `db.Authorizations()`,
 `db.Grants()`, `db.Deferred()` and, with a Sealer, `db.Keys()`. Unlike
 the others, `db.Keys()` returns `(*sqlstore.KeyStore, error)`: it fails

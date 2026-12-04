@@ -1,10 +1,13 @@
 package sqlstore
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/idfoundry/oid4vcgo/sealing"
 )
 
 // Sealer seals and opens the records a DB writes: an AEAD, such as
@@ -14,6 +17,8 @@ import (
 // and to the DB's Options.SealContext.
 // sealing.Sealer (verifier.TransactionSealer) is the same interface, so
 // one sealer can serve both a DB and the verifier's TransactionCodec.
+// A sealer that also implements sealing.SealerContext receives each
+// operation's context, including during migration and record checks.
 type Sealer interface {
 	Seal(plaintext, additionalData []byte) ([]byte, error)
 	Open(sealed, additionalData []byte) ([]byte, error)
@@ -36,6 +41,15 @@ const (
 // another key; or altered.
 var ErrRecordFormat = errors.New("sqlstore: unreadable record")
 
+// openCancellation distinguishes an interrupted key operation from an
+// unreadable record, including a key service's own shorter deadline.
+func openCancellation(ctx context.Context, err error) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return ctx.Err()
+}
+
 // recordAD binds a sealed record to its table and key, and, when
 // sealContext isn't empty, to that: the record of a DB with that
 // SealContext (recordSealedInContext), each part length-prefixed. The
@@ -55,7 +69,7 @@ func recordAD(sealContext, table, key string) []byte {
 
 // encodeRecord encodes v, as JSON, as table's record keyed by
 // key.
-func (d *DB) encodeRecord(table, key string, v any) ([]byte, error) {
+func (d *DB) encodeRecord(ctx context.Context, table, key string, v any) ([]byte, error) {
 	plain, err := json.Marshal(v)
 	if err != nil {
 		return nil, fmt.Errorf("sqlstore: encode %s record: %w", table, err)
@@ -67,7 +81,7 @@ func (d *DB) encodeRecord(table, key string, v any) ([]byte, error) {
 	if d.sealContext != "" {
 		format = recordSealedInContext
 	}
-	sealed, err := d.sealer.Seal(plain, recordAD(d.sealContext, table, key))
+	sealed, err := sealing.SealContext(ctx, d.sealer, plain, recordAD(d.sealContext, table, key))
 	if err != nil {
 		return nil, fmt.Errorf("sqlstore: seal %s record: %w", table, err)
 	}
@@ -75,13 +89,13 @@ func (d *DB) encodeRecord(table, key string, v any) ([]byte, error) {
 }
 
 // decodeRecord decodes table's record keyed by key into v.
-func (d *DB) decodeRecord(table, key string, data []byte, v any) error {
+func (d *DB) decodeRecord(ctx context.Context, table, key string, data []byte, v any) error {
 	if len(data) == 0 {
 		return fmt.Errorf("%w: empty %s record", ErrRecordFormat, table)
 	}
 	body := data[1:]
 	if data[0] != recordJSON {
-		opened, err := d.openRecord(table, key, data)
+		opened, err := d.openRecord(ctx, table, key, data)
 		if err != nil {
 			return err
 		}
@@ -99,7 +113,7 @@ func (d *DB) decodeRecord(table, key string, data []byte, v any) error {
 // reads it: a record sealed in a SealContext only in d's own, and one
 // sealed without, only by a DB without one, or with
 // ReadWithoutSealContext.
-func (d *DB) openRecord(table, key string, data []byte) ([]byte, error) {
+func (d *DB) openRecord(ctx context.Context, table, key string, data []byte) ([]byte, error) {
 	var sealContext string
 	switch format := data[0]; {
 	case format != recordSealed && format != recordSealedInContext:
@@ -113,8 +127,11 @@ func (d *DB) openRecord(table, key string, data []byte) ([]byte, error) {
 	case format == recordSealedInContext:
 		sealContext = d.sealContext
 	}
-	opened, err := d.sealer.Open(data[1:], recordAD(sealContext, table, key))
+	opened, err := sealing.OpenContext(ctx, d.sealer, data[1:], recordAD(sealContext, table, key))
 	if err != nil {
+		if canceled := openCancellation(ctx, err); canceled != nil {
+			return nil, canceled
+		}
 		return nil, fmt.Errorf("%w: open %s record: %v", ErrRecordFormat, table, err)
 	}
 	return opened, nil

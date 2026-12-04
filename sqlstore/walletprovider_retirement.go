@@ -26,7 +26,7 @@ func (d *DB) registrationKey(ctx context.Context, q querier) ([]byte, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		key := make([]byte, sha256.Size)
 		rand.Read(key)
-		encoded, err := d.encodeRecord(registrationSecretTable, registrationSecretID, key)
+		encoded, err := d.encodeRecord(ctx, registrationSecretTable, registrationSecretID, key)
 		if err != nil {
 			return nil, err
 		}
@@ -44,7 +44,7 @@ func (d *DB) registrationKey(ctx context.Context, q querier) ([]byte, error) {
 		return nil, err
 	}
 	var key []byte
-	if err := d.decodeRecord(registrationSecretTable, registrationSecretID, record, &key); err != nil {
+	if err := d.decodeRecord(ctx, registrationSecretTable, registrationSecretID, record, &key); err != nil {
 		return nil, err
 	}
 	if len(key) != sha256.Size {
@@ -86,7 +86,7 @@ func (s *InstanceStore) Retire(ctx context.Context, id string, revision uint64) 
 	}
 	d := s.t.d
 	err := d.write(ctx, func(q querier) error {
-		in, err := s.t.scanRecord(id, q.QueryRowContext(ctx, d.sql.wpInstanceGet, id))
+		in, err := s.t.scanRecord(ctx, id, q.QueryRowContext(ctx, d.sql.wpInstanceGet, id))
 		if err != nil {
 			return err
 		}

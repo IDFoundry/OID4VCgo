@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+
+	"github.com/idfoundry/oid4vcgo/sealing"
 )
 
 // sealedTables are the tables whose records a DB seals with its own
@@ -186,11 +188,14 @@ func unboundRecords(ctx context.Context, q querier, unbound string, after sql.Nu
 func (d *DB) sealInContext(ctx context.Context, q querier, table, update string, recs []unboundRecord) (int64, error) {
 	var total int64
 	for _, r := range recs {
-		plain, err := d.sealer.Open(r.stored[1:], recordAD("", table, r.id))
+		plain, err := sealing.OpenContext(ctx, d.sealer, r.stored[1:], recordAD("", table, r.id))
 		if err != nil {
+			if canceled := openCancellation(ctx, err); canceled != nil {
+				return 0, canceled
+			}
 			return 0, fmt.Errorf("%w: open record %q: %v", ErrRecordFormat, r.id, err)
 		}
-		sealed, err := d.sealer.Seal(plain, recordAD(d.sealContext, table, r.id))
+		sealed, err := sealing.SealContext(ctx, d.sealer, plain, recordAD(d.sealContext, table, r.id))
 		if err != nil {
 			return 0, fmt.Errorf("seal record %q: %w", r.id, err)
 		}

@@ -194,13 +194,13 @@
 //
 // # Atomicity
 //
-// Every consume-once operation is one statement or one transaction: a
-// c_nonce, an authorization in progress, a Wallet Provider's challenge
-// and a deferred transaction's Invalidate are one DELETE (… RETURNING); a pre-authorized code's
-// Consume, and every Update, reads the row with SELECT … FOR UPDATE on
-// Postgres, in a READ COMMITTED transaction whatever the server's
-// default isolation, or after BEGIN IMMEDIATE on SQLite, and writes it
-// in the same transaction. So the guarantees hold across every process
+// A c_nonce, an authorization in progress, and a Wallet Provider's challenge
+// are consumed with DELETE … RETURNING in a transaction that commits once
+// the record is decoded. A deferred transaction's Invalidate uses one DELETE.
+// A pre-authorized code's Consume and every Update read the row with
+// SELECT … FOR UPDATE on Postgres in a READ COMMITTED transaction whatever
+// the server's default isolation, or after BEGIN IMMEDIATE on SQLite, and
+// write it in the same transaction. The guarantees hold across every process
 // sharing the database, not just within one. Update callbacks are
 // called once. A write of one statement gets READ COMMITTED's outcome
 // on Postgres too, whatever the database's default isolation: under a
