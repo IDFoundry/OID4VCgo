@@ -131,15 +131,32 @@ preceive ka-index "$HAIP_SDJWT" pre-authorized true -haip
 if jq -e '.stage == "credential" and (.error | contains("invalid_proof"))' ka-index-wallet.json >/dev/null 2>&1; then
   note "ProtocolSoup refuses a key-attested jwt proof naming its key by its index (README finding 3): $(jq -r '.error | split("error response: ")[-1] | .[:160]' ka-index-wallet.json)"
 else bad "README finding 3 has changed: a key-attested jwt proof naming its key by index: $(pwhy ka-index)"; fi
-# Finding 4: ProtocolSoup rounds an mdoc's validityInfo.signed down to
-# the day, as it does a JWT credential's iat, which then precedes its
-# Document Signer certificate, made at startup: walletflow refuses the
-# mdoc, signed outside its signer's validity. Both its mdoc
-# configurations, HAIP's and the other.
-preceive mdoc-haip "$HAIP_MDOC" pre-authorized true -haip -proof-key-by-jwk
-preceive mdoc "$PLAIN_MDOC" pre-authorized false
-want="is invalid: wallet: verify issued credential: issuer certificate: mdoc: MSO signed $(date -u +%Y-%m-%d)T00:00:00Z, outside the document signer certificate's validity"
-if jq -e --arg w "$want" '.stage == "credential" and (.error | contains($w))' mdoc-haip-wallet.json >/dev/null 2>&1 \
-    && jq -e --arg w "$want" '.stage == "credential" and (.error | contains($w))' mdoc-wallet.json >/dev/null 2>&1; then
-  note "the wallet refuses ProtocolSoup's mdocs, their MSO signed at the day's start, before their Document Signer certificate (README finding 4): $(jq -r '.error | split("issuer certificate: ")[-1]' mdoc-wallet.json)"
-else bad "README finding 4 has changed: ProtocolSoup's mdocs: HAIP $(pwhy mdoc-haip); other $(pwhy mdoc)"; fi
+# Finding 4: ProtocolSoup signs its issuer metadata with the same Document
+# Signer as its mdocs. Read the public leaf's UTC bounds for this run.
+signer=$(api -f -H 'Accept: application/jwt' "$PS/.well-known/openid-credential-issuer/oid4vci" |
+  jq -Rer 'split(".")[0] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .x5c[0] // empty' |
+  openssl base64 -d -A | openssl x509 -inform DER -noout -dates |
+  LC_ALL=C jq -Rne '[inputs | split("=")[1] | strptime("%b %e %H:%M:%S %Y GMT") | mktime | todateiso8601]
+    | select(length == 2 and .[0] <= .[1]) | {not_before: .[0], not_after: .[1]}')
+
+echo "        ProtocolSoup's Document Signer is valid $(jq -r '.not_before + " through " + .not_after' <<< "$signer")"
+
+# Bracket each issuance separately. The issuer can round to either UTC day
+# when midnight falls inside a call, including between two copies of a batch.
+pmdoc() {  # name, configuration, expected copies; then preceive's offer and wallet options
+  local name="$1" config="$2" copies="$3" first last verdict
+  shift 3
+  first=$(date -u +%Y-%m-%dT00:00:00Z)
+  preceive "$name" "$config" "$@"
+  last=$(date -u +%Y-%m-%dT00:00:00Z)
+  if [[ "$(jq -r .stage "$name-wallet.json")" == "done" ]] && ! pissued "$name" mso_mdoc "$config" "$copies" DPoP; then
+    bad "$name: unexpected mdoc issuance: $(pwhy "$name")"
+  elif verdict=$(jq -er -L "$HERE" --arg config "$config" --arg first "$first" --arg last "$last" --argjson signer "$signer" \
+      'include "mdoc-time"; mdoc_outcome($config; $first; $last; $signer)' "$name-wallet.json"); then
+    note "$name: $verdict (README finding 4)"
+  else
+    bad "$name: README finding 4 changed: $(pwhy "$name"); signer $signer, issuance $first to $last"
+  fi
+}
+pmdoc mdoc-haip "$HAIP_MDOC" 1 pre-authorized true -haip -proof-key-by-jwk
+pmdoc mdoc "$PLAIN_MDOC" 5 pre-authorized false
