@@ -9,6 +9,8 @@ CHANGELOG.md's BREAKING CHANGES sections.
 
 ## Production credential endpoints and FAPIgo signers
 
+OID4VCgo now requires FAPIgo v0.90.0.
+
 Build the FAPIgo resource verifier with `resource.AssuranceProduction`.
 The credential, deferred credential and notification handler constructors
 check the verifier's configured assurance. A custom token verifier must implement
