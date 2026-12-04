@@ -84,7 +84,7 @@ func newProductionBackend(cfg Config) (backend, error) {
 	// The key loaded from the configuration: durable, and the same in
 	// every instance when several share the database.
 	signingKeys, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
-		{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: signingKey},
+		{Purpose: keys.AccessTokenSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(signingKey)},
 	}, keys.DeclareCustody(keys.KeyCustody{Durable: true, CrossInstanceConsistent: p.HorizontallyScaled}))
 	if err != nil {
 		return nil, err

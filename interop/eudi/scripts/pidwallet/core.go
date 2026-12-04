@@ -190,8 +190,8 @@ func (s *issuance) oauthClient(ctx context.Context, asMeta wallet.AuthorizationS
 		attestation = challenged{AttestationSource: attestation, w: s.w, endpoint: endpoint}
 	}
 	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
-		{Purpose: keys.ClientAttestationPoPSigning, Algorithm: fapi.ES256, Signer: instanceKey},
-		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: dpopKey},
+		{Purpose: keys.ClientAttestationPoPSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(instanceKey)},
+		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpopKey)},
 	}, custody...)
 	if err != nil {
 		return nil, err

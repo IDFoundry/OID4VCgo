@@ -60,15 +60,8 @@ func TestProductionResourceVerifierDeclaration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = v.CheckConfiguration(issuer.AssuranceProduction)
-	_, reports := any(rv).(interface {
-		AssuranceLevel() resource.AssuranceLevel
-	})
-	if reports && err != nil {
+	if err := v.CheckConfiguration(issuer.AssuranceProduction); err != nil {
 		t.Fatalf("checked production verifier: %v", err)
-	}
-	if !reports && err == nil {
-		t.Fatal("production accepted a verifier from a FAPIgo version without an assurance declaration")
 	}
 }
 

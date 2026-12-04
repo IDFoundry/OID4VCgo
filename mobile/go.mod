@@ -4,7 +4,7 @@ go 1.26.11
 
 require (
 	github.com/fxamacker/cbor/v2 v2.10.0
-	github.com/idfoundry/fapigo v0.89.0
+	github.com/idfoundry/fapigo v0.89.1-0.20261204080434-61f1f48b330a
 	github.com/idfoundry/oid4vcgo v0.0.0
 )
 

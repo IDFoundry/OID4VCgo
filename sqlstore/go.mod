@@ -3,7 +3,7 @@ module github.com/idfoundry/oid4vcgo/sqlstore
 go 1.26.11
 
 require (
-	github.com/idfoundry/fapigo v0.89.0
+	github.com/idfoundry/fapigo v0.89.1-0.20261204080434-61f1f48b330a
 	github.com/idfoundry/fapigo/sqlstore v0.14.0
 	github.com/idfoundry/oid4vcgo v0.95.1-0.20261202145908-9f95f3d15190
 	github.com/jackc/pgx/v5 v5.13.0

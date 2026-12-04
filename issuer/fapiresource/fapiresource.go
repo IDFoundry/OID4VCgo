@@ -56,16 +56,7 @@ func (v *Verifier) CheckConfiguration(assurance issuer.AssuranceLevel) error {
 	if v == nil || v.resource == nil {
 		return errors.New("resource verifier is required")
 	}
-	if assurance != issuer.AssuranceProduction {
-		return nil
-	}
-	level, ok := any(v.resource).(interface {
-		AssuranceLevel() resource.AssuranceLevel
-	})
-	if !ok {
-		return errors.New("production requires a FAPIgo resource verifier that reports its assurance level")
-	}
-	if level.AssuranceLevel() != resource.AssuranceProduction {
+	if assurance == issuer.AssuranceProduction && v.resource.AssuranceLevel() != resource.AssuranceProduction {
 		return errors.New("resource verifier must use resource.AssuranceProduction")
 	}
 	return nil
