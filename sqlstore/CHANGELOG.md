@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.23.0](https://github.com/IDFoundry/OID4VCgo/compare/sqlstore/v0.22.0...sqlstore/v0.23.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** Wrap software and hardware signers with keys.HoldSigner when supplying keys.SignerSpec.Signer. Production credential endpoints require a verifier configured with resource.AssuranceProduction.
+
+### Bug Fixes
+
+* **deps:** require FAPIgo v0.90.0 across modules ([2649fc6](https://github.com/IDFoundry/OID4VCgo/commit/2649fc61c4b1f5ba75ee586dc85d07c2085b0923))
+* **sqlstore:** select a compatible root for standalone consumers ([1d3e00e](https://github.com/IDFoundry/OID4VCgo/commit/1d3e00e556ac7231c44f2a85636afad5ecb75e74))
+
 ## [0.22.0](https://github.com/IDFoundry/OID4VCgo/compare/sqlstore/v0.21.1...sqlstore/v0.22.0) (2026-12-02)
 
 

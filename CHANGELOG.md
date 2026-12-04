@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.98.0](https://github.com/IDFoundry/OID4VCgo/compare/v0.97.0...v0.98.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** Wrap software and hardware signers with keys.HoldSigner when supplying keys.SignerSpec.Signer. Production credential endpoints require a verifier configured with resource.AssuranceProduction.
+* **issuer:** require production token verifier assurance at protected endpoints
+
+### Features
+
+* **issuer:** correlate wallet notifications with issuance ([bee2d70](https://github.com/IDFoundry/OID4VCgo/commit/bee2d70e6ba8d3aa5001ee861e9fae254b38b551))
+* propagate cancellation and verification time through trust and storage ([6f29c7f](https://github.com/IDFoundry/OID4VCgo/commit/6f29c7f6479be071ea3fa66f1bc513c73f112bec))
+* **verifier:** expose reasons for credential status refusals ([82ae1c4](https://github.com/IDFoundry/OID4VCgo/commit/82ae1c4e789ff32b9304f5e9eb00d08460d4bbda))
+
+
+### Bug Fixes
+
+* **deps:** require FAPIgo v0.90.0 across modules ([2649fc6](https://github.com/IDFoundry/OID4VCgo/commit/2649fc61c4b1f5ba75ee586dc85d07c2085b0923))
+* **issuer:** require production token verifier assurance at protected endpoints ([cf2de3a](https://github.com/IDFoundry/OID4VCgo/commit/cf2de3a25c1aeb422c04ed1abb768599c8960aa4))
+* **mdoc:** encode floats at their shortest exact CBOR width ([9688ff5](https://github.com/IDFoundry/OID4VCgo/commit/9688ff5299deee0b54b15fc98999349d1a824e8c))
+* **mdoc:** validate status-list certificates before issuance ([88a69ad](https://github.com/IDFoundry/OID4VCgo/commit/88a69ad017f60abb1e6ee99211ca62a085867509))
+* **sqlstore:** select a compatible root for standalone consumers ([1d3e00e](https://github.com/IDFoundry/OID4VCgo/commit/1d3e00e556ac7231c44f2a85636afad5ecb75e74))
+* use Go FIPS module services for GCM and HKDF ([d07cad5](https://github.com/IDFoundry/OID4VCgo/commit/d07cad563bf9971825ed806ef592c7a324b63552))
+* **walletflow:** record issuer distrust when a list cannot be checked ([31b472d](https://github.com/IDFoundry/OID4VCgo/commit/31b472d0fa788d14cb609f05b3e6791f9b33b77f))
+* **wallet:** match mdoc presentation algorithms to the signing keys ([0f60ef8](https://github.com/IDFoundry/OID4VCgo/commit/0f60ef8ed0c75da627447de71846dc37191d3320))
+
 ## [0.97.0](https://github.com/IDFoundry/OID4VCgo/compare/v0.96.1...v0.97.0) (2026-12-04)
 
 
