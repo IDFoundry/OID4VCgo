@@ -202,15 +202,17 @@ Found by this run, at the pinned commit; not reported upstream.
    walletflow's default) is refused, "proof JOSE key reference is not
    supported; use jwk", as Credo's and EUDIPLO's issuers do;
    `walletflow.Config.ProofKeyByJWK` covers it.
-4. **Its mdocs' MSO is signed before their signer's certificate.** It
-   rounds `validityInfo.signed` and `validFrom` down to the UTC day
-   (`roundCredentialIssuanceTime`, as for a JWT credential's `iat`),
-   while its Document Signer certificate, made at startup, starts five
-   minutes before it: walletflow refuses the mdoc ("MSO signed
-   …T00:00:00Z, outside the document signer certificate's validity").
-   A deployment whose signer is older than a day wouldn't show it;
-   this run always does, unless it crosses midnight UTC, when the note
-   reads as a change.
+4. **Its mdocs can be signed before their Document Signer certificate is valid.**
+   ProtocolSoup rounds `validityInfo.signed` and `validFrom` down to UTC
+   midnight (`roundCredentialIssuanceTime`). Its Document Signer certificate
+   starts five minutes before service startup. The wallet refuses a
+   credential signed before that boundary. If the certificate already
+   covered midnight, the wallet accepts the mdoc. This can happen when
+   issuance crosses midnight or the service starts just after midnight.
+   The run reads the signer's validity from ProtocolSoup's signed issuer
+   metadata. For each configuration it checks the signing time in the
+   wallet's refusal or in every accepted copy, along with the DPoP token,
+   encrypted response and copy count on success.
 5. **The harness's Key Attestations carry no `exp`**, which OpenID4VCI
    1.0 Appendix D.1 requires of one used with the `jwt` proof type;
    OID4VCgo's issuer, under its production setup (which requires a Key
@@ -219,9 +221,10 @@ Found by this run, at the pinned commit; not reported upstream.
 
 ## What isn't covered
 
-- **mdoc, every direction**: findings 2 and 4 stop each before its
-  presentation; the mdoc paths of ProtocolSoup's Verifier (its
-  handover, its encrypted responses) aren't reached.
+- **Successful mdoc presentation.** ProtocolSoup's Verifier and wallet
+  harness refuse OID4VCgo's Document Signer certificate (finding 2).
+  The wallet's separate issuance cases exercise ProtocolSoup's mdoc
+  issuer and end at receipt or the signing-time check (finding 4).
 - **Revocation against ProtocolSoup**: its Verifier can't fetch the
   run's lists (finding 1); its own status lists are all VALID, with no
   API to revoke.

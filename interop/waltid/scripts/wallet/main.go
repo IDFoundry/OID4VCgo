@@ -96,6 +96,7 @@ import (
 	"time"
 
 	"github.com/idfoundry/oid4vcgo/certrevocation"
+	"github.com/idfoundry/oid4vcgo/credential/mdoc"
 	"github.com/idfoundry/oid4vcgo/wallet"
 	"github.com/idfoundry/oid4vcgo/walletflow"
 )
@@ -254,6 +255,8 @@ type received struct {
 	StatusLists []string `json:"status_lists,omitempty"`
 	// Copies is how many copies of it the issuer issued (a batch).
 	Copies int `json:"copies"`
+	// MdocSigned is the MSO signing time of each verified mdoc copy.
+	MdocSigned []time.Time `json:"mdoc_signed,omitempty"`
 	// Status is what -check-status found (status.go).
 	Status *checkedStatus `json:"status,omitempty"`
 }
@@ -652,17 +655,24 @@ func redeem(ctx context.Context, w *walletflow.Wallet, client *http.Client, offe
 			names = append(names, name)
 		}
 		slices.Sort(names)
-		var lists []string
-		for _, cp := range c.AllCopies() {
+		copies := c.AllCopies()
+		r := received{Format: c.Format, ConfigurationID: c.ConfigurationID, Claims: names, Copies: len(copies)}
+		for _, cp := range copies {
+			if c.Format == mdoc.CredentialFormat {
+				at, err := mdocSigningTime(cp.Credential)
+				if err != nil {
+					return nil, fmt.Errorf("read received mdoc signing time: %w", err)
+				}
+				r.MdocSigned = append(r.MdocSigned, at)
+			}
 			if cp.StatusList != nil {
-				lists = append(lists, fmt.Sprintf("%s#%d", cp.StatusList.URI, cp.StatusList.Idx))
+				r.StatusLists = append(r.StatusLists, fmt.Sprintf("%s#%d", cp.StatusList.URI, cp.StatusList.Idx))
 			}
 		}
-		if len(lists) == 0 && c.StatusList != nil {
-			lists = append(lists, fmt.Sprintf("%s#%d", c.StatusList.URI, c.StatusList.Idx))
+		if len(r.StatusLists) == 0 && c.StatusList != nil {
+			r.StatusLists = append(r.StatusLists, fmt.Sprintf("%s#%d", c.StatusList.URI, c.StatusList.Idx))
 		}
-		res.Received = append(res.Received, received{Format: c.Format, ConfigurationID: c.ConfigurationID, Claims: names,
-			StatusLists: lists, Copies: len(c.AllCopies())})
+		res.Received = append(res.Received, r)
 	}
 	for _, f := range got.Failed {
 		res.Failed = append(res.Failed, f.ConfigurationID+": "+f.Err.Error())
@@ -684,4 +694,21 @@ func pool(path string) (*x509.CertPool, error) {
 		return nil, fmt.Errorf("%s holds no PEM certificate", path)
 	}
 	return p, nil
+}
+
+// mdocSigningTime reads the MSO of a copy walletflow verified on receipt.
+func mdocSigningTime(credential string) (time.Time, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(credential)
+	if err != nil {
+		return time.Time{}, err
+	}
+	signed, err := mdoc.UnmarshalIssuerSigned(raw)
+	if err != nil {
+		return time.Time{}, err
+	}
+	mso, err := mdoc.IssuerAuthMSO(signed)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return mso.ValidityInfo.Signed.UTC(), nil
 }

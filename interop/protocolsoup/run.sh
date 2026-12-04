@@ -38,6 +38,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="${OID4VCGO_SRC:-$(cd "$HERE/../.." && pwd)}"
+jq -n -L "$HERE" -f "$HERE/test-mdoc-time.jq"
 
 # master on 2026-11-25. Move it only after reading what changed
 # (README.md, "Moving the pin").

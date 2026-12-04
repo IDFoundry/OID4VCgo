@@ -564,14 +564,15 @@ issuer (its own Wallet Attestation, DPoP, a `tx_code`) and presents it
 to `cmd/conformance-verifier` (`x509_hash`, `direct_post.jwt`), with
 controls on each side: a wrong `tx_code` and an untrusted attester
 refused by the issuer, an untrusted issuer or Verifier by the
-harness, an untrusted issuer and a revoked PID by the verifier. Five
-known gaps are noted, failing the run once they change: its Verifier
-fetches status lists only from public addresses; its mdoc checks
-require Basic Constraints in a Document Signer certificate, which
-ISO/IEC 18013-5's profile leaves out, so no mdoc is covered; a
-key-attested proof must name its key by `jwk`; its mdocs' MSO is
-signed, rounded to the day, before its signer's certificate; and the
-harness's Key Attestations carry no `exp`. It runs on each pull
+harness, an untrusted issuer and a revoked PID by the verifier. The
+run checks five known gaps. ProtocolSoup's Verifier fetches status
+lists only from public addresses. Its mdoc checks require Basic
+Constraints in a Document Signer certificate, which ISO/IEC 18013-5's
+profile leaves out, preventing a successful mdoc presentation. A
+key-attested proof must name its key by `jwk`. Its issuer rounds mdoc
+signing times to UTC midnight, so the wallet's acceptance depends on
+whether the signer was valid then. Its wallet harness's Key
+Attestations carry no `exp`. The run checks each pull
 request, daily and on each release against the pinned commit, and
 weekly against master. See
 [`interop/protocolsoup/README.md`](../interop/protocolsoup/README.md)
