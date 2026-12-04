@@ -717,10 +717,10 @@ REVOKED_ID="$(jq -r '.received[0].id // empty' holder-revoked.json)"
 curl -sS --max-time 30 -X POST -H "$JSON" --data "$(jq -c '.received[0].status + {status: "INVALID"}' holder-revoked.json)" \
   "http://127.0.0.1:$OFFERS_PORT/status" > revoke.json || true
 tx_present revoked $((VERIFIER_PORT + 1)) "$REVOKED_ID"
-# The page names no verifier.Reason for a status refusal: its error
-# says why.
+# The result page identifies the revocation and its underlying list error.
 if jq -e '.status == "INVALID"' revoke.json >/dev/null 2>&1 && refused_answer revoked \
-    && grep -q '<h1>Verification failed</h1>' result-revoked.html && grep -qF "<pre>$OUR_REVOKED</pre>" result-revoked.html; then
+    && grep -q '<h1>Verification failed</h1>' result-revoked.html && grep -qF '<pre>reason: revoked</pre>' result-revoked.html \
+    && grep -qF "<pre>$OUR_REVOKED</pre>" result-revoked.html; then
   ok "control: the verifier refuses a PID its issuer revoked, for its status ($OUR_REVOKED)"
 else bad "control: a revoked PID: revoke $(head -c 200 revoke.json), Credo $(answered revoked), verifier $(page revoked)"; fi
 tx_present pid-tx $((VERIFIER_PORT + 1)) "$PID_ID"
