@@ -1414,7 +1414,8 @@ func (w *Wallet) accept(ctx context.Context, c issued) (StoredCredential, error)
 // firstCredential and credential are the two as issued.
 func copyDiffers(first, verified wallet.VerifiedIssuedCredential, firstCredential, credential string) string {
 	switch {
-	case (verified.StatusList == nil) != (first.StatusList == nil):
+	case (verified.StatusList == nil) != (first.StatusList == nil),
+		(verified.IdentifierList == nil) != (first.IdentifierList == nil):
 		// A copy without a status the others have couldn't be revoked
 		// with them.
 		return "status differs"
