@@ -1,8 +1,7 @@
 package wallet
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -53,9 +52,8 @@ func parseVPFormats(clientMetadata json.RawMessage) (VPFormats, error) {
 
 // Accepts reports whether the Verifier can take held: its format is
 // listed, and the algorithms it's signed with, and the wallet signs its
-// presentation with, are among the format's. A credential the wallet
-// can't read isn't accepted. The wallet's own signatures are ES256
-// (COSE -7), or the fully specified ESP256 (-9), with a P-256 key.
+// presentation with, are among the format's. For an mdoc, the MSO
+// supplies the device public key even before the wallet opens its signer.
 func (f VPFormats) Accepts(held HeldCredential) bool {
 	if f == nil {
 		return true
@@ -98,14 +96,8 @@ func (f VPFormat) acceptsSDJWTVC(held HeldCredential) bool {
 	return true
 }
 
-// coseESP256 is the fully specified ECDSA P-256 with SHA-256 (-9).
-const coseESP256 = -9
-
 func (f VPFormat) acceptsMdoc(held HeldCredential) bool {
-	if len(f.DeviceAuthAlgValues) > 0 && !slices.Contains(f.DeviceAuthAlgValues, int64(cose.ES256)) && !slices.Contains(f.DeviceAuthAlgValues, coseESP256) {
-		return false
-	}
-	if len(f.IssuerAuthAlgValues) == 0 {
+	if len(f.IssuerAuthAlgValues) == 0 && len(f.DeviceAuthAlgValues) == 0 {
 		return true
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(held.Credential)
@@ -116,44 +108,58 @@ func (f VPFormat) acceptsMdoc(held HeldCredential) bool {
 	if err != nil {
 		return false
 	}
+	return f.acceptsIssuerAuth(signed) && f.acceptsDeviceAuth(signed, held.HolderKey)
+}
+
+func (f VPFormat) acceptsIssuerAuth(signed mdoc.IssuerSigned) bool {
+	if len(f.IssuerAuthAlgValues) == 0 {
+		return true
+	}
 	protected, unprotected, _, err := cose.DecodeUnverified(signed.IssuerAuth)
 	if err != nil {
 		return false
 	}
-	alg := int64(protected.Alg)
-	if slices.Contains(f.IssuerAuthAlgValues, alg) {
+	if slices.Contains(f.IssuerAuthAlgValues, int64(protected.Alg)) {
 		return true
 	}
-	// Appendix B.2.3: -9 matches -7 signed with a P-256 key, and so
-	// RFC 9864's -51 and -52 match -35 and -36 on P-384 and P-521.
-	esp, ok := coseESPAliases[alg]
-	return ok && slices.Contains(f.IssuerAuthAlgValues, esp.alias) && signedOnCurve(esp.curve, protected, unprotected)
-}
-
-// coseESPAliases are the fully specified ECDSA identifiers (RFC 9864)
-// of ES256, ES384 and ES512, by those algorithms' own, with the one
-// curve each names.
-var coseESPAliases = map[int64]struct {
-	alias int64
-	curve elliptic.Curve
-}{
-	int64(cose.ES256): {coseESP256, elliptic.P256()},
-	int64(cose.ES384): {-51, elliptic.P384()},
-	int64(cose.ES512): {-52, elliptic.P521()},
-}
-
-// signedOnCurve reports whether the x5chain leaf's key is on curve.
-func signedOnCurve(curve elliptic.Curve, headers ...cose.Headers) bool {
-	for _, h := range headers {
-		if len(h.X5Chain) == 0 {
-			continue
-		}
-		leaf, err := x509.ParseCertificate(h.X5Chain[0])
-		if err != nil {
-			return false
-		}
-		pub, ok := leaf.PublicKey.(*ecdsa.PublicKey)
-		return ok && pub.Curve == curve
+	// An alias also requires the issuer's signing curve (OpenID4VP B.2.2).
+	chain := cose.X5ChainOf(protected, unprotected)
+	if len(chain) == 0 || !listsFullySpecifiedAlg(f.IssuerAuthAlgValues, protected.Alg) {
+		return false
 	}
-	return false
+	leaf, err := x509.ParseCertificate(chain[0])
+	if err != nil {
+		return false
+	}
+	alg, err := cose.AlgForKey(leaf.PublicKey)
+	return err == nil && alg == protected.Alg
+}
+
+func (f VPFormat) acceptsDeviceAuth(signed mdoc.IssuerSigned, signer crypto.Signer) bool {
+	if len(f.DeviceAuthAlgValues) == 0 {
+		return true
+	}
+	mso, err := mdoc.IssuerAuthMSO(signed)
+	if err != nil {
+		return false
+	}
+	key, err := mso.DeviceKeyInfo.DeviceKey.PublicKey()
+	if err != nil || (signer != nil && !publicKeysEqual(key, signer.Public())) {
+		return false
+	}
+	alg, err := mdocDeviceAlgForKey(key)
+	if err != nil {
+		return false
+	}
+	return slices.Contains(f.DeviceAuthAlgValues, int64(alg)) || listsFullySpecifiedAlg(f.DeviceAuthAlgValues, alg)
+}
+
+// RFC 9864 identifies each algorithm together with the signing curve.
+var fullySpecifiedAlgs = map[cose.Alg]int64{
+	cose.ES256: -9, cose.ES384: -51, cose.ES512: -52, cose.EdDSA: -19,
+}
+
+func listsFullySpecifiedAlg(allowed []int64, alg cose.Alg) bool {
+	value, ok := fullySpecifiedAlgs[alg]
+	return ok && slices.Contains(allowed, value)
 }

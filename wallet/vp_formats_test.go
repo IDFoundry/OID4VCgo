@@ -2,16 +2,21 @@ package wallet_test
 
 import (
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"encoding/base64"
 	"testing"
 	"time"
 
+	"github.com/idfoundry/oid4vcgo/credential/mdoc"
 	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
+	"github.com/idfoundry/oid4vcgo/internal/cose"
 	"github.com/idfoundry/oid4vcgo/internal/jose"
 	"github.com/idfoundry/oid4vcgo/internal/jwk"
 	"github.com/idfoundry/oid4vcgo/internal/testcert"
 	"github.com/idfoundry/oid4vcgo/internal/testmdoc"
+	"github.com/idfoundry/oid4vcgo/oid4vpmdoc"
 	"github.com/idfoundry/oid4vcgo/wallet"
 )
 
@@ -66,5 +71,106 @@ func TestVPFormats_Accepts(t *testing.T) {
 		if got := tc.formats.Accepts(tc.held); got != tc.want {
 			t.Errorf("%s: Accepts = %v, want %v", name, got, tc.want)
 		}
+	}
+}
+
+func TestVPFormatsMdocSigningKeys(t *testing.T) {
+	params := wallet.PresentMdocParams{
+		Origin: "https://verifier.example", Nonce: "nonce", ResponseEncryptionKey: testP256PublicKey(t),
+	}
+	for _, tc := range []struct {
+		name       string
+		held       wallet.HeldCredential
+		deviceAlg  int64
+		deviceFull int64
+		issuerFull int64
+	}{
+		{"P-256", heldMdoc(t, testmdoc.Issue(t)), -7, -9, -9},
+		{"P-384", heldMdoc(t, testmdoc.IssueOn(t, elliptic.P256(), elliptic.P384())), -35, -51, -9},
+		{"P-521", heldMdoc(t, testmdoc.IssueOn(t, elliptic.P384(), elliptic.P521())), -36, -52, -51},
+		{"Ed25519", heldEd25519Mdoc(t), -8, -19, -19},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			presentation, err := wallet.PresentMdoc(tc.held, params)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := base64.RawURLEncoding.DecodeString(presentation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc, err := oid4vpmdoc.UnmarshalDeviceResponse(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			header, _, _, err := cose.DecodeUnverified(doc.DeviceSigned.DeviceAuth)
+			if err != nil || int64(header.Alg) != tc.deviceAlg {
+				t.Fatalf("DeviceSignature alg = %d, error = %v, want %d", header.Alg, err, tc.deviceAlg)
+			}
+
+			stored := tc.held
+			stored.HolderKey = nil // Walletflow matches before opening the signer.
+			for _, requested := range []int64{-7, -9, -35, -51, -36, -52, -8, -19, -65537} {
+				formats := wallet.VPFormats{mdoc.CredentialFormat: {
+					IssuerAuthAlgValues: []int64{tc.issuerFull}, DeviceAuthAlgValues: []int64{requested},
+				}}
+				want := requested == tc.deviceAlg || requested == tc.deviceFull
+				if got := formats.Accepts(tc.held); got != want {
+					t.Errorf("device algorithm %d with signer: got %v, want %v", requested, got, want)
+				}
+				if got := formats.Accepts(stored); got != want {
+					t.Errorf("device algorithm %d from stored credential: got %v, want %v", requested, got, want)
+				}
+			}
+			otherIssuer := int64(-19)
+			if tc.issuerFull == otherIssuer {
+				otherIssuer = -9
+			}
+			format := wallet.VPFormats{mdoc.CredentialFormat: {
+				IssuerAuthAlgValues: []int64{otherIssuer}, DeviceAuthAlgValues: []int64{tc.deviceFull},
+			}}
+			if format.Accepts(stored) {
+				t.Errorf("matched issuer algorithm %d, want %d", otherIssuer, tc.issuerFull)
+			}
+		})
+	}
+}
+
+func TestVPFormatsMdocMismatchedSigner(t *testing.T) {
+	f := testmdoc.Issue(t)
+	held := heldMdoc(t, f)
+	held.HolderKey = f.IssuerKey // A different key on the same curve.
+	format := wallet.VPFormats{mdoc.CredentialFormat: {DeviceAuthAlgValues: []int64{-7}}}
+	if format.Accepts(held) {
+		t.Error("matched a signer other than the credential's device key")
+	}
+}
+
+func heldEd25519Mdoc(t *testing.T) wallet.HeldCredential {
+	t.Helper()
+	issuerPub, issuer, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	devicePub, device, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := testcert.SelfSigned(t, "Ed25519 mdoc issuer", issuerPub, issuer)
+	now := time.Now()
+	signed, err := mdoc.Issue(issuer, cose.EdDSA, mdoc.Claims{
+		DocType: testmdoc.DocType, DeviceKey: devicePub, Signed: now, ValidFrom: now, ValidUntil: now.Add(time.Hour),
+		NameSpaces: map[string]map[string]any{testmdoc.Namespace: {"given_name": "Alice"}},
+	}, mdoc.IssueOptions{X5Chain: [][]byte{cert.Raw}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := signed.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wallet.HeldCredential{
+		Format: mdoc.CredentialFormat, Credential: base64.RawURLEncoding.EncodeToString(raw),
+		HolderKey: device, MdocDocType: testmdoc.DocType,
 	}
 }
