@@ -7,7 +7,51 @@ import (
 	"crypto/rand"
 	"strings"
 	"testing"
+
+	"github.com/idfoundry/oid4vcgo/internal/jwk"
 )
+
+func TestVerifyPublishedSignatures(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		alg     Alg
+		key     jwk.JWK
+		compact string
+		payload string
+	}{
+		{
+			name: "RFC7515_AppendixA3", alg: ES256,
+			key: jwk.JWK{Kty: "EC", Crv: "P-256",
+				X: "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU",
+				Y: "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"},
+			compact: "eyJhbGciOiJFUzI1NiJ9." +
+				"eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ." +
+				"DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q",
+			payload: "{\"iss\":\"joe\",\r\n \"exp\":1300819380,\r\n \"http://example.com/is_root\":true}",
+		},
+		{
+			name: "RFC8037_AppendixA5", alg: EdDSA,
+			key: jwk.JWK{Kty: "OKP", Crv: "Ed25519", X: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"},
+			compact: "eyJhbGciOiJFZERTQSJ9.RXhhbXBsZSBvZiBFZDI1NTE5IHNpZ25pbmc." +
+				"hgyY0il_MGCjP0JzlnLWG1PPOt7-09PGcvMg3AIbQR6dWbhijcNR4ki4iylGjg5BhVsPt9g7sVvpAr_MuM0KAg",
+			payload: "Example of Ed25519 signing",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pub, err := tc.key.PublicKey()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, payload, err := Verify(tc.alg, pub, tc.compact)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(payload) != tc.payload {
+				t.Errorf("payload = %q, want %q", payload, tc.payload)
+			}
+		})
+	}
+}
 
 func TestSignVerifyES256(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
