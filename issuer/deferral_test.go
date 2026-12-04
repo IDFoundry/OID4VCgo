@@ -20,8 +20,9 @@ import (
 // Deferred Credential Endpoint, a store and a notification store.
 type deferralFixture struct {
 	credentialEndpointFixture
-	store *fakeDeferredTransactionStore
-	clock *mutableClock
+	store         *fakeDeferredTransactionStore
+	notifications *fakeNotificationStore
+	clock         *mutableClock
 }
 
 type mutableClock struct{ now time.Time }
@@ -30,17 +31,19 @@ func (c *mutableClock) Now() time.Time { return c.now }
 
 func newDeferralFixture(t *testing.T, mutate ...func(cfg *issuer.Config, deps *issuer.Dependencies)) deferralFixture {
 	t.Helper()
-	store, clock := newFakeDeferredTransactionStore(), &mutableClock{now: time.Now()}
+	store := newFakeDeferredTransactionStore()
+	notifications := newFakeNotificationStore()
+	clock := &mutableClock{now: time.Now()}
 	f := newCredentialEndpointFixture(t, append([]func(*issuer.Config, *issuer.Dependencies){func(cfg *issuer.Config, deps *issuer.Dependencies) {
 		cfg.Endpoints.DeferredCredential = mustEndpointURL(t, testDeferredCredentialEndpoint)
 		cfg.Endpoints.Notification = mustEndpointURL(t, testNotificationEndpoint)
 		cfg.Limits.DeferredIssuancePollInterval = 5 * time.Second
 		cfg.Limits.DeferredTransactionLifetime = time.Hour
-		deps.DeferredTransactions, deps.Notifications = store, newFakeNotificationStore()
+		deps.DeferredTransactions, deps.Notifications = store, notifications
 		deps.Clock = clock
 		clock.now = deps.Clock.Now()
 	}}, mutate...)...)
-	return deferralFixture{credentialEndpointFixture: f, store: store, clock: clock}
+	return deferralFixture{credentialEndpointFixture: f, store: store, notifications: notifications, clock: clock}
 }
 
 var deferralAuth = issuer.AuthorizedRequest{ClientIdentity: issuer.KnownClientID("test-client"), Subject: "holder-1", Scopes: []string{"identity_credential"}}
@@ -94,7 +97,8 @@ func TestDeferral_IssueLater(t *testing.T) {
 		t.Fatalf("poll while pending = %+v, %v", res, err)
 	}
 
-	if err := f.iss.IssueDeferredCredential(ctx, txID, issuer.DeferredIssuance{SDJWTClaims: testSDJWTClaims()}); err != nil {
+	issuance := issuer.DeferredIssuance{SDJWTClaims: testSDJWTClaims(), NotificationReference: "issuance-17"}
+	if err := f.iss.IssueDeferredCredential(ctx, txID, issuance); err != nil {
 		t.Fatalf("IssueDeferredCredential: %v", err)
 	}
 	if err := f.iss.IssueDeferredCredential(ctx, txID, issuer.DeferredIssuance{SDJWTClaims: testSDJWTClaims()}); !errors.Is(err, issuer.ErrDeferredTransactionResolved) {
@@ -103,6 +107,10 @@ func TestDeferral_IssueLater(t *testing.T) {
 	res, err := poll()
 	if err != nil || len(res.Credentials) != 1 || res.NotificationID == "" {
 		t.Fatalf("poll after issuance = %+v, %v", res, err)
+	}
+	notification, err := f.notifications.Get(ctx, res.NotificationID)
+	if err != nil || notification.Reference != issuance.NotificationReference {
+		t.Fatalf("notification reference after collection = %q, error = %v", notification.Reference, err)
 	}
 	payload, _, err := sdjwtvc.Verify(res.Credentials[0].Credential, &f.sdjwtSigner.Signer.(*ecdsa.PrivateKey).PublicKey, jose.ES256,
 		sdjwtvc.VerifyOptions{RequireKeyBinding: sdjwtvc.KeyBindingNotRequired})
@@ -451,8 +459,13 @@ func TestDeferral_IssuedStaysCollectable(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.clock.now = f.clock.now.Add(30 * time.Minute)
-	if res, err := f.iss.RequestDeferredCredential(ctx, deferralAuth, issuer.DeferredCredentialRequest{TransactionID: txID}); err != nil || len(res.Credentials) != 1 {
+	res, err := f.iss.RequestDeferredCredential(ctx, deferralAuth, issuer.DeferredCredentialRequest{TransactionID: txID})
+	if err != nil || len(res.Credentials) != 1 {
 		t.Fatalf("poll after a late issuance = %+v, %v", res, err)
+	}
+	notification, err := f.notifications.Get(ctx, res.NotificationID)
+	if err != nil || notification.Reference != "" {
+		t.Fatalf("notification without an explicit reference = %q, error = %v", notification.Reference, err)
 	}
 }
 

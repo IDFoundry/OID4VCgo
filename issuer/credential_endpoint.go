@@ -347,6 +347,15 @@ type CredentialRequest struct {
 	// the request.
 	PerBatch func(ctx context.Context, batch []*CredentialInstance) error
 
+	// NotificationReference is an optional, issuer-assigned handle for this
+	// immediate issuance or batch. CredentialHandler's Prepare may set it.
+	// When the issuer publishes a Notification Endpoint, it stores this
+	// value in NotificationRecord.Reference alongside the notification_id
+	// it sends to the wallet. The reference stays private to the issuer.
+	// For deferred issuance, set DeferredIssuance.NotificationReference
+	// when issuing the credentials.
+	NotificationReference string `json:"-"`
+
 	// Defer, if set, defers issuance (§9): RequestCredential checks the
 	// request and its proofs as usual, consuming the nonce, but instead
 	// of issuing it saves a DeferredTransactionRecord holding the
@@ -478,7 +487,10 @@ func (iss *Issuer) requestCredential(ctx context.Context, auth AuthorizedRequest
 	if err != nil {
 		return oid4vci.CredentialResponse{}, err
 	}
-	notificationID, err := iss.notificationIDFor(ctx, auth.AuthorizationServer, auth.ClientID(), auth.Subject)
+	notificationID, err := iss.notificationIDFor(ctx, NotificationRecord{
+		AuthorizationServer: auth.AuthorizationServer, ClientID: auth.ClientID(),
+		Subject: auth.Subject, Reference: req.NotificationReference,
+	})
 	if err != nil {
 		return oid4vci.CredentialResponse{}, fmt.Errorf("issuer: request credential: %w", err)
 	}
@@ -537,11 +549,11 @@ func (iss *Issuer) runPrepare(ctx context.Context, auth AuthorizedRequest, req *
 
 // notificationIDFor binds a notification_id to the original authorization
 // when the Issuer publishes a Notification Endpoint.
-func (iss *Issuer) notificationIDFor(ctx context.Context, authorizationServer, clientID, subject string) (string, error) {
+func (iss *Issuer) notificationIDFor(ctx context.Context, record NotificationRecord) (string, error) {
 	if iss.cfg.Endpoints.Notification.IsZero() {
 		return "", nil
 	}
-	return iss.issueNotificationID(ctx, authorizationServer, clientID, subject)
+	return iss.issueNotificationID(ctx, record)
 }
 
 // maxBatchSize returns this issuer's own effective batch_size ceiling

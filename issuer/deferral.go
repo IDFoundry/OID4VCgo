@@ -167,6 +167,11 @@ type DeferredIssuance struct {
 	MdocClaims    *mdoc.Claims
 	PerCredential func(ctx context.Context, instance *CredentialInstance) error
 	PerBatch      func(ctx context.Context, batch []*CredentialInstance) error
+
+	// NotificationReference is the issuer's optional handle for this
+	// issuance or batch, stored in NotificationRecord.Reference. A resolver
+	// may explicitly reuse the pending transaction's Deferral.Reference.
+	NotificationReference string
 }
 
 // IssueDeferredCredential resolves the pending transaction
@@ -252,7 +257,10 @@ func (iss *Issuer) issueDeferredCredential(ctx context.Context, transactionID st
 	// subject, as an immediate issuance's is: a client_id alone names a
 	// whole wallet solution under HAIP, not one holder. Its access token
 	// was checked, audience included, when the transaction was created.
-	notificationID, err := iss.notificationIDFor(ctx, record.AuthorizationServer, record.ClientID, record.Subject)
+	notificationID, err := iss.notificationIDFor(ctx, NotificationRecord{
+		AuthorizationServer: record.AuthorizationServer, ClientID: record.ClientID,
+		Subject: record.Subject, Reference: content.NotificationReference,
+	})
 	if err != nil {
 		return record.ClientID, fmt.Errorf("issuer: issue deferred credential: %w", err)
 	}

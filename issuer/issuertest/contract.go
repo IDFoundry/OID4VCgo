@@ -799,6 +799,7 @@ func TestNotificationStoreContract(t *testing.T, factory func() issuer.Notificat
 		ctx := context.Background()
 		want := issuer.NotificationRecord{
 			Owner: contractOwner, AuthorizationServer: "https://as.example.com", ClientID: contractClientID, Subject: "holder-1",
+			Reference: "issuance-17",
 			ExpiresAt: time.Now().UTC().Add(time.Hour).Truncate(time.Second),
 		}
 		if err := store.Issue(ctx, "notif1", want); err != nil {

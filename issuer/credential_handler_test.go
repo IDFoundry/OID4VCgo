@@ -12,6 +12,7 @@ import (
 	"testing/iotest"
 
 	oid4vci "github.com/idfoundry/oid4vcgo"
+	"github.com/idfoundry/oid4vcgo/internal/jwe"
 	"github.com/idfoundry/oid4vcgo/issuer"
 )
 
@@ -33,11 +34,12 @@ func (f *fakeTokens) WriteError(w http.ResponseWriter, _ error) {
 }
 
 type credentialHandlerRun struct {
-	tokens        *fakeTokens
-	prepared      *issuer.Grant
-	outcome       []bool
-	errs          []error
-	perCredential func(context.Context, *issuer.CredentialInstance) error
+	tokens                *fakeTokens
+	prepared              *issuer.Grant
+	outcome               []bool
+	errs                  []error
+	perCredential         func(context.Context, *issuer.CredentialInstance) error
+	notificationReference string
 }
 
 func newCredentialHandler(t *testing.T, f credentialEndpointFixture, prepareErr error) (http.Handler, *credentialHandlerRun) {
@@ -55,6 +57,7 @@ func newCredentialHandler(t *testing.T, f credentialEndpointFixture, prepareErr 
 			run.prepared = &grant
 			req.SDJWTClaims = testSDJWTClaims()
 			req.PerCredential = run.perCredential
+			req.NotificationReference = run.notificationReference
 			return func(issued bool) { run.outcome = append(run.outcome, issued) }, nil
 		},
 		OnError: func(_ *http.Request, err error) { run.errs = append(run.errs, err) },
@@ -125,6 +128,117 @@ func TestCredentialHandler_Issues(t *testing.T) {
 	}
 	if len(run.errs) != 0 {
 		t.Errorf("OnError called with %v for an issued credential", run.errs)
+	}
+}
+
+func TestCredentialHandler_NotificationReferences(t *testing.T) {
+	store, events := newFakeNotificationStore(), &fakeNotificationHandler{}
+	requestKey := testRequestDecryptionKey(t, "req-1")
+	f := newCredentialEndpointFixture(t, func(cfg *issuer.Config, deps *issuer.Dependencies) {
+		cfg.Endpoints.Notification = mustEndpointURL(t, testNotificationEndpoint)
+		cfg.RequestEncryption = &issuer.RequestEncryptionSupport{Keys: []issuer.RequestDecryptionKey{requestKey}, EncValuesSupported: []jwe.Enc{jwe.A128GCM}}
+		cfg.ResponseEncryption = &issuer.ResponseEncryptionSupport{EncValuesSupported: []jwe.Enc{jwe.A128GCM}}
+		deps.Notifications, deps.NotificationHandler = store, events
+	})
+	h, run := newCredentialHandler(t, f, nil)
+	run.notificationReference = "issuance-first"
+	w := postCredentialRequest(t, h, sdjwtCredentialRequestBody(t, f))
+	if w.Code != http.StatusOK {
+		t.Fatalf("plaintext issuance = %d %s", w.Code, w.Body)
+	}
+	first := notificationIDInResponse(t, w.Body.Bytes())
+	run.notificationReference = "issuance-second"
+	second := notificationIDInResponse(t, encryptedCredentialHandlerResponse(t, f, h, requestKey))
+	if first == second || len(run.outcome) != 2 || !run.outcome[0] || !run.outcome[1] {
+		t.Fatalf("issued IDs %q and %q, completion outcomes %v", first, second, run.outcome)
+	}
+
+	notify, err := f.iss.NotificationEndpointHandler(protectedEndpoint(t, run.tokens))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, delivery := range []struct{ id, reference string }{
+		{second, "issuance-second"}, {first, "issuance-first"}, {second, "issuance-second"},
+	} {
+		body := `{"notification_id":"` + delivery.id + `","event":"credential_failure"}`
+		if w := postCredentialRequest(t, notify, body); w.Code != http.StatusNoContent || len(events.calls) != i+1 {
+			t.Fatalf("delivery %d = %d, handler calls = %d", i, w.Code, len(events.calls))
+		}
+		record, err := store.Get(t.Context(), events.calls[i].NotificationID)
+		if err != nil || record.Reference != delivery.reference || record.Subject != "holder-1" {
+			t.Fatalf("delivery %d: record = %+v, error = %v", i, record, err)
+		}
+	}
+}
+
+func notificationIDInResponse(t *testing.T, body []byte) string {
+	t.Helper()
+	var wire map[string]json.RawMessage
+	if err := json.Unmarshal(body, &wire); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	if err := json.Unmarshal(wire["notification_id"], &id); err != nil || id == "" {
+		t.Fatalf("notification_id = %q, error = %v", id, err)
+	}
+	if len(wire) != 2 || wire["credentials"] == nil {
+		t.Fatal("expected only credentials and notification_id in the wallet response")
+	}
+	return id
+}
+
+func encryptedCredentialHandlerResponse(t *testing.T, f credentialEndpointFixture, h http.Handler, key issuer.RequestDecryptionKey) []byte {
+	t.Helper()
+	walletKey := testP256Key(t)
+	nonce, err := f.iss.RequestNonce(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := buildJWTProof(t, testP256Key(t), testIssuer, nonce.CNonce)
+	body, err := json.Marshal(wireCredentialRequest{
+		CredentialConfigurationID: testSDJWTConfigID,
+		Proofs:                    map[string][]string{oid4vci.ProofTypeJWT: {proof}},
+		ResponseEncryption:        &wireResponseEncryption{JWK: encryptionJWK(t, &walletKey.PublicKey), Enc: string(jwe.A128GCM)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encrypted, err := jwe.Encrypt(&key.PrivateKey.PublicKey, jwe.A128GCM, body, jwe.EncryptOptions{KeyID: key.KeyID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodPost, "/credential", strings.NewReader(encrypted))
+	r.Header.Set("Content-Type", "application/jwt")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/jwt" {
+		t.Fatalf("encrypted issuance = %d, Content-Type %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	plain, err := jwe.Decrypt(walletKey, w.Body.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return plain
+}
+
+func TestCredentialHandler_NotificationReferenceStoreFailure(t *testing.T) {
+	store := newFakeNotificationStore()
+	store.issueErr = errors.New("notification store unavailable")
+	f := newCredentialEndpointFixture(t, func(cfg *issuer.Config, deps *issuer.Dependencies) {
+		cfg.Endpoints.Notification = mustEndpointURL(t, testNotificationEndpoint)
+		deps.Notifications = store
+	})
+	h, run := newCredentialHandler(t, f, nil)
+	run.notificationReference = "issuance-first"
+	w := postCredentialRequest(t, h, sdjwtCredentialRequestBody(t, f))
+	if w.Code != http.StatusInternalServerError || w.Body.String() != "server_error\n" {
+		t.Errorf("response = %d %q", w.Code, w.Body)
+	}
+	if len(run.outcome) != 1 || run.outcome[0] || len(store.records) != 0 {
+		t.Errorf("completion outcomes = %v, notification records = %d", run.outcome, len(store.records))
+	}
+	if len(run.errs) != 1 || !errors.Is(run.errs[0], store.issueErr) {
+		t.Errorf("OnError received %v, want the store failure", run.errs)
 	}
 }
 
