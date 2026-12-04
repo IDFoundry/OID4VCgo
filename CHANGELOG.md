@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.97.0](https://github.com/IDFoundry/OID4VCgo/compare/v0.96.1...v0.97.0) (2026-12-04)
+
+
+### Features
+
+* **issuer:** report deferred and notification endpoint errors ([c2d3c25](https://github.com/IDFoundry/OID4VCgo/commit/c2d3c25572744dc40769fb70273483a0d4273d70))
+* **verifier:** report transaction endpoint server errors ([39d8321](https://github.com/IDFoundry/OID4VCgo/commit/39d8321e025dd1857b612be7fb06a50e11e01612))
+
 ## [0.96.1](https://github.com/IDFoundry/OID4VCgo/compare/v0.96.0...v0.96.1) (2026-12-03)
 
 
