@@ -23,7 +23,7 @@ func TestCheckRequestObjectClaims_NumericDateRange(t *testing.T) {
 		"exp NaN":           {exp: ptr(math.NaN())},
 		"expired, in range": {exp: ptr(1_700_000_000)},
 	} {
-		err := checkRequestObjectClaims(wireRequestObjectPayload{Exp: tc.exp, Nbf: tc.nbf}, now)
+		err := checkRequestObjectClaims(wireRequestObjectPayload{Exp: tc.exp, Nbf: tc.nbf}, now())
 		if (err == nil) != tc.ok {
 			t.Errorf("%s: %v, want ok = %v", name, err, tc.ok)
 		}

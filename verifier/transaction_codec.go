@@ -2,6 +2,7 @@ package verifier
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/sha256"
 	"crypto/x509"
@@ -174,12 +175,17 @@ type wireCredential struct {
 
 // Marshal encodes tx, sealing its secret fields with c.Sealer if set.
 func (c TransactionCodec) Marshal(tx Transaction) ([]byte, error) {
-	return c.marshal(tx, TransactionCodecVersion)
+	return c.MarshalContext(context.Background(), tx)
+}
+
+// MarshalContext passes ctx to the transaction sealer.
+func (c TransactionCodec) MarshalContext(ctx context.Context, tx Transaction) ([]byte, error) {
+	return c.marshal(ctx, tx, TransactionCodecVersion)
 }
 
 // marshal is Marshal, writing a record of the given version: one older
 // than TransactionCodecVersion only to test that it still opens.
-func (c TransactionCodec) marshal(tx Transaction, version int) ([]byte, error) {
+func (c TransactionCodec) marshal(ctx context.Context, tx Transaction, version int) ([]byte, error) {
 	w := wireTransaction{
 		Version: version, ID: tx.ID, KeyID: tx.KeyID, State: tx.State, Nonce: tx.Nonce, Query: tx.Query,
 		Sealed: c.Sealer != nil, RequestObject: tx.RequestObject, Origin: tx.Origin, MdocEncryptionInfo: tx.MdocEncryptionInfo, MdocAllowWithheld: tx.MdocAllowWithheld, Owner: tx.Owner,
@@ -201,7 +207,7 @@ func (c TransactionCodec) marshal(tx Transaction, version int) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("verifier: marshal transaction: response decryption key: %w", err)
 		}
-		if w.DecryptionKey, err = c.seal(der, "response_decryption_key", bound); err != nil {
+		if w.DecryptionKey, err = c.seal(ctx, der, "response_decryption_key", bound); err != nil {
 			return nil, err
 		}
 	}
@@ -212,7 +218,7 @@ func (c TransactionCodec) marshal(tx Transaction, version int) ([]byte, error) {
 		}
 		if c.Sealer == nil {
 			w.Result = result
-		} else if w.SealedResult, err = c.seal(result, "result", bound); err != nil {
+		} else if w.SealedResult, err = c.seal(ctx, result, "result", bound); err != nil {
 			return nil, err
 		}
 	}
@@ -228,6 +234,11 @@ const recordTokens = math.MaxInt
 // Unmarshal decodes a record Marshal wrote, opening its sealed fields
 // with c.Sealer.
 func (c TransactionCodec) Unmarshal(data []byte) (Transaction, error) {
+	return c.UnmarshalContext(context.Background(), data)
+}
+
+// UnmarshalContext passes ctx to the transaction sealer.
+func (c TransactionCodec) UnmarshalContext(ctx context.Context, data []byte) (Transaction, error) {
 	var w wireTransaction
 	if err := strictjson.UnmarshalLimit(data, &w, recordTokens); err != nil {
 		return Transaction{}, fmt.Errorf("verifier: unmarshal transaction: %w", err)
@@ -275,7 +286,7 @@ func (c TransactionCodec) Unmarshal(data []byte) (Transaction, error) {
 		}
 	}
 	if w.DecryptionKey != nil {
-		der, err := c.open(w.DecryptionKey, "response_decryption_key", bound)
+		der, err := c.open(ctx, w.DecryptionKey, "response_decryption_key", bound)
 		if err != nil {
 			return Transaction{}, err
 		}
@@ -291,7 +302,7 @@ func (c TransactionCodec) Unmarshal(data []byte) (Transaction, error) {
 	}
 	result := []byte(w.Result)
 	if w.SealedResult != nil {
-		opened, err := c.open(w.SealedResult, "result", bound)
+		opened, err := c.open(ctx, w.SealedResult, "result", bound)
 		if err != nil {
 			return Transaction{}, err
 		}
@@ -406,22 +417,22 @@ func sealAD(field string, bound []byte) []byte {
 	return append([]byte("oid4vcgo verifier transaction v2\x00"+field+"\x00"), bound...)
 }
 
-func (c TransactionCodec) seal(plaintext []byte, field string, bound []byte) ([]byte, error) {
+func (c TransactionCodec) seal(ctx context.Context, plaintext []byte, field string, bound []byte) ([]byte, error) {
 	if c.Sealer == nil {
 		return plaintext, nil
 	}
-	sealed, err := c.Sealer.Seal(plaintext, sealAD(field, bound))
+	sealed, err := sealing.SealContext(ctx, c.Sealer, plaintext, sealAD(field, bound))
 	if err != nil {
 		return nil, fmt.Errorf("verifier: marshal transaction: seal %s: %w", field, err)
 	}
 	return sealed, nil
 }
 
-func (c TransactionCodec) open(sealed []byte, field string, bound []byte) ([]byte, error) {
+func (c TransactionCodec) open(ctx context.Context, sealed []byte, field string, bound []byte) ([]byte, error) {
 	if c.Sealer == nil {
 		return sealed, nil
 	}
-	plaintext, err := c.Sealer.Open(sealed, sealAD(field, bound))
+	plaintext, err := sealing.OpenContext(ctx, c.Sealer, sealed, sealAD(field, bound))
 	if err != nil {
 		return nil, fmt.Errorf("verifier: unmarshal transaction: open %s: %w", field, err)
 	}
