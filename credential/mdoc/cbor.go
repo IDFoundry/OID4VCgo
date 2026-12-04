@@ -20,8 +20,9 @@ var (
 
 func mustEncMode() cbor.EncMode {
 	mode, err := cbor.EncOptions{
-		Time:    cbor.TimeRFC3339,
-		TimeTag: cbor.EncTagRequired,
+		Time:          cbor.TimeRFC3339,
+		TimeTag:       cbor.EncTagRequired,
+		ShortestFloat: cbor.ShortestFloat16, // ISO/IEC 18013-5 second-edition CD §8.3, RFC 8949 §4.2.1
 	}.EncMode()
 	if err != nil {
 		panic(fmt.Sprintf("mdoc: build CBOR encoder: %v", err))
