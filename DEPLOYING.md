@@ -368,6 +368,15 @@ Use each detail's `Type` to select its profile before reading its fields.
   Required under `AssuranceProduction`. Recording is best-effort: a
   sink that fails doesn't fail the request, so alert on its own
   failures.
+- [ ] **Correlate wallet notifications with issuance.** In
+  `CredentialHandlerConfig.Prepare`, set `req.NotificationReference` to an
+  opaque key for the application's issuance record or batch. For a deferred
+  credential, set `DeferredIssuance.NotificationReference` when resolving it.
+  The notification handler can look up the validated notification ID in
+  `Dependencies.Notifications` and read `NotificationRecord.Reference`.
+  Custom notification stores must persist the reference. Older records
+  have an empty reference. Handle repeat deliveries idempotently.
+  A subject can have several issuances.
 - [ ] **Stateless c_nonces: `Dependencies.NonceKeys`.** With it, the
   Nonce Endpoint writes nothing: a c_nonce is an HMAC under
   `NonceKeys[0]`, and only spending one at the Credential Endpoint

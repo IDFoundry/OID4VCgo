@@ -29,10 +29,11 @@ const unknownNotificationID = "unknown notification_id"
 // It's called only for a notificationID this issuer issued, sent with
 // an access token of the client and Subject it was issued to
 // (NotificationRecord): RequestNotification checks that first. To
-// know which holder and issuance the event is about, look the
-// notificationID up in Dependencies.Notifications (whose
-// NotificationRecord names the client and Subject) or in the
-// deployment's own records of what it issued. The same request may
+// identify the issuance or batch, look up the validated notificationID
+// in Dependencies.Notifications and use NotificationRecord.Reference
+// when the issuer supplied one. ClientID and Subject alone can be
+// shared by several issuances. A direct RequestCredential caller can
+// also record the notificationID from its response. The same request may
 // arrive any number of times — §11 requires each repeat to succeed,
 // so nothing limits them — and a later event may follow an earlier
 // one for the same notificationID: act on an event idempotently, and
@@ -70,14 +71,16 @@ func (iss *Issuer) IssueNotificationID(ctx context.Context, auth AuthorizedReque
 	if err := iss.checkAuthorized(auth); err != nil {
 		return "", err
 	}
-	return iss.issueNotificationID(ctx, auth.AuthorizationServer, auth.ClientID(), auth.Subject)
+	return iss.issueNotificationID(ctx, NotificationRecord{
+		AuthorizationServer: auth.AuthorizationServer, ClientID: auth.ClientID(), Subject: auth.Subject,
+	})
 }
 
 // issueNotificationID is IssueNotificationID for a client and subject
 // already authorized: RequestCredential's own request, or a Deferred
 // Issuance transaction's, whose access token was checked when the
 // Wallet made the deferred Credential Request.
-func (iss *Issuer) issueNotificationID(ctx context.Context, authorizationServer, clientID, subject string) (string, error) {
+func (iss *Issuer) issueNotificationID(ctx context.Context, record NotificationRecord) (string, error) {
 	if iss.deps.Notifications == nil {
 		return "", fmt.Errorf("issuer: issue notification id: notifications are not configured")
 	}
@@ -86,10 +89,8 @@ func (iss *Issuer) issueNotificationID(ctx context.Context, authorizationServer,
 		return "", fmt.Errorf("issuer: issue notification id: %w", err)
 	}
 	id := base64.RawURLEncoding.EncodeToString(raw)
-	record := NotificationRecord{
-		Owner: iss.storeOwner(), AuthorizationServer: iss.authorizationServerID(authorizationServer),
-		ClientID: clientID, Subject: subject,
-	}
+	record.Owner = iss.storeOwner()
+	record.AuthorizationServer = iss.authorizationServerID(record.AuthorizationServer)
 	if lifetime := iss.cfg.Limits.NotificationLifetime; lifetime > 0 {
 		record.ExpiresAt = iss.deps.Clock.Now().Add(lifetime)
 	}

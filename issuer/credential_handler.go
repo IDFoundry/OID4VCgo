@@ -78,9 +78,11 @@ type CredentialHandlerConfig struct {
 	// SDJWTClaims and MdocClaims, and PerCredential or PerBatch when
 	// each credential needs its own value (a status list index, for
 	// instance) — or sets req.Defer to defer issuance, which the
-	// handler answers with 202 and a transaction_id (§8.3). Those are
-	// the only fields of req read after it; req.ResolvedConfigurationID
-	// names the configuration to build the claims of, and
+	// handler answers with 202 and a transaction_id (§8.3). For immediate
+	// issuance, set req.NotificationReference to correlate a later wallet
+	// notification with the application's issuance record. The handler reads
+	// only those fields back. On entry, req.ResolvedConfigurationID names
+	// the configuration to build the claims of, and
 	// req.AuthorizedClaims the claims the token's authorization detail
 	// asks for (nil for all of them), which nothing but Prepare narrows
 	// issuance to: end Prepare with Issuer.NarrowToAuthorizedClaims, or

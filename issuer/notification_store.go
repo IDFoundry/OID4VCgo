@@ -42,6 +42,12 @@ type NotificationRecord struct {
 	// it is.
 	Subject string
 
+	// Reference is an optional opaque handle the issuer assigned to the
+	// issuance or batch. A NotificationHandler can look up its validated
+	// notification_id and use this handle to find the application's record.
+	// An empty value means the issuer supplied no reference.
+	Reference string `json:",omitempty"`
+
 	// ExpiresAt is when this notification_id stops being accepted:
 	// IssueNotificationID sets it from Limits.NotificationLifetime, and
 	// leaves it zero, never expiring, when that's zero. RequestNotification
@@ -59,7 +65,7 @@ type NotificationRecord struct {
 // the first Notification Request that presents it.
 type NotificationStore interface {
 	// Issue persists a freshly generated notification_id — see
-	// IssueNotificationID.
+	// IssueNotificationID. Store every record field, including Reference.
 	Issue(ctx context.Context, notificationID string, record NotificationRecord) error
 
 	// Get retrieves the record identified by notificationID. It

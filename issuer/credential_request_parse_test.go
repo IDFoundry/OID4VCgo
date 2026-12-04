@@ -20,7 +20,9 @@ func TestParseCredentialRequest_Plain(t *testing.T) {
 		"credential_response_encryption": map[string]any{
 			"jwk": json.RawMessage(walletJWK), "enc": "A256GCM", "zip": "DEF",
 		},
-		"unrecognized": true,
+		"unrecognized":           true,
+		"notification_reference": "from-wallet",
+		"NotificationReference":  "from-wallet",
 	})
 	if err != nil {
 		t.Fatal(err)
