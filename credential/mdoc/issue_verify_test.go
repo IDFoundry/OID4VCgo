@@ -8,12 +8,14 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/pem"
 	"math/big"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/idfoundry/oid4vcgo/internal/cose"
+	"github.com/idfoundry/oid4vcgo/internal/testcert"
 )
 
 func selfSignedCert(t testing.TB, pub, signer interface{}) []byte {
@@ -150,9 +152,10 @@ func issueAndVerifyWithStatus(t *testing.T, f fixture, wireRoundTrip bool, mutat
 // https://example.com/statuslists/1) — §12.3.6.2/§12.3.6.5.
 func TestIssueVerifyRoundTrip_WithStatusList(t *testing.T) {
 	f := newFixture(t)
-	status := issueAndVerifyWithStatus(t, f, false, func(c *Claims) {
+	anchor, _ := testcert.CA(t, "status list CA")
+	status := issueAndVerifyWithStatus(t, f, true, func(c *Claims) {
 		c.Status = &StatusListRef{
-			Idx: 1340, URI: "https://example.com/statuslists/1", Certificate: []byte{0xaa, 0xbb, 0xcc},
+			Idx: 1340, URI: "https://example.com/statuslists/1", Certificate: anchor.Raw,
 		}
 	})
 	if status == nil || status.StatusList == nil {
@@ -165,8 +168,28 @@ func TestIssueVerifyRoundTrip_WithStatusList(t *testing.T) {
 	if sl.URI != "https://example.com/statuslists/1" {
 		t.Errorf("URI = %q, want https://example.com/statuslists/1", sl.URI)
 	}
-	if !bytes.Equal(sl.Certificate, []byte{0xaa, 0xbb, 0xcc}) {
-		t.Errorf("Certificate = %x, want aabbcc", sl.Certificate)
+	if !bytes.Equal(sl.Certificate, anchor.Raw) {
+		t.Error("status-list certificate changed during issuance")
+	}
+	trust, err := StatusTrust(sl, nil)
+	if err != nil || trust.Roots == nil {
+		t.Fatalf("StatusTrust: roots = %v, error = %v", trust.Roots, err)
+	}
+	if _, err := anchor.Verify(x509.VerifyOptions{Roots: trust.Roots}); err != nil {
+		t.Errorf("verify status-list CA with the credential's roots: %v", err)
+	}
+}
+
+func TestIssueRejectsPEMStatusListCertificate(t *testing.T) {
+	f := newFixture(t)
+	claims := f.claims
+	claims.Status = &StatusListRef{
+		URI:         "https://example.com/statuslists/1",
+		Certificate: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.cert}),
+	}
+	_, err := Issue(f.issuerKey, cose.ES256, claims, IssueOptions{X5Chain: [][]byte{f.cert}})
+	if err == nil || !strings.Contains(err.Error(), "Claims.Status.Certificate isn't a DER X.509 certificate") {
+		t.Fatalf("Issue: got %v, want a DER certificate error for Claims.Status.Certificate", err)
 	}
 }
 
