@@ -7,6 +7,18 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Production credential endpoints and FAPIgo signers
+
+OID4VCgo now requires FAPIgo v0.90.0.
+
+Build the FAPIgo resource verifier with `resource.AssuranceProduction`.
+The credential, deferred credential and notification handler constructors
+check the verifier's configured assurance. A custom token verifier must implement
+`issuer.ConfigurationCheck` and validate its production configuration.
+
+When building a FAPIgo `keys.SignerSpec`, pass the software or hardware
+signer through `keys.HoldSigner`, for example `Signer: keys.HoldSigner(key)`.
+
 ## SD-JWT VC verification after v0.96.0
 
 Issuers using SHA-384 or SHA-512 must declare the digest in the signed

@@ -292,3 +292,43 @@ func TestProtectedEndpointHandlers_RequireConfig(t *testing.T) {
 		t.Errorf("DeferredCredentialHandler: %v", err)
 	}
 }
+
+type checkedTokens struct {
+	*fakeTokens
+	level issuer.AssuranceLevel
+}
+
+func (v checkedTokens) CheckConfiguration(level issuer.AssuranceLevel) error {
+	if v.level != level {
+		return errors.New("wrong verifier assurance")
+	}
+	return nil
+}
+
+func TestProductionProtectedEndpointVerifiers(t *testing.T) {
+	cfg, deps := productionIssuer(t)
+	iss := newTestIssuer(t, cfg, deps)
+	prepare := func(context.Context, issuer.Grant, *issuer.CredentialRequest) (func(bool), error) { return nil, nil }
+	for name, build := range map[string]func(issuer.AccessTokenVerifier) (http.Handler, error){
+		"credential": func(v issuer.AccessTokenVerifier) (http.Handler, error) {
+			return iss.CredentialHandler(issuer.CredentialHandlerConfig{Tokens: v, Prepare: prepare})
+		},
+		"deferred": func(v issuer.AccessTokenVerifier) (http.Handler, error) {
+			return iss.DeferredCredentialHandler(issuer.DeferredCredentialHandlerConfig{ProtectedEndpointConfig: protectedEndpoint(t, v)})
+		},
+		"notification": func(v issuer.AccessTokenVerifier) (http.Handler, error) {
+			return iss.NotificationEndpointHandler(protectedEndpoint(t, v))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, invalid := range []issuer.AccessTokenVerifier{(*fakeTokens)(nil), &fakeTokens{}, checkedTokens{&fakeTokens{}, issuer.AssuranceDevelopment}} {
+				if _, err := build(invalid); err == nil {
+					t.Fatal("accepted inadequate verifier")
+				}
+			}
+			if _, err := build(checkedTokens{&fakeTokens{}, issuer.AssuranceProduction}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

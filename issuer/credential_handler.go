@@ -71,7 +71,8 @@ type CredentialHandlerConfig struct {
 	// Wallet's DPoP proofs name (htu).
 	URL *url.URL
 
-	// Tokens checks each request's access token. REQUIRED.
+	// Tokens checks each request's access token. Required. Under AssuranceProduction
+	// it must implement ConfigurationCheck and accept the issuer's assurance.
 	Tokens AccessTokenVerifier
 
 	// Prepare decides what to issue for grant: it sets req's
@@ -153,10 +154,10 @@ func (iss *Issuer) CredentialHandler(cfg CredentialHandlerConfig) (http.Handler,
 	if cfg.URL, err = endpointURL("credential handler", cfg.URL, iss.cfg.Endpoints.Credential); err != nil {
 		return nil, err
 	}
-	switch {
-	case cfg.Tokens == nil:
-		return nil, fmt.Errorf("issuer: credential handler: Tokens is required")
-	case cfg.Prepare == nil:
+	if err := checkEndpointTokens("credential handler", cfg.Tokens, iss.cfg.Assurance); err != nil {
+		return nil, err
+	}
+	if cfg.Prepare == nil {
 		return nil, fmt.Errorf("issuer: credential handler: Prepare is required")
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -270,7 +271,8 @@ type ProtectedEndpointConfig struct {
 	// URL a Wallet's DPoP proofs name (htu).
 	URL *url.URL
 
-	// Tokens checks each request's access token. REQUIRED.
+	// Tokens checks each request's access token. Required. Under AssuranceProduction
+	// it must implement ConfigurationCheck and accept the issuer's assurance.
 	Tokens AccessTokenVerifier
 
 	// OnError, if set, receives the request and the cause once, after
@@ -288,13 +290,28 @@ func (cfg *ProtectedEndpointConfig) writeError(w http.ResponseWriter, r *http.Re
 }
 
 // validate checks cfg for handler, defaulting its URL to published.
-func (cfg *ProtectedEndpointConfig) validate(handler string, published fapi.URL) error {
+func (cfg *ProtectedEndpointConfig) validate(handler string, published fapi.URL, assurance AssuranceLevel) error {
 	var err error
 	if cfg.URL, err = endpointURL(handler, cfg.URL, published); err != nil {
 		return err
 	}
-	if cfg.Tokens == nil {
+	return checkEndpointTokens(handler, cfg.Tokens, assurance)
+}
+
+// checkEndpointTokens applies the issuer's assurance to every protected handler.
+func checkEndpointTokens(handler string, tokens AccessTokenVerifier, assurance AssuranceLevel) error {
+	if tokens == nil || isNilPointer(tokens) {
 		return fmt.Errorf("issuer: %s: Tokens is required", handler)
+	}
+	checked, ok := tokens.(ConfigurationCheck)
+	if !ok {
+		if assurance == AssuranceProduction {
+			return fmt.Errorf("issuer: %s: Tokens must implement ConfigurationCheck under AssuranceProduction", handler)
+		}
+		return nil
+	}
+	if err := checked.CheckConfiguration(assurance); err != nil {
+		return fmt.Errorf("issuer: %s: Tokens: %w", handler, err)
 	}
 	return nil
 }
@@ -356,7 +373,7 @@ type DeferredCredentialHandlerConfig struct {
 // encrypted when the Wallet asked for that, and with Cache-Control:
 // no-store. Errors are Credential Error Responses (WriteError).
 func (iss *Issuer) DeferredCredentialHandler(cfg DeferredCredentialHandlerConfig) (http.Handler, error) {
-	if err := cfg.validate("deferred credential handler", iss.cfg.Endpoints.DeferredCredential); err != nil {
+	if err := cfg.validate("deferred credential handler", iss.cfg.Endpoints.DeferredCredential, iss.cfg.Assurance); err != nil {
 		return nil, err
 	}
 	var resolving sync.Map // transaction_ids whose Resolve is running
@@ -415,7 +432,7 @@ func (iss *Issuer) writeDeferredResult(w http.ResponseWriter, r *http.Request, g
 // Dependencies.NotificationHandler. It answers 204 No Content (§11.2);
 // errors are Notification Error Responses (WriteError).
 func (iss *Issuer) NotificationEndpointHandler(cfg ProtectedEndpointConfig) (http.Handler, error) {
-	if err := cfg.validate("notification endpoint handler", iss.cfg.Endpoints.Notification); err != nil {
+	if err := cfg.validate("notification endpoint handler", iss.cfg.Endpoints.Notification, iss.cfg.Assurance); err != nil {
 		return nil, err
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

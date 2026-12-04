@@ -423,7 +423,7 @@ func checkPurpose(ctx context.Context, ks keyStore, w *wallet.Wallet, purpose wa
 		_ = ks.DeleteKey(ctx, key.ID())
 		return newError(CodePlatform, fmt.Errorf("%s key: %w", purpose, err))
 	}
-	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: key}})
+	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(key)}})
 	if err != nil {
 		_ = ks.DeleteKey(ctx, key.ID())
 		return newError(CodeInternal, fmt.Errorf("%s key: key manager: %w", purpose, err))

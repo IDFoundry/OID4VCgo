@@ -745,8 +745,8 @@ func (s *Issuance) oauthClient(issuer fapi.URL, endpoints client.Endpoints, asUR
 		custody = append(custody, keys.DeclareCustody(c.KeyCustody()))
 	}
 	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
-		{Purpose: keys.ClientAttestationPoPSigning, Algorithm: fapi.ES256, Signer: s.instanceKey},
-		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: s.dpopKey},
+		{Purpose: keys.ClientAttestationPoPSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(s.instanceKey)},
+		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(s.dpopKey)},
 	}, custody...)
 	if err != nil {
 		return nil, fmt.Errorf("walletflow: key manager: %w", err)

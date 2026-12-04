@@ -42,6 +42,10 @@ const RecommendedClientAttestationAlgorithm = fapi.ES256
 //     above 5 minutes, since without a challenge a PoP's iat is its
 //     only freshness.
 //
+// For a production Credential Issuer, also set the Authorization Server to
+// server.AssuranceProduction and select its server.Deployment topology. Build
+// the credential endpoints' access-token verifier at resource.AssuranceProduction.
+//
 // The caller sets the rest: Issuer, Endpoints and Assurance, under
 // server.AssuranceProduction Deployment (single instance or
 // horizontally scaled, which server.New then requires), and
