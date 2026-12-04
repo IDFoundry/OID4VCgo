@@ -238,8 +238,8 @@ const (
 
 // CredentialStatus is a credential's revocation status, as the wallet
 // last found it (Wallet.CheckStatus): Value is StatusValid,
-// StatusInvalid (revoked), StatusSuspended, another status the list
-// defines as "0x" and its value, or StatusUnknown; empty when never
+// StatusInvalid (revoked or issuer untrusted), StatusSuspended, another
+// status the list defines as "0x" and its value, or StatusUnknown; empty when never
 // checked. Reason says why, for an app to tell the holder: one of the
 // Reason constants, such as ReasonStatusList or
 // ReasonIssuerCertificateRevoked; "" for StatusValid, and for a status
@@ -276,7 +276,9 @@ type CredentialStatus struct {
 //
 // Second, the issuer's status list for the credential is fetched,
 // checked to be signed by a certificate chaining to those roots, and
-// read. The Wallet keeps the lists it
+// read. If a list cannot be checked and the issuer check conclusively
+// refused every live copy, the wallet records that issuer decision.
+// Otherwise a list error is returned. The Wallet keeps the lists it
 // fetched (Dependencies.StatusCache), for no longer than each list's
 // ttl and exp allow and statuslist.DefaultCacheMaxAge at most (unless
 // that Cache says otherwise), so a status changed at its issuer may be
@@ -336,10 +338,11 @@ func (w *Wallet) CheckStatus(ctx context.Context, id string) (StoredCredential, 
 		return c, nil
 	}
 	value, reason, revoked, err := w.listStatus(ctx, c, now, live, identified, listed)
-	if err != nil {
+	issuerStatus := issuers.issuerStatus(c, now, revoked)
+	if err != nil && (!issuerReason(issuerStatus) || ctx.Err() != nil) {
 		return StoredCredential{}, fmt.Errorf("walletflow: credential %q's status: %w", id, err)
 	}
-	value, reason = combineStatus(value, reason, issuers.issuerStatus(c, now, revoked))
+	value, reason = combineStatus(value, reason, issuerStatus)
 	// Recorded on the credential as it is now: a presentation or a
 	// refresh may have changed it meanwhile. A refreshed one has other
 	// copies, which this didn't check, and a check meanwhile may have
@@ -406,20 +409,20 @@ func (w *Wallet) listStatus(ctx context.Context, c StoredCredential, now time.Ti
 }
 
 // combineStatus is a credential's status from its lists' (value,
-// reason) and issuerReason, its issuer certificate check's
+// reason) and issuerStatus, its issuer certificate check's
 // (issuerChecks.issuerStatus): revoked on a list first, final; then
 // its issuer refused; then suspended or another status a list gives;
 // then unknown for want of a current CRL, then for an unrecognized
 // status mechanism; else valid.
-func combineStatus(value, reason, issuerReason string) (string, string) {
+func combineStatus(value, reason, issuerStatus string) (string, string) {
 	switch {
 	case value == StatusInvalid:
 		return value, reason
-	case issuerReason == ReasonIssuerCertificateRevoked || issuerReason == ReasonIssuerUntrusted:
-		return StatusInvalid, issuerReason
+	case issuerReason(issuerStatus):
+		return StatusInvalid, issuerStatus
 	case value != StatusValid && value != StatusUnknown:
 		return value, reason
-	case issuerReason == ReasonNoCurrentCRL || reason == ReasonNoCurrentCRL:
+	case issuerStatus == ReasonNoCurrentCRL || reason == ReasonNoCurrentCRL:
 		return StatusUnknown, ReasonNoCurrentCRL
 	}
 	return value, reason
