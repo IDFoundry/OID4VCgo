@@ -580,6 +580,13 @@ go everyFewMinutes(func() { db.Sweep(ctx, time.Now()) }) // on every instance
   (`MaxMdocDCAPIResponseBytes` for an org-iso-mdoc answer). A refusal
   that repeats the request's `LastError` isn't written again, but a
   different one is, and every one reaches `OnRefused`.
+- [ ] **Monitor verifier failures.** Set `verifier.TransactionsConfig.OnError`
+  to alert on transaction-store and Request Object signing failures. A store
+  error can also prevent the verifier from looking up a wallet error response
+  or saving a refusal reason. Those operations keep their usual wallet reply.
+  Use `OnRefused` to observe the refused answer itself. Correlate diagnostics
+  through the operation context and omit credentials, tokens and request
+  contents from logs.
 - [ ] **Issuer key resolvers that verify chains:** `IssuerKeys` an
   `X5CIssuerKeyResolver` and `MdocIssuerKeys` an
   `X5ChainIssuerKeyResolver`, or resolvers of your own that wrap them

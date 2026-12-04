@@ -2,17 +2,16 @@ package verifier_test
 
 import (
 	"context"
-	"crypto/x509"
+	"crypto"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/storage"
 	"github.com/idfoundry/oid4vcgo/verifier"
 )
 
@@ -30,43 +29,189 @@ func TestTransactions_BeginChecksVerify(t *testing.T) {
 	}
 }
 
-// failingStore fails to look a request up, as a store that's down
-// would.
 type failingStore struct {
 	verifier.TransactionStore
-	down bool
+	readErr, updateErr error
 }
 
-func (s *failingStore) IDByKeyID(ctx context.Context, kid string) (string, error) {
-	if s.down {
-		return "", errors.New("connection refused")
+func (s failingStore) Get(ctx context.Context, id string) (verifier.Transaction, error) {
+	if s.readErr != nil {
+		return verifier.Transaction{}, s.readErr
+	}
+	return s.TransactionStore.Get(ctx, id)
+}
+
+func (s failingStore) IDByKeyID(ctx context.Context, kid string) (string, error) {
+	if s.readErr != nil {
+		return "", s.readErr
 	}
 	return s.TransactionStore.IDByKeyID(ctx, kid)
 }
 
-// The Verifier's own failure is a 500, not a 400 telling the Wallet its
-// answer was refused.
+func (s failingStore) Update(ctx context.Context, id string, fn func(*verifier.Transaction) error) error {
+	if s.updateErr != nil {
+		return s.updateErr
+	}
+	return s.TransactionStore.Update(ctx, id, fn)
+}
+
+type failingRequestSigner struct {
+	crypto.Signer
+	err error
+}
+
+func (s failingRequestSigner) Sign(io.Reader, []byte, crypto.SignerOpts) ([]byte, error) {
+	return nil, s.err
+}
+
 func TestTransactions_StoreFaultIs500(t *testing.T) {
 	f := newTxFixture(t, nil)
-	store := &failingStore{TransactionStore: storage.NewVerifierTransactionStore()}
-	txs, err := verifier.NewTransactions(f.v, store, verifier.TransactionsConfig{
-		RequestURIBase: txBase,
-		Verify:         verifier.VerifyResponseRequest{IssuerKeys: verifier.X5CIssuerKeyResolver{Roots: x509.NewCertPool(), Revocation: certrevocation.NoCheck{}}, MaxKeyBindingAge: time.Hour},
+	begun := f.begin(testBinding, false)
+	answer := url.Values{"response": {f.answer(begun, nil)}}
+	requestURI := txBase + "/" + begun.ID
+	storeErr, signerErr := errors.New("store unavailable"), errors.New("signer unavailable")
+	deps := f.vdeps
+	deps.Signer = failingRequestSigner{deps.Signer, signerErr}
+	v, err := verifier.New(f.vcfg, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, method, target string
+		form                 url.Values
+		handler              func(*verifier.Transactions) http.Handler
+		read, update, want   error
+	}{
+		{"request object lookup", http.MethodGet, requestURI, nil, (*verifier.Transactions).RequestObjectHandler, storeErr, nil, storeErr},
+		{"request object signing", http.MethodPost, requestURI, nil, (*verifier.Transactions).RequestObjectHandler, nil, nil, signerErr},
+		{"response lookup", http.MethodPost, "/response", answer, (*verifier.Transactions).ResponseHandler, storeErr, nil, storeErr},
+		{"response completion", http.MethodPost, "/response", answer, (*verifier.Transactions).ResponseHandler, nil, storeErr, storeErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const body = "{\"error\":\"server_error\"}\n"
+			r := httptest.NewRequestWithContext(t.Context(), tc.method, tc.target, strings.NewReader(tc.form.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			w := httptest.NewRecorder()
+			calls := 0
+			txs, err := verifier.NewTransactions(v, failingStore{f.store, tc.read, tc.update}, verifier.TransactionsConfig{
+				RequestURIBase: txBase, RequestURIMethodPost: true, Verify: f.verify,
+				OnError: func(ctx context.Context, err error) {
+					calls++
+					if ctx != r.Context() || !errors.Is(err, tc.want) {
+						t.Errorf("callback context or error differed from the request: %v", err)
+					}
+					if w.Code != http.StatusInternalServerError || w.Body.String() != body {
+						t.Errorf("response at callback = %d %q", w.Code, w.Body)
+					}
+				},
+				OnRefused: func(context.Context, string, error) { t.Error("server error reported as a refused answer") },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.handler(txs).ServeHTTP(w, r)
+			if calls != 1 {
+				t.Errorf("OnError called %d times, want 1", calls)
+			}
+			if w.Header().Get("Content-Type") != "application/json" || w.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("response headers = %v", w.Header())
+			}
+		})
+	}
+}
+
+func TestTransactions_RefusalDiagnostics(t *testing.T) {
+	f := newTxFixture(t, nil)
+	begun := f.begin(testBinding, false)
+	presentation := url.Values{"response": {f.answer(begun, nil)}}
+	declined := url.Values{"error": {"access_denied"}, "state": {f.stateOf(begun)}}
+	storeErr := errors.New("store unavailable")
+	refusal := errors.New("application declined")
+	const invalid = "{\"error\":\"invalid_request\",\"error_description\":\"the response was not accepted\"}\n"
+	for _, tc := range []struct {
+		name             string
+		form             url.Values
+		read, update     error
+		status           int
+		body             string
+		faults, refusals int
+	}{
+		{"refused presentation write", presentation, nil, storeErr, 400, invalid, 1, 1},
+		{"wallet error write", declined, nil, storeErr, 200, "{}\n", 1, 1},
+		{"wallet error lookup", declined, storeErr, nil, 200, "{}\n", 1, 0},
+		{"unknown transaction", declined, fmt.Errorf("lookup: %w", verifier.ErrTransactionUnknown), nil, 200, "{}\n", 0, 0},
+		{"concurrent completion", declined, nil, fmt.Errorf("update: %w", verifier.ErrTransactionAnswered), 200, "{}\n", 0, 1},
+		{"ordinary wallet refusal", declined, nil, nil, 200, "{}\n", 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			faults, refusals := 0, 0
+			txs, err := verifier.NewTransactions(f.v, failingStore{f.store, tc.read, tc.update}, verifier.TransactionsConfig{
+				RequestURIBase: txBase, Verify: f.verify,
+				Accept: func(context.Context, string, verifier.VerifyResponseResult) error { return refusal },
+				OnError: func(ctx context.Context, err error) {
+					faults++
+					if ctx != t.Context() || !errors.Is(err, storeErr) {
+						t.Errorf("unexpected store diagnostic %v", err)
+					}
+				},
+				OnRefused: func(_ context.Context, id string, err error) {
+					refusals++
+					if id != begun.ID {
+						t.Errorf("refusal ID = %q, want %q", id, begun.ID)
+					}
+					if tc.form.Has("response") {
+						if !errors.Is(err, refusal) {
+							t.Errorf("presentation refusal = %v, want application decline", err)
+						}
+						return
+					}
+					var walletErr *verifier.ResponseError
+					if !errors.As(err, &walletErr) || walletErr.Code != "access_denied" {
+						t.Errorf("wallet refusal = %v, want access_denied", err)
+					}
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/response", strings.NewReader(tc.form.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			w := httptest.NewRecorder()
+			txs.ResponseHandler().ServeHTTP(w, r)
+			if w.Code != tc.status || w.Body.String() != tc.body || w.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("response = %d %v %q", w.Code, w.Header(), w.Body)
+			}
+			if faults != tc.faults || refusals != tc.refusals {
+				t.Errorf("OnError/OnRefused calls = %d/%d, want %d/%d", faults, refusals, tc.faults, tc.refusals)
+			}
+		})
+	}
+}
+
+func TestTransactions_DCAPIRefusalWriteError(t *testing.T) {
+	f := newTxFixture(t, nil)
+	begun := f.beginDCAPI(testBinding)
+	storeErr := errors.New("store unavailable")
+	refusal := errors.New("application declined")
+	var diagnostics []error
+	txs, err := verifier.NewTransactions(f.v, failingStore{TransactionStore: f.store, updateErr: storeErr}, verifier.TransactionsConfig{
+		RequestURIBase: txBase, Verify: f.verify,
+		Accept: func(context.Context, string, verifier.VerifyResponseResult) error { return refusal },
+		OnError: func(ctx context.Context, err error) {
+			if ctx != t.Context() {
+				t.Error("callback received a different operation context")
+			}
+			diagnostics = append(diagnostics, err)
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.txs = txs
-	jwe := f.answer(f.begin("browser-binding-A", false), nil)
-	resp := httptest.NewServer(txs.ResponseHandler())
-	defer resp.Close()
-	store.down = true
-	r, err := http.PostForm(resp.URL, url.Values{"response": {jwe}})
-	if err != nil {
-		t.Fatal(err)
+	_, err = txs.HandleDCAPIResponse(t.Context(), begun.ID, testBinding, f.dcapiAnswer(begun, dcapiOrigin))
+	if !errors.Is(err, refusal) {
+		t.Errorf("HandleDCAPIResponse = %v, want application decline", err)
 	}
-	_ = r.Body.Close()
-	if r.StatusCode != http.StatusInternalServerError {
-		t.Errorf("store down: %d, want 500", r.StatusCode)
+	if len(diagnostics) != 1 || !errors.Is(diagnostics[0], storeErr) {
+		t.Errorf("OnError received %v, want one store error", diagnostics)
 	}
 }

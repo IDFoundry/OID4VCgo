@@ -97,7 +97,7 @@ func (t *Transactions) requestObjectFor(w http.ResponseWriter, r *http.Request, 
 		writeRequestURIPostError(w, http.StatusBadRequest, metadataErr.Reason)
 		return "", false
 	case errors.As(err, new(*serverFault)):
-		writeServerError(w)
+		t.writeServerError(w, r, err)
 		return "", false
 	case err != nil:
 		http.NotFound(w, r)
@@ -207,7 +207,7 @@ func (t *Transactions) ResponseHandler() http.Handler {
 			// A same-device request's Answered carries its redirect_uri.
 		case errors.As(err, new(*serverFault)):
 			// The Verifier's own failure, not the answer's.
-			writeServerError(w)
+			t.writeServerError(w, r, err)
 			return
 		case err != nil:
 			// The same reply whether the request is unknown, answered,
@@ -230,11 +230,14 @@ func (t *Transactions) ResponseHandler() http.Handler {
 
 // writeServerError answers a request the Verifier failed on itself,
 // such as its TransactionStore: a 500 server_error.
-func writeServerError(w http.ResponseWriter) {
+func (t *Transactions) writeServerError(w http.ResponseWriter, r *http.Request, err error) {
 	w.Header().Set(headerContentType, mediaTypeJSON)
 	w.Header().Set(headerCacheControl, cacheNoStore)
 	w.WriteHeader(http.StatusInternalServerError)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": "server_error"})
+	if t.cfg.OnError != nil {
+		t.cfg.OnError(r.Context(), err)
+	}
 }
 
 func writeResponseJSON(w http.ResponseWriter, body map[string]string) {

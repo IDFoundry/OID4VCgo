@@ -341,6 +341,17 @@ type TransactionsConfig struct {
 	// render it as markup.
 	OnRefused func(ctx context.Context, id string, err error)
 
+	// OnError receives operational errors that Transactions cannot return
+	// to the caller. RequestObjectHandler and ResponseHandler call it once
+	// after writing a server_error response. It also receives store failures
+	// during a best-effort lookup of a wallet error response or a write of
+	// LastError, including writes by the Digital Credentials API methods.
+	// The wallet still receives the usual acknowledgement or refusal.
+	//
+	// The callback is optional and synchronous. The context is the caller's
+	// operation context. Treat error details as private operator data.
+	OnError func(ctx context.Context, err error)
+
 	// RedirectURI is where a same-device answer sends the browser back
 	// to, with response_code added to its query (OpenID4VP §8.2).
 	// REQUIRED for Begin with sameDevice.
@@ -1194,9 +1205,6 @@ type acceptError struct{ err error }
 func (e *acceptError) Error() string { return e.err.Error() }
 func (e *acceptError) Unwrap() error { return e.err }
 
-// recordFailure notes why an answer was refused, if the request is
-// still pending. Best effort: a store error here doesn't change the
-// answer's own error.
 // stateSeparator separates a request's ID from the secret in its state.
 const stateSeparator = "."
 
@@ -1217,7 +1225,11 @@ func (t *Transactions) HandleUnencryptedError(ctx context.Context, code, state s
 		return Answered{}
 	}
 	tx, err := t.get(ctx, id)
-	if err != nil || tx.Origin != "" || subtle.ConstantTimeCompare([]byte(state), []byte(tx.State)) != 1 {
+	if err != nil {
+		t.reportStoreError(ctx, "look up wallet error response", err)
+		return Answered{}
+	}
+	if tx.Origin != "" || subtle.ConstantTimeCompare([]byte(state), []byte(tx.State)) != 1 {
 		return Answered{}
 	}
 	walletErr := &ResponseError{Code: errorCodeOf(code)}
@@ -1230,12 +1242,14 @@ func (t *Transactions) HandleUnencryptedError(ctx context.Context, code, state s
 	return Answered{ID: id, RedirectURI: withQuery(t.cfg.RedirectURI, "error", walletErr.Code)}
 }
 
+// recordFailure notes why a pending answer was refused. The write is best
+// effort so a store failure is reported separately from the original refusal.
 func (t *Transactions) recordFailure(ctx context.Context, id string, cause error) {
 	if t.cfg.OnRefused != nil {
 		t.cfg.OnRefused(ctx, id, cause)
 	}
 	text := failureText(cause)
-	_ = t.update(ctx, id, func(cur *Transaction) error {
+	err := t.update(ctx, id, func(cur *Transaction) error {
 		if cur.Status != TransactionPending {
 			return ErrTransactionAnswered
 		}
@@ -1248,6 +1262,15 @@ func (t *Transactions) recordFailure(ctx context.Context, id string, cause error
 		cur.LastError = text
 		return nil
 	})
+	if err != nil && !errors.Is(err, errFailureRecorded) {
+		t.reportStoreError(ctx, "record refusal", err)
+	}
+}
+
+func (t *Transactions) reportStoreError(ctx context.Context, operation string, err error) {
+	if t.cfg.OnError != nil && !isTransactionOutcome(err) {
+		t.cfg.OnError(ctx, fmt.Errorf("verifier: transactions: %s: %w", operation, err))
+	}
 }
 
 // errFailureRecorded aborts recordFailure's update when LastError
@@ -1570,16 +1593,19 @@ func (e *serverFault) Unwrap() error { return e.err }
 // storeFault is err, a TransactionStore's, as a serverFault unless it's
 // one of the outcomes the store reports about the request itself.
 func storeFault(err error) error {
-	for _, known := range []error{ErrTransactionUnknown, ErrTransactionExpired, ErrTransactionAnswered, ErrTransactionClosed} {
-		if errors.Is(err, known) {
-			return err
-		}
-	}
-	var fault *serverFault
-	if errors.As(err, &fault) {
+	if isTransactionOutcome(err) || errors.As(err, new(*serverFault)) {
 		return err
 	}
 	return &serverFault{err}
+}
+
+func isTransactionOutcome(err error) bool {
+	for _, known := range []error{ErrTransactionUnknown, ErrTransactionExpired, ErrTransactionAnswered, ErrTransactionClosed} {
+		if errors.Is(err, known) {
+			return true
+		}
+	}
+	return false
 }
 
 // definedErrorCodes are the error codes an Authorization Error Response
