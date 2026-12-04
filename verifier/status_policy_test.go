@@ -4,11 +4,15 @@ import (
 	"context"
 	"crypto/x509"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/idfoundry/oid4vcgo/certrevocation"
+	"github.com/idfoundry/oid4vcgo/internal/teststatuslist"
 	"github.com/idfoundry/oid4vcgo/statuslist"
 	"github.com/idfoundry/oid4vcgo/verifier"
 )
@@ -108,6 +112,75 @@ func TestTransactions_StatusRunsBeforeAccept(t *testing.T) {
 	view, err := f.txs.Lookup(ctx, begun.ID, "browser-binding-A")
 	if err != nil || view.Status != verifier.TransactionPending || !strings.Contains(view.LastError, "status reference") {
 		t.Errorf("after the refusal: %+v, %v; want still pending, with Status's reason", view, err)
+	}
+}
+
+func TestTransactions_StatusRefusalReasons(t *testing.T) {
+	list := teststatuslist.ServeJWT(t)
+	signer := teststatuslist.NewSigner(t)
+	roots := x509.NewCertPool()
+	roots.AddCert(signer.CA)
+	var refused error
+	var refusedID string
+	f := newTxFixtureWithStatus(t, list.Claim(0), func(c *verifier.TransactionsConfig) {
+		c.Status = &verifier.StatusPolicy{
+			Checker: statuslist.Checker{Roots: roots, Fetcher: list.Fetcher}, StatusIssuers: verifier.AnyStatusListSigner,
+		}
+		c.OnRefused = func(_ context.Context, id string, err error) { refusedID, refused = id, err }
+	})
+	const binding = "browser-binding-A"
+	begun := f.begin(binding, false)
+	form := url.Values{"response": {f.answer(begun, nil)}}.Encode()
+	post := func() *httptest.ResponseRecorder {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/response", strings.NewReader(form))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		f.txs.ResponseHandler().ServeHTTP(w, r)
+		return w
+	}
+	// The unpublished list answers 503. Then the same issuer publishes
+	// each signed decision for the same credential and transaction.
+	for _, tc := range []struct {
+		value  statuslist.StatusType
+		reason verifier.Reason
+	}{
+		{0, verifier.ReasonStatusUnavailable},
+		{statuslist.StatusInvalid, verifier.ReasonRevoked},
+		{statuslist.StatusSuspended, verifier.ReasonSuspended},
+		{3, verifier.ReasonStatusNotValid},
+	} {
+		if tc.reason != verifier.ReasonStatusUnavailable {
+			list.Publish(t, signer.Key, signer.Chain, uint8(tc.value))
+		}
+		refusedID, refused = "", nil
+		w := post()
+		const body = `{"error":"invalid_request","error_description":"the response was not accepted"}` + "\n"
+		if w.Code != http.StatusBadRequest || w.Body.String() != body || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Type") != "application/json" {
+			t.Fatalf("%s: response = %d %v %q", tc.reason, w.Code, w.Header(), w.Body)
+		}
+		var verr *verifier.Error
+		if refusedID != begun.ID || !errors.As(refused, &verr) || verr.Reason() != tc.reason {
+			t.Fatalf("%s: OnRefused(%q, %v)", tc.reason, refusedID, refused)
+		}
+		var entry *statuslist.NotValidError
+		if tc.reason == verifier.ReasonStatusUnavailable {
+			if errors.As(refused, &entry) || !strings.Contains(refused.Error(), "503") {
+				t.Errorf("list outage: %v, want the HTTP failure", refused)
+			}
+		} else if !errors.As(refused, &entry) || entry.Status != tc.value {
+			t.Errorf("%s: %v, want NotValidError with status %d", tc.reason, refused, tc.value)
+		}
+		view, err := f.txs.Lookup(t.Context(), begun.ID, binding)
+		if err != nil || view.Status != verifier.TransactionPending || view.LastError == "" {
+			t.Fatalf("%s: status = %v, LastError = %q, err = %v", tc.reason, view.Status, view.LastError, err)
+		}
+	}
+	list.Publish(t, signer.Key, signer.Chain, uint8(statuslist.StatusValid))
+	refused = nil
+	w := post()
+	view, err := f.txs.Lookup(t.Context(), begun.ID, binding)
+	if w.Code != http.StatusOK || err != nil || view.Status != verifier.TransactionDone || refused != nil {
+		t.Errorf("valid: HTTP %d, status %v, err %v, refusal %v", w.Code, view.Status, err, refused)
 	}
 }
 

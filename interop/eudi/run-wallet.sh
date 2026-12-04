@@ -254,16 +254,10 @@ tx_present() {  # $1 name, $2 verifier; then driver options
 # tx_refused runs a presentation the transactions verifier $2 must
 # refuse: the request's page, shown to the browser that began it, must
 # report the refusal with its verifier.Reason $3 (on a "reason: " line)
-# and an error containing $4. $3 "accept" is the status policy's
-# refusal, which the binary runs as TransactionsConfig.Accept (above):
-# an error of the Accept's own, with no verifier.Reason, so the page
-# must have no reason line. A refusal for another reason, or none,
-# fails the control.
+# and an error containing $4.
 tx_refused() {  # $1 name, $2 verifier, $3 reason, $4 why; then driver options
-  local name="$1" verifier="$2" reason="$3" want="$4" uri id reason_line
+  local name="$1" verifier="$2" reason="$3" want="$4" uri id
   shift 4
-  reason_line="<pre>reason: $reason</pre>"
-  [[ "$reason" != accept ]] || reason_line=""
   echo "== control: $name"
   uri="$(tx_begin "$verifier" "$name.cookies")"
   drive "$name" redirect --uri "$uri" "$@"
@@ -272,7 +266,7 @@ tx_refused() {  # $1 name, $2 verifier, $3 reason, $4 why; then driver options
   id="$(sed -E 's/.*[?&]request_uri=([^&]*).*/\1/; s/.*%2F//' <<< "$uri")"
   tx_page "$verifier" "/result/$id" "$name.cookies" "result-$name.html"
   if grep -q '<h1>Verification failed</h1>' "result-$name.html" && grep -qF -- "$want" "result-$name.html" \
-      && if [[ -n "$reason_line" ]]; then grep -qF "$reason_line" "result-$name.html"; else ! grep -q '<pre>reason: ' "result-$name.html"; fi; then
+      && grep -qF "<pre>reason: $reason</pre>" "result-$name.html"; then
     ok "the verifier refused it: $reason, $want"
   else bad "the verifier refused it, for $reason, $want ($(sed 's/<[^>]*>/ /g' "result-$name.html" | head -c 400))"; fi
 }
@@ -372,7 +366,7 @@ if [[ "$(grep 'request object fetched with ' verifier-transactions.log | tail -1
   ok "request_uri_method post to a wallet without post: it fetched the request with GET"
 else bad "request_uri_method post to a wallet without post: fetched with GET ($(grep 'request object fetched with ' verifier-transactions.log | tail -1))"; fi
 
-tx_refused revoked "$TX_VERIFIER" accept "$REVOKED" "${SDJWT[@]}" --variant revoked
+tx_refused revoked "$TX_VERIFIER" revoked "$REVOKED" "${SDJWT[@]}" --variant revoked
 tx_refused untrusted-issuer "$TX_VERIFIER" untrusted_issuer "$UNTRUSTED_ISSUER" "${SDJWT[@]}" --variant untrusted-issuer
 tx_refused kb-jwt-wrong-nonce "$TX_VERIFIER" holder_binding "$KB_JWT_FOR its nonce does not match the expected value" "${SDJWT[@]}" --variant wrong-nonce
 tx_refused kb-jwt-wrong-aud "$TX_VERIFIER" holder_binding "$KB_JWT_FOR its aud does not match the expected audience" "${SDJWT[@]}" --variant wrong-audience
@@ -472,7 +466,7 @@ verifier_refused result-mdoc-dcapi-wrong-origin.json "$DEVICE_SIGNATURE"
 
 echo "#### mdoc through verifier.Transactions, under production assurance"
 tx_present mdoc-transactions "$TX_MDOC_VERIFIER" "${MDOC[@]}"
-tx_refused mdoc-revoked "$TX_MDOC_VERIFIER" accept "$REVOKED" "${MDOC[@]}" --variant revoked
+tx_refused mdoc-revoked "$TX_MDOC_VERIFIER" revoked "$REVOKED" "${MDOC[@]}" --variant revoked
 tx_refused mdoc-untrusted-issuer "$TX_MDOC_VERIFIER" untrusted_issuer "$UNTRUSTED_ISSUER" "${MDOC[@]}" --variant untrusted-issuer
 tx_refused mdoc-transcript-wrong-nonce "$TX_MDOC_VERIFIER" holder_binding "$DEVICE_SIGNATURE" "${MDOC[@]}" --variant wrong-nonce
 tx_refused mdoc-transcript-wrong-client-id "$TX_MDOC_VERIFIER" holder_binding "$DEVICE_SIGNATURE" "${MDOC[@]}" --variant wrong-audience
