@@ -1,6 +1,7 @@
 package jwe
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -9,6 +10,36 @@ import (
 	"strings"
 	"testing"
 )
+
+// OpenID4VP 1.0 §8.3 supplies the ECDH-ES encrypted Authorization
+// Response and the recipient's private JWK.
+func TestDecryptOpenID4VPSection83(t *testing.T) {
+	d, err := base64.RawURLEncoding.DecodeString("Et-3ce0omz8_TuZ96Df9lp0GAaaDoUnDe6X-CRO7Aww")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const compact = "eyJhbGciOiJFQ0RILUVTIiwiZW5jIjoiQTEyOEdDTSIsImtpZCI6ImFjIiwiZXBrIjp7Imt" +
+		"0eSI6IkVDIiwieCI6Im5ubVZwbTNWM2piaGNhZlFhUkJrU1ZOSGx3Wkh3dC05ck9wSnVmeVlJdWsiLCJ5I" +
+		"joicjRmakRxd0p5czlxVU9QLV9iM21SNVNaRy0tQ3dPMm1pYzVWU05UWU45ZyIsImNydiI6IlAtMjU2In1" +
+		"9..uAYcHRUSSn2X0WPX.yVzlGSYG4qbg0bq18JcUiDRw56yVnbKR8E7S7YlEtzT00RqE3Pw5oTpUG3hdLN" +
+		"4taHZ9gC1kwak8JOnJgQ.1wR024_3-qtAlx1oFIUpQQ"
+	plain, err := Decrypt(key, compact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload bytes.Buffer
+	if err := json.Compact(&payload, plain); err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"vp_token":{"example_credential_id":["eyJhb...YMetA"]}}`
+	if payload.String() != want {
+		t.Errorf("authorization response = %s, want %s", &payload, want)
+	}
+}
 
 func testP256Key(t *testing.T) *ecdsa.PrivateKey {
 	t.Helper()
