@@ -40,6 +40,12 @@ jobs:
       - name: go build
         run: go build ./...
 
+      - name: AES-GCM wire formats and HKDF in FIPS-only mode
+        env:
+          GOFIPS140: v1.0.0
+          GODEBUG: fips140=only
+        run: go test -count=1 -run '^(TestAESGCMSealer_SealsAndBinds|TestEncryptDecryptRoundTrip|TestVectorRFC5869Case[123])$' ./sealing ./internal/jwe ./internal/hkdf
+
       - name: Issuer offer storage in FIPS-only mode
         env:
           GODEBUG: fips140=only

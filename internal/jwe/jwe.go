@@ -158,12 +158,9 @@ func Encrypt(recipientPub *ecdsa.PublicKey, enc Enc, payload []byte, opts Encryp
 	if err != nil {
 		return "", err
 	}
-	iv := make([]byte, gcmIVSize)
-	if _, err := io.ReadFull(rand.Reader, iv); err != nil {
-		return "", fmt.Errorf("jwe: generate iv: %w", err)
-	}
-	sealed := gcm.Seal(nil, iv, plaintext, []byte(encHeader))
-	ciphertext, tag := sealed[:len(sealed)-gcmTagSize], sealed[len(sealed)-gcmTagSize:]
+	sealed := gcm.Seal(nil, nil, plaintext, []byte(encHeader))
+	iv := sealed[:gcmIVSize]
+	ciphertext, tag := sealed[gcmIVSize:len(sealed)-gcmTagSize], sealed[len(sealed)-gcmTagSize:]
 
 	return strings.Join([]string{
 		encHeader,
@@ -261,10 +258,11 @@ func DecryptLimits(priv *ecdsa.PrivateKey, compact string, maxBytes, maxInflated
 	if err != nil {
 		return nil, err
 	}
-	sealed := make([]byte, 0, len(ciphertext)+len(tag))
+	sealed := make([]byte, 0, len(iv)+len(ciphertext)+len(tag))
+	sealed = append(sealed, iv...)
 	sealed = append(sealed, ciphertext...)
 	sealed = append(sealed, tag...)
-	plaintext, err := gcm.Open(nil, iv, sealed, []byte(encHeader))
+	plaintext, err := gcm.Open(nil, nil, sealed, []byte(encHeader))
 	if err != nil {
 		return nil, fmt.Errorf("jwe: decrypt: %w", err)
 	}
@@ -340,7 +338,7 @@ func newGCM(key []byte) (cipher.AEAD, error) {
 	if err != nil {
 		return nil, fmt.Errorf("jwe: new cipher: %w", err)
 	}
-	gcm, err := cipher.NewGCM(block)
+	gcm, err := cipher.NewGCMWithRandomNonce(block)
 	if err != nil {
 		return nil, fmt.Errorf("jwe: new gcm: %w", err)
 	}

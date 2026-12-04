@@ -83,9 +83,34 @@ func TestAESGCMSealer_SealsAndBinds(t *testing.T) {
 		t.Error("opened a value shorter than its nonce")
 	}
 
-	block, _ := aes.NewCipher(key)
-	aead, _ := cipher.NewGCM(block)
-	if got, err := aead.Open(nil, sealed[:12], sealed[12:], ad); err != nil || !bytes.Equal(got, plaintext) {
-		t.Errorf("crypto/cipher's GCM didn't open it: %q, %v", got, err)
+}
+
+// TestLegacyAESGCMWireFormat checks both directions with an external-IV AEAD.
+func TestLegacyAESGCMWireFormat(t *testing.T) {
+	key := randomKey(t)
+	s, err := sealing.AESGCMSealer(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := cipher.NewGCM(block)
+	if err != nil {
+		t.Skipf("external-IV GCM unavailable: %v", err)
+	}
+	plaintext, aad := []byte("record"), []byte("associated data")
+	sealed, err := s.Seal(plaintext, aad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := legacy.Open(nil, sealed[:12], sealed[12:], aad); err != nil || !bytes.Equal(got, plaintext) {
+		t.Fatalf("legacy Open = %q, %v", got, err)
+	}
+	nonce := make([]byte, legacy.NonceSize())
+	rand.Read(nonce)
+	if got, err := s.Open(legacy.Seal(nonce, nonce, plaintext, aad), aad); err != nil || !bytes.Equal(got, plaintext) {
+		t.Fatalf("Open legacy record = %q, %v", got, err)
 	}
 }

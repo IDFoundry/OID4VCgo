@@ -13,6 +13,20 @@ stores handed to every role, run by `go test`) and walletprovider's
 process and isn't a deployment template: its README's "One process
 each, not a deployment template" says what it does differently.
 
+## FIPS builds
+
+The built-in record sealer and JWE content encryption use AES-GCM with a
+module-generated 96-bit nonce. Existing sealed records and compact JWEs keep
+the same format. mdoc key derivation uses the standard library HKDF.
+
+The ECDH-ES Concat KDF runs outside the validated module. ISO 18013-5
+proximity sessions require a counter-based IV and Go refuses that AES-GCM
+mode with `GODEBUG=fips140=only`. Deployments requiring validated services
+throughout must exclude those paths. With Go 1.26.11 and the v1.0.0
+module the Annex C HPKE implementation also uses external-IV AES-GCM.
+Check the module selected at build time when evaluating Annex C. [Go FIPS
+configuration](https://go.dev/doc/security/fips140)
+
 ## Every role: the database
 
 - [ ] **One `sqlstore.DB` per process** over one `*sql.DB`
