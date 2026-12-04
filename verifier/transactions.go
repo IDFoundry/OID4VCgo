@@ -338,7 +338,8 @@ type TransactionsConfig struct {
 	// ResponseHandler tells the sender nothing. The error's text may
 	// carry values the sender chose — anyone with the request's QR code
 	// or link can send an answer — so log it as data, quoted, and never
-	// render it as markup.
+	// render it as markup. For a built-in status list refusal, use
+	// errors.As to inspect *Error and its Reason (see StatusPolicy.Check).
 	OnRefused func(ctx context.Context, id string, err error)
 
 	// OnError receives operational errors that Transactions cannot return

@@ -70,7 +70,7 @@ func TestRequireValid_CallerSignerOptionsDontReplaceTheBinding(t *testing.T) {
 		for name, set := range pins(foreignSigner, "https://issuer-b.example") {
 			checker := statuslist.Checker{Fetcher: statuslist.Fetcher{HTTP: srv.Client(), AllowLoopback: true}, Roots: roots}
 			set(&checker.Options)
-			if err := requireValid(ctx, checker, nil, vc); err == nil || !strings.Contains(err.Error(), "§12.3.6.2") {
+			if _, err := requireValid(ctx, checker, nil, vc); err == nil || !strings.Contains(err.Error(), "§12.3.6.2") {
 				t.Errorf("%s: %v, want the list refused by the §12.3.6.2 binding", name, err)
 			}
 		}
@@ -112,7 +112,7 @@ func TestRequireValid_CallerSignerOptionsDontReplaceTheBinding(t *testing.T) {
 		for name, set := range pins(signerB, issuerB) {
 			checker := statuslist.Checker{Fetcher: statuslist.Fetcher{HTTP: srv.Client(), AllowLoopback: true}, Roots: roots}
 			set(&checker.Options)
-			if err := requireValid(ctx, checker, refuseAll, vc); !errors.Is(err, errNotStatusIssuer) {
+			if _, err := requireValid(ctx, checker, refuseAll, vc); !errors.Is(err, errNotStatusIssuer) {
 				t.Errorf("%s: %v, want issuer B's list refused by StatusIssuers", name, err)
 			}
 		}

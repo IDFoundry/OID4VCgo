@@ -106,7 +106,10 @@ type StatusPolicy struct {
 
 // Check checks the status of each of vcs, as the policy says: nil when
 // every one passes. A proximity reader, or any caller holding verified
-// credentials outside VerifyResponse, checks them with it too.
+// credentials outside VerifyResponse, checks them with it too. A checked
+// list can give ReasonRevoked, ReasonSuspended or ReasonStatusNotValid.
+// A list that cannot be read or verified gives ReasonStatusUnavailable.
+// Each is an *Error wrapping the list check's original error.
 func (p *StatusPolicy) Check(ctx context.Context, vcs ...VerifiedCredential) error {
 	if err := checkSignerUnbound(p.Checker.Options); err != nil {
 		return fmt.Errorf("verifier: credential status: %w", err)
@@ -117,7 +120,11 @@ func (p *StatusPolicy) Check(ctx context.Context, vcs ...VerifiedCredential) err
 		}
 	}
 	for _, vc := range vcs {
-		if err := requireValid(ctx, p.Checker, p.StatusIssuers, vc); err != nil {
+		reason, err := requireValid(ctx, p.Checker, p.StatusIssuers, vc)
+		if reason != "" {
+			return newError(reason, "credential status", err)
+		}
+		if err != nil {
 			return fmt.Errorf("verifier: credential status: %w", err)
 		}
 	}
