@@ -174,7 +174,7 @@ changes whether *every* bullet below is `(done)`.
   R||S conversion (the one piece of logic identical to `internal/jose`'s
   own ES256 handling, since JWS and COSE made the same encoding choice)
   lives in `internal/ecdsafixed`, shared by both rather than duplicated.
-- **`internal/hkdf`** (done) — HKDF (RFC 5869) using SHA-256, hand-rolled
+- **`internal/hkdf`** (done) — HKDF (RFC 5869) using the standard library crypto/hkdf with SHA-256
   and checked against the RFC's own three SHA-256 test vectors
   (Appendix A.1-A.3) — the one piece of key-agreement machinery
   `credential/mdoc`'s DeviceMac needs (deriving EMacKey from an ECDH

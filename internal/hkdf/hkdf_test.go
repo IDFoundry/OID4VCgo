@@ -22,20 +22,7 @@ func TestVectorRFC5869Case1(t *testing.T) {
 	ikm := mustHex(t, "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b")
 	salt := mustHex(t, "000102030405060708090a0b0c")
 	info := mustHex(t, "f0f1f2f3f4f5f6f7f8f9")
-	wantPRK := mustHex(t, "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5")
 	wantOKM := mustHex(t, "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865")
-
-	prk := Extract(salt, ikm)
-	if !bytes.Equal(prk, wantPRK) {
-		t.Errorf("PRK = %x, want %x", prk, wantPRK)
-	}
-	okm, err := Expand(prk, info, 42)
-	if err != nil {
-		t.Fatalf("Expand: %v", err)
-	}
-	if !bytes.Equal(okm, wantOKM) {
-		t.Errorf("OKM = %x, want %x", okm, wantOKM)
-	}
 
 	keyed, err := Key(salt, ikm, info, 42)
 	if err != nil {
@@ -62,7 +49,6 @@ func TestVectorRFC5869Case2(t *testing.T) {
 		"d0d1d2d3d4d5d6d7d8d9dadbdcdddedf"+
 		"e0e1e2e3e4e5e6e7e8e9eaebecedeeef"+
 		"f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff")
-	wantPRK := mustHex(t, "06a6b88c5853361a06104c9ceb35b45cef760014904671014a193f40c15fc244")
 	wantOKM := mustHex(t, "b11e398dc80327a1c8e7f78c596a4934"+
 		"4f012eda2d4efad8a050cc4c19afa97c"+
 		"59045a99cac7827271cb41c65e590e09"+
@@ -70,13 +56,9 @@ func TestVectorRFC5869Case2(t *testing.T) {
 		"cc30c58179ec3e87c14c01d5c1f3434f"+
 		"1d87")
 
-	prk := Extract(salt, ikm)
-	if !bytes.Equal(prk, wantPRK) {
-		t.Errorf("PRK = %x, want %x", prk, wantPRK)
-	}
-	okm, err := Expand(prk, info, 82)
+	okm, err := Key(salt, ikm, info, 82)
 	if err != nil {
-		t.Fatalf("Expand: %v", err)
+		t.Fatalf("Key: %v", err)
 	}
 	if !bytes.Equal(okm, wantOKM) {
 		t.Errorf("OKM = %x, want %x", okm, wantOKM)
@@ -85,33 +67,28 @@ func TestVectorRFC5869Case2(t *testing.T) {
 
 func TestVectorRFC5869Case3(t *testing.T) {
 	ikm := mustHex(t, "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b")
-	wantPRK := mustHex(t, "19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04")
 	wantOKM := mustHex(t, "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8")
 
-	prk := Extract(nil, ikm)
-	if !bytes.Equal(prk, wantPRK) {
-		t.Errorf("PRK = %x, want %x", prk, wantPRK)
-	}
-	okm, err := Expand(prk, nil, 42)
+	okm, err := Key(nil, ikm, nil, 42)
 	if err != nil {
-		t.Fatalf("Expand: %v", err)
+		t.Fatalf("Key: %v", err)
 	}
 	if !bytes.Equal(okm, wantOKM) {
 		t.Errorf("OKM = %x, want %x", okm, wantOKM)
 	}
 }
 
-func TestExpandRejectsNonPositiveLength(t *testing.T) {
-	if _, err := Expand([]byte("prk"), nil, 0); err == nil {
-		t.Errorf("Expand accepted a zero length")
+func TestKeyRejectsNonPositiveLength(t *testing.T) {
+	if _, err := Key(nil, []byte("input key material"), nil, 0); err == nil {
+		t.Errorf("Key accepted a zero length")
 	}
-	if _, err := Expand([]byte("prk"), nil, -1); err == nil {
-		t.Errorf("Expand accepted a negative length")
+	if _, err := Key(nil, []byte("input key material"), nil, -1); err == nil {
+		t.Errorf("Key accepted a negative length")
 	}
 }
 
-func TestExpandRejectsExcessiveLength(t *testing.T) {
-	if _, err := Expand([]byte("prk"), nil, maxLength+1); err == nil {
-		t.Errorf("Expand accepted a length beyond 255*HashLen")
+func TestKeyRejectsExcessiveLength(t *testing.T) {
+	if _, err := Key(nil, []byte("input key material"), nil, 255*32+1); err == nil {
+		t.Errorf("Key accepted a length beyond 255*HashLen")
 	}
 }

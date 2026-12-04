@@ -41,10 +41,10 @@ func encryptWithHeader(t *testing.T, recipientPub *ecdsa.PublicKey, payload []by
 	if err != nil {
 		t.Fatal(err)
 	}
-	iv := make([]byte, gcmIVSize)
-	sealed := gcm.Seal(nil, iv, payload, []byte(encHeader))
+	sealed := gcm.Seal(nil, nil, payload, []byte(encHeader))
+	iv := sealed[:gcmIVSize]
 	n := len(sealed) - gcmTagSize
-	return strings.Join([]string{encHeader, "", b64.EncodeToString(iv), b64.EncodeToString(sealed[:n]), b64.EncodeToString(sealed[n:])}, ".")
+	return strings.Join([]string{encHeader, "", b64.EncodeToString(iv), b64.EncodeToString(sealed[gcmIVSize:n]), b64.EncodeToString(sealed[n:])}, ".")
 }
 
 // A JWE whose header names an algorithm other than ECDH-ES, or none, is

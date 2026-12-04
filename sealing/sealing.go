@@ -10,7 +10,6 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"slices"
@@ -74,7 +73,7 @@ func AESGCMSealer(key []byte) (Sealer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sealing: AES-GCM sealer: %w", err)
 	}
-	aead, err := cipher.NewGCM(block)
+	aead, err := cipher.NewGCMWithRandomNonce(block)
 	if err != nil {
 		return nil, fmt.Errorf("sealing: AES-GCM sealer: %w", err)
 	}
@@ -84,17 +83,9 @@ func AESGCMSealer(key []byte) (Sealer, error) {
 type gcmSealer struct{ aead cipher.AEAD }
 
 func (s gcmSealer) Seal(plaintext, additionalData []byte) ([]byte, error) {
-	nonce := make([]byte, s.aead.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, err
-	}
-	return s.aead.Seal(nonce, nonce, plaintext, additionalData), nil
+	return s.aead.Seal(nil, nil, plaintext, additionalData), nil
 }
 
 func (s gcmSealer) Open(sealed, additionalData []byte) ([]byte, error) {
-	if len(sealed) < s.aead.NonceSize() {
-		return nil, errors.New("sealed data is too short")
-	}
-	nonce, ciphertext := sealed[:s.aead.NonceSize()], sealed[s.aead.NonceSize():]
-	return s.aead.Open(nil, nonce, ciphertext, additionalData)
+	return s.aead.Open(nil, nil, sealed, additionalData)
 }
