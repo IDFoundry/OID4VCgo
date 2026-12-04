@@ -272,6 +272,8 @@ Use each detail's `Type` to select its profile before reading its fields.
   CredentialOffers: db.CredentialOffers(), …}`, on a `DB` with a
   Sealer: under `AssuranceProduction` the stores holding holders' data
   (all but `Nonces`) must seal it (`sealing.Store`).
+- [ ] Set the Authorization Server to `server.AssuranceProduction` and select
+  its `server.Deployment` topology, including when using the HAIP preset.
 - [ ] Build the access-token verifier used by credential, deferred and
   notification handlers with `resource.AssuranceProduction`. For a custom
   verifier implement `issuer.ConfigurationCheck` and check its production

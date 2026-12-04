@@ -33,6 +33,45 @@ func (noTokens) ResolveAccessToken(context.Context, resource.ResolveAccessTokenR
 	return resource.ResolvedAccessToken{}, errors.New("unknown token")
 }
 
+type testProductionTokens struct{ *memstore.AccessTokenStore }
+
+func (testProductionTokens) Capabilities() storage.Capabilities {
+	return storage.Capabilities{Durable: true}
+}
+
+type testProductionReplay struct{ *memstore.ReplayStore }
+
+func (testProductionReplay) Capabilities() storage.Capabilities {
+	return storage.Capabilities{Durable: true, AtomicConsume: true}
+}
+
+func TestProductionResourceVerifierDeclaration(t *testing.T) {
+	urls := issuerURLs(t)
+	rv, err := resource.NewVerifier(resource.Config{
+		ResourceURLs: urls, Assurance: resource.AssuranceProduction, Deployment: resource.DeploymentSingleInstance, Limits: resource.RecommendedLimits(),
+	}, resource.Dependencies{
+		AccessTokens: resource.OpaqueAccessTokens{Issuer: urls[0], Audience: urls[0].String(), Store: testProductionTokens{memstore.NewAccessTokenStore()}},
+		Replay:       testProductionReplay{memstore.NewReplayStore()}, Nonces: resource.NoDPoPNonces{}, Revocation: resource.NoRevocationUntilExpiry{MaxTokenLifetime: time.Minute}, Clock: resource.SystemClock{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := fapiresource.New(rv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = v.CheckConfiguration(issuer.AssuranceProduction)
+	_, reports := any(rv).(interface {
+		AssuranceLevel() resource.AssuranceLevel
+	})
+	if reports && err != nil {
+		t.Fatalf("checked production verifier: %v", err)
+	}
+	if !reports && err == nil {
+		t.Fatal("production accepted a verifier from a FAPIgo version without an assurance declaration")
+	}
+}
+
 func TestNewRequiresVerifier(t *testing.T) {
 	if _, err := fapiresource.New(nil); err == nil {
 		t.Error("New(nil) succeeded, want an error")
