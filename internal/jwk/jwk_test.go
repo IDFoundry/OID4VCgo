@@ -207,13 +207,7 @@ func TestMatchesRejectsMalformedJSON(t *testing.T) {
 }
 
 // TestThumbprintEC256KnownAnswer is a P-256 EC thumbprint independently
-// cross-checked against Python's jwcrypto (JWK(**jwk).thumbprint()) —
-// this package has no RFC 7638 Appendix A.1 worked example of its own
-// to check against (that example is an RSA key; this package only
-// supports EC/OKP), so an independent cross-language computation
-// stands in, the same discipline internal/jwe's own ECDH-ES tests
-// apply to a similarly precisely-specified-but-easy-to-get-wrong
-// construction.
+// cross-checked against Python's jwcrypto (JWK(**jwk).thumbprint()).
 func TestThumbprintEC256KnownAnswer(t *testing.T) {
 	k := JWK{
 		Kty: "EC", Crv: "P-256",
@@ -225,6 +219,19 @@ func TestThumbprintEC256KnownAnswer(t *testing.T) {
 		t.Fatalf("Thumbprint: %v", err)
 	}
 	want := "-_J6uf9LweGjx5PbUVEAKEwOqF5LBkEg1nOCOv2BNLg"
+	if got != want {
+		t.Errorf("Thumbprint = %q, want %q", got, want)
+	}
+}
+
+// RFC 8037 Appendix A.3 gives the thumbprint of the public key in A.2.
+func TestThumbprintEd25519_RFC8037AppendixA3(t *testing.T) {
+	k := JWK{Kty: "OKP", Crv: "Ed25519", X: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}
+	got, err := k.Thumbprint()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k"
 	if got != want {
 		t.Errorf("Thumbprint = %q, want %q", got, want)
 	}
