@@ -158,13 +158,10 @@ func validateClaims(claims Claims) error {
 	if !claims.ValidUntil.After(claims.ValidFrom) {
 		return fmt.Errorf("mdoc: Claims.ValidUntil must be after Claims.ValidFrom")
 	}
-	if claims.Status != nil && claims.Status.URI == "" {
-		return fmt.Errorf("mdoc: Claims.Status.URI is required")
-	}
-	if claims.Status != nil && !isHTTPSURL(claims.Status.URI) {
-		// The decoder refuses it (StatusListRef.UnmarshalCBOR), so every
-		// reader of this package would refuse the mdoc.
-		return fmt.Errorf("mdoc: Claims.Status.URI %q isn't an https URL", claims.Status.URI)
+	if claims.Status != nil {
+		if err := claims.Status.validate(); err != nil {
+			return err
+		}
 	}
 	if claims.Status != nil && claims.IdentifierList != nil {
 		return fmt.Errorf("mdoc: Claims.Status and Claims.IdentifierList must not both be set")

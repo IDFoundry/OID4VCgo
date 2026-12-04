@@ -99,12 +99,7 @@ func (r *IdentifierListRef) validate() error {
 	if r.URI == "" {
 		return fmt.Errorf("mdoc: Claims.IdentifierList.URI is required")
 	}
-	if len(r.Certificate) > 0 {
-		if _, err := x509.ParseCertificate(r.Certificate); err != nil {
-			return fmt.Errorf("mdoc: Claims.IdentifierList.Certificate isn't a DER X.509 certificate: %w", err)
-		}
-	}
-	return nil
+	return validateListCertificate("IdentifierList", r.Certificate)
 }
 
 // StatusListRef identifies an entry in a Token Status List by index and
@@ -130,6 +125,28 @@ type StatusListRef struct {
 	Idx         uint64 `cbor:"idx"`
 	URI         string `cbor:"uri"`
 	Certificate []byte `cbor:"certificate,omitempty"`
+}
+
+func (r *StatusListRef) validate() error {
+	if r.URI == "" {
+		return fmt.Errorf("mdoc: Claims.Status.URI is required")
+	}
+	if !isHTTPSURL(r.URI) {
+		return fmt.Errorf("mdoc: Claims.Status.URI %q isn't an https URL", r.URI)
+	}
+	return validateListCertificate("Status", r.Certificate)
+}
+
+// Both revocation mechanisms encode an optional DER trust certificate
+// (ISO/IEC 18013-5 second-edition CD §12.3.6.2).
+func validateListCertificate(field string, der []byte) error {
+	if len(der) == 0 {
+		return nil
+	}
+	if _, err := x509.ParseCertificate(der); err != nil {
+		return fmt.Errorf("mdoc: Claims.%s.Certificate isn't a DER X.509 certificate: %w", field, err)
+	}
+	return nil
 }
 
 // UnmarshalCBOR decodes a status_list element, refusing one without
