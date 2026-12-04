@@ -28,6 +28,34 @@ type VerifierTrust interface {
 	VerifyVerifierChain(chain [][]byte) (*x509.Certificate, error)
 }
 
+// ContextVerifierTrust augments VerifierTrust with the verification context
+// and the time used to validate the signed Request Object.
+type ContextVerifierTrust interface {
+	VerifierTrust
+	VerifyVerifierChainContext(ctx context.Context, chain [][]byte, now time.Time) (*x509.Certificate, error)
+}
+
+// VerifyVerifierChainContext applies trust with the caller's context and clock.
+// A custom policy implementing only VerifierTrust retains its original behavior.
+func VerifyVerifierChainContext(ctx context.Context, trust VerifierTrust, chain [][]byte, now time.Time) (*x509.Certificate, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if trust == nil || nilVerifierTrustPointer(trust) {
+		return nil, fmt.Errorf("wallet: VerifierTrust is required")
+	}
+	switch v := trust.(type) {
+	case ContextVerifierTrust:
+		return v.VerifyVerifierChainContext(ctx, chain, now)
+	case X5CVerifierRoots:
+		return v.verifyChain(ctx, chain, now)
+	case *X5CVerifierRoots:
+		return v.verifyChain(ctx, chain, now)
+	default:
+		return trust.VerifyVerifierChain(chain)
+	}
+}
+
 // X5CVerifierRoots trusts a Verifier whose x5c chain verifies against
 // Roots with a leaf that isn't self-signed — HAIP 1.0 §5: "The X.509
 // certificate of the trust anchor MUST NOT be included in the x5c JOSE
@@ -60,9 +88,8 @@ type X5CVerifierRoots struct {
 	// Revocation checks the Verifier's certificate chain for
 	// revocation: only a verified path that passes LeafPolicy and
 	// Revocation is accepted, and a revoked certificate is refused with
-	// an error wrapping certrevocation.ErrRevoked. VerifierTrust's
-	// method takes no context, so a certrevocation.CRLs's Lists gets
-	// context.Background(): keep the lists in memory, as CRLs asks. As
+	// an error wrapping certrevocation.ErrRevoked. Request verification passes its
+	// context and verification time to the checker. As
 	// a Config.VerifierTrust under AssuranceProduction (and walletflow
 	// outside Development), New requires it: certrevocation.NoCheck{}
 	// declines. Otherwise nil checks no revocation; see certrevocation.
@@ -71,10 +98,14 @@ type X5CVerifierRoots struct {
 
 // VerifyVerifierChain implements VerifierTrust.
 func (v X5CVerifierRoots) VerifyVerifierChain(chain [][]byte) (*x509.Certificate, error) {
+	return v.verifyChain(context.Background(), chain, time.Time{})
+}
+
+func (v X5CVerifierRoots) verifyChain(ctx context.Context, chain [][]byte, now time.Time) (*x509.Certificate, error) {
 	if v.Roots == nil {
 		return nil, fmt.Errorf("wallet: X5CVerifierRoots.Roots is required")
 	}
-	leaf, _, err := certchain.VerifyTrustedX5CAt(context.Background(), chain, v.Roots, func(leaf *x509.Certificate, chains [][]*x509.Certificate) error {
+	leaf, _, err := certchain.VerifyTrustedX5CAt(ctx, chain, v.Roots, func(leaf *x509.Certificate, chains [][]*x509.Certificate) error {
 		if err := verifierLeafProfile(leaf); err != nil {
 			return err
 		}
@@ -82,7 +113,7 @@ func (v X5CVerifierRoots) VerifyVerifierChain(chain [][]byte) (*x509.Certificate
 			return v.LeafPolicy(leaf, chains)
 		}
 		return nil
-	}, v.Revocation, time.Time{})
+	}, v.Revocation, now)
 	if err != nil {
 		return nil, fmt.Errorf("wallet: verifier certificate: %w", err)
 	}

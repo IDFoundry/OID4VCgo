@@ -33,13 +33,13 @@ func TestVerify_SignatureBeforeChain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Verify(sig, []byte("other"), trust); err == nil || !strings.Contains(err.Error(), "reader signature") {
+	if _, err := Verify(t.Context(), sig, []byte("other"), trust); err == nil || !strings.Contains(err.Error(), "reader signature") {
 		t.Errorf("err = %v, want a signature failure", err)
 	}
 	if checks != 0 {
 		t.Errorf("the chain was verified for a signature that fails")
 	}
-	if _, err := Verify(sig, []byte("signed"), trust); err != nil || checks != 1 {
+	if _, err := Verify(t.Context(), sig, []byte("signed"), trust); err != nil || checks != 1 {
 		t.Errorf("the genuine signature: %v, %d revocation checks; want accepted after one", err, checks)
 	}
 }

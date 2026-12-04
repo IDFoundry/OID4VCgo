@@ -122,10 +122,9 @@ func VerifySignature(sig, detached []byte, leaf *x509.Certificate) error {
 
 // VerifyTrust checks ders, a chain leaf first, chains to t.Roots at
 // t.Now on a path t.LeafPolicy approves and t.Revocation passes, and
-// returns the leaf. The platform calls that reach it take no context,
-// so t.Revocation is asked with context.Background().
-func VerifyTrust(ders [][]byte, t Trust) (*x509.Certificate, error) {
-	leaf, _, err := certchain.VerifyTrustedChainsAt(context.Background(), ders, t.Roots, t.LeafPolicy, t.Revocation, t.Now)
+// returns the leaf. Revocation checks receive ctx.
+func VerifyTrust(ctx context.Context, ders [][]byte, t Trust) (*x509.Certificate, error) {
+	leaf, _, err := certchain.VerifyTrustedChainsAt(ctx, ders, t.Roots, t.LeafPolicy, t.Revocation, t.Now)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +136,7 @@ func VerifyTrust(ders [][]byte, t Trust) (*x509.Certificate, error) {
 // that certificate. The signature is checked first, with the presented
 // leaf's key: one check, where path building costs more, so a reader
 // whose signature fails costs no chain verification.
-func Verify(sig, detached []byte, t Trust) (*x509.Certificate, error) {
+func Verify(ctx context.Context, sig, detached []byte, t Trust) (*x509.Certificate, error) {
 	ders, certs, err := Chain(sig)
 	if err != nil {
 		return nil, err
@@ -148,5 +147,5 @@ func Verify(sig, detached []byte, t Trust) (*x509.Certificate, error) {
 	if err := VerifySignature(sig, detached, certs[0]); err != nil {
 		return nil, err
 	}
-	return VerifyTrust(ders, t)
+	return VerifyTrust(ctx, ders, t)
 }

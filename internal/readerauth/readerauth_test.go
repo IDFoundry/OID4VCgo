@@ -33,7 +33,7 @@ func TestRequireEKU_IntermediateRestriction(t *testing.T) {
 			Subject: pkix.Name{CommonName: "reader"}, KeyUsage: x509.KeyUsageDigitalSignature,
 			UnknownExtKeyUsage: []asn1.ObjectIdentifier{EKU},
 		}, mid, midKey)
-		_, err := VerifyTrust([][]byte{leaf.Raw, mid.Raw}, Trust{Roots: roots, LeafPolicy: RequireEKU})
+		_, err := VerifyTrust(t.Context(), [][]byte{leaf.Raw, mid.Raw}, Trust{Roots: roots, LeafPolicy: RequireEKU})
 		if tc.ok != (err == nil) {
 			t.Errorf("%s: VerifyTrust = %v, want ok %v", name, err, tc.ok)
 		}

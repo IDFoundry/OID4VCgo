@@ -277,8 +277,8 @@ type ReaderTrust struct {
 	// revocation: only a verified path LeafPolicy approves and
 	// Revocation passes recognizes the reader, and a revoked
 	// certificate leaves it unrecognized, with an error wrapping
-	// certrevocation.ErrRevoked. Its context is context.Background():
-	// a certrevocation.CRLs's Lists should keep its lists in memory.
+	// certrevocation.ErrRevoked. Context-taking verification methods
+	// pass their caller's context to this checker.
 	// nil checks no revocation; see certrevocation.
 	Revocation certrevocation.Checker
 	// Now is when the certificates must be valid; zero: the current
@@ -322,6 +322,11 @@ func (in Incoming) VerifyReader(roots *x509.CertPool, now time.Time) (*x509.Cert
 // no DeviceRequestInfo is shown here, so no unsigned information
 // passes as signed.
 func (in Incoming) VerifyReaderTrust(t ReaderTrust) (*x509.Certificate, error) {
+	return in.VerifyReaderTrustContext(context.Background(), t)
+}
+
+// VerifyReaderTrustContext passes ctx to certificate revocation checks.
+func (in Incoming) VerifyReaderTrustContext(ctx context.Context, t ReaderTrust) (*x509.Certificate, error) {
 	items := make([][]byte, len(in.Documents))
 	for i, d := range in.Documents {
 		items[i] = d.itemsRequestBytes
@@ -334,7 +339,7 @@ func (in Incoming) VerifyReaderTrust(t ReaderTrust) (*x509.Certificate, error) {
 			return nil, fmt.Errorf("mdocdcapi: encode ReaderAuthenticationAll: %w", err)
 		}
 		for _, sig := range in.readerAuthAll {
-			leaf, err := verifyReaderAuth(sig, detached, t)
+			leaf, err := verifyReaderAuth(ctx, sig, detached, t)
 			if err == nil {
 				return leaf, nil
 			}
@@ -342,7 +347,7 @@ func (in Incoming) VerifyReaderTrust(t ReaderTrust) (*x509.Certificate, error) {
 		}
 	}
 	// An mdoc reader of the first edition signs each DocRequest instead.
-	reader, signed, docErr := in.verifyDocumentReaderAuth(t)
+	reader, signed, docErr := in.verifyDocumentReaderAuth(ctx, t)
 	if docErr == nil {
 		return reader, nil
 	}
@@ -361,7 +366,7 @@ func (in Incoming) VerifyReaderTrust(t ReaderTrust) (*x509.Certificate, error) {
 // verifyDocumentReaderAuth verifies the ReaderAuth on every DocRequest,
 // returning their one reader. signed reports whether any DocRequest
 // carries a ReaderAuth at all.
-func (in Incoming) verifyDocumentReaderAuth(t ReaderTrust) (reader *x509.Certificate, signed bool, err error) {
+func (in Incoming) verifyDocumentReaderAuth(ctx context.Context, t ReaderTrust) (reader *x509.Certificate, signed bool, err error) {
 	for _, d := range in.Documents {
 		if d.readerAuth != nil {
 			signed = true
@@ -375,7 +380,7 @@ func (in Incoming) verifyDocumentReaderAuth(t ReaderTrust) (reader *x509.Certifi
 		if err != nil {
 			return nil, signed, fmt.Errorf("mdocdcapi: encode ReaderAuthentication: %w", err)
 		}
-		leaf, err := verifyReaderAuth(d.readerAuth, detached, t)
+		leaf, err := verifyReaderAuth(ctx, d.readerAuth, detached, t)
 		if err == nil && reader != nil && !reader.Equal(leaf) {
 			err = errors.New("the documents are signed by different readers")
 		}
@@ -393,8 +398,8 @@ func (in Incoming) verifyDocumentReaderAuth(t ReaderTrust) (reader *x509.Certifi
 // verifyReaderAuth verifies one ReaderAuth or ReaderAuthAll over
 // detached, the encoded ReaderAuthentication(All), by the certificate in
 // its x5chain, which must chain to t's roots and pass its LeafPolicy.
-func verifyReaderAuth(sig, detached []byte, t ReaderTrust) (*x509.Certificate, error) {
-	return readerauth.Verify(sig, detached, readerauth.Trust{Roots: t.Roots, LeafPolicy: t.LeafPolicy, Revocation: t.Revocation, Now: t.Now})
+func verifyReaderAuth(ctx context.Context, sig, detached []byte, t ReaderTrust) (*x509.Certificate, error) {
+	return readerauth.Verify(ctx, sig, detached, readerauth.Trust{Roots: t.Roots, LeafPolicy: t.LeafPolicy, Revocation: t.Revocation, Now: t.Now})
 }
 
 // Respond answers document doc of the request with issuerSigned — the

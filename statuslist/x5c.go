@@ -50,7 +50,12 @@ func IssueTokenCWTX5Chain(signer crypto.Signer, alg oid4vci.COSEAlg, claims Toke
 // then validates the token. A CWT token's x5chain (CheckCWTX5Chain) may
 // include the anchor.
 func CheckX5C(token string, roots *x509.CertPool, ref StatusListRef, opts VerifyOptions) (StatusType, TokenClaims, error) {
-	status, parsed, err := checkX5C(context.Background(), token, roots, ref, opts)
+	return CheckX5CContext(context.Background(), token, roots, ref, opts)
+}
+
+// CheckX5CContext passes ctx to certificate revocation checks.
+func CheckX5CContext(ctx context.Context, token string, roots *x509.CertPool, ref StatusListRef, opts VerifyOptions) (StatusType, TokenClaims, error) {
+	status, parsed, err := checkX5C(ctx, token, roots, ref, opts)
 	return failClosed(status, parsed.claims, err)
 }
 
@@ -114,7 +119,12 @@ func verifyX5C(ctx context.Context, token string, roots *x509.CertPool, opts Ver
 // unprotected (protected only, with opts.X5ChainProtectedOnly); tagged
 // or untagged.
 func CheckCWTX5Chain(token []byte, roots *x509.CertPool, ref StatusListRef, opts VerifyOptions) (StatusType, TokenClaims, error) {
-	status, parsed, err := checkCWTX5Chain(context.Background(), token, roots, ref, opts)
+	return CheckCWTX5ChainContext(context.Background(), token, roots, ref, opts)
+}
+
+// CheckCWTX5ChainContext passes ctx to certificate revocation checks.
+func CheckCWTX5ChainContext(ctx context.Context, token []byte, roots *x509.CertPool, ref StatusListRef, opts VerifyOptions) (StatusType, TokenClaims, error) {
+	status, parsed, err := checkCWTX5Chain(ctx, token, roots, ref, opts)
 	return failClosed(status, parsed.claims, err)
 }
 

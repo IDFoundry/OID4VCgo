@@ -275,7 +275,13 @@ type wireJWKKid struct {
 // DNS name response_uri's host must then be (OpenID4VP 1.0 §5.9.3).
 // Any other prefix is refused.
 func ParseAuthorizationRequest(params ParseAuthorizationRequestParams) (AuthorizationRequest, error) {
-	cert, payload, err := verifyRequestObject(params.RequestObject, params.VerifierTrust)
+	return ParseAuthorizationRequestContext(context.Background(), params)
+}
+
+// ParseAuthorizationRequestContext verifies a signed request and passes ctx to its trust policy.
+func ParseAuthorizationRequestContext(ctx context.Context, params ParseAuthorizationRequestParams) (AuthorizationRequest, error) {
+	now := requestVerificationTime(params.Now)
+	cert, payload, err := verifyRequestObject(ctx, params.RequestObject, params.VerifierTrust, now)
 	if err != nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse authorization request: %w", err)
 	}
@@ -288,7 +294,7 @@ func ParseAuthorizationRequest(params ParseAuthorizationRequestParams) (Authoriz
 	if err := strictjson.Unmarshal(payload, &wire); err != nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse authorization request: parse payload: %w", err)
 	}
-	if err := checkRequestObjectClaims(wire, params.Now); err != nil {
+	if err := checkRequestObjectClaims(wire, now); err != nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse authorization request: %w", err)
 	}
 	if wire.ClientID != params.ClientID {
@@ -412,7 +418,7 @@ var ErrUntrustedVerifier = errors.New("untrusted verifier")
 // multi-signed one may carry MaxDCAPISignatures). It returns the leaf,
 // which the Client Identifier must then be bound to (bindClientID), and
 // the verified payload.
-func verifyRequestObject(requestObject string, trust VerifierTrust) (*x509.Certificate, []byte, error) {
+func verifyRequestObject(ctx context.Context, requestObject string, trust VerifierTrust, now time.Time) (*x509.Certificate, []byte, error) {
 	header, _, err := jose.DecodeUnverified(requestObject)
 	if err != nil {
 		return nil, nil, fmt.Errorf("decode: %w", err)
@@ -435,7 +441,7 @@ func verifyRequestObject(requestObject string, trust VerifierTrust) (*x509.Certi
 	if err != nil {
 		return nil, nil, err
 	}
-	cert, err := trust.VerifyVerifierChain(chain)
+	cert, err := VerifyVerifierChainContext(ctx, trust, chain, now)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %w", ErrUntrustedVerifier, err)
 	}
@@ -533,7 +539,7 @@ func (w *Wallet) FetchAuthorizationRequest(ctx context.Context, requestURI, clie
 	if err != nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: fetch authorization request: fetch request_uri: %w", redactURLs(err, redactedRequestURI))
 	}
-	return w.ParseAuthorizationRequest(string(res.Body), clientID, "")
+	return w.ParseAuthorizationRequestContext(ctx, string(res.Body), clientID, "")
 }
 
 // requestURIPostContentType is the only media type a request_uri POST
@@ -581,7 +587,7 @@ func (w *Wallet) FetchAuthorizationRequestPost(ctx context.Context, requestURI, 
 	if err != nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: fetch authorization request: post request_uri: %w", redactURLs(err, redactedRequestURI))
 	}
-	return w.ParseAuthorizationRequest(string(res.Body), clientID, walletNonce)
+	return w.ParseAuthorizationRequestContext(ctx, string(res.Body), clientID, walletNonce)
 }
 
 // ParseAuthorizationRequest is the package-level ParseAuthorizationRequest
@@ -593,6 +599,11 @@ func (w *Wallet) FetchAuthorizationRequestPost(ctx context.Context, requestURI, 
 // FetchAuthorizationRequestPost; walletNonce is the wallet_nonce sent
 // for it, or empty when none was.
 func (w *Wallet) ParseAuthorizationRequest(requestObject, clientID, walletNonce string) (AuthorizationRequest, error) {
+	return w.ParseAuthorizationRequestContext(context.Background(), requestObject, clientID, walletNonce)
+}
+
+// ParseAuthorizationRequestContext verifies the request using the wallet clock and ctx.
+func (w *Wallet) ParseAuthorizationRequestContext(ctx context.Context, requestObject, clientID, walletNonce string) (AuthorizationRequest, error) {
 	if w.cfg.VerifierTrust == nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse authorization request: Config.VerifierTrust is required (NoVerifierTrust{} opts out explicitly)")
 	}
@@ -600,7 +611,7 @@ func (w *Wallet) ParseAuthorizationRequest(requestObject, clientID, walletNonce 
 	if err != nil {
 		return AuthorizationRequest{}, err
 	}
-	return ParseAuthorizationRequest(ParseAuthorizationRequestParams{
+	return ParseAuthorizationRequestContext(ctx, ParseAuthorizationRequestParams{
 		RequestObject: requestObject, ClientID: clientID, VerifierTrust: w.cfg.VerifierTrust, WalletNonce: walletNonce,
 		AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, AllowLoopbackHTTP: w.cfg.Fetch.AllowLoopbackHTTP, Now: now,
 	})
@@ -695,12 +706,19 @@ const selfIssuedAudience = "https://self-issued.me/v2"
 // Wallet's for a Request Object's exp and nbf.
 const requestObjectClockSkew = time.Minute
 
+func requestVerificationTime(clock func() time.Time) time.Time {
+	if clock != nil {
+		return clock()
+	}
+	return time.Now()
+}
+
 // checkRequestObjectClaims refuses a Request Object addressed to
 // another audience, expired, or not yet valid (RFC 7519 §4.1.3–§4.1.5:
 // each a MUST, when the claim is present). Without them, a signed
 // request could be replayed indefinitely, or re-targeted at another
 // Wallet.
-func checkRequestObjectClaims(wire wireRequestObjectPayload, nowFunc func() time.Time) error {
+func checkRequestObjectClaims(wire wireRequestObjectPayload, now time.Time) error {
 	if len(wire.Aud) > 0 {
 		var one string
 		var many []string
@@ -714,10 +732,6 @@ func checkRequestObjectClaims(wire wireRequestObjectPayload, nowFunc func() time
 		if !slices.Contains(many, selfIssuedAudience) {
 			return fmt.Errorf("aud %v isn't %q, the audience a Request Object to this Wallet carries", many, selfIssuedAudience)
 		}
-	}
-	now := time.Now()
-	if nowFunc != nil {
-		now = nowFunc()
 	}
 	if wire.Exp != nil {
 		exp, err := jwtdate.FromFloat(*wire.Exp)

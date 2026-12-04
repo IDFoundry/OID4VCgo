@@ -60,6 +60,14 @@ type Store interface {
 	Remove(name string) error
 }
 
+// ContextStore extends Store for remote cache persistence.
+type ContextStore interface {
+	Store
+	LoadContext(ctx context.Context, name string) ([]byte, error)
+	SaveContext(ctx context.Context, name string, record []byte) error
+	RemoveContext(ctx context.Context, name string) error
+}
+
 // Verified is what a caller's verification of a token tells the cache:
 // the token's iat, exp and ttl, which bound how long it's kept, and a
 // memo of what the verification found that depends on the token's
@@ -149,11 +157,12 @@ type fetchMeta struct {
 }
 
 type flight struct {
-	done   chan struct{}
-	token  []byte
-	digest [sha256.Size]byte
-	at     time.Time
-	err    error
+	storeCancel context.CancelFunc // cancels a remote store read when its last waiter leaves
+	done        chan struct{}
+	token       []byte
+	digest      [sha256.Size]byte
+	at          time.Time
+	err         error
 	fetchMeta
 	// prior is the expired entry the fetch revalidated, and
 	// notModified that the response found it unchanged.
@@ -419,7 +428,11 @@ func (c *Cache) fetch(ctx context.Context, fk flightKey, fetch Fetch, stale *ent
 			f.held = held
 		}
 		c.flights[fk] = f
-		go c.fly(context.WithoutCancel(ctx), fk, f, fetch, held, useStore)
+		shared := context.WithoutCancel(ctx)
+		if _, contextual := c.opts.Store.(ContextStore); contextual && useStore {
+			shared, f.storeCancel = context.WithCancel(shared)
+		}
+		go c.fly(shared, fk, f, fetch, held, useStore)
 	}
 	f.users++
 	c.mu.Unlock()
@@ -440,8 +453,11 @@ func (c *Cache) fetch(ctx context.Context, fk flightKey, fetch Fetch, stale *ent
 // refreshes (none if none), or of the stored record when useStore and
 // there's no entry; it settles f and closes f.done.
 func (c *Cache) fly(ctx context.Context, fk flightKey, f *flight, fetch Fetch, held Validators, useStore bool) {
+	if f.storeCancel != nil {
+		defer f.storeCancel()
+	}
 	if f.prior == nil && useStore {
-		if f.stored = c.load(fk.key); f.stored != nil {
+		if f.stored = c.load(ctx, fk.key); f.stored != nil {
 			held = f.stored.validators()
 		}
 	}
@@ -451,7 +467,7 @@ func (c *Cache) fly(ctx context.Context, fk flightKey, f *flight, fetch Fetch, h
 	c.mu.Lock()
 	f.token, f.digest, f.at, f.err, f.fetched = res.Token, digest, at, err, true
 	f.notModified, f.fromStore, f.fetchMeta = res.NotModified, fromStore, fetchMeta{validators: res.Validators, maxAge: res.MaxAge}
-	if err != nil {
+	if err != nil && (f.storeCancel == nil || f.users > 0) {
 		c.storeFailure(&entry{failure: &fk, err: err, at: at})
 	}
 	if err != nil || f.users == 0 {
@@ -470,6 +486,9 @@ func callFetch(ctx context.Context, fetch Fetch, held Validators) (res Fetched, 
 			res, err = Fetched{}, fmt.Errorf("statuscache: the fetch panicked: %v", r)
 		}
 	}()
+	if err := ctx.Err(); err != nil {
+		return Fetched{}, err
+	}
 	return fetch(ctx, held)
 }
 
@@ -536,25 +555,25 @@ func (c *Cache) settle(ctx context.Context, k key, fk flightKey, f *flight, veri
 		<-f.turn
 	}()
 	if f.notModified {
-		return c.settleNotModified(k, fk, f, recheck)
+		return c.settleNotModified(ctx, k, fk, f, recheck)
 	}
 	v, err := verify(f.token)
 	if err == nil && f.fromStore && !c.storedUsable(v) {
 		// Unauthenticated, and too old for a 304 to vouch for it: a
 		// 304 confirms the validators the record names, not the bytes
 		// kept with them. The caller downloads the token instead.
-		c.unsave(k)
+		c.unsave(ctx, k)
 		err = errStoredUnusable
 	}
 	if err == nil {
 		f.memo, f.ok = v.Memo, true
 		c.store(k, f.digest, v, f.at, f.fetchMeta)
-		c.save(k, f)
+		c.save(ctx, k, f)
 	} else if f.fromStore {
 		// Bytes the store kept that don't verify, whatever the server's
 		// validators say: the next check downloads the token, as one
 		// whose memo a 304 kept that a check refuses.
-		c.unsave(k)
+		c.unsave(ctx, k)
 	} else {
 		c.refuse(fk, f)
 	}
@@ -567,7 +586,7 @@ func (c *Cache) settle(ctx context.Context, k key, fk flightKey, f *flight, veri
 // kept for as long as the response allows once a check passes it. One
 // no check passes is dropped, so that the next check fetches the token
 // in full.
-func (c *Cache) settleNotModified(k key, fk flightKey, f *flight, recheck Recheck) error {
+func (c *Cache) settleNotModified(ctx context.Context, k key, fk flightKey, f *flight, recheck Recheck) error {
 	prior := f.prior
 	err := recheck(prior.memo)
 	if err == nil {
@@ -577,9 +596,9 @@ func (c *Cache) settleNotModified(k key, fk flightKey, f *flight, recheck Rechec
 			Memo: prior.memo, MemoBytes: int(prior.size),
 		}, f.at, f.fetchMeta)
 		if f.validators != f.held {
-			c.resave(k, prior.digest, f.validators)
+			c.resave(ctx, k, prior.digest, f.validators)
 		} else {
-			c.touch(k)
+			c.touch(ctx, k)
 		}
 	} else {
 		c.mu.Lock()
@@ -597,6 +616,11 @@ func (c *Cache) leave(fk flightKey, f *flight) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	f.users--
+	if f.users == 0 && f.storeCancel != nil {
+		f.storeCancel()
+		c.endFlight(fk, f)
+		return
+	}
 	if f.users == 0 && f.fetched {
 		c.endFlight(fk, f)
 	}
@@ -785,18 +809,24 @@ func recordName(k key) string {
 // load is the record Options.Store keeps for k, nil when it keeps none
 // it can use. The store's failures only cost a download: they're not
 // the check's.
-func (c *Cache) load(k key) *record {
+func (c *Cache) load(ctx context.Context, k key) *record {
 	if c.opts.Store == nil {
 		return nil
 	}
-	data, err := c.opts.Store.Load(recordName(k))
+	var data []byte
+	var err error
+	if store, ok := c.opts.Store.(ContextStore); ok {
+		data, err = store.LoadContext(ctx, recordName(k))
+	} else {
+		data, err = c.opts.Store.Load(recordName(k))
+	}
 	if err != nil || data == nil {
 		return nil
 	}
 	var r record
 	if json.Unmarshal(data, &r) != nil || r.URI != k.uri || r.MediaType != k.mediaType || len(r.Token) == 0 || r.validators() == (Validators{}) ||
 		(len(c.opts.StoreKey) > 0 && !hmac.Equal(r.MAC, recordMAC(c.opts.StoreKey, &r))) {
-		c.unsave(k)
+		c.unsave(ctx, k)
 		return nil
 	}
 	return &r
@@ -806,38 +836,38 @@ func (c *Cache) load(k key) *record {
 // Options.Store under k, when its response gave validators to
 // revalidate it by; when it gave none, a record kept for k is removed.
 // A token the store gave back unchanged isn't written again.
-func (c *Cache) save(k key, f *flight) {
+func (c *Cache) save(ctx context.Context, k key, f *flight) {
 	if c.opts.Store == nil {
 		return
 	}
 	if f.validators == (Validators{}) {
 		if f.stored != nil {
-			c.unsave(k)
+			c.unsave(ctx, k)
 		}
 		return
 	}
 	if f.fromStore && f.validators == f.stored.validators() {
 		return
 	}
-	c.write(record{URI: k.uri, MediaType: k.mediaType, ETag: f.validators.ETag, LastModified: f.validators.LastModified, Token: f.token})
+	c.write(ctx, record{URI: k.uri, MediaType: k.mediaType, ETag: f.validators.ETag, LastModified: f.validators.LastModified, Token: f.token})
 }
 
 // resave keeps validators for the token with digest that
 // Options.Store keeps under k, which a 304 gave with new validators.
-func (c *Cache) resave(k key, digest [sha256.Size]byte, validators Validators) {
-	r := c.load(k)
+func (c *Cache) resave(ctx context.Context, k key, digest [sha256.Size]byte, validators Validators) {
+	r := c.load(ctx, k)
 	if r == nil || sha256.Sum256(r.Token) != digest {
 		return
 	}
 	if validators == (Validators{}) {
-		c.unsave(k)
+		c.unsave(ctx, k)
 		return
 	}
 	r.ETag, r.LastModified = validators.ETag, validators.LastModified
-	c.write(*r)
+	c.write(ctx, *r)
 }
 
-func (c *Cache) write(r record) {
+func (c *Cache) write(ctx context.Context, r record) {
 	r.MAC = nil
 	if len(c.opts.StoreKey) > 0 {
 		r.MAC = recordMAC(c.opts.StoreKey, &r)
@@ -846,7 +876,12 @@ func (c *Cache) write(r record) {
 	if err != nil {
 		return
 	}
-	_ = c.opts.Store.Save(recordName(key{r.URI, r.MediaType}), data)
+	name := recordName(key{r.URI, r.MediaType})
+	if store, ok := c.opts.Store.(ContextStore); ok {
+		_ = store.SaveContext(ctx, name, data)
+		return
+	}
+	_ = c.opts.Store.Save(name, data)
 }
 
 // Toucher is a Store that can mark a record used without rewriting it,
@@ -857,13 +892,23 @@ type Toucher interface {
 
 // touch marks k's record used, when Options.Store can: a 304 for a
 // token in memory confirmed it.
-func (c *Cache) touch(k key) {
+func (c *Cache) touch(ctx context.Context, k key) {
+	if t, ok := c.opts.Store.(interface {
+		TouchContext(context.Context, string) error
+	}); ok {
+		_ = t.TouchContext(ctx, recordName(k))
+		return
+	}
 	if t, ok := c.opts.Store.(Toucher); ok {
 		_ = t.Touch(recordName(k))
 	}
 }
 
-func (c *Cache) unsave(k key) {
+func (c *Cache) unsave(ctx context.Context, k key) {
+	if store, ok := c.opts.Store.(ContextStore); ok {
+		_ = store.RemoveContext(ctx, recordName(k))
+		return
+	}
 	if c.opts.Store != nil {
 		_ = c.opts.Store.Remove(recordName(k))
 	}

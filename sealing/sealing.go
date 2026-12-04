@@ -8,6 +8,7 @@ package sealing
 
 import (
 	"bytes"
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"errors"
@@ -24,6 +25,36 @@ import (
 type Sealer interface {
 	Seal(plaintext, additionalData []byte) ([]byte, error)
 	Open(sealed, additionalData []byte) ([]byte, error)
+}
+
+// SealerContext extends Sealer for remote key services. It has the same
+// method set as the FAPIgo SQL store's SealerContext.
+type SealerContext interface {
+	Sealer
+	SealContext(ctx context.Context, plaintext, additionalData []byte) ([]byte, error)
+	OpenContext(ctx context.Context, sealed, additionalData []byte) ([]byte, error)
+}
+
+// SealContext seals with the operation's context when s supports it.
+func SealContext(ctx context.Context, s Sealer, plaintext, additionalData []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if contextual, ok := s.(SealerContext); ok {
+		return contextual.SealContext(ctx, plaintext, additionalData)
+	}
+	return s.Seal(plaintext, additionalData)
+}
+
+// OpenContext opens with the operation's context when s supports it.
+func OpenContext(ctx context.Context, s Sealer, sealed, additionalData []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if contextual, ok := s.(SealerContext); ok {
+		return contextual.OpenContext(ctx, sealed, additionalData)
+	}
+	return s.Open(sealed, additionalData)
 }
 
 // Store is implemented by a store that says whether it seals the

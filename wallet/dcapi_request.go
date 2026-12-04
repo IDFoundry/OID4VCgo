@@ -124,7 +124,8 @@ func ParseDCAPIRequestContext(ctx context.Context, params ParseDCAPIRequestParam
 			}
 		}
 	}
-	cert, payload, err := verifyRequestObject(params.Request, params.VerifierTrust)
+	now := requestVerificationTime(params.Now)
+	cert, payload, err := verifyRequestObject(ctx, params.Request, params.VerifierTrust, now)
 	if err != nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: %w", err)
 	}
@@ -132,7 +133,7 @@ func ParseDCAPIRequestContext(ctx context.Context, params ParseDCAPIRequestParam
 	if err := strictjson.Unmarshal(payload, &wire); err != nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: parse payload: %w", err)
 	}
-	if err := checkRequestObjectClaims(wire, params.Now); err != nil {
+	if err := checkRequestObjectClaims(wire, now); err != nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: %w", err)
 	}
 	if _, err := bindClientID(wire.ClientID, cert, params.AcceptX509SANDNS, params.VerifierTrust); err != nil {
@@ -468,9 +469,9 @@ type dcapiSignatureHeader struct {
 // over its one payload, as a JWS of its own in Compact Serialization
 // (RFC 7515 §7.2.1, §5.1), and binds the client_id its protected header
 // names to the signer's certificate.
-func verifyDCAPISignature(protected, payloadSegment, signature string, params ParseDCAPIRequestDataParams) (*x509.Certificate, []byte, dcapiSignatureHeader, error) {
+func verifyDCAPISignature(ctx context.Context, protected, payloadSegment, signature string, params ParseDCAPIRequestDataParams, now time.Time) (*x509.Certificate, []byte, dcapiSignatureHeader, error) {
 	var header dcapiSignatureHeader
-	cert, payload, err := verifyRequestObject(protected+"."+payloadSegment+"."+signature, params.VerifierTrust)
+	cert, payload, err := verifyRequestObject(ctx, protected+"."+payloadSegment+"."+signature, params.VerifierTrust, now)
 	if err != nil {
 		return nil, nil, header, err
 	}
@@ -487,6 +488,7 @@ func verifyDCAPISignature(protected, payloadSegment, signature string, params Pa
 // parseMultiSignedDCAPIRequest is ParseDCAPIRequestData for
 // DCAPIProtocolMultiSigned.
 func parseMultiSignedDCAPIRequest(ctx context.Context, params ParseDCAPIRequestDataParams) (AuthorizationRequest, error) {
+	now := requestVerificationTime(params.Now)
 	var data struct {
 		Request wireJWSJSON `json:"request"`
 	}
@@ -511,7 +513,7 @@ func parseMultiSignedDCAPIRequest(ctx context.Context, params ParseDCAPIRequestD
 		if err := ctx.Err(); err != nil {
 			return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: %w", err)
 		}
-		cert, payload, header, err := verifyDCAPISignature(sig.Protected, data.Request.Payload, sig.Signature, params)
+		cert, payload, header, err := verifyDCAPISignature(ctx, sig.Protected, data.Request.Payload, sig.Signature, params, now)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("signature %d: %w", i, err))
 			continue
@@ -521,7 +523,7 @@ func parseMultiSignedDCAPIRequest(ctx context.Context, params ParseDCAPIRequestD
 		if err := strictjson.Unmarshal(payload, &wire); err != nil {
 			return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: parse payload: %w", err)
 		}
-		if err := checkRequestObjectClaims(wire, params.Now); err != nil {
+		if err := checkRequestObjectClaims(wire, now); err != nil {
 			return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: %w", err)
 		}
 		if wire.ClientID != "" || len(wire.VerifierInfo) > 0 {
