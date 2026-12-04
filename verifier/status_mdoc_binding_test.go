@@ -102,8 +102,10 @@ func TestRequireValidStatus_MdocSignerUnderTheDocumentSignersIACA(t *testing.T) 
 	revoked := checker
 	revoked.Options.Revocation = (revocationFixture{ca: iaca, caKey: iacaKey}).crls(t, signers["/same"].cert)
 	for _, result := range []verifier.VerifyResponseResult{credential("/same", nil), credential("/same", iaca.Raw)} {
-		if err := verifier.RequireValidStatus(revoked)(ctx, "id", result); !errors.Is(err, certrevocation.ErrRevoked) {
-			t.Errorf("list signed by a revoked leaf: %v, want certificate revocation", err)
+		err := verifier.RequireValidStatus(revoked)(ctx, "id", result)
+		var verr *verifier.Error
+		if !errors.As(err, &verr) || verr.Reason() != verifier.ReasonStatusUnavailable || !errors.Is(err, certrevocation.ErrRevoked) {
+			t.Errorf("list signed by a revoked leaf: %v, want unavailable with certificate revocation", err)
 		}
 	}
 	// ISO/IEC 18013-5 §12.3.6.3: exp present, x5chain protected.

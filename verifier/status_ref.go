@@ -198,19 +198,20 @@ func RequireValidStatusFrom(checker statuslist.Checker, statusIssuers StatusIssu
 	}
 }
 
-// requireValid checks every status reference vc carries.
-func requireValid(ctx context.Context, checker statuslist.Checker, statusIssuers StatusIssuerPolicy, vc VerifiedCredential) error {
+// requireValid checks every status reference vc carries. A list check that
+// refuses the credential returns its reason alongside the original error.
+func requireValid(ctx context.Context, checker statuslist.Checker, statusIssuers StatusIssuerPolicy, vc VerifiedCredential) (Reason, error) {
 	if vc.MdocStatus != nil && vc.MdocStatus.IdentifierList != nil {
-		if err := requireNotOnIdentifierList(ctx, checker, statusIssuers, vc); err != nil {
-			return err
+		if reason, err := requireNotOnIdentifierList(ctx, checker, statusIssuers, vc); err != nil {
+			return reason, err
 		}
 		if vc.MdocStatus.StatusList == nil {
-			return nil
+			return "", nil
 		}
 	}
 	ref, cwt, ok, err := vc.StatusListRef()
 	if err != nil || !ok {
-		return err
+		return "", err
 	}
 	// Its status list is its issuer's, or its Status Issuer's, to sign.
 	c := checker
@@ -220,20 +221,37 @@ func requireValid(ctx context.Context, checker statuslist.Checker, statusIssuers
 		c.Options, err = statusOptionsFor(c.Options, vc.issuerName(), vc.issuerKey(), statusIssuers)
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
-	return c.RequireValid(ctx, ref, cwt)
+	err = c.RequireValid(ctx, ref, cwt)
+	if err == nil {
+		return "", nil
+	}
+	// RequireValid returns NotValidError directly for a verified list
+	// entry. An error while fetching or authenticating the list can
+	// itself wrap a policy's error.
+	if entry, ok := err.(*statuslist.NotValidError); ok {
+		switch entry.Status {
+		case statuslist.StatusInvalid:
+			return ReasonRevoked, err
+		case statuslist.StatusSuspended:
+			return ReasonSuspended, err
+		default:
+			return ReasonStatusNotValid, err
+		}
+	}
+	return ReasonStatusUnavailable, err
 }
 
 // requireNotOnIdentifierList checks the identifier list vc's MSO names,
 // with checker's Fetcher, Roots and Options. Its signer is bound to the
 // mdoc's issuer by §12.3.6.2's rule alone: statusIssuers decides it only
 // when the mdoc has no issuer chain and its MSO names no Certificate.
-func requireNotOnIdentifierList(ctx context.Context, checker statuslist.Checker, statusIssuers StatusIssuerPolicy, vc VerifiedCredential) error {
+func requireNotOnIdentifierList(ctx context.Context, checker statuslist.Checker, statusIssuers StatusIssuerPolicy, vc VerifiedCredential) (Reason, error) {
 	ref := identifierlist.Ref(*vc.MdocStatus.IdentifierList)
 	path, err := vc.issuerPath()
 	if err != nil {
-		return err
+		return "", err
 	}
 	o := checker.Options
 	c := identifierlist.Checker{Fetcher: checker.Fetcher, Roots: checker.Roots, Options: identifierlist.VerifyOptions{
@@ -243,11 +261,19 @@ func requireNotOnIdentifierList(ctx context.Context, checker statuslist.Checker,
 		// Nothing ties the list's signer to the document's issuer but
 		// statusIssuers.
 		if statusIssuers == nil {
-			return errUnboundStatusSigner
+			return "", errUnboundStatusSigner
 		}
 		c.Options.UnboundSigner = unnamedStatusIssuer(statusIssuers)
 	}
-	return c.RequireNotRevoked(ctx, ref, path)
+	err = c.RequireNotRevoked(ctx, ref, path)
+	switch err {
+	case nil:
+		return "", nil
+	case identifierlist.ErrRevoked: // RequireNotRevoked found the credential on the verified list.
+		return ReasonRevoked, err
+	default:
+		return ReasonStatusUnavailable, err
+	}
 }
 
 // unnamedStatusIssuer is statusIssuers as a LeafPolicy, for a credential

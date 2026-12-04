@@ -54,7 +54,9 @@ func TestRequireValidStatus_IdentifierList(t *testing.T) {
 	if err := accept(ctx, "id", credential("/same", 0xcd, dsChain)); err != nil {
 		t.Errorf("not on a list signed under the document signer's IACA: %v", err)
 	}
-	if err := accept(ctx, "id", credential("/same", 0xcc, dsChain)); !errors.Is(err, identifierlist.ErrRevoked) {
+	err := accept(ctx, "id", credential("/same", 0xcc, dsChain))
+	var verr *verifier.Error
+	if !errors.As(err, &verr) || verr.Reason() != verifier.ReasonRevoked || !errors.Is(err, identifierlist.ErrRevoked) {
 		t.Errorf("on the list: %v, want ErrRevoked", err)
 	}
 	anySigner := verifier.RequireValidStatusFrom(checker, verifier.AnyStatusListSigner)
@@ -78,8 +80,9 @@ func TestRequireValidStatus_IdentifierList(t *testing.T) {
 	revoked := checker
 	revoked.Options.Revocation = (revocationFixture{ca: iaca, caKey: iacaKey}).crls(t, sameCert)
 	for _, result := range []verifier.VerifyResponseResult{credential("/same", 0xcd, dsChain), pinned("/same", 0xcd, iaca)} {
-		if err := verifier.RequireValidStatus(revoked)(ctx, "id", result); !errors.Is(err, certrevocation.ErrRevoked) {
-			t.Errorf("list signed by a revoked leaf: %v, want certificate revocation", err)
+		err := verifier.RequireValidStatus(revoked)(ctx, "id", result)
+		if !errors.As(err, &verr) || verr.Reason() != verifier.ReasonStatusUnavailable || !errors.Is(err, certrevocation.ErrRevoked) {
+			t.Errorf("list signed by a revoked leaf: %v, want unavailable with certificate revocation", err)
 		}
 	}
 	refusing := verifier.RequireValidStatusFrom(checker, func(string, *x509.Certificate, [][]*x509.Certificate) error { return errors.New("not a Status Issuer") })

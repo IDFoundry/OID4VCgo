@@ -392,9 +392,9 @@ serves them, so the fetchers may reach loopback
 addresses only, and a runner has none to serve from. Under production,
 `TransactionsConfig.Status` refuses that fetcher, so the binary runs the
 same status policy as the `Accept` (conformance/verifier/README.md's
-"Transactions engine"): a revoked credential's refusal is then the
-`Accept`'s own error, with no `verifier.Reason`, and the controls
-check the result page names none. No certificate's revocation is
+"Transactions engine"). For a revoked credential, the controls check
+that the result page reports `verifier.ReasonRevoked` and the status
+list error. No certificate's revocation is
 checked: both engines take `certrevocation.NoCheck` for the issuer's
 and the status list signer's certificates, as the run's throwaway CAs
 publish no CRL. The run also checks that the status lists were
@@ -414,7 +414,7 @@ fetched.
 | mdoc over the Digital Credentials API | accepted |
 | A `response_code` redeemed a second time | the verifier refuses |
 | A Digital Credentials API answer posted a second time | the verifier refuses |
-| A revoked SD-JWT VC, or mdoc (its status list entry invalid), under production | the verifier refuses it: the status policy's error (`statuslist: the referenced token's status is INVALID (revoked)`), no `verifier.Reason` (the `Accept`'s) |
+| A revoked SD-JWT VC or mdoc under production | the verifier reports `revoked` and the list error `statuslist: the referenced token's status is INVALID (revoked)` |
 | An SD-JWT VC, or mdoc, from an issuer under an untrusted CA, under production | the verifier refuses it: `untrusted_issuer`, `x509: certificate signed by unknown authority` |
 | A KB-JWT for another nonce, or another `aud`, under production | the verifier refuses it: `holder_binding`, `key binding JWT is for another request` |
 | An SD-JWT VC without a KB-JWT, under production | the verifier refuses it: `invalid_credential`, `key binding is required but no Key Binding JWT was presented` |

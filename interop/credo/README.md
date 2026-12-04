@@ -57,9 +57,9 @@ its verification session's error, which names the check that failed.
 Each negative presentation differs from the relayed case, which Credo
 accepts, in its one change. Where OID4VCgo's issuer refuses Credo's
 holder, Credo reports its error response whole; where its verifier
-does, the verifier's result page says why (a status refusal has no
-`verifier.Reason`, so its error does), and its answer to Credo is `400
-invalid_request`. The untrusted attester's case differs from the first
+does, the verifier's result page gives the reason and the underlying
+error. Its answer to Credo is `400 invalid_request`. The untrusted
+attester's case differs from the first
 in its Wallet Provider alone, and the revoked PID's from the next
 presentation to the same verifier in its status alone. A failure of
 the run itself (setup, TLS) is not a refusal.

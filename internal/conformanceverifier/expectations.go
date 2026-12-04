@@ -129,10 +129,12 @@ var refusals = map[string][]string{
 	"oid4vp-1final-verifier-wrong-vct": {
 		refusal(verifier.ReasonNotAnswered), `credential's own vct "urn:conformance-suite:unrequested:credential:1", and its aka_vcts, are not among the requested vct_values`,
 	},
-	// A status refusal carries no verifier.Reason: the status check runs
-	// once the presentation itself has verified.
-	"oid4vp-1final-verifier-present-revoked-credential":            {"credential status: statuslist: the referenced token's status is INVALID (revoked)"},
-	"oid4vp-1final-verifier-present-credential-on-identifier-list": {"credential status: identifierlist: the MSO's identifier is on its identifier list: it is revoked"},
+	"oid4vp-1final-verifier-present-revoked-credential": {
+		refusal(verifier.ReasonRevoked), "credential status: statuslist: the referenced token's status is INVALID (revoked)",
+	},
+	"oid4vp-1final-verifier-present-credential-on-identifier-list": {
+		refusal(verifier.ReasonRevoked), "credential status: identifierlist: the MSO's identifier is on its identifier list: it is revoked",
+	},
 }
 
 // reasonHolderBinding is the result page's line for a refusal whose

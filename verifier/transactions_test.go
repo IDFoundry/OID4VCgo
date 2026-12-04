@@ -46,6 +46,11 @@ type txFixture struct {
 
 func newTxFixture(t *testing.T, tweak func(*verifier.TransactionsConfig)) *txFixture {
 	t.Helper()
+	return newTxFixtureWithStatus(t, nil, tweak)
+}
+
+func newTxFixtureWithStatus(t *testing.T, status map[string]any, tweak func(*verifier.TransactionsConfig)) *txFixture {
+	t.Helper()
 	ca, caKey := testcert.CA(t, "tx issuer CA")
 	issuerCert, issuerKey := testcert.Leaf(t, "tx issuer", ca, caKey)
 	holderKey := testP256Key(t)
@@ -54,7 +59,7 @@ func newTxFixture(t *testing.T, tweak func(*verifier.TransactionsConfig)) *txFix
 		t.Fatal(err)
 	}
 	cred, _, err := sdjwtvc.Issue(issuerKey, jose.ES256, sdjwtvc.Claims{
-		VCT: "urn:tx:1", CNF: map[string]any{"jwk": holderJWK},
+		VCT: "urn:tx:1", CNF: map[string]any{"jwk": holderJWK}, Status: status,
 		Additional: map[string]any{"given_name": sdjwtvc.SD("Jean")},
 	}, sdjwtvc.IssueOptions{IssuerCertificate: issuerCert})
 	if err != nil {

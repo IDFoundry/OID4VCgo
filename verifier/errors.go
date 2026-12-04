@@ -2,21 +2,13 @@ package verifier
 
 import "fmt"
 
-// Error is a VerifyResponse failure attributable to the Wallet's own
-// presented response — a malformed, untrusted, or non-conforming
-// Presentation — as opposed to a plain error, which means a
-// caller/deployment mistake in VerifyResponseRequest or Dependencies
-// that must be fixed before retrying, not something to report back to
-// the Wallet. errors.As(err, &verifierErr) lets an HTTP adapter choose
-// "malformed presentation, respond 400" from "my own config is
-// broken, respond 500 and alert" without string-matching error text —
-// the same split issuer.Error/its own doc comment already establish
-// on the issuance side, found in a repo-wide integrator-interface
-// review. Unlike issuer.Error, this type has no WriteJSON: OID4VP's
-// direct_post flow has no spec-defined error response format the
-// Verifier itself must construct back to the Wallet (see the package
-// doc comment) — this exists purely for the caller's own
-// dispatch/logging, not to build a wire body.
+// Error describes a failed presentation check. Its Reason identifies
+// the check, including whether a credential was revoked, suspended or
+// its status could not be established. Use errors.As to inspect the
+// Reason and errors.Is or errors.As to inspect the underlying cause.
+// Configuration errors and application-defined Accept errors can also
+// reach the caller. Transactions.ResponseHandler gives the wallet a
+// generic response to a presentation refusal.
 type Error struct {
 	reason      Reason
 	description string
@@ -44,6 +36,18 @@ const (
 	// ReasonInvalidCredential: the credential's own signature or
 	// validity (expiry, digests, status claim shape) failed.
 	ReasonInvalidCredential Reason = "invalid_credential" //nolint:gosec // a failure reason, not a credential
+	// ReasonRevoked means a verified Token Status List reports INVALID
+	// or a verified mdoc identifier list includes the credential.
+	ReasonRevoked Reason = "revoked"
+	// ReasonSuspended means a verified Token Status List reports SUSPENDED.
+	ReasonSuspended Reason = "suspended"
+	// ReasonStatusNotValid covers other non-VALID Token Status List
+	// values. A wrapped *statuslist.NotValidError carries the value.
+	ReasonStatusNotValid Reason = "status_not_valid"
+	// ReasonStatusUnavailable means the referenced list could not be read
+	// or verified. The cause can be a fetch failure or a verification
+	// failure such as an untrusted list signer.
+	ReasonStatusUnavailable Reason = "status_unavailable"
 	// ReasonHolderBinding: the holder binding failed: the Key Binding
 	// JWT or mdoc device authentication, its key, audience, nonce or
 	// age.
@@ -74,6 +78,14 @@ func (r Reason) description() string {
 		return "a credential's issuer isn't trusted for it (untrusted_issuer)"
 	case ReasonInvalidCredential:
 		return "a credential's signature or validity failed (invalid_credential)"
+	case ReasonRevoked:
+		return "a credential was revoked (revoked)"
+	case ReasonSuspended:
+		return "a credential was suspended (suspended)"
+	case ReasonStatusNotValid:
+		return "a credential's status is not valid (status_not_valid)"
+	case ReasonStatusUnavailable:
+		return "a credential's status could not be checked (status_unavailable)"
 	case ReasonHolderBinding:
 		return "a credential's holder binding failed (holder_binding)"
 	case ReasonUnrequestedClaims:

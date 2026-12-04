@@ -3,6 +3,10 @@ package walletflow_test
 import (
 	"context"
 	"crypto/x509"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -10,7 +14,9 @@ import (
 
 	"github.com/idfoundry/oid4vcgo/certrevocation"
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"
+	"github.com/idfoundry/oid4vcgo/identifierlist"
 	"github.com/idfoundry/oid4vcgo/internal/testcert"
+	"github.com/idfoundry/oid4vcgo/internal/teststatuslist"
 	"github.com/idfoundry/oid4vcgo/statuslist"
 	"github.com/idfoundry/oid4vcgo/walletflow"
 	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
@@ -174,6 +180,123 @@ func TestCheckStatus_IssuerCertificateWithoutStatusList(t *testing.T) {
 	w = walletHoldingWith(t, walletflow.Config{Development: true}, nil, c)
 	if checked, err := w.CheckStatus(ctx, c.ID); err != nil || checked.Status.Value != "" {
 		t.Errorf("no roots: CheckStatus = %+v, %v; want it unchecked", checked.Status, err)
+	}
+}
+
+func TestCheckStatus_IssuerAnchorRemovedAndRestored(t *testing.T) {
+	f := newFixture(t, walletflowtest.Options{BatchSize: 3})
+	held := receive(t, f, f.w, walletflowtest.SDJWTConfigurationID, walletflowtest.MdocConfigurationID)
+	next, _ := testcert.CA(t, "Next issuer CA")
+	nextOnly := x509.NewCertPool()
+	nextOnly.AddCert(next)
+	overlap := f.env.IssuerRoots.Clone()
+	overlap.AddCert(next)
+	for _, step := range []struct {
+		name, value, reason string
+		roots               *x509.CertPool
+	}{
+		{"overlapping anchors", walletflow.StatusValid, "", overlap},
+		{"old anchor removed", walletflow.StatusInvalid, walletflow.ReasonIssuerUntrusted, nextOnly},
+		{"old anchor restored", walletflow.StatusValid, "", overlap},
+	} {
+		w := f.newWallet(t, step.roots)
+		for _, c := range held {
+			got, err := w.CheckStatus(t.Context(), c.ID)
+			if err != nil || got.Status.Value != step.value || got.Status.Reason != step.reason || got.Status.CheckedAt.IsZero() {
+				t.Fatalf("%s, %s: CheckStatus = %+v, %v", step.name, c.Format, got.Status, err)
+			}
+			saved, err := f.store.Get(t.Context(), c.ID)
+			trusted := step.value == walletflow.StatusValid
+			if err != nil || saved.Status != got.Status || saved.Presentable(time.Now()) != trusted {
+				t.Fatalf("%s, %s: stored status = %+v, presentable = %v, err = %v", step.name, c.Format, saved.Status, saved.Presentable(time.Now()), err)
+			}
+			for _, cp := range saved.AllCopies() {
+				if cp.IssuerUntrusted == trusted || cp.Revoked {
+					t.Errorf("%s, %s: IssuerUntrusted = %v, Revoked = %v", step.name, c.Format, cp.IssuerUntrusted, cp.Revoked)
+				}
+			}
+		}
+	}
+}
+
+func TestCheckStatus_IdentifierListUnavailableDuringIssuerRollover(t *testing.T) {
+	oldCA, oldKey := testcert.CA(t, "Old IACA")
+	oldDS, oldDSKey := testcert.DocumentSigner(t, "Old document signer", oldCA, oldKey)
+	nextCA, nextKey := testcert.CA(t, "Next IACA")
+	nextDS, nextDSKey := testcert.DocumentSigner(t, "Next document signer", nextCA, nextKey)
+	nextOnly := x509.NewCertPool()
+	nextOnly.AddCert(nextCA)
+	var published atomic.Pointer[[]byte]
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if token := published.Load(); token != nil {
+			w.Header().Set("Content-Type", identifierlist.MediaType)
+			_, _ = w.Write(*token)
+			return
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	withList := func(c *mdoc.Claims) {
+		c.IdentifierList = &mdoc.IdentifierListRef{ID: []byte{2}, URI: srv.URL}
+	}
+	until := time.Now().Add(time.Hour)
+	old := mdocCredential(t, until, issueUnder(t, oldDS, oldDSKey, withList))
+	next := mdocCredential(t, until, issueUnder(t, nextDS, nextDSKey, withList))
+	cfg := walletflow.Config{Development: true, CredentialIssuers: []string{old.CredentialIssuer}, MdocIssuerRoots: nextOnly}
+	t.Run("canceled while the issuer is untrusted", func(t *testing.T) {
+		w := walletHoldingWith(t, cfg, srv.Client(), old)
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := w.CheckStatus(ctx, old.ID); !errors.Is(err, context.Canceled) {
+			t.Errorf("CheckStatus = %v, want context.Canceled", err)
+		}
+	})
+	for _, tc := range []struct {
+		name       string
+		copies     []walletflow.CredentialCopy
+		revocation certrevocation.Checker
+		reason     string // Empty when the list error must reach the caller.
+	}{
+		{"retired signer", old.AllCopies(), nil, walletflow.ReasonIssuerUntrusted},
+		{"current signer", next.AllCopies(), nil, ""},
+		{"both signers", append(old.AllCopies(), next.AllCopies()...), nil, ""},
+		{"current signer without a CRL", next.AllCopies(), testcert.ListsOf(), ""},
+		{"current signer revoked", next.AllCopies(), testcert.CRLs(t, nextCA, nextKey, nextDS), walletflow.ReasonIssuerCertificateRevoked},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := old
+			c.Copies, c.Credential = tc.copies, tc.copies[0].Credential
+			c.Status = walletflow.CredentialStatus{Value: walletflow.StatusValid, CheckedAt: time.Now().Add(-time.Hour).UTC()}
+			checkCfg := cfg
+			checkCfg.IssuerRevocation = tc.revocation
+			w := walletHoldingWith(t, checkCfg, srv.Client(), c)
+			got, err := w.CheckStatus(t.Context(), c.ID)
+			if tc.reason != "" {
+				if err != nil || got.Status.Value != walletflow.StatusInvalid || got.Status.Reason != tc.reason || got.Presentable(time.Now()) {
+					t.Errorf("CheckStatus = %+v, %v; want invalid (%s)", got.Status, err, tc.reason)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "503") {
+				t.Fatalf("CheckStatus = %+v, %v; want the list's HTTP error", got.Status, err)
+			}
+			saved, err := w.Credentials(t.Context())
+			if err != nil || len(saved) != 1 || saved[0].Status != c.Status {
+				t.Errorf("list error changed the stored status, or store read failed: %v", err)
+			}
+		})
+	}
+
+	// After the rollover the new document signer and the list signer
+	// both chain to the new IACA.
+	leaf, key := testcert.Leaf(t, "Next list signer", nextCA, nextKey)
+	signer := teststatuslist.Signer{CA: nextCA, Key: key, Chain: []*x509.Certificate{leaf}}
+	list := signer.IdentifierList(t, srv.URL)
+	published.Store(&list)
+	w := walletHoldingWith(t, cfg, srv.Client(), next)
+	got, err := w.CheckStatus(t.Context(), next.ID)
+	if err != nil || got.Status.Value != walletflow.StatusValid || !got.Presentable(time.Now()) {
+		t.Errorf("new document and list signers: CheckStatus = %+v, %v", got.Status, err)
 	}
 }
 
