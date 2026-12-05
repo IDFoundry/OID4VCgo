@@ -7,8 +7,10 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"time"
 
@@ -108,7 +110,14 @@ func ExampleNew() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println(strings.SplitN(offer.URI, "?", 2)[0], iss.Metadata().CredentialIssuer)
+	req := httptest.NewRequest(http.MethodGet, "/.well-known/openid-credential-issuer/tenant/", nil)
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, req)
+	var published oid4vci.Metadata
+	if err := json.NewDecoder(response.Body).Decode(&published); err != nil {
+		panic(err)
+	}
+	fmt.Println(strings.SplitN(offer.URI, "?", 2)[0], published.CredentialIssuer)
 	// Output: openid-credential-offer:// https://issuer.example.com/tenant/
 }
 
