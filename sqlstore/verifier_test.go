@@ -41,11 +41,12 @@ func TestTransactionStoreDeclaresProductionCapabilities(t *testing.T) {
 // A codec without a Sealer takes the DB's, and the store says whether
 // it seals.
 func TestTransactionStoreSealsWithTheDBsSealer(t *testing.T) {
-	ctx := context.Background()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
 	if newSQLiteDB(t, sqlstore.Options{}).Transactions(verifier.TransactionCodec{}).SealsTransactions() {
 		t.Error("a DB and codec without a Sealer: SealsTransactions() = true")
 	}
-	sealer := testSealer(t)
+	sealer := &requestSealer{Sealer: testSealer(t), ctx: ctx}
 	path := filepath.Join(t.TempDir(), "store.db")
 	d, _ := openSQLite(t, path, sqlstore.Options{Sealer: sealer})
 	if err := d.Migrate(ctx); err != nil {
@@ -69,6 +70,16 @@ func TestTransactionStoreSealsWithTheDBsSealer(t *testing.T) {
 	// Sealed with the DB's Sealer: a codec naming it reads the record.
 	if _, err := d.Transactions(verifier.TransactionCodec{Sealer: sealer}).Get(ctx, "tx-1"); err != nil {
 		t.Errorf("Get with the DB's Sealer: %v", err)
+	}
+	if sealer.seals == 0 || sealer.opens == 0 {
+		t.Fatalf("remote sealer calls: seal=%d open=%d", sealer.seals, sealer.opens)
+	}
+	sealer.interrupt = func(string, []byte) error { return context.DeadlineExceeded }
+	_, err = store.Get(ctx, tx.ID)
+	requireInterruptedKeyOperation(t, err, context.DeadlineExceeded)
+	sealer.interrupt = nil
+	if _, err := store.Get(ctx, tx.ID); err != nil {
+		t.Fatalf("retry Get: %v", err)
 	}
 	unsealed, _ := openSQLite(t, path, sqlstore.Options{})
 	if _, err := unsealed.Transactions(verifier.TransactionCodec{}).Get(ctx, "tx-1"); !errors.Is(err, sqlstore.ErrRecordFormat) {
