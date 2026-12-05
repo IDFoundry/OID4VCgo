@@ -20,7 +20,11 @@ import (
 // AESGCMSealer, or a call to a key management service. Open must
 // refuse sealed data altered in any way, or sealed with other
 // additionalData: that's what binds each sealed value to the record
-// it belongs to. It protects only what it seals: whatever a store
+// it belongs to. A KMS adapter supplies additionalData as authenticated
+// additional data or as the service's encryption context. Run
+// github.com/idfoundry/oid4vcgo/sealing/sealingtest.TestSealerContract
+// with a test key to verify an adapter's behavior.
+// It protects only what it seals: whatever a store
 // keeps beside it stays as the store keeps it.
 type Sealer interface {
 	Seal(plaintext, additionalData []byte) ([]byte, error)
