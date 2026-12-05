@@ -210,6 +210,16 @@ binding its records to additional data of its own. Sweep each. See
   record but a Credential Offer, found by its reference alone, keeps
   its Owner). A wallet's tables belong to one user.
 
+## Signed requests for SQL-backed clients
+
+FAPIgo/sqlstore v0.14.1 preserves `require_signed_request_object` for clients
+that require signed Request Objects at the Pushed Authorization Request (PAR)
+endpoint. Upgrade every process that reads or writes SQL client registrations
+before enabling the setting. For existing registrations that require signing,
+reapply that requirement from your provisioning inventory after the rollout.
+Earlier registration documents omitted the setting.
+[FAPIgo SQL v0.14.1](https://github.com/IDFoundry/FAPIgo/releases/tag/sqlstore/v0.14.1)
+
 ## Versions
 
 The table lists the root release tagged with each sqlstore release and
