@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.24.0](https://github.com/IDFoundry/OID4VCgo/compare/sqlstore/v0.23.0...sqlstore/v0.24.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** Upgrade every SQL client-registration reader and writer before enabling signed Request Objects at PAR. Reapply the signing requirement from the provisioning inventory for existing clients that require it.
+
+### Bug Fixes
+
+* **deps:** require FAPIgo SQL v0.14.1 for client registrations ([2dbfcf6](https://github.com/IDFoundry/OID4VCgo/commit/2dbfcf69068225ea878a85733b324e6e50edfc5e))
+* **sqlstore:** propagate cancellation to record sealers ([75c0933](https://github.com/IDFoundry/OID4VCgo/commit/75c0933cace0564346a1c351e33ba026c1f509d0))
+
 ## [0.23.0](https://github.com/IDFoundry/OID4VCgo/compare/sqlstore/v0.22.0...sqlstore/v0.23.0) (2026-12-04)
 
 
