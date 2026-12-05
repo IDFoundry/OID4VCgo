@@ -285,11 +285,12 @@ be decided again, under production assurance:
   durable instead, and so are its status list's index reservations
   and statuses, as a deployment's would be: FAPIgo's
   `fapigo/sqlstore` and this repository's `sqlstore` side by side in
-  one database, sealed under one key (`stores.key` beside it — a
-  deployment keeps the key in a secret manager or KMS). The passports
-  themselves and the Authorization Server's signing keys stay in
-  memory, so a restart still ends the offers and grants in progress
-  (`issuerapp.Config.Database`).
+  one database. In the demo, `cmd/demo` seals records with
+  `issuer/stores.key` in its state directory, and `cmd/issuer -db FILE`
+  uses `FILE.key`. A deployment keeps its key in a secret manager or
+  KMS. The passports themselves and the Authorization Server's signing
+  keys stay in memory, so a restart still ends the offers and grants
+  in progress (`issuerapp.Config.Database`).
 - **Demo CAs with one-hour CRLs on the servers that use them.** The
   issuer's CA and the verifier's CAs keep their keys in the state
   directory, unencrypted, and serve their own CRLs (see
@@ -564,6 +565,18 @@ go run ./cmd/issuer              # terminal 2: https://127.0.0.1:8543 — writes
 go run ./cmd/verifier            # terminal 3: https://127.0.0.1:9443 — writes verifier-tls.pem, verifier-ca.pem, registrar-ca.pem and mdoc-reader-ca.pem; trusts issuer-ca.pem and issuer-tls.pem
 go run ./cmd/webwallet           # terminal 4: https://127.0.0.1:7443 — writes webwallet-tls.pem; trusts issuer-ca.pem, verifier-ca.pem and the other TLS certificates
 ```
+
+For a standalone issuer with persistent stores, run these commands in
+terminal 2. Git ignores the entire `.demo-state-issuer/` directory,
+including custom database filenames and SQLite's journal files.
+
+```sh
+mkdir -p -m 700 .demo-state-issuer
+go run ./cmd/issuer -db .demo-state-issuer/issuer.db
+```
+
+Keep `issuer.db.key` private. It opens the sealed records in
+`issuer.db`. Use the same database path and key on each restart.
 
 The wallets take offers only from the issuers they list
 (`-trust-issuer`, default `https://127.0.0.1:8543`, cmd/issuer's;
