@@ -229,6 +229,13 @@ examples:
   variables:
     MODULE_DIR: examples/passport-vdc
   script:
+    # Git ignores the standalone issuer's state.
+    - |
+      for path in issuer.db issuer.db.key issuer.db.key.tmp123 \
+                  issuer.db-wal issuer.db-shm issuer.db-journal \
+                  custom.sqlite custom.sqlite3 .demo-state-issuer/custom; do
+        git check-ignore -v -- "$path"
+      done
     - go vet ./...
     - go test -race ./...
     - !reference [.golangci-lint, script]

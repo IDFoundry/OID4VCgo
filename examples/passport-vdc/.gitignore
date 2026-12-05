@@ -15,6 +15,23 @@ verifier-ca.pem
 webwallet-tls.pem
 wallet-store/
 
+# cmd/issuer -db FILE stores demo records in SQLite. FILE.key opens
+# the sealed records. The key is written through a temporary file.
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+*.key
+*.key.tmp*
+
 # cmd/demo's state: keys, certificates, the issuer's status list and the
 # wallet's credential store (passport-derived, unencrypted).
 .demo-state*/
