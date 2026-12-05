@@ -38,6 +38,12 @@ const (
 	A256GCM Enc = "A256GCM"
 )
 
+// ContentEncryptionPreference lists the supported content encryption algorithms
+// in the order the wallet selects them.
+func ContentEncryptionPreference() []Enc {
+	return []Enc{A256GCM, A192GCM, A128GCM}
+}
+
 // Zip identifies a JWE compression algorithm this package supports.
 type Zip string
 

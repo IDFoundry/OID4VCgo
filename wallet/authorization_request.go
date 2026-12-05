@@ -502,7 +502,7 @@ func responseEnc(offered []string) (string, error) {
 	if len(offered) == 0 {
 		return string(jwe.A128GCM), nil
 	}
-	for _, enc := range encPreference {
+	for _, enc := range jwe.ContentEncryptionPreference() {
 		if containsString(offered, string(enc)) {
 			return string(enc), nil
 		}

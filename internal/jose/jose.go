@@ -12,6 +12,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -76,6 +78,12 @@ func IsVerifiable(alg Alg) bool {
 	}
 	_, ok := ecdsaAlgs[alg]
 	return ok
+}
+
+// VerificationAlgorithms lists the algorithms Verify accepts in a stable order
+// for capability metadata.
+func VerificationAlgorithms() []Alg {
+	return append(slices.Sorted(maps.Keys(ecdsaAlgs)), EdDSA)
 }
 
 // AlgForKey is the one algorithm Verify accepts with pub: ES256, ES384

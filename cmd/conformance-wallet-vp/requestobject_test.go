@@ -346,18 +346,35 @@ func TestConfigVerifierTrust(t *testing.T) {
 	}
 }
 
-// The wallet_metadata a POST fetch sends lists x509_san_dns only with
-// accept_x509_san_dns.
-func TestWalletMetadataForPost_ClientIDPrefixes(t *testing.T) {
+// The client presents its ES256 fixtures and accepts the full request-signing
+// and response-encryption suites. x509_san_dns depends on the client setting.
+func TestWalletMetadataForPost(t *testing.T) {
 	for accept, want := range map[bool][]string{false: {"x509_hash"}, true: {"x509_hash", "x509_san_dns"}} {
 		var m struct {
-			Prefixes []string `json:"client_id_prefixes_supported"`
+			Prefixes        []string         `json:"client_id_prefixes_supported"`
+			RequestSigning  []string         `json:"request_object_signing_alg_values_supported"`
+			ResponseKeyAlgs []string         `json:"authorization_encryption_alg_values_supported"`
+			ResponseEncs    []string         `json:"authorization_encryption_enc_values_supported"`
+			Formats         wallet.VPFormats `json:"vp_formats_supported"`
 		}
-		if err := json.Unmarshal([]byte(walletMetadataForPost(accept)), &m); err != nil {
+		raw, err := walletMetadataForPost(accept)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, &m); err != nil {
 			t.Fatal(err)
 		}
 		if !slices.Equal(m.Prefixes, want) {
 			t.Errorf("accept_x509_san_dns %v: client_id_prefixes_supported = %q, want %q", accept, m.Prefixes, want)
+		}
+		if !slices.Equal(m.RequestSigning, []string{"ES256", "ES384", "ES512", "EdDSA"}) ||
+			!slices.Equal(m.ResponseKeyAlgs, []string{"ECDH-ES"}) ||
+			!slices.Equal(m.ResponseEncs, []string{"A256GCM", "A192GCM", "A128GCM"}) {
+			t.Errorf("advertised request signing %v, response key management %v, response encryption %v", m.RequestSigning, m.ResponseKeyAlgs, m.ResponseEncs)
+		}
+		if !slices.Equal(m.Formats["dc+sd-jwt"].SDJWTAlgValues, []string{"ES256"}) ||
+			!slices.Equal(m.Formats["mso_mdoc"].IssuerAuthAlgValues, []int64{-7}) {
+			t.Errorf("presentation fixture algorithms: %v", m.Formats)
 		}
 	}
 }

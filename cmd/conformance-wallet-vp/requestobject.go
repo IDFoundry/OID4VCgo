@@ -15,6 +15,7 @@ import (
 	"github.com/idfoundry/fapigo/fapihttp"
 
 	oid4vci "github.com/idfoundry/oid4vcgo"
+	"github.com/idfoundry/oid4vcgo/internal/walletmetadata"
 	"github.com/idfoundry/oid4vcgo/wallet"
 )
 
@@ -54,16 +55,11 @@ func newWalletNonce() (string, error) {
 // walletflow's, its issuer (also required by §2) is
 // https://self-issued.me/v2, the one aud a Request Object may then
 // carry (§5.8).
-func walletMetadataForPost(acceptSANDNS bool) string {
-	prefixes := `["x509_hash"]`
-	if acceptSANDNS {
-		prefixes = `["x509_hash","x509_san_dns"]`
-	}
-	return `{"vp_formats_supported":{"dc+sd-jwt":{"sd-jwt_alg_values":["ES256"],"kb-jwt_alg_values":["ES256"]},` +
-		`"mso_mdoc":{"issuerauth_alg_values":[-7],"deviceauth_alg_values":[-7]}},` +
-		`"client_id_prefixes_supported":` + prefixes + `,` +
-		`"response_types_supported":["vp_token"],"response_modes_supported":["direct_post.jwt"],` +
-		`"issuer":"https://self-issued.me/v2"}`
+func walletMetadataForPost(acceptSANDNS bool) (json.RawMessage, error) {
+	return walletmetadata.ForPost(wallet.VPFormats{
+		"dc+sd-jwt": {SDJWTAlgValues: []string{"ES256"}, KBJWTAlgValues: []string{"ES256"}},
+		"mso_mdoc":  {IssuerAuthAlgValues: []int64{-7}, DeviceAuthAlgValues: []int64{-7}},
+	}, acceptSANDNS)
 }
 
 // fetchAndVerifyRequestObject fetches link's request_uri as a wallet
@@ -110,7 +106,11 @@ func (s *server) fetchAndVerifyRequestObject(ctx context.Context, link wallet.Au
 		if nonceErr != nil {
 			return wallet.AuthorizationRequest{}, fmt.Errorf("generate wallet_nonce: %w", nonceErr)
 		}
-		req, err = w.FetchAuthorizationRequestPost(ctx, link.RequestURI, link.ClientID, walletNonce, json.RawMessage(walletMetadataForPost(s.acceptSANDNS)))
+		metadata, metadataErr := walletMetadataForPost(s.acceptSANDNS)
+		if metadataErr != nil {
+			return wallet.AuthorizationRequest{}, fmt.Errorf("wallet_metadata: %w", metadataErr)
+		}
+		req, err = w.FetchAuthorizationRequestPost(ctx, link.RequestURI, link.ClientID, walletNonce, metadata)
 	}
 	if errors.Is(err, fapihttp.ErrUnexpectedStatus) {
 		err = fmt.Errorf("%w (the verifier answers: %s)", err, s.refusalBody(ctx, link.RequestURI))

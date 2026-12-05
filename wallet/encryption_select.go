@@ -10,11 +10,6 @@ import (
 	"github.com/idfoundry/oid4vcgo/internal/jwe"
 )
 
-// encPreference is the order EncryptionFromMetadata picks a content
-// encryption algorithm in, strongest first, among those internal/jwe
-// supports.
-var encPreference = []jwe.Enc{jwe.A256GCM, jwe.A192GCM, jwe.A128GCM}
-
 // EncryptionFromMetadata chooses how RequestCredential and
 // RequestDeferredCredential encrypt a Credential Request, and how they
 // ask for an encrypted Credential Response, from the Credential
@@ -136,7 +131,7 @@ func usableForEncryption(use string, keyOps []string) bool {
 }
 
 func preferredEnc(field string, offered []jwe.Enc) (jwe.Enc, error) {
-	for _, enc := range encPreference {
+	for _, enc := range jwe.ContentEncryptionPreference() {
 		if slices.Contains(offered, enc) {
 			return enc, nil
 		}
