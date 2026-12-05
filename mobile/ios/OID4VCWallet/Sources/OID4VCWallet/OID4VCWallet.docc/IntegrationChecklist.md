@@ -194,10 +194,10 @@ is a complete, working app on this package to compare against.
   `refreshCRLs` or `setCRLs`) or `revocation.declined`,
   `issuers.anyIssuerForAnyType` or `issuers.rootsByDocType` deciding
   which IACAs issue which document type,
-  and `statusCheck: .check`, so a session is `.verified` only for a
-  document that isn't revoked or suspended, with `status.maxAgeSeconds`
-  (`86_400` where issuers sign their lists daily) so an old list served
-  again isn't taken for a current one.
+  and a revocation policy. Use `statusCheck: .requireReference` when every
+  document must have a valid status-list or identifier-list entry. Use
+  `.check` when an issuer may omit a reference. Set `status.maxAgeSeconds`
+  (`86_400` where issuers sign their lists daily) to bound the age of a list.
 - ``ProximityReader/start(qrCode:docType:elements:timeouts:)`` with the
   scanned code, following the session's states.
 - Decide which issuers to accept on ``VerifiedMdoc/issuerChain``, not

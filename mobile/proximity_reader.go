@@ -38,8 +38,8 @@ type ProximityReader struct {
 	// list's signer.
 	crls             *crlSet
 	statusRevocation certrevocation.Checker
-	// checksStatus is the configuration's "status": "check".
-	checksStatus bool
+	// statusPolicy selects the revocation policy applied after verification.
+	statusPolicy string
 	// statusMaxBytes and identifierListMaxBytes are the configuration's
 	// "status_max_bytes" and "identifier_list_max_bytes".
 	statusMaxBytes, identifierListMaxBytes int
@@ -54,8 +54,9 @@ type ProximityReader struct {
 
 // A reader configuration's "status" values.
 const (
-	statusCheck   = "check"
-	statusDecline = "decline"
+	statusCheck            = "check"
+	statusDecline          = "decline"
+	statusRequireReference = "require_reference"
 )
 
 // proximityReaderConfig is NewProximityReader's configuration.
@@ -146,14 +147,11 @@ type proximityReaderConfig struct {
 	// IssuerRoots needs it: otherwise name each document type's IACAs in
 	// IssuerRootsByDocType.
 	AnyIssuerForAnyType bool `json:"any_issuer_for_any_type,omitempty"`
-	// Status is whether a verified document's revocation status is
-	// checked before the session reports it: "check" or "decline"
-	// (statusCheck, statusDecline). Outside Development, one is required.
-	// With "check", the wrappers call CheckStatus themselves once the
-	// holder's answer verifies, and report the session verified only on
-	// "valid" or "none" (check_status in Engagement); with "decline",
-	// nothing checks it, for a reader where something else stands in.
-	// In development, unset is "decline".
+	// Status selects the reader's revocation policy. "check" accepts a valid
+	// or absent status. "require_reference" requires a valid status for each
+	// document. Both tell the wrappers to call CheckStatus after verification.
+	// "decline" delegates checking to the caller. Development defaults to
+	// "decline". Production requires an explicit decision.
 	Status string `json:"status,omitempty"`
 	// Development relaxes what production requires, for a reader trying
 	// out a development issuer's documents. Never ship an app with it
@@ -310,26 +308,26 @@ func (r *ProximityReader) configureDecisions(cfg proximityReaderConfig) error {
 	return nil
 }
 
-// configureStatus records cfg's "status" decision, refusing, outside
-// development, a configuration that leaves it open: the Go session
-// checks no status itself (HandleMessage runs no network request), so
-// without it a document is reported verified whatever its revocation.
-// With "check", outside development, it refuses one that leaves a
-// list's age open too (statusMaxAge).
+func (r *ProximityReader) checksStatus() bool {
+	return r.statusPolicy == statusCheck || r.statusPolicy == statusRequireReference
+}
+
+// configureStatus records which documents the reader can rely on and applies
+// the same list freshness rules to both policies that fetch revocation lists.
 func (r *ProximityReader) configureStatus(cfg proximityReaderConfig) error {
 	switch cfg.Status {
-	case statusCheck:
-		r.checksStatus = true
-	case statusDecline:
+	case statusCheck, statusRequireReference, statusDecline:
+		r.statusPolicy = cfg.Status
 	case "":
 		if !cfg.Development {
-			return newError(CodeInvalidInput, errors.New(`status is unset: outside development, set "check" to check a verified document's revocation status before the session reports it, or "decline" where something else stands in`))
+			return newError(CodeInvalidInput, errors.New(`status is unset: select "check", "require_reference", or "decline" outside development`))
 		}
+		r.statusPolicy = statusDecline
 	default:
-		return newError(CodeInvalidInput, fmt.Errorf(`status is %q, not "check" or "decline"`, cfg.Status))
+		return newError(CodeInvalidInput, fmt.Errorf(`status is %q: select "check", "require_reference", or "decline"`, cfg.Status))
 	}
 	var err error
-	r.statusMaxAge, err = statusMaxAge(cfg.StatusMaxAgeSeconds, cfg.StatusAnyAge, r.checksStatus && !cfg.Development)
+	r.statusMaxAge, err = statusMaxAge(cfg.StatusMaxAgeSeconds, cfg.StatusAnyAge, r.checksStatus() && !cfg.Development)
 	return err
 }
 
@@ -476,10 +474,9 @@ func (r *ProximityReader) StartFromHandover(handoverSelect []byte) (*ProximityRe
 //     the holder connects.
 //
 // signed is whether the request will carry reader authentication.
-// check_status is the configuration's "status": "check": once
-// HandleMessage reports "verified", call CheckStatus, and treat the
-// document as verified only when it's "valid" or "none" — the Swift and
-// Kotlin sessions do, reporting another status as document_not_valid.
+// check_status tells the caller to run CheckStatus once HandleMessage verifies
+// the answer. Both checking modes set it. A missing status is acceptable under
+// "check". Under "require_reference", every document must have a valid status.
 func (p *ProximityReaderSession) Engagement() string {
 	mode := "peripheral_server"
 	if p.s.BLEMode() == proximity.CentralClient {
@@ -492,7 +489,7 @@ func (p *ProximityReaderSession) Engagement() string {
 		Ident       string `json:"ident"`
 		Signed      bool   `json:"signed"`
 		CheckStatus bool   `json:"check_status"`
-	}{result{ABIVersion}, p.s.ServiceUUID(), mode, base64.StdEncoding.EncodeToString(p.s.BLEIdent()), p.r.readerCN != "", p.r.checksStatus})
+	}{result{ABIVersion}, p.s.ServiceUUID(), mode, base64.StdEncoding.EncodeToString(p.s.BLEIdent()), p.r.readerCN != "", p.r.checksStatus()})
 	return text
 }
 
@@ -795,16 +792,18 @@ func verifiedOf(v proximity.Verified) *verifiedJSON {
 // "valid", "invalid" (revoked, on either list), "suspended", another
 // status the status list defines as "0x" and its value, "none" (the
 // MSO names no revocation list) or "unknown" (it has a status naming no
-// mechanism this reader knows): rely on the document only on "valid"
-// or "none". Each list covers many documents, so fetching it doesn't
+// mechanism this reader knows). The "check" policy accepts "valid" or "none".
+// Each list covers many documents, so fetching it doesn't
 // tell its publisher which one is checked. It's fetched over
 // https from public addresses only. A failed fetch is network, a list
 // that doesn't verify protocol, and before a verified mdoc it's
 // wrong_step. Cancelling op cancels it.
 //
 // With several verified documents, it checks each, and statuses are
-// theirs in HandleMessage's documents order; status is then the first
-// that is neither "valid" nor "none", or else "valid" if any is.
+// theirs in HandleMessage's documents order. Under "check", status is the
+// first that is neither "valid" nor "none", or "valid" if any is. Under
+// "require_reference", each document must have a valid status. The first
+// other status is returned as the detail of a document_not_valid error.
 func (p *ProximityReaderSession) CheckStatus(op *Operation) (string, error) {
 	p.mu.Lock()
 	vs := p.verified
@@ -817,6 +816,9 @@ func (p *ProximityReaderSession) CheckStatus(op *Operation) (string, error) {
 		status, err := p.r.checkStatus(op.context(), v)
 		if err != nil {
 			return "", classify(err)
+		}
+		if p.r.statusPolicy == statusRequireReference && status != "valid" {
+			return "", &Error{Code: CodeDocumentNotValid, Detail: status, Message: "a valid status reference is required for each document"}
 		}
 		statuses = append(statuses, status)
 	}

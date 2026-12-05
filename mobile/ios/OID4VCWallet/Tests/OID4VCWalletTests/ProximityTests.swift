@@ -230,13 +230,14 @@ final class ProximityTests: XCTestCase {
     }
 
     func setup(signed: Bool = true, requireTrusted: Bool = false,
-               deviceAuth: WalletConfiguration.ProximityDeviceAuth = .signature) async throws -> Setup {
+               deviceAuth: WalletConfiguration.ProximityDeviceAuth = .signature,
+               testEnv: TestEnv? = nil, statusCheck: ProximityReaderConfiguration.StatusCheck = .check) async throws -> Setup {
         struct ReaderSetup: Decodable {
             let readerConfig: String
             let mdocReaderRoots: String
             enum CodingKeys: String, CodingKey { case readerConfig = "reader_config", mdocReaderRoots = "mdoc_reader_roots" }
         }
-        let env = try TestEnv()
+        let env = try testEnv ?? TestEnv()
         let keys = keyStore()
         let adapter = KeyStoreAdapter(keys)
         let readerSetup = try JSONDecoder().decode(ReaderSetup.self, from: Data(try OID4VC.call { env.env.proximityReader(adapter, error: $0) }.utf8))
@@ -248,7 +249,7 @@ final class ProximityTests: XCTestCase {
         let result = try await SessionTests.receive(env, wallet)
         let mdocID = try XCTUnwrap(result.credentials.first { $0.format == "mso_mdoc" }?.id)
         var readerConfig = try JSONDecoder().decode(ProximityReaderConfiguration.self, from: Data(readerSetup.readerConfig.utf8))
-        readerConfig.statusCheck = .check
+        readerConfig.statusCheck = statusCheck
         let reader = signed
             ? try ProximityReader(configuration: readerConfig, keys: adapter)
             : try ProximityReader(configuration: ProximityReaderConfiguration(issuers: .init(roots: readerConfig.issuers.roots), development: Development()), keys: nil)
@@ -389,6 +390,21 @@ final class ProximityTests: XCTestCase {
         guard case .failed(let e) = result, let w = e as? WalletError else { return XCTFail("reader: \(result)") }
         XCTAssertEqual(w.code, .documentNotValid)
         XCTAssertEqual(w.protocolError, "invalid")
+    }
+
+    func testReaderRequiresAStatusReference() async throws {
+        let env = TestEnv(env: try OID4VC.call { MobileStartTestEnvWithoutMdocStatus($0) }!)
+        defer { env.close() }
+        var s = try await setup(testEnv: env, statusCheck: .requireReference)
+        let (holder, reader) = try start(&s)
+        XCTAssertTrue(reader.checksStatus)
+        _ = try await request(holder)
+        _ = try await holder.respond(document: 0, credentialID: s.mdocID,
+                                     elements: [.init(namespace: Self.namespace, identifier: "family_name", retain: false)])
+        let result = try await final(reader.states) { $0.isFinal }
+        guard case .failed(let cause) = result, let error = cause as? WalletError else { return XCTFail("reader: \(result)") }
+        XCTAssertEqual(error.code, .documentNotValid)
+        XCTAssertEqual(error.protocolError, "none")
     }
 
     func testPresentAndVerify() async throws {

@@ -95,11 +95,10 @@ const (
 	// (walletflow.ErrRequestRefused). Detail is the OpenID4VP error code
 	// sent, such as invalid_transaction_data.
 	CodeRequestRefused = "request_refused"
-	// CodeDocumentNotValid: a reader configured with "status": "check"
-	// verified a document whose revocation status isn't valid: Detail is
-	// the status CheckStatus reported ("invalid", "suspended", "unknown"
-	// or "0x" and a value). The Swift and Kotlin reader sessions end
-	// with it; the Go side doesn't return it.
+	// CodeDocumentNotValid means that a document failed the reader's status
+	// policy. Detail is the status, including "none" when a reference is
+	// required. CheckStatus returns it directly under "require_reference";
+	// the Swift and Kotlin reader sessions also use it under "check".
 	CodeDocumentNotValid = "document_not_valid"
 	// CodeProtocol: an issuer, Authorization Server or Verifier answered
 	// with an error, or with something the wallet refuses.

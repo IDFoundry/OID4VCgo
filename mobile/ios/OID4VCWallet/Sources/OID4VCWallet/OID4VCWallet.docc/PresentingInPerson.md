@@ -298,6 +298,10 @@ the session with ``WalletError`` `.documentNotValid`, its
 for a reader where something else stands in, which then calls
 ``ProximityReaderSession/checkStatus()`` itself or checks otherwise.
 
+Use `statusCheck: .requireReference` when the issuer must supply a status
+reference. A document without one fails the session with `.documentNotValid`
+and `protocolError` equal to `"none"`.
+
 ### Reading several documents
 
 ``ProximityReader/start(qrCode:documents:timeouts:)`` asks for several
@@ -305,9 +309,8 @@ documents in one request, a ``ProximityReader/DocumentRequest`` each,
 of different types and at most eight. The holder may answer any of
 them: once the session is `.verified`, whose mdoc is the first,
 ``ProximityReaderSession/documents`` has every document it answered, in
-the response's order. Check that each one needed came back. With
-`statusCheck: .check`, each document's status is checked, and any one
-that isn't valid fails the session with `.documentNotValid`.
+the response's order. Check that each one needed came back. Both checking modes apply to each document. With `.requireReference`, one
+missing reference fails the whole session even when another document is valid.
 
 ```swift
 /// Asks the holder whose QR code was scanned for an mDL and a photo ID,

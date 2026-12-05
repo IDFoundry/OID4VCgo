@@ -40,6 +40,8 @@ func TestStatusMaxAge_Configuration(t *testing.T) {
 		refused string // "" for taken
 	}{
 		"reader, bounded":                 {reader, `"status": "check", "status_max_age_seconds": 86400`, ""},
+		"reader, required reference":      {reader, `"status": "require_reference", "status_max_age_seconds": 86400`, ""},
+		"reader, required with age open":  {reader, `"status": "require_reference"`, "status_max_age_seconds is unset"},
 		"reader, any age":                 {reader, `"status": "check", "status_any_age": true`, ""},
 		"reader, age open":                {reader, `"status": "check"`, "status_max_age_seconds is unset"},
 		"reader, declining status":        {reader, `"status": "decline"`, ""},

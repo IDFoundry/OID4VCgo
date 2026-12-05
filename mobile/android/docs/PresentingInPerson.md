@@ -325,6 +325,10 @@ status. With `StatusCheck.DECLINE`, nothing checks it: for a reader
 where something else stands in, which then calls
 `session.checkStatus()` itself or checks otherwise.
 
+Use `StatusCheck.REQUIRE_REFERENCE` when the issuer must supply a status
+reference. A document without one fails the session with `documentNotValid`
+and `protocolError` equal to `"none"`.
+
 ### Reading several documents
 
 `start(context, qrCode, documents)` asks for several documents in one
@@ -332,9 +336,8 @@ request, a `ProximityReader.DocumentRequest(docType, elements)` each, of
 different types and at most eight. The holder may answer any of them:
 `State.Verified.documents` has every document it answered, in the
 response's order, and `result` is the first. Check that each one needed
-came back. With `StatusCheck.CHECK`, each document's status is checked,
-and any one that isn't valid fails the session with
-`Code.documentNotValid`.
+came back. Both checking modes apply to each document. With `REQUIRE_REFERENCE`,
+one missing reference fails the whole session even when another document is valid.
 
 ```kotlin
 /**

@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/idfoundry/oid4vcgo/dcql"
+	"github.com/idfoundry/oid4vcgo/issuer"
 	"github.com/idfoundry/oid4vcgo/mobile/internal/devjwk"
 	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
 )
@@ -38,6 +39,18 @@ func StartTestEnv(deferIssuance bool) (*TestEnv, error) {
 // to batchSize copies of a credential (none below 2).
 func StartBatchTestEnv(deferIssuance bool, batchSize int) (*TestEnv, error) {
 	return startTestEnv(walletflowtest.Options{Defer: deferIssuance, BatchSize: batchSize})
+}
+
+// StartTestEnvWithoutMdocStatus issues mdocs without a revocation reference
+// for native proximity reader policy tests.
+func StartTestEnvWithoutMdocStatus() (*TestEnv, error) {
+	return startTestEnv(walletflowtest.Options{AlterBatch: func(batch []*issuer.CredentialInstance) {
+		for _, instance := range batch {
+			if instance.MdocClaims != nil {
+				instance.MdocClaims.Status = nil
+			}
+		}
+	}})
 }
 
 // StartAnonymousTestEnv starts a TestEnv whose issuer is outside HAIP,

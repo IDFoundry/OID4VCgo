@@ -831,10 +831,12 @@ public data class ProximityReaderConfiguration(
      * throws `invalid_input`. With [StatusCheck.CHECK], a session reports
      * [ProximityReaderSession.State.Verified] only for a document whose
      * status is valid, or that has none ([VerifiedMdoc.status]), and fails
-     * with `document_not_valid` otherwise; with [StatusCheck.DECLINE],
+     * with `document_not_valid` otherwise. With [StatusCheck.REQUIRE_REFERENCE],
+     * every document must have a status or identifier list and its checked status
+     * must be valid. With [StatusCheck.DECLINE],
      * nothing checks it, for a reader where something else stands in. In
      * development, null is [StatusCheck.DECLINE]. Outside [development],
-     * [StatusCheck.CHECK] needs [StatusLists.maxAgeSeconds] in [status], or
+     * both checking modes need [StatusLists.maxAgeSeconds] in [status], or
      * [StatusLists.anyAge]: how old a list may be.
      */
     val statusCheck: StatusCheck? = null,
@@ -952,6 +954,9 @@ public data class ProximityReaderConfiguration(
 
         /** Not checked, for a reader where something else stands in. */
         @SerialName("decline") DECLINE,
+
+        /** Require a valid status or identifier-list entry for every document. */
+        @SerialName("require_reference") REQUIRE_REFERENCE,
     }
 }
 
@@ -1503,10 +1508,9 @@ public data class VerifiedMdoc(
      */
     val identifierList: IdentifierListReference? = null,
     /**
-     * Its revocation status as the session checked it, [MdocStatus.Valid] or
-     * [MdocStatus.NoStatus], when the configuration's
-     * [ProximityReaderConfiguration.statusCheck] is [ProximityReaderConfiguration.StatusCheck.CHECK];
-     * null when it's [ProximityReaderConfiguration.StatusCheck.DECLINE].
+     * Its checked status. Under [ProximityReaderConfiguration.StatusCheck.REQUIRE_REFERENCE],
+     * every verified document has [MdocStatus.Valid]. CHECK also accepts [MdocStatus.NoStatus].
+     * With DECLINE, this is null.
      */
     val status: MdocStatus? = null,
 ) {

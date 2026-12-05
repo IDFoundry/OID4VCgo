@@ -811,9 +811,11 @@ public struct ProximityReaderConfiguration: Codable, Sendable {
     /// fails with `invalidInput`. With `.check`, a session reports
     /// `.verified` only for a document whose status is valid, or that
     /// has none (`VerifiedMdoc.status`), and fails with `.documentNotValid`
-    /// otherwise; with `.decline`, nothing checks it, for a reader where
+    /// otherwise. With `.requireReference`, every document must have a
+    /// status or identifier list and its checked status must be valid.
+    /// With `.decline`, nothing checks it, for a reader where
     /// something else stands in. In development, nil is `.decline`.
-    /// Outside `development`, `.check` needs `status.maxAgeSeconds`, or
+    /// Outside `development`, both checking modes need `status.maxAgeSeconds`, or
     /// `status.anyAge`: how old a list may be.
     public var statusCheck: StatusCheck?
     /// Relaxes what production requires, for a reader trying out a
@@ -897,6 +899,8 @@ public struct ProximityReaderConfiguration: Codable, Sendable {
         case check
         /// Not checked, for a reader where something else stands in.
         case decline
+        /// Require a valid status or identifier-list entry for every document.
+        case requireReference = "require_reference"
     }
 
     /// A configuration accepting mdocs under `issuers`; with
@@ -1111,8 +1115,8 @@ struct ReaderEngagement: Decodable {
     let bleMode: String
     let ident: Data
     let signed: Bool
-    /// The configuration's `statusCheck` is `.check`: the session checks
-    /// a verified document's status before reporting it.
+    /// Both checking modes have the session check each document's status
+    /// before reporting the result.
     let checkStatus: Bool?
 
     var uuid: UUID { UUID(uuidString: serviceUUID) ?? UUID() }
@@ -1449,9 +1453,9 @@ public struct VerifiedMdoc: Sendable {
     /// ending at the IACA in `ProximityReaderConfiguration.issuers.roots`
     /// it chains to: decide which issuers to accept on it.
     public let issuerChain: [SecCertificate]
-    /// Its revocation status as the session checked it, `.valid` or
-    /// `.noStatus`, when the configuration's `statusCheck` is `.check`;
-    /// nil when it's `.decline`.
+    /// Its checked status. A verified document has `.valid` under
+    /// `.requireReference`, and may also have `.noStatus` under `.check`.
+    /// With `.decline`, this is nil.
     public internal(set) var status: MdocStatus? = nil
 
     /// Where the mdoc's status is published: a Token Status List, and its index

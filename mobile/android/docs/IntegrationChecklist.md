@@ -256,10 +256,11 @@ is a complete, working app on this library to compare against.
   `revocation.roles` (with `revocation.crls`, refreshed by `refreshCRLs`
   or `setCRLs`) or `revocation.declined`, `issuers.anyIssuerForAnyType`
   or `issuers.rootsByDocType` deciding which IACAs issue which document type,
-  and `statusCheck = StatusCheck.CHECK`, so a session is `Verified` only
-  for a document that isn't revoked or suspended, with
-  `status.maxAgeSeconds` (`86_400` where issuers sign their lists daily)
-  so an old list served again isn't taken for a current one.
+  and a revocation policy. Use `StatusCheck.REQUIRE_REFERENCE` when every
+  document must have a valid status-list or identifier-list entry. Use
+  `StatusCheck.CHECK` when an issuer may omit a reference. Set
+  `status.maxAgeSeconds` (`86_400` where issuers sign their lists daily) to
+  bound the age of a list.
 - [ ] QR: `reader.start(context, qrCode, docType, elements)` after
   `ProximityPermissions.reader` is granted.
 - [ ] NFC: reader mode on the resumed reader screen with
