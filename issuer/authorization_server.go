@@ -26,9 +26,11 @@ import (
 // would. What follows is the integration recipe for doing that
 // alongside an *Issuer, not new production code.
 //
-// Publish the AS metadata using Metadata.WriteJSON at the RFC 8414 URL:
-// insert /.well-known/oauth-authorization-server between the AS host and
-// its identifier path. Serve this alongside the Credential Issuer metadata.
+// Publish the AS metadata using Metadata.WriteJSON at the RFC 8414 URL.
+// Drop a trailing slash from the AS identifier's path and insert
+// /.well-known/oauth-authorization-server between the host and the path.
+// Mount [NewMetadataHandler] separately for the Credential Issuer, whose
+// discovery route keeps its identifier's trailing slash (§12.2.2).
 //
 // # Registering issuer_state
 //

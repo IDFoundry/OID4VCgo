@@ -240,9 +240,17 @@ authorize its meaning. The default consent and token policies require the
 extension values to be preserved. They also preserve large JSON integers.
 Use each detail's `Type` to select its profile before reading its fields.
 
+- [ ] **Publish Credential Issuer metadata.** Mount `issuer.NewMetadataHandler`
+  at `/.well-known/openid-credential-issuer` followed by the path in
+  `issuer.Config.Issuer`. For `https://id.example/tenant/`, the wallet
+  fetches `/.well-known/openid-credential-issuer/tenant/` and expects
+  `credential_issuer` to equal `https://id.example/tenant/`, including
+  the trailing slash. An identifier with no path uses the bare well-known
+  route. [OpenID4VCI §12.2.2](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#section-12.2.2)
 - [ ] **Publish Authorization Server metadata.** Serve its `Metadata.WriteJSON`
   response at the RFC 8414 URL. Insert `/.well-known/oauth-authorization-server`
-  between the host and the AS identifier's path. Configure
+  between the host and the AS identifier's path after removing a trailing
+  slash from that path. Configure
   `server.Dependencies.PushedRequestLookup` from the same AS store. Rate-limit
   authorization requests that allocate interaction state, and PAR and token
   requests (including the pre-authorized grant) before expensive verification.

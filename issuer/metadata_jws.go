@@ -124,10 +124,14 @@ const DefaultMetadataRefresh = time.Hour
 // the lifetime SignMetadataJWS gives its JWS.
 const DefaultMetadataLifetime = 24 * time.Hour
 
-// NewMetadataHandler serves the Credential Issuer Metadata at
-// /.well-known/openid-credential-issuer (§12.2): signed (§12.2.3) to a
-// Wallet whose Accept prefers application/jwt, as JSON otherwise
-// (§12.2.2). signer nil serves JSON only.
+// NewMetadataHandler serves Credential Issuer Metadata. Mount it at
+// /.well-known/openid-credential-issuer followed by the path of
+// Config.Issuer (OpenID4VCI 1.0 §12.2.2). For https://id.example/tenant/
+// the route is /.well-known/openid-credential-issuer/tenant/, including
+// the trailing slash. The metadata identifies the issuer by its full URL.
+//
+// A Wallet whose Accept prefers application/jwt receives signed metadata
+// (§12.2.3). Other Wallets receive JSON. A nil signer serves JSON only.
 //
 // It checks signer up front, so a misconfigured one fails here rather
 // than leaving Wallets unsigned metadata: the certificate's key must be

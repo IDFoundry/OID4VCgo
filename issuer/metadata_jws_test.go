@@ -2,6 +2,7 @@ package issuer_test
 
 import (
 	"crypto/ecdsa"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -10,9 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/idfoundry/fapigo/fapihttp"
 	"github.com/idfoundry/oid4vcgo/internal/jose"
 	"github.com/idfoundry/oid4vcgo/internal/testcert"
 	"github.com/idfoundry/oid4vcgo/issuer"
+	"github.com/idfoundry/oid4vcgo/wallet"
 )
 
 func testSignerAndCert(t *testing.T) (*ecdsa.PrivateKey, *x509.Certificate) {
@@ -20,6 +23,50 @@ func testSignerAndCert(t *testing.T) (*ecdsa.PrivateKey, *x509.Certificate) {
 	ca, caKey := testcert.CA(t, "metadata test CA")
 	cert, key := testcert.Leaf(t, "issuer.example.com", ca, caKey)
 	return key, cert
+}
+
+func TestMetadataHandler_WalletDiscovery(t *testing.T) {
+	mux := http.NewServeMux()
+	srv := httptest.NewTLSServer(mux)
+	t.Cleanup(srv.Close)
+
+	const prefix = "/.well-known/openid-credential-issuer"
+	routes := []struct{ issuerPath, pattern string }{
+		{"", prefix},
+		{"/", prefix + "/{$}"},
+		{"/tenant", prefix + "/tenant"},
+		{"/tenant/", prefix + "/tenant/{$}"},
+	}
+	for _, route := range routes {
+		cfg := validConfig(t)
+		cfg.Issuer = mustIssuerURL(t, srv.URL+route.issuerPath)
+		handler, err := issuer.NewMetadataHandler(newTestIssuer(t, cfg, validDependencies(t)), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mux.Handle("GET "+route.pattern, handler)
+	}
+
+	fetch := fapihttp.RecommendedConfig()
+	fetch.AllowLoopbackHosts = true
+	fetch.MaxRedirects = 0
+	w, err := wallet.New(wallet.Config{
+		Assurance: wallet.AssuranceDevelopment, ProofSigningAlg: jose.ES256, Fetch: fetch,
+	}, wallet.Dependencies{HTTP: srv.Client(), Clock: wallet.ClockFunc(time.Now), Random: rand.Reader})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range routes {
+		id := srv.URL + route.issuerPath
+		metadata, err := w.FetchCredentialIssuerMetadata(t.Context(), id)
+		if err != nil {
+			t.Errorf("discover %q: %v", id, err)
+			continue
+		}
+		if got := metadata.CredentialIssuer.String(); got != id {
+			t.Errorf("credential_issuer = %q, want %q", got, id)
+		}
+	}
 }
 
 // TestSignMetadataJWS_ProducesValidJWS proves the signed JWS carries

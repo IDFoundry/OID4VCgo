@@ -66,7 +66,7 @@ func ExampleNew() {
 	}
 	iss, err := issuer.New(issuer.Config{
 		Assurance: issuer.AssuranceDevelopment,
-		Issuer:    exampleURL(fapi.ParseIssuerURL, "https://issuer.example.com"),
+		Issuer:    exampleURL(fapi.ParseIssuerURL, "https://issuer.example.com/tenant/"),
 		Endpoints: issuer.Endpoints{
 			Credential: exampleURL(fapi.ParseEndpointURL, "https://issuer.example.com/credential"),
 			Nonce:      exampleURL(fapi.ParseEndpointURL, "https://issuer.example.com/nonce"),
@@ -92,8 +92,15 @@ func ExampleNew() {
 		panic(err)
 	}
 
-	// Serve iss.Metadata() at /.well-known/openid-credential-issuer, and
-	// the Credential Endpoint as ExampleIssuer_CredentialHandler shows.
+	// The well-known prefix comes before the issuer's path. {$} makes
+	// this ServeMux pattern match the exact path with its trailing slash.
+	metadata, err := issuer.NewMetadataHandler(iss, nil)
+	if err != nil {
+		panic(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /.well-known/openid-credential-issuer/tenant/{$}", metadata)
+
 	offer, err := iss.CreateCredentialOffer(context.Background(), issuer.CreateCredentialOfferRequest{
 		CredentialConfigurationIDs: []string{"pid"},
 		Grants:                     &oid4vci.Grants{AuthorizationCode: &oid4vci.GrantAuthorizationCode{IssuerState: issuerState}},
@@ -102,7 +109,7 @@ func ExampleNew() {
 		panic(err)
 	}
 	fmt.Println(strings.SplitN(offer.URI, "?", 2)[0], iss.Metadata().CredentialIssuer)
-	// Output: openid-credential-offer:// https://issuer.example.com
+	// Output: openid-credential-offer:// https://issuer.example.com/tenant/
 }
 
 // The Credential Endpoint: tokens checks each request's access token
