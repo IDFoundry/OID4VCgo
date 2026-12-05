@@ -66,17 +66,19 @@
 // replay and nonce stores, are FAPIgo's: see A whole issuer deployment.
 //
 // For SQLite, with a driver such as modernc.org/sqlite (pure Go, no
-// cgo), open the file in WAL mode with a busy timeout, so readers don't
-// wait on writers and a connection waits its turn for the write lock
-// instead of failing:
+// cgo), open the file in WAL mode with a busy timeout. Set synchronous
+// to FULL on every pooled connection so a committed status change or
+// consumption of a one-time code survives power loss.
 //
-//	sql.Open("sqlite", "file:wallet.db?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)")
+//	sql.Open("sqlite", "file:wallet.db?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)")
 //
 // The stores set a 10-second busy timeout themselves on each connection
 // they write on (PRAGMA busy_timeout = 10000), so the DSN's matters for
 // reads. Migrate and CheckSchema refuse a database that isn't in WAL
 // mode: without it, most reads made under concurrent requests fail. An
 // in-memory database can't be, so in tests use a file under t.TempDir().
+// On PostgreSQL, keep fsync on and use synchronous_commit=on for
+// application writes to provide the same local commit durability.
 //
 // # Tables and isolation
 //
