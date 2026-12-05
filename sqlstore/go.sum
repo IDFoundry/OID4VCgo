@@ -19,6 +19,8 @@ github.com/idfoundry/fapigo/sqlstore v0.13.1 h1:x2Icezxq3YPzao/nhmnRAcqgiPb+B3db
 github.com/idfoundry/fapigo/sqlstore v0.13.1/go.mod h1:EEsjnXFKzOEXNRaWSfXH8bUgq9d3nEIc38fyYy0473U=
 github.com/idfoundry/fapigo/sqlstore v0.14.0 h1:nZYfwCWecTwnwPqly+X8sNxPfMDBjRAY8oDU3/LekaA=
 github.com/idfoundry/fapigo/sqlstore v0.14.0/go.mod h1:EEsjnXFKzOEXNRaWSfXH8bUgq9d3nEIc38fyYy0473U=
+github.com/idfoundry/fapigo/sqlstore v0.14.1 h1:C/6NsJvEZQmNKejBY2Mk37MlaciUAy9UX5QDUP49dB4=
+github.com/idfoundry/fapigo/sqlstore v0.14.1/go.mod h1:RtmwQ7bnG73keSQsyLVWmg/M/F+vr4hp0CSjWGQYcmI=
 github.com/jackc/pgpassfile v1.0.0 h1:/6Hmqy13Ss2zCq62VdNG8tM1wchn8zjSGOBJ6icpsIM=
 github.com/jackc/pgpassfile v1.0.0/go.mod h1:CEx0iS5ambNFdcRtxPj5JhEz+xB6uRky5eyVu/W2HEg=
 github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 h1:iCEnooe7UlwOQYpKFhBabPMi4aNAfoODPEFNiAnClxo=
