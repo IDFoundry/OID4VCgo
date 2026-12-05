@@ -34,10 +34,15 @@ func (d *DB) Transactions(codec verifier.TransactionCodec) *TransactionStore {
 		d: d, name: "verifier_transactions", sql: tableSQL{
 			insert: d.sql.txInsert, get: d.sql.txGet, getForUpdate: d.sql.txGetForUpdate, update: d.sql.txUpdate,
 		},
-		encode: func(_ string, tx verifier.Transaction) ([]byte, error) { return codec.Marshal(tx) },
-		decode: func(id string, data []byte) (verifier.Transaction, error) {
-			tx, err := codec.Unmarshal(data)
+		encode: func(ctx context.Context, _ string, tx verifier.Transaction) ([]byte, error) {
+			return codec.MarshalContext(ctx, tx)
+		},
+		decode: func(ctx context.Context, id string, data []byte) (verifier.Transaction, error) {
+			tx, err := codec.UnmarshalContext(ctx, data)
 			if err != nil {
+				if canceled := openCancellation(ctx, err); canceled != nil {
+					return tx, canceled
+				}
 				return tx, fmt.Errorf("%w: %v", ErrRecordFormat, err)
 			}
 			if tx.ID != id {

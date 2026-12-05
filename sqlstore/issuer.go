@@ -171,7 +171,7 @@ func (s *PreAuthorizedCodeStore) consumeOn(ctx context.Context, q querier, codeH
 		}
 		return record, attempts, issuer.ErrWrongTxCode, nil
 	}
-	if record, err = s.t.decodeOf(codeHash, data); err != nil {
+	if record, err = s.t.decodeOf(ctx, codeHash, data); err != nil {
 		return record, 0, nil, err
 	}
 	// The checks above go by the tx_code_hash column, which a Sealer

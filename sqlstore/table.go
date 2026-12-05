@@ -81,32 +81,32 @@ type table[T any] struct {
 	sql  tableSQL
 	// encode and decode turn a record into its record column and back;
 	// nil means the DB's own (encodeRecord, decodeRecord).
-	encode func(id string, v T) ([]byte, error)
-	decode func(id string, data []byte) (T, error)
+	encode func(ctx context.Context, id string, v T) ([]byte, error)
+	decode func(ctx context.Context, id string, data []byte) (T, error)
 	// rowOf is what the table keeps of v beside its encoding.
 	rowOf func(v T) row
 }
 
-func (t *table[T]) encodeOf(id string, v T) ([]byte, error) {
+func (t *table[T]) encodeOf(ctx context.Context, id string, v T) ([]byte, error) {
 	if t.encode != nil {
-		return t.encode(id, v)
+		return t.encode(ctx, id, v)
 	}
-	return t.d.encodeRecord(t.name, id, v)
+	return t.d.encodeRecord(ctx, t.name, id, v)
 }
 
-func (t *table[T]) decodeOf(id string, data []byte) (T, error) {
+func (t *table[T]) decodeOf(ctx context.Context, id string, data []byte) (T, error) {
 	if t.decode != nil {
-		return t.decode(id, data)
+		return t.decode(ctx, id, data)
 	}
 	var v T
-	err := t.d.decodeRecord(t.name, id, data, &v)
+	err := t.d.decodeRecord(ctx, t.name, id, data, &v)
 	return v, err
 }
 
 // values are the column values for v, from owner on, in the order the
 // table's statements name them.
-func (t *table[T]) values(id string, v T) ([]any, error) {
-	data, err := t.encodeOf(id, v)
+func (t *table[T]) values(ctx context.Context, id string, v T) ([]any, error) {
+	data, err := t.encodeOf(ctx, id, v)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +119,7 @@ func (t *table[T]) insert(ctx context.Context, id string, v T) error {
 	if !storableKeys(id) {
 		return errUnstorableKey
 	}
-	vals, err := t.values(id, v)
+	vals, err := t.values(ctx, id, v)
 	if err != nil {
 		return err
 	}
@@ -135,7 +135,7 @@ func (t *table[T]) insertNew(ctx context.Context, statement, id string, v T) (bo
 	if !storableKeys(id) {
 		return false, errUnstorableKey
 	}
-	vals, err := t.values(id, v)
+	vals, err := t.values(ctx, id, v)
 	if err != nil {
 		return false, err
 	}
@@ -157,7 +157,7 @@ func (t *table[T]) put(ctx context.Context, id string, v T) error {
 	if !storableKeys(id) {
 		return errUnstorableKey
 	}
-	vals, err := t.values(id, v)
+	vals, err := t.values(ctx, id, v)
 	if err != nil {
 		return err
 	}
@@ -173,18 +173,18 @@ func (t *table[T]) get(ctx context.Context, id string) (T, error) {
 		var zero T
 		return zero, errNoRow
 	}
-	return t.scanRecord(id, t.d.db.QueryRowContext(ctx, t.sql.get, id))
+	return t.scanRecord(ctx, id, t.d.db.QueryRowContext(ctx, t.sql.get, id))
 }
 
 // scanRecord is the record r, a row of one record column, holds for id,
 // or errNoRow.
-func (t *table[T]) scanRecord(id string, r *sql.Row) (T, error) {
+func (t *table[T]) scanRecord(ctx context.Context, id string, r *sql.Row) (T, error) {
 	data, err := scanData(r)
 	if err != nil {
 		var zero T
 		return zero, err
 	}
-	return t.decodeOf(id, data)
+	return t.decodeOf(ctx, id, data)
 }
 
 // scanData is the record column r holds, or errNoRow.
@@ -213,7 +213,7 @@ func (t *table[T]) list(ctx context.Context) ([]T, error) {
 		if err := rows.Scan(&id, &data); err != nil {
 			return nil, err
 		}
-		v, err := t.decodeOf(id, data)
+		v, err := t.decodeOf(ctx, id, data)
 		if err != nil {
 			return nil, err
 		}
@@ -247,9 +247,11 @@ func (t *table[T]) consume(ctx context.Context, id string, more ...any) (T, erro
 	if !storableKeys(id) || !storableArgs(more) {
 		return v, errNoRow
 	}
-	err := t.d.writeOne(ctx, func(q querier) error {
+	// Commit the deletion only after the record opens. A canceled key
+	// operation must leave the record available to the next consumer.
+	err := t.d.write(ctx, func(q querier) error {
 		var err error
-		v, err = t.scanRecord(id, q.QueryRowContext(ctx, t.sql.consume, append([]any{id}, more...)...))
+		v, err = t.scanRecord(ctx, id, q.QueryRowContext(ctx, t.sql.consume, append([]any{id}, more...)...))
 		return err
 	})
 	return v, err
@@ -269,7 +271,7 @@ func (t *table[T]) update(ctx context.Context, id string, fn func(*T) error, idO
 		if err != nil {
 			return err
 		}
-		cur, err := t.decodeOf(id, data)
+		cur, err := t.decodeOf(ctx, id, data)
 		if err != nil {
 			return err
 		}
@@ -278,7 +280,7 @@ func (t *table[T]) update(ctx context.Context, id string, fn func(*T) error, idO
 		// same, with the same row columns, so the write is skipped;
 		// values that differ only where DeepEqual can't tell (a func,
 		// nil against empty) are written, as before.
-		was, err := t.decodeOf(id, data)
+		was, err := t.decodeOf(ctx, id, data)
 		if err != nil {
 			return err
 		}
@@ -291,7 +293,7 @@ func (t *table[T]) update(ctx context.Context, id string, fn func(*T) error, idO
 		if reflect.DeepEqual(was, cur) {
 			return nil
 		}
-		vals, err := t.values(id, cur)
+		vals, err := t.values(ctx, id, cur)
 		if err != nil {
 			return err
 		}
