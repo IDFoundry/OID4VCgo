@@ -168,6 +168,11 @@ type VerifiedIssuedCredential struct {
 	StatusList    *statuslist.StatusListRef
 	StatusListCWT bool
 
+	// IdentifierList is the mdoc's identifier-list reference, including its
+	// optional signer certificate (ISO/IEC 18013-5 second edition §12.3.6.4).
+	// An mdoc may carry this reference, StatusList, both, or neither.
+	IdentifierList *mdoc.IdentifierListRef
+
 	// UnrecognizedStatus is whether the credential has a status naming
 	// no mechanism this package knows: an SD-JWT VC "status" claim
 	// that isn't an object or has no status_list, an MSO status with
@@ -416,12 +421,13 @@ func verifyIssuedMdoc(ctx context.Context, p VerifyIssuedCredentialParams, now t
 		claims[ns] = elements
 	}
 	verified := VerifiedIssuedCredential{IssuerCertificate: leaf, HolderKey: holderKey, Claims: claims, ValidUntil: mso.ValidityInfo.ValidUntil.UTC()}
-	if mso.Status != nil && mso.Status.StatusList == nil && mso.Status.IdentifierList == nil {
-		verified.UnrecognizedStatus = true
-	}
-	if mso.Status != nil && mso.Status.StatusList != nil {
-		verified.StatusList = &statuslist.StatusListRef{Idx: mso.Status.StatusList.Idx, URI: mso.Status.StatusList.URI}
-		verified.StatusListCWT = true
+	if status := mso.Status; status != nil {
+		verified.IdentifierList = status.IdentifierList
+		verified.UnrecognizedStatus = status.StatusList == nil && status.IdentifierList == nil
+		if ref := status.StatusList; ref != nil {
+			verified.StatusList = &statuslist.StatusListRef{Idx: ref.Idx, URI: ref.URI}
+			verified.StatusListCWT = true
+		}
 	}
 	return verified, nil
 }

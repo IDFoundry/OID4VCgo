@@ -14,6 +14,7 @@ import (
 	"github.com/idfoundry/oid4vcgo"
 	"github.com/idfoundry/oid4vcgo/certrevocation"
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"
+	"github.com/idfoundry/oid4vcgo/identifierlist"
 	"github.com/idfoundry/oid4vcgo/statuslist"
 	"github.com/idfoundry/oid4vcgo/wallet"
 )
@@ -107,8 +108,8 @@ func certPool(pemText string) (*x509.CertPool, error) {
 // returned before the wallet would keep it: wallet.VerifyIssuedCredential
 // (its signature and certificate chain under trust, its type and
 // validity, and its binding to one of
-// holders, each holder key binding exactly one credential), then, when
-// it references a Token Status List, that its status there is VALID.
+// holders, each holder key binding exactly one credential), then checks
+// any Token Status List and mdoc identifier-list entries it names.
 func verifyCredentials(ctx context.Context, trust issuerTrust, conf oid4vci.CredentialConfigurationMetadata, credentials []oid4vci.IssuedCredential, holders []crypto.PublicKey) error {
 	unbound := append([]crypto.PublicKey(nil), holders...)
 	for i, ic := range credentials {
@@ -154,63 +155,58 @@ func verifyBound(ctx context.Context, trust issuerTrust, conf oid4vci.Credential
 	return wallet.VerifiedIssuedCredential{}, 0, errors.Join(errs...)
 }
 
-// checkStatus checks a verified credential's Token Status List entry is
-// VALID, when it has one: an SD-JWT VC's list signed under
-// trust.statusListRoots, whose only certificate is the suite's own list
-// signer's; an mdoc's under the CA that signed its document signer, as
-// ISO/IEC 18013-5 §12.3.6.2 has it (mdoc.StatusTrust). A status naming
-// a mechanism this wallet can't check is refused, not taken as none.
+// checkStatus checks each revocation mechanism in the verified credential.
 func checkStatus(ctx context.Context, trust issuerTrust, credential string, verified wallet.VerifiedIssuedCredential) error {
 	if verified.UnrecognizedStatus {
 		return errors.New("the credential's status names no mechanism this wallet can check")
+	}
+	fetcher := statuslist.Fetcher{HTTP: trust.httpClient, AllowLoopback: true}
+	if verified.StatusListCWT || verified.IdentifierList != nil {
+		return checkMdocStatus(ctx, credential, verified, fetcher, trust.mdocRoots)
 	}
 	if verified.StatusList == nil {
 		return nil
 	}
 	checker := statuslist.Checker{
-		Fetcher: statuslist.Fetcher{HTTP: trust.httpClient, AllowLoopback: true},
+		Fetcher: fetcher,
 		Roots:   trust.statusListRoots,
 		Options: statuslist.VerifyOptions{UnboundSigner: statuslist.AnyListSigner, Revocation: trust.revocation},
 	}
-	if verified.StatusListCWT {
-		checker.Options.Revocation = nil
-		var err error
-		if checker, err = mdocStatusChecker(checker, trust, credential); err != nil {
-			return err
-		}
-	}
-	return checker.RequireValid(ctx, *verified.StatusList, verified.StatusListCWT)
+	return checker.RequireValid(ctx, *verified.StatusList, false)
 }
 
-// mdocStatusChecker is checker for an mdoc's revocation list: the
-// certificate its MSO's status names, or else a signer under the CA
-// that signed its document signer (mdoc.StatusTrust).
-func mdocStatusChecker(checker statuslist.Checker, trust issuerTrust, credential string) (statuslist.Checker, error) {
+// checkMdocStatus binds both kinds of list to the signer named in the
+// MSO or the CA of the document signer (ISO/IEC 18013-5 §12.3.6.2).
+func checkMdocStatus(ctx context.Context, credential string, verified wallet.VerifiedIssuedCredential, fetcher statuslist.Fetcher, roots *x509.CertPool) error {
 	raw, err := base64.RawURLEncoding.DecodeString(credential)
 	if err != nil {
-		return checker, err
+		return err
 	}
 	issuerSigned, err := mdoc.UnmarshalIssuerSigned(raw)
 	if err != nil {
-		return checker, err
+		return err
 	}
 	status, path, err := mdoc.IssuerAuthStatus(issuerSigned)
 	if err != nil {
-		return checker, err
+		return err
 	}
-	var ref *mdoc.StatusListRef
-	if status != nil {
-		ref = status.StatusList
+	if verified.StatusList != nil {
+		signerTrust, err := mdoc.StatusTrust(status.StatusList, path)
+		if err != nil {
+			return err
+		}
+		checker := statuslist.Checker{Fetcher: fetcher, Roots: roots, Options: statuslist.VerifyOptions{UnboundSigner: signerTrust.LeafPolicy}}
+		if signerTrust.Roots != nil {
+			checker.Roots = signerTrust.Roots
+			checker.Options.UnboundSigner = statuslist.AnyListSigner
+		}
+		if err := checker.RequireValid(ctx, *verified.StatusList, true); err != nil {
+			return err
+		}
 	}
-	signerTrust, err := mdoc.StatusTrust(ref, path)
-	if err != nil {
-		return checker, err
+	if ref := verified.IdentifierList; ref != nil {
+		checker := identifierlist.Checker{Fetcher: fetcher, Roots: roots}
+		return checker.RequireNotRevoked(ctx, identifierlist.Ref(*ref), path)
 	}
-	checker.Roots = trust.mdocRoots
-	checker.Options.UnboundSigner = signerTrust.LeafPolicy
-	if signerTrust.Roots != nil {
-		checker.Roots = signerTrust.Roots
-		checker.Options.UnboundSigner = statuslist.AnyListSigner
-	}
-	return checker, nil
+	return nil
 }
