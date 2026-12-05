@@ -14,6 +14,8 @@ final class TestEnv: Sendable {
         env = try OID4VC.call { MobileStartBatchTestEnv(deferIssuance, batchSize, $0) }!
     }
 
+    init(env: MobileTestEnv) { self.env = env }
+
     func close() { env.close() }
 
     var configuration: WalletConfiguration {

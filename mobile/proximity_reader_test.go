@@ -237,6 +237,58 @@ func TestProximityReader_CheckStatusWithoutList(t *testing.T) {
 	}
 }
 
+func TestProximityReader_RequireStatusReference(t *testing.T) {
+	signer := teststatuslist.NewSigner(t)
+	statusURI, idsURI, client := signer.ServeLists(t, teststatuslist.WellFormed, []byte{7})
+	saved := testHTTP.Swap(client)
+	t.Cleanup(func() { testHTTP.Store(saved) })
+	status := proximity.Verified{IssuerChain: signer.Chain, Status: &mdoc.Status{
+		StatusList: &mdoc.StatusListRef{Idx: 3, URI: statusURI, Certificate: signer.CA.Raw},
+	}}
+	identifier := func(id byte) proximity.Verified {
+		return proximity.Verified{IssuerChain: signer.Chain, Status: &mdoc.Status{
+			IdentifierList: &mdoc.IdentifierListRef{ID: []byte{id}, URI: idsURI, Certificate: signer.CA.Raw},
+		}}
+	}
+	missing := proximity.Verified{}
+	for _, tc := range []struct {
+		name, policy string
+		docs         []proximity.Verified
+		wantStatuses []string
+		wantRefusal  string
+	}{
+		{"status and identifier lists", statusRequireReference, []proximity.Verified{status, identifier(2)}, []string{"valid", "valid"}, ""},
+		{"absent", statusRequireReference, []proximity.Verified{missing}, nil, "none"},
+		{"absent after valid", statusRequireReference, []proximity.Verified{status, missing}, nil, "none"},
+		{"absent before valid", statusRequireReference, []proximity.Verified{missing, status}, nil, "none"},
+		{"unknown mechanism", statusRequireReference, []proximity.Verified{{Status: &mdoc.Status{}}}, nil, "unknown"},
+		{"revoked", statusRequireReference, []proximity.Verified{identifier(7)}, nil, "invalid"},
+		{"optional reference", statusCheck, []proximity.Verified{status, missing}, []string{"valid", "none"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reader := &ProximityReader{clock: time.Now, statusPolicy: tc.policy}
+			session := &ProximityReaderSession{r: reader, verified: tc.docs}
+			raw, err := session.CheckStatus(NewOperation(0))
+			if tc.wantRefusal != "" {
+				if code(err) != CodeDocumentNotValid || detail(err) != tc.wantRefusal {
+					t.Fatalf("CheckStatus = %q, %v, want document_not_valid with detail %q", raw, err, tc.wantRefusal)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := decode[struct {
+				Statuses []string
+				Status   string
+			}](t, raw)
+			if got.Status != "valid" || !slices.Equal(got.Statuses, tc.wantStatuses) {
+				t.Errorf("CheckStatus = %+v, want valid and %v", got, tc.wantStatuses)
+			}
+		})
+	}
+}
+
 // A status list is read as ISO/IEC 18013-5 §12.3.6.3 has it: a token
 // without exp, or with its x5chain outside the protected header, is
 // refused. An identifier list the MSO names is checked too, alone or

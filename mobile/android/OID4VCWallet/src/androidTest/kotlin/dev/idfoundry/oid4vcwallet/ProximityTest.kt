@@ -106,11 +106,13 @@ class ProximityTest {
         requireTrusted: Boolean = false,
         holderKeys: KeyStore = keys,
         deviceAuth: WalletConfiguration.ProximityDeviceAuth = WalletConfiguration.ProximityDeviceAuth.SIGNATURE,
+        env: TestEnv = TestEnv(),
+        statusCheck: ProximityReaderConfiguration.StatusCheck = ProximityReaderConfiguration.StatusCheck.CHECK,
     ): Setup {
-        val env = TestEnv().also { envs += it }
+        envs += env
         val readerSetup = json.parseToJsonElement(env.env.proximityReader(KeyStoreAdapter(keys))).jsonObject
         val readerConfig = json.decodeFromString(ProximityReaderConfiguration.serializer(), readerSetup["reader_config"]!!.jsonPrimitive.content)
-            .copy(statusCheck = ProximityReaderConfiguration.StatusCheck.CHECK)
+            .copy(statusCheck = statusCheck)
         val wallet = Wallet(
             env.configuration.let {
                 it.copy(
@@ -317,6 +319,22 @@ class ProximityTest {
         val error = ((result as? ProximityReaderSession.State.Failed)?.error as? WalletException) ?: throw AssertionError("reader: $result")
         assertEquals(WalletException.Code.documentNotValid, error.code)
         assertEquals("invalid", error.protocolError)
+    }
+
+    @Test
+    fun readerRequiresAStatusReference(): Unit = runBlocking {
+        val s = setup(
+            env = TestEnv(Mobile.startTestEnvWithoutMdocStatus()),
+            statusCheck = ProximityReaderConfiguration.StatusCheck.REQUIRE_REFERENCE,
+        )
+        val (holder, reader) = start(s)
+        assertTrue(reader.checksStatus)
+        awaitRequest(holder)
+        holder.respond(0, s.mdocID, listOf(MdocPresentation.Element(NAMESPACE, "family_name")))
+        val result = awaitFinal(reader.state) { it.isFinal }
+        val error = ((result as? ProximityReaderSession.State.Failed)?.error as? WalletException) ?: throw AssertionError("reader: $result")
+        assertEquals(WalletException.Code.documentNotValid, error.code)
+        assertEquals("none", error.protocolError)
     }
 
     /** Actual Kotlin/Go bindings and Keystore, simulated NFC APDUs and BLE messages. */

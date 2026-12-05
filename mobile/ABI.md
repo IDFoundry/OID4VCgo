@@ -20,6 +20,11 @@ outside `credential_issuers` with the new `untrusted_issuer` code. A
 version-15 configuration that receives credentials adds one of them;
 the wrappers refuse a framework of another version, as before.
 
+Within version 16, proximity readers can select `"status": "require_reference"`.
+Each verified document must name a revocation list and have a valid status.
+Both native SDKs expose this optional policy. An older framework rejects the
+new configuration value as `invalid_input`.
+
 Within version 16, without bumping it (optional configuration keys,
 so an older wrapper is unaffected), a Wallet's
 `verifier_redirect_schemes` names the only schemes besides https a
@@ -242,7 +247,7 @@ format or error code below changes incompatibly.
 | `proof_unsupported` | the wallet can't hold an offered credential, or the issuer takes no proof it can give: one bound to no key (which the wallet doesn't receive) or by a method other than `jwk`/`cose_key`, both refused before the holder sees the offer; or, when the credentials are requested, no proof type signed with ES256, or a key attestation without a provider |
 | `request_refused` | the wallet refused an authentic presentation request it must not answer (`transaction_data` it doesn't support, or a parameter OpenID4VP forbids), and sent the Verifier the error OpenID4VP requires: the detail is that error code, such as `invalid_transaction_data`. For a DC API request, the start call's error is what goes back to the platform. For a redirect request, the start call's Operation's `TakeRefusalRedirect` returns the `redirect_uri` the Verifier answered with, to open, asking the holder first when it isn't https |
 | `protocol` | an issuer, Authorization Server or Verifier answered with an error, or with something the wallet refuses |
-| `document_not_valid` | a reader configured with `"status": "check"` verified a document whose revocation status isn't valid; the detail is the status (`invalid`, `suspended`, `unknown` or `0x…`). The Swift and Kotlin reader sessions end with it; the Go side doesn't return it (ABI 14) |
+| `document_not_valid` | a document failed the reader’s revocation policy. The detail is its status, including `none` when a reference is required. The native sessions report this error under both checking modes. With `require_reference`, the Go façade also returns it from `CheckStatus` |
 | `internal` | a bug |
 
 ### Error details
@@ -1606,22 +1611,21 @@ The configuration is `{"issuer_roots", "issuer_roots_by_doctype",
   it; a role can't be in both (`invalid_input`).
   `any_issuer_for_any_type` declares that every IACA in `issuer_roots`
   may issue every document type the reader asks for.
-- `status` is `"check"` or `"decline"`: whether a verified document's
-  revocation status is checked before the session reports it.
-  `HandleMessage` runs no network request, so it checks none itself;
-  with `"check"`, `Engagement()`'s `check_status` is true, and the Swift
-  and Kotlin sessions call `CheckStatus` once the answer verifies and
-  report the document verified only when it's `valid` or `none`,
-  failing with `document_not_valid` (its detail the status) otherwise.
-  An app calling this API directly does the same. `"decline"` checks
-  nothing, for a reader where something else stands in. From ABI 14.
+- `status` selects the revocation policy for every presented document.
+  With `"check"`, a document can have a valid status or no reference.
+  With `"require_reference"`, each document must have a valid status on
+  its status list or identifier list. If an MSO names both, both must pass.
+  Both modes set `Engagement()`'s `check_status`. After `HandleMessage`
+  verifies the answer, the Swift and Kotlin sessions call `CheckStatus`
+  before reporting it verified. A direct caller does the same.
+  With `"decline"`, the caller handles status independently.
 - The reader is a production one (`proximity.WithAssurance` at
   production): `NewProximityReader` is `invalid_input` for a
   configuration whose `issuer` or `status` role is in neither
   `revocation` nor `no_revocation_check`, its message naming the roots'
   key, that sets `issuer_roots` without `any_issuer_for_any_type`
   (name each document type's IACAs in `issuer_roots_by_doctype`
-  instead), that leaves `status` unset, or that sets it to `"check"`
+  instead), that leaves `status` unset, or that selects either checking mode
   without `status_max_age_seconds` or `status_any_age`.
 - `development` relaxes what production requires, for a reader trying
   out a development issuer's documents. Never ship an app with it set.
@@ -1633,7 +1637,7 @@ The configuration is `{"issuer_roots", "issuer_roots_by_doctype",
   `invalid_input` in development too.
 
   `HandleMessage` checks no document status either way: `CheckStatus`
-  does, called by the wrappers under `"status": "check"`. Within ABI 12, these decisions were an opt-in, `production`;
+  does, called by the wrappers under either checking mode. Within ABI 12, these decisions were an opt-in, `production`;
   ABI 13 makes them the default, with `development` to opt out, and has
   no `production` key (`invalid_input`, as any unknown key).
   `no_revocation_check` and `any_issuer_for_any_type` came within ABI
@@ -1641,13 +1645,13 @@ The configuration is `{"issuer_roots", "issuer_roots_by_doctype",
 
 | Method | Result |
 |---|---|
-| `Engagement()` | `{"service_uuid", "ble_mode", "ident", "signed", "check_status"}`. `ble_mode` is the BLE mode the reader uses, from those the holder offers, preferring `central_client` (§8.3.3.1.1). In `peripheral_server` mode the holder advertises `service_uuid`, and the reader scans, connects and is the GATT client. In `central_client` mode the reader advertises `service_uuid` and is the GATT server, serving `ident` (base64) on the Ident characteristic. `signed` is whether the request will carry reader authentication. `check_status` is the configuration's `"status": "check"`: call `CheckStatus` once `HandleMessage` verifies, and rely on the document only on `valid` or `none` (ABI 14) |
+| `Engagement()` | `{"service_uuid", "ble_mode", "ident", "signed", "check_status"}`. `ble_mode` is the BLE mode the reader uses, from those the holder offers, preferring `central_client` (§8.3.3.1.1). In `peripheral_server` mode the holder advertises `service_uuid`, and the reader scans, connects and is the GATT client. In `central_client` mode the reader advertises `service_uuid` and is the GATT server, serving `ident` (base64) on the Ident characteristic. `signed` is whether the request will carry reader authentication. `check_status` is true for `check` and `require_reference`. Call `CheckStatus` once `HandleMessage` verifies, before relying on any document |
 | `Request(docType, elementsJSON)` | `{"send"}` contains the base64 SessionEstablishment to send once connected. Each namespace in `elementsJSON` takes either a list of identifiers (all `IntentToRetain` false) or a map of identifiers to boolean retention flags, such as `{"ns":{"family_name":true,"given_name":false}}` (added within ABI 16). The holder sees each flag before consent. A reader key requiring user presence prompts now. Once per session (`wrong_step` otherwise) |
 | `RequestDocuments(requestsJSON)` | `Request` asking for several documents at once (additive within ABI 15): `requestsJSON` is `[{"doctype", "elements"}]`, each as `Request`'s, each type once, at most eight. `HandleMessage`'s `documents` then has each one the holder answered: check each one needed came back |
 | `HandleMessage(message)` | `{"event", "verified", "documents", "send", "reason", "error"}` for the holder's answer. `documents` are every verified document, in the response's order, `verified` the first (`documents` additive within ABI 15). The session is then over: send `send` if present, write `0x02` to State, and disconnect. `event` is `verified` or `ended`. `reason`, for `ended`, is `declined` (status 20, which isn't authenticated) or `error`, with `error` the failing call's text (`protocol` for a response that doesn't verify; with `issuer` in `revocation`, `[protocol:certificate_revoked]` for a document whose signer, or an IACA intermediate, its CA's CRL names, and `[protocol:no_current_crl]` without a current CRL from its CA: see Error details). In `peripheral_server` mode use `TryHandleMessage` |
 | `TryHandleMessage(message)` | `HandleMessage` for an answer from a device not yet known to be the holder (additive within ABI 16). In `peripheral_server` mode the reader connects to whichever device advertises `service_uuid`, which the holder's adverts carry in the clear. Its events are `HandleMessage`'s, and `rejected`: the answer didn't decode or decrypt for this session, or carried only a status, which isn't encrypted, so its sender needn't be the holder. Nothing is sent and the session goes on: disconnect from that device, pass over it, connect to the next one advertising `service_uuid`, send it the same `Request` result, and hand its answer to `TryHandleMessage`. `reason`, for `rejected`, is `declined` (a bare status 20) or `error`, with `error` the failing call's text (`protocol`). However many arrive, none ends the session: the app's own time for finding the holder bounds the search, and when it runs out, report the last rejection's `reason` as `ended`'s. An answer that decrypts ends the session as `HandleMessage`'s does |
 | `Terminate()` | `{"send"}`: the reader cancelled or timed out. Send `send` (status 20) if connected, then disconnect |
-| `CheckStatus(op)` | `{"status", "statuses"}`: the revocation status of the mdoc `HandleMessage` verified, fetched from the network (see below). With several documents it checks each: `statuses` are theirs, in `documents` order, and `status` is the first that is neither `valid` nor `none`, else `valid` if any is (`statuses` additive within ABI 15). `wrong_step` before a verified mdoc |
+| `CheckStatus(op)` | `{"status", "statuses"}`: the revocation status of the mdoc `HandleMessage` verified, fetched from the network (see below). With several documents it checks each: `statuses` are theirs, in `documents` order, and `status` is the first that is neither `valid` nor `none`, else `valid` if any is (`statuses` additive within ABI 15). With `require_reference`, each status must be `valid`. The first other status is the detail of `document_not_valid`. `wrong_step` before a verified mdoc |
 
 `verified` is `{"doctype", "claims", "device_signed_claims", "issuer",
 "trust_anchor", "valid_from", "valid_until", "device_auth", "status",
@@ -1707,7 +1711,9 @@ mechanism the reader knows, which within ABI 12 was reported as
 `none`). Within ABI 13, until OID4VCWallet 0.22.0, an identifier list
 wasn't checked and gave `unknown` unless its status list said otherwise
 than valid (and within ABI 12, an MSO naming both was reported by its
-status list alone). Rely on the document only on `valid` or `none`. A
+status list alone). Under `check`, rely on the document only on `valid` or `none`.
+Under `require_reference`, the session fails for an absent reference with detail
+`none`, including when another document in the same response is valid. A
 failed fetch is `network`, a list that doesn't verify `protocol`, and
 cancelling `op` makes it `cancelled`. Each list covers many documents, so
 fetching it doesn't tell its publisher which one was presented; it can

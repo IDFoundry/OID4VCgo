@@ -1640,6 +1640,10 @@ Decisions taken 2026-10-06 (tracked in [#482](https://github.com/IDFoundry/OID4V
   `none`, failing it with `document_not_valid` otherwise. The check
   stays out of `HandleMessage`, which runs on the BLE path; the
   wrappers learn the decision from `Engagement()`'s `check_status`.
+  Within ABI 16, `require_reference` also calls `CheckStatus` and requires
+  a valid status on every document in a response. The façade returns
+  `document_not_valid` with detail `none` for an absent reference.
+  The wrappers apply that decision before reporting the session verified.
 - **`development` needs the app's consent:** `development` is a field
   of a serialized configuration (Codable, `@Serializable`), so a staging
   configuration from shared defaults or remote config could ship with it

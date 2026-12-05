@@ -31,8 +31,8 @@ import kotlin.time.Duration.Companion.seconds
 import dev.idfoundry.oid4vcwallet.gomobile.mobile.TestEnv as MobileTestEnv
 
 /** The in-process test issuer, Wallet Provider and Verifier (Go's TestEnv, in the mobiletest build). */
-class TestEnv(deferIssuance: Boolean = false, batchSize: Int = 0) : AutoCloseable {
-    val env: MobileTestEnv = Mobile.startBatchTestEnv(deferIssuance, batchSize.toLong())
+class TestEnv(val env: MobileTestEnv) : AutoCloseable {
+    constructor(deferIssuance: Boolean = false, batchSize: Int = 0) : this(Mobile.startBatchTestEnv(deferIssuance, batchSize.toLong()))
 
     override fun close() = env.close()
 
