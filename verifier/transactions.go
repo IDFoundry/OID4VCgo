@@ -263,9 +263,10 @@ type TransactionsConfig struct {
 	// request_uri_method=post, and RequestObjectHandler (or
 	// RequestObjectPost) answers a POST with a Request Object signed
 	// for that fetch, carrying the wallet_nonce it was sent and a
-	// client_metadata narrowed to its wallet_metadata. A Wallet that
-	// doesn't support POST fetches with GET (§5.1), which is still
-	// served. false serves GET alone, and the links carry no
+	// client_metadata based on its wallet_metadata. Under AssuranceProduction
+	// the Verifier advertises all its configured response encryption algorithms.
+	// A Wallet that doesn't support POST fetches with GET (§5.1), which is
+	// still served. false serves GET alone, and the links carry no
 	// request_uri_method. It's set for every instance serving the
 	// request_uri, since one without it refuses a POST (405).
 	RequestURIMethodPost bool
@@ -973,9 +974,10 @@ type RequestURIPost struct {
 // has the nonce, state and response encryption key every fetch of the
 // request gets, so an answer to it is answered as one to the request,
 // and adds post.WalletNonce as its wallet_nonce. With
-// post.WalletMetadata, its client_metadata lists only the formats,
-// algorithms and enc values both the Wallet and this Verifier support;
-// a wallet_metadata that isn't a JSON object, or leaves nothing the
+// post.WalletMetadata, its client_metadata lists shared credential formats
+// and their algorithms. The Wallet must support a configured response enc
+// value. AssuranceProduction advertises the full configured enc list (HAIP §5).
+// A wallet_metadata that isn't a JSON object, or leaves nothing the
 // request can be made with, is refused with a *WalletMetadataError (see
 // fitWalletMetadata's rules in wallet_metadata.go). A jwks asking for
 // an encrypted Request Object is ignored: §5.10.1 has the Verifier

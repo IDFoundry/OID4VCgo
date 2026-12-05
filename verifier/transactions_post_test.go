@@ -238,7 +238,7 @@ func TestTransactions_RequestObjectsCarryIatAndExp(t *testing.T) {
 	}
 }
 
-// TestTransactions_RequestURIPostWalletMetadata: wallet_metadata
+// Under development assurance, wallet_metadata
 // narrows the client_metadata to what both support; jwks, a key to
 // encrypt the Request Object to, is ignored (§5.10.1: "a signed,
 // optionally encrypted, request object").
@@ -285,6 +285,55 @@ func TestTransactions_RequestURIPostWalletMetadata(t *testing.T) {
 		`"response_types_supported":["vp_token"],"response_modes_supported":["direct_post.jwt"],"issuer":"https://self-issued.me/v2"}`
 	if status, _, body := f.fetch(http.MethodPost, begun.ID, "", url.Values{"wallet_metadata": {walletflowMetadata}}.Encode()); status != http.StatusOK {
 		t.Errorf("walletflow's wallet_metadata: %d %q", status, body)
+	}
+}
+
+func TestTransactions_RequestURIPostProductionEncryptionMetadata(t *testing.T) {
+	cfg, deps := validConfig(t)
+	caIssuedClientCert(t, &cfg, &deps)
+	cfg.Assurance = verifier.AssuranceProduction
+	cfg.EncValuesSupported = append(cfg.EncValuesSupported, "A192GCM")
+	v, err := verifier.New(cfg, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newTxFixture(t, nil)
+	verify := f.verify
+	verify.Now = nil
+	verify.AnyIssuerForAnyType = true
+	txs, err := verifier.NewTransactions(v, assuredTransactionStore{f.store}, verifier.TransactionsConfig{
+		RequestURIBase: txBase, RequestURIMethodPost: true, Verify: verify, NoStatusCheck: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	begun, err := txs.Begin(ctx, f.query, testBinding, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(enc string) (string, error) {
+		metadata, err := json.Marshal(map[string][]string{"authorization_encryption_enc_values_supported": {enc}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return txs.RequestObjectPost(ctx, begun.ID, verifier.RequestURIPost{WalletMetadata: metadata})
+	}
+	for _, enc := range cfg.EncValuesSupported {
+		signed, err := post(string(enc))
+		if err != nil {
+			t.Fatalf("wallet offering %s: %v", enc, err)
+		}
+		cm, _ := requestObjectClaims(t, signed)["client_metadata"].(map[string]any)
+		want := []any{"A128GCM", "A256GCM", "A192GCM"}
+		if got := cm["encrypted_response_enc_values_supported"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("wallet offering %s: advertised %v, want %v", enc, got, want)
+		}
+	}
+	_, err = post("A128CBC-HS256")
+	var metadataErr *verifier.WalletMetadataError
+	if !errors.As(err, &metadataErr) {
+		t.Errorf("no shared enc: got %v, want WalletMetadataError", err)
 	}
 }
 

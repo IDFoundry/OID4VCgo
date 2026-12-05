@@ -173,7 +173,7 @@ func (v *Verifier) buildAuthorizationRequest(req BuildAuthorizationRequestReques
 // redirect-flow request's query, state, nonce and response encryption
 // key, which a request keeps once built, and what may differ from one
 // fetch of it to the next: the wallet_nonce of a request_uri POST
-// (OpenID4VP 1.0 §5.10), the client_metadata narrowed to that POST's
+// (OpenID4VP 1.0 §5.10), the client_metadata selected for that POST's
 // wallet_metadata (walletFit), and when it was signed (times).
 type authorizationRequest struct {
 	query       dcql.Query
@@ -276,8 +276,8 @@ func (v *Verifier) newResponseEncryptionKey() (*ecdsa.PrivateKey, error) {
 // responseEncryptionMetadata is the "client_metadata" of a request
 // whose response is encrypted to encKey, with encKey's kid: this
 // Verifier's own encrypted_response_enc_values_supported and
-// vp_formats_supported, or, with fit, those narrowed to what a
-// Wallet's wallet_metadata says it supports (OpenID4VP 1.0 §5.10).
+// vp_formats_supported, or the values fitWalletMetadata selected for the
+// Wallet's request_uri POST (OpenID4VP 1.0 §5.10).
 func (v *Verifier) responseEncryptionMetadata(encKey *ecdsa.PrivateKey, fit *walletFit) (map[string]any, string, error) {
 	encJWK, err := jwk.Marshal(&encKey.PublicKey)
 	if err != nil {

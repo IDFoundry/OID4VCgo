@@ -39,9 +39,8 @@ type walletMetadata struct {
 	AuthorizationEncryptionEncValues       *[]string                             `json:"authorization_encryption_enc_values_supported"`
 }
 
-// walletFit is a request's client_metadata narrowed to a Wallet's
-// metadata: the encrypted_response_enc_values_supported and
-// vp_formats_supported both it and the Verifier support.
+// walletFit holds the response encryption and credential format metadata
+// advertised after checking the Wallet's capabilities.
 type walletFit struct {
 	encValues []jwe.Enc
 	vpFormats map[string]any
@@ -49,7 +48,7 @@ type walletFit struct {
 
 // fitWalletMetadata checks raw, a request_uri POST's wallet_metadata
 // (OpenID4VP 1.0 §5.10), against a request for query, and returns the
-// client_metadata narrowed to it. It's refused (*WalletMetadataError)
+// client_metadata for the signed Request Object. It's refused (*WalletMetadataError)
 // when it isn't a JSON object of the members §10 defines, or when the
 // Wallet names, among what it supports:
 //
@@ -70,8 +69,9 @@ type walletFit struct {
 //     answerable without credential_sets, one option of every required
 //     set with them (§6.4.2).
 //
-// The client_metadata then lists only the formats and algorithms both
-// support. An absent member narrows nothing.
+// Wallet metadata can narrow the credential formats and their algorithms.
+// Under AssuranceProduction, HAIP §5 requires the Verifier to advertise
+// both mandatory response encryption algorithms even if the Wallet offers one.
 func (v *Verifier) fitWalletMetadata(raw []byte, query dcql.Query) (*walletFit, error) {
 	var m walletMetadata
 	if err := strictjson.Unmarshal(raw, &m); err != nil || !bytes.HasPrefix(bytes.TrimLeft(raw, " \t\r\n"), []byte("{")) {
@@ -113,9 +113,9 @@ func (v *Verifier) checkWalletAlgorithms(m walletMetadata) error {
 	return nil
 }
 
-// fitEncValues is Config.EncValuesSupported narrowed to wallet, a
-// Wallet's authorization_encryption_enc_values_supported, refused if
-// that leaves none. A nil wallet narrows nothing.
+// fitEncValues checks the Wallet's authorization_encryption_enc_values_supported
+// for a shared algorithm. Production advertises its configured list (HAIP §5).
+// Development advertises the shared values in the Verifier's preference order.
 func (v *Verifier) fitEncValues(wallet *[]string) ([]jwe.Enc, error) {
 	if wallet == nil {
 		return v.cfg.EncValuesSupported, nil
@@ -128,6 +128,9 @@ func (v *Verifier) fitEncValues(wallet *[]string) ([]jwe.Enc, error) {
 	}
 	if len(fitted) == 0 {
 		return nil, &WalletMetadataError{Reason: "authorization_encryption_enc_values_supported has none of the content encryption algorithms this Verifier decrypts"}
+	}
+	if v.cfg.Assurance == AssuranceProduction {
+		return v.cfg.EncValuesSupported, nil
 	}
 	return fitted, nil
 }
