@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/idfoundry/oid4vcgo/sealing"
+	"github.com/idfoundry/oid4vcgo/sealing/sealingtest"
 )
 
 type contextRecordingSealer struct {
@@ -22,6 +23,21 @@ func (s *contextRecordingSealer) SealContext(ctx context.Context, plaintext, aad
 func (s *contextRecordingSealer) OpenContext(ctx context.Context, sealed, aad []byte) ([]byte, error) {
 	s.openContext = ctx
 	return s.Open(sealed, aad)
+}
+
+func TestSealerContract(t *testing.T) {
+	local, err := sealing.AESGCMSealer(randomKey(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("AESGCM", func(t *testing.T) { sealingtest.TestSealerContract(t, local) })
+	t.Run("ContextAdapter", func(t *testing.T) {
+		remote := &contextRecordingSealer{Sealer: local}
+		sealingtest.TestSealerContract(t, remote)
+		if remote.sealContext != t.Context() || remote.openContext != t.Context() {
+			t.Error("context-aware methods did not receive the test context")
+		}
+	})
 }
 
 func TestSealingOperationContext(t *testing.T) {
