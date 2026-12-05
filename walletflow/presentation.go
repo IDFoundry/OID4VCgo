@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +15,7 @@ import (
 
 	oid4vci "github.com/idfoundry/oid4vcgo"
 	"github.com/idfoundry/oid4vcgo/dcql"
+	"github.com/idfoundry/oid4vcgo/internal/walletmetadata"
 	"github.com/idfoundry/oid4vcgo/wallet"
 )
 
@@ -181,44 +181,11 @@ func (w *Wallet) fetchAuthorizationRequest(ctx context.Context, link wallet.Auth
 	if _, err := io.ReadFull(w.deps.Random, nonce[:]); err != nil {
 		return wallet.AuthorizationRequest{}, fmt.Errorf("wallet_nonce: %w", err)
 	}
-	return w.core.FetchAuthorizationRequestPost(ctx, link.RequestURI, link.ClientID, base64.RawURLEncoding.EncodeToString(nonce[:]), walletMetadata(w.cfg.AcceptX509SANDNS))
-}
-
-// walletMetadata is the wallet metadata (OpenID4VP 1.0 §10) sent with a
-// request_uri POST: what a presentation can be, as the wallet package
-// makes it. An SD-JWT VC's issuer signature is one
-// VerifyIssuedCredential accepted on receipt (ES256, ES384, ES512 or
-// EdDSA), its Key Binding JWT ES256; an mdoc's IssuerAuth likewise
-// (COSE ES256 -7, ES384 -35, ES512 -36 or EdDSA -8), its
-// DeviceSignature ES256 (-7). Requests are accepted from an x509_hash
-// Client Identifier, and with Config.AcceptX509SANDNS an x509_san_dns
-// one, which client_id_prefixes_supported then lists too (§10.1). Of the
-// Authorization Server Metadata §10 takes the wallet's from, it carries
-// response_types_supported, which RFC 8414 §2 requires, and
-// response_modes_supported: the wallet answers a request it fetched
-// only with a vp_token in direct_post.jwt (§8.3; HAIP 1.0 §5), its
-// dc_api.jwt being for the Digital Credentials API, which fetches no
-// request_uri. Its issuer, which RFC 8414 §2 also requires, is
-// "https://self-issued.me/v2": the wallet has no identifier of its own,
-// and §5.8 has a Request Object's aud equal the issuer the wallet's
-// metadata names, or be that value under static discovery, so either
-// rule leaves it the one aud the wallet accepts. It asks for no
-// encrypted Request Object, which the wallet can't decrypt: jwks, the
-// only wallet metadata that does (§5.10), isn't sent. The
-// authorization_encryption_* parameters, about the Authorization
-// Response, aren't either: the response's encryption follows the
-// Verifier's client_metadata.
-func walletMetadata(acceptX509SANDNS bool) json.RawMessage {
-	prefixes := `["x509_hash"]`
-	if acceptX509SANDNS {
-		prefixes = `["x509_hash","x509_san_dns"]`
+	metadata, err := walletmetadata.ForWallet(w.cfg.AcceptX509SANDNS)
+	if err != nil {
+		return wallet.AuthorizationRequest{}, fmt.Errorf("wallet_metadata: %w", err)
 	}
-	return json.RawMessage(`{"vp_formats_supported":{` +
-		`"dc+sd-jwt":{"sd-jwt_alg_values":["ES256","ES384","ES512","EdDSA"],"kb-jwt_alg_values":["ES256"]},` +
-		`"mso_mdoc":{"issuerauth_alg_values":[-7,-35,-36,-8],"deviceauth_alg_values":[-7]}},` +
-		`"client_id_prefixes_supported":` + prefixes + `,` +
-		`"response_types_supported":["vp_token"],"response_modes_supported":["direct_post.jwt"],` +
-		`"issuer":"https://self-issued.me/v2"}`)
+	return w.core.FetchAuthorizationRequestPost(ctx, link.RequestURI, link.ClientID, base64.RawURLEncoding.EncodeToString(nonce[:]), metadata)
 }
 
 // refuse tells the Verifier its authentic request r is refused, by an

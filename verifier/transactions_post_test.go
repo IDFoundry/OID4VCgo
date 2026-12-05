@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/idfoundry/oid4vcgo/internal/jose"
+	"github.com/idfoundry/oid4vcgo/internal/walletmetadata"
 	"github.com/idfoundry/oid4vcgo/verifier"
 	"github.com/idfoundry/oid4vcgo/wallet"
 )
@@ -279,11 +280,11 @@ func TestTransactions_RequestURIPostWalletMetadata(t *testing.T) {
 		t.Errorf("wallet_metadata narrowing nothing: %d, client_metadata %v, want %v", status, got, want)
 	}
 
-	// The wallet package's own metadata (walletflow's) fits too.
-	walletflowMetadata := `{"vp_formats_supported":{"dc+sd-jwt":{"sd-jwt_alg_values":["ES256","ES384","ES512","EdDSA"],"kb-jwt_alg_values":["ES256"]},` +
-		`"mso_mdoc":{"issuerauth_alg_values":[-7,-35,-36,-8],"deviceauth_alg_values":[-7]}},"client_id_prefixes_supported":["x509_hash"],` +
-		`"response_types_supported":["vp_token"],"response_modes_supported":["direct_post.jwt"],"issuer":"https://self-issued.me/v2"}`
-	if status, _, body := f.fetch(http.MethodPost, begun.ID, "", url.Values{"wallet_metadata": {walletflowMetadata}}.Encode()); status != http.StatusOK {
+	walletflowMetadata, err := walletmetadata.ForWallet(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, _, body := f.fetch(http.MethodPost, begun.ID, "", url.Values{"wallet_metadata": {string(walletflowMetadata)}}.Encode()); status != http.StatusOK {
 		t.Errorf("walletflow's wallet_metadata: %d %q", status, body)
 	}
 }
@@ -328,6 +329,20 @@ func TestTransactions_RequestURIPostProductionEncryptionMetadata(t *testing.T) {
 		want := []any{"A128GCM", "A256GCM", "A192GCM"}
 		if got := cm["encrypted_response_enc_values_supported"]; !reflect.DeepEqual(got, want) {
 			t.Errorf("wallet offering %s: advertised %v, want %v", enc, got, want)
+		}
+	}
+	for _, acceptSAN := range []bool{false, true} {
+		metadata, err := walletmetadata.ForWallet(acceptSAN)
+		if err != nil {
+			t.Fatal(err)
+		}
+		signed, err := txs.RequestObjectPost(ctx, begun.ID, verifier.RequestURIPost{WalletMetadata: metadata})
+		if err != nil {
+			t.Fatalf("walletflow metadata: %v", err)
+		}
+		cm, _ := requestObjectClaims(t, signed)["client_metadata"].(map[string]any)
+		if got, want := cm["encrypted_response_enc_values_supported"], []any{"A128GCM", "A256GCM", "A192GCM"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("walletflow metadata (x509_san_dns %t): advertised %v, want %v", acceptSAN, got, want)
 		}
 	}
 	_, err = post("A128CBC-HS256")
