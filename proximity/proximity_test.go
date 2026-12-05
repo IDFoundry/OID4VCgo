@@ -1,10 +1,13 @@
 package proximity
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/hkdf"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
@@ -349,6 +352,30 @@ func TestBuildDeviceResponseMACRejects(t *testing.T) {
 		if call() == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestDeviceSessionBLEIdent(t *testing.T) {
+	holder, err := NewDeviceSession(nil, WithBLEMode(CentralClient))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Use the tagged EDeviceKeyBytes exactly as the holder advertised them.
+	var engagement struct {
+		Security []cbor.RawMessage `cbor:"1,keyasint"`
+	}
+	if err := cbor.Unmarshal(holder.DeviceEngagementBytes(), &engagement); err != nil {
+		t.Fatal(err)
+	}
+	if len(engagement.Security) != 2 {
+		t.Fatalf("holder engagement has %d security fields, want 2", len(engagement.Security))
+	}
+	want, err := hkdf.Key(sha256.New, engagement.Security[1], nil, "BLEIdent", 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := holder.BLEIdent(); !bytes.Equal(got, want) {
+		t.Errorf("holder BLE Ident = %x, want %x", got, want)
 	}
 }
 
