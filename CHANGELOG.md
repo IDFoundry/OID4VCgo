@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.99.0](https://github.com/IDFoundry/OID4VCgo/compare/v0.98.0...v0.99.0) (2026-12-05)
+
+
+### Features
+
+* **wallet:** report verified mdoc identifier-list references ([681828c](https://github.com/IDFoundry/OID4VCgo/commit/681828c01c82ead2597628be3ceac384b680fa20))
+
+
+### Bug Fixes
+
+* **verifier:** advertise both HAIP response encryption algorithms ([f6ad45e](https://github.com/IDFoundry/OID4VCgo/commit/f6ad45ef4d4e58f278020ced761314bf44b54204)), closes [#1317](https://github.com/IDFoundry/OID4VCgo/issues/1317)
+* **wallet:** advertise request signing and response encryption on POST ([80286fa](https://github.com/IDFoundry/OID4VCgo/commit/80286fa51484eee1c0a24e031a09aabd8883c525))
+
 ## [0.98.0](https://github.com/IDFoundry/OID4VCgo/compare/v0.97.0...v0.98.0) (2026-12-04)
 
 
