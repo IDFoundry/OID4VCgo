@@ -1607,9 +1607,10 @@ changes whether *every* bullet below is `(done)`.
   with the Request Object re-signed for that fetch, with the
   transaction's own nonce, `state` and response key (so nothing new
   is stored, and `TransactionCodec` is unchanged), its `wallet_nonce`,
-  and a `client_metadata` narrowed to the formats, algorithms and
-  `enc` values the posted `wallet_metadata` shares with the Verifier,
-  refused (400) when they share none. The opt-in is the
+  and the credential formats and algorithms shared with the Wallet.
+  A posted encryption list must share an `enc` value with the Verifier.
+  The production Request Object advertises the configured list, including
+  A128GCM and A256GCM (HAIP §5). The opt-in is the
   configuration's, not each request's: the methods an endpoint
   answers are the endpoint's, and a per-request flag would be one more
   field every `TransactionStore` must keep. `BeginDCAPI` and

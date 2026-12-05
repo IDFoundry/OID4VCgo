@@ -2713,7 +2713,9 @@ exactly as it is sent.
   32 KiB) with the Request Object signed for that fetch: its
   `wallet_nonce`, and a `client_metadata` narrowed to the formats,
   algorithms and `enc` values its `wallet_metadata` shares with the
-  Verifier. A `wallet_metadata` that isn't a JSON object, or shares
+  Verifier. From v0.99.0 a production Verifier advertises its full response
+  encryption list when the Wallet supports any configured value (HAIP §5).
+  A `wallet_metadata` that isn't a JSON object, or shares
   nothing the request can be made with, is refused with a 400
   `invalid_request`. A Wallet that doesn't support POST fetches with
   `GET` (§5.1), which is still served. Mount the handler for both

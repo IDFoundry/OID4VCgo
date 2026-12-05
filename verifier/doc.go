@@ -149,8 +149,10 @@
 // TransactionsConfig.RequestURIMethodPost by POST too (OpenID4VP 1.0
 // §5.10): the links then ask for request_uri_method=post, and a POST
 // gets a Request Object signed for it, carrying its wallet_nonce, with
-// a client_metadata narrowed to its wallet_metadata. Invoking the Digital Credentials API itself,
-// in the page, is the caller's: BeginDCAPI and BeginMdocDCAPI give the
+// credential formats matched to its wallet_metadata. Production advertises
+// the Verifier's full response encryption list (HAIP §5). Invoking the
+// Digital Credentials API in the page is the caller's responsibility.
+// BeginDCAPI and BeginMdocDCAPI give the
 // request to hand it, and HandleDCAPIResponse and
 // HandleMdocDCAPIResponse take its answer. See ARCHITECTURE.md for
 // the full roadmap.
