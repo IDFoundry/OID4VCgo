@@ -292,10 +292,10 @@ object ReaderAuthAllFixtures {
             }
         }
     }
-
-    /** The Multipaz release on the class path, from its jar's name. */
-    private fun multipazVersion(): String =
-        System.getProperty("java.class.path").split(File.pathSeparator)
-            .firstNotNullOfOrNull { Regex("""^multipaz-jvm-(.+)\.jar$""").find(File(it).name)?.groupValues?.get(1) }
-            ?: "unknown"
 }
+
+/** The Multipaz release on the class path, from its jar's name. */
+internal fun multipazVersion(): String =
+    System.getProperty("java.class.path").split(File.pathSeparator)
+        .firstNotNullOfOrNull { Regex("""^multipaz-jvm-(.+)\.jar$""").find(File(it).name)?.groupValues?.get(1) }
+        ?: "unknown"

@@ -16,12 +16,17 @@ import kotlin.system.exitProcess
  *
  * Or, with -fixtures FILE alone, writes the second-edition requests'
  * offline fixture bundle (ReaderAuthAllFixtures) to FILE, and runs no
- * case.
+ * case. With -annex-c-fixture FILE, writes a synthetic encrypted mdoc response.
  */
 fun main(args: Array<String>) {
     val flags = args.toList().chunked(2).associate { it[0] to it.getOrNull(1) }
     flags["-fixtures"]?.let { path ->
         runBlocking { ReaderAuthAllFixtures.write(File(path)) }
+        println("wrote $path")
+        exitProcess(0)
+    }
+    flags["-annex-c-fixture"]?.let { path ->
+        runBlocking { writeAnnexCFixture(File(path)) }
         println("wrote $path")
         exitProcess(0)
     }
@@ -53,6 +58,6 @@ fun main(args: Array<String>) {
 }
 
 private fun usage(): Nothing {
-    System.err.println("usage: driver -peer BINARY -verifier BINARY -setup-issuer BINARY -issuer BINARY -dir DIR\n       driver -fixtures FILE")
+    System.err.println("usage: driver -peer BINARY -verifier BINARY -setup-issuer BINARY -issuer BINARY -dir DIR\n       driver -fixtures FILE\n       driver -annex-c-fixture FILE")
     exitProcess(2)
 }
