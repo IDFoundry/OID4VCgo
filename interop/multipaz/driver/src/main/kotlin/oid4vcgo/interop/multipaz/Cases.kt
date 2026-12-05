@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.io.bytestring.ByteString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -53,13 +54,30 @@ import kotlin.time.Duration.Companion.seconds
 
 private const val DOC_TYPE = DrivingLicense.MDL_DOCTYPE
 private const val NAMESPACE = DrivingLicense.MDL_NAMESPACE
-private const val ORIGIN = "https://verifier.interop.example"
+internal const val ORIGIN = "https://verifier.interop.example"
 
 /** The Digital Credentials API protocol of ISO/IEC TS 18013-7 Annex C. */
-private const val ANNEX_C = "org-iso-mdoc"
+internal const val ANNEX_C = "org-iso-mdoc"
 
 /** What each reader asks for, and whether it says it will keep it. */
 private val REQUESTED = mapOf("family_name" to true, "given_name" to false, "age_over_18" to false)
+
+/** The signed Annex C request shared by the interop run and its offline fixture. */
+internal suspend fun annexCRequest(readerKey: AsymmetricKey.X509Certified, nonce: ByteString, recipient: EcPublicKey): JsonObject {
+    val request = VerificationUtil.generateDcRequestMdoc(
+        exchangeProtocols = listOf(ANNEX_C),
+        docType = DOC_TYPE,
+        claims = REQUESTED.map { (name, retain) ->
+            MdocRequestedClaim(docType = DOC_TYPE, namespaceName = NAMESPACE, dataElementName = name, intentToRetain = retain)
+        },
+        nonce = nonce,
+        origin = ORIGIN,
+        responseEncryptionKey = recipient,
+        verifierIdentities = listOf(VerifierIdentity(readerKey)),
+        zkSystemSpecs = emptyList(),
+    )
+    return request["requests"]!!.jsonArray[0].jsonObject["data"]!!.jsonObject
+}
 
 /**
  * Every case: Multipaz and OID4VCgo in each role, in person (ISO/IEC
@@ -292,19 +310,7 @@ class Cases(
     private suspend fun mpzVerifier(readerKey: AsymmetricKey.X509Certified): MpzResult {
         val nonce = ByteString(Crypto.secureRandom.nextBytes(16))
         val encryptionKey = Crypto.createEcPrivateKey(EcCurve.P256)
-        val request = VerificationUtil.generateDcRequestMdoc(
-            exchangeProtocols = listOf(ANNEX_C),
-            docType = DOC_TYPE,
-            claims = REQUESTED.map { (name, retain) ->
-                MdocRequestedClaim(docType = DOC_TYPE, namespaceName = NAMESPACE, dataElementName = name, intentToRetain = retain)
-            },
-            nonce = nonce,
-            origin = ORIGIN,
-            responseEncryptionKey = encryptionKey.publicKey,
-            verifierIdentities = listOf(VerifierIdentity(readerKey)),
-            zkSystemSpecs = emptyList(),
-        )
-        val data = request["requests"]!!.jsonArray[0].jsonObject["data"]!!.jsonObject
+        val data = annexCRequest(readerKey, nonce, encryptionKey.publicKey)
         val answer = peer.call("dcapi_answer", "data" to data.toString(), "origin" to ORIGIN)
         val saw = answer.string("reader") ?: ""
         answer.error?.let { return MpzResult(problem = "the wallet: $it", holderSaw = saw) }
