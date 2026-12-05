@@ -11,6 +11,7 @@ import (
 	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
+	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
@@ -24,6 +25,8 @@ import (
 	"github.com/idfoundry/oid4vcgo/internal/jose"
 	"github.com/idfoundry/oid4vcgo/internal/jwk"
 	"github.com/idfoundry/oid4vcgo/internal/testcert"
+	"github.com/idfoundry/oid4vcgo/internal/testmdoc"
+	"github.com/idfoundry/oid4vcgo/statuslist"
 	"github.com/idfoundry/oid4vcgo/wallet"
 )
 
@@ -95,6 +98,12 @@ func newIssuedFixture(t testing.TB, leaf *x509.Certificate, leafKey *ecdsa.Priva
 
 func caIssuedFixture(t testing.TB) issuedFixture {
 	t.Helper()
+	leaf, key, roots := issuedSigner(t)
+	return newIssuedFixture(t, leaf, key, roots)
+}
+
+func issuedSigner(t testing.TB) (*x509.Certificate, *ecdsa.PrivateKey, *x509.CertPool) {
+	t.Helper()
 	// Both name a country, as an IACA and its document signers must
 	// (ISO/IEC 18013-5 Annex B, §9.3.3).
 	ca, caKey := testcert.CAWithSubject(t, pkix.Name{CommonName: "issued credential test CA", Country: []string{"SG"}})
@@ -105,7 +114,7 @@ func caIssuedFixture(t testing.TB) issuedFixture {
 	}, ca, caKey)
 	roots := x509.NewCertPool()
 	roots.AddCert(ca)
-	return newIssuedFixture(t, leaf, leafKey, roots)
+	return leaf, leafKey, roots
 }
 
 func (f issuedFixture) byFormat() map[string]struct {
@@ -140,6 +149,60 @@ func TestVerifyIssuedCredential_Accepts(t *testing.T) {
 		if givenName != "Alice" {
 			t.Errorf("%s: given_name = %v, want the disclosed claim", format, givenName)
 		}
+	}
+}
+
+func TestVerifyIssuedCredential_MdocStatusReferences(t *testing.T) {
+	leaf, key, roots := issuedSigner(t)
+	f := newIssuedFixture(t, leaf, key, roots)
+	raw, err := base64.RawURLEncoding.DecodeString(f.mdocB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed, err := mdoc.UnmarshalIssuerSigned(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, _ := testcert.CA(t, "identifier list CA")
+	id := &mdoc.IdentifierListRef{ID: []byte{1, 4}, URI: "https://issuer.example/ids", Certificate: pin.Raw}
+	token := &mdoc.StatusListRef{Idx: 7, URI: "https://issuer.example/status"}
+	for _, tc := range []struct {
+		name   string
+		status *mdoc.Status
+	}{
+		{"absent", nil},
+		{"identifier", &mdoc.Status{IdentifierList: id}},
+		{"token", &mdoc.Status{StatusList: token}},
+		{"both", &mdoc.Status{IdentifierList: id, StatusList: token}},
+		{"unknown", &mdoc.Status{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			credential := f.mdocB
+			var wantID *mdoc.IdentifierListRef
+			var wantToken *statuslist.StatusListRef
+			if tc.status != nil {
+				withStatus := testmdoc.WithMSOStatus(t, testmdoc.Fixture{IssuerKey: key, IssuerSigned: signed}, tc.status)
+				wire, err := withStatus.IssuerSigned.Marshal()
+				if err != nil {
+					t.Fatal(err)
+				}
+				credential = base64.RawURLEncoding.EncodeToString(wire)
+				wantID = tc.status.IdentifierList
+				if ref := tc.status.StatusList; ref != nil {
+					wantToken = &statuslist.StatusListRef{Idx: ref.Idx, URI: ref.URI}
+				}
+			}
+			got, err := wallet.VerifyIssuedCredential(t.Context(), wallet.VerifyIssuedCredentialParams{
+				Configuration: f.mdocConf, Credential: credential, HolderKey: &f.holder.PublicKey, IssuerRoots: roots,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got.IdentifierList, wantID) || !reflect.DeepEqual(got.StatusList, wantToken) ||
+				got.StatusListCWT != (wantToken != nil) || got.UnrecognizedStatus != (tc.status != nil && wantID == nil && wantToken == nil) {
+				t.Errorf("status references = (%+v, %+v), CWT %t, unrecognized %t", got.IdentifierList, got.StatusList, got.StatusListCWT, got.UnrecognizedStatus)
+			}
+		})
 	}
 }
 
