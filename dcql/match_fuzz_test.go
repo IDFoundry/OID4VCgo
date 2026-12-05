@@ -13,16 +13,31 @@ import (
 // and index paths, aka_vcts), and mdoc namespaces. A query that doesn't
 // parse or validate is skipped: FuzzQuery covers that.
 func FuzzMatch(f *testing.F) {
-	sdQuery := `{"credentials":[{"id":"pid","format":"dc+sd-jwt","meta":{"vct_values":["urn:example:pid"]},
-		"claims":[{"id":"a","path":["address","street"]},{"id":"b","path":["nationalities",null]},{"id":"c","path":["degrees",0,"name"]},{"path":["age"],"values":[18,true,"x"]}],
+	const sdQuery = `{"credentials":[{"id":"pid","format":"dc+sd-jwt","meta":{"vct_values":["urn:example:pid"]},
+		"claims":[{"id":"a","path":["address","street"]},{"id":"b","path":["nationalities",null]},{"id":"c","path":["degrees",0,"name"]},{"id":"age","path":["age"],"values":[18,true,"x"]}],
 		"claim_sets":[["a","b"],["c"]]}]}`
-	mdocQuery := `{"credentials":[{"id":"mdl","format":"mso_mdoc","meta":{"doctype_value":"org.iso.18013.5.1.mDL"},
+	const mdocQuery = `{"credentials":[{"id":"mdl","format":"mso_mdoc","meta":{"doctype_value":"org.iso.18013.5.1.mDL"},
 		"claims":[{"path":["org.iso.18013.5.1","given_name"]},{"path":["org.iso.18013.5.1","age_over_18"],"values":[true]}]}]}`
-	f.Add([]byte(sdQuery), []byte(`{"vct":"urn:example:pid","address":{"street":"Main"},"nationalities":["DE","FR"],"degrees":[{"name":"BSc"}],"age":18}`))
-	f.Add([]byte(sdQuery), []byte(`{"vct":"urn:example:pid:derived","aka_vcts":["urn:example:pid"],"address":"not an object","nationalities":{"0":"DE"}}`))
-	f.Add([]byte(sdQuery), []byte(`{"vct":1,"aka_vcts":"urn:example:pid","degrees":[null,[],{"name":null}]}`))
-	f.Add([]byte(mdocQuery), []byte(`{"org.iso.18013.5.1":{"given_name":"Alice","age_over_18":true}}`))
-	f.Add([]byte(mdocQuery), []byte(`{"org.iso.18013.5.1":{"age_over_18":"yes"},"other":{}}`))
+	addSeed := func(query, claims string) {
+		f.Helper()
+		var q dcql.Query
+		if err := json.Unmarshal([]byte(query), &q); err != nil {
+			f.Fatalf("decode seed query: %v", err)
+		}
+		if err := q.Validate(); err != nil {
+			f.Fatalf("validate seed query: %v", err)
+		}
+		var obj map[string]any
+		if err := json.Unmarshal([]byte(claims), &obj); err != nil {
+			f.Fatalf("decode seed claims: %v", err)
+		}
+		f.Add([]byte(query), []byte(claims))
+	}
+	addSeed(sdQuery, `{"vct":"urn:example:pid","address":{"street":"Main"},"nationalities":["DE","FR"],"degrees":[{"name":"BSc"}],"age":18}`)
+	addSeed(sdQuery, `{"vct":"urn:example:pid:derived","aka_vcts":["urn:example:pid"],"address":"not an object","nationalities":{"0":"DE"}}`)
+	addSeed(sdQuery, `{"vct":1,"aka_vcts":"urn:example:pid","degrees":[null,[],{"name":null}]}`)
+	addSeed(mdocQuery, `{"org.iso.18013.5.1":{"given_name":"Alice","age_over_18":true}}`)
+	addSeed(mdocQuery, `{"org.iso.18013.5.1":{"age_over_18":"yes"},"other":{}}`)
 	f.Fuzz(func(t *testing.T, queryJSON, claimsJSON []byte) {
 		var q dcql.Query
 		if err := json.Unmarshal(queryJSON, &q); err != nil || q.Validate() != nil {
