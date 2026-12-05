@@ -31,6 +31,13 @@ configuration](https://go.dev/doc/security/fips140)
 
 - [ ] **One `sqlstore.DB` per process** over one `*sql.DB`
   (`sqlstore.New(sqlDB, sqlstore.Postgres, sqlstore.Options{Sealer: …})`).
+- [ ] **Make acknowledged writes survive power loss.** A committed
+  credential revocation or one-time code consumption must survive a crash
+  for the SQL stores' `Durable` declaration to hold. On PostgreSQL, keep
+  `fsync=on` and `synchronous_commit=on` for application writes. Check
+  both settings through the application's connection pool. For SQLite in
+  WAL mode, set `synchronous=FULL` on every connection through the driver
+  DSN. [PostgreSQL write-ahead log settings](https://www.postgresql.org/docs/current/runtime-config-wal.html#GUC-SYNCHRONOUS-COMMIT) · [SQLite synchronous modes](https://www.sqlite.org/pragma.html#pragma_synchronous)
 - [ ] **Isolate tenants behind a PostgreSQL pooler.** Give each tenant its
   own database or backend login role with its own schema as the role's
   default `search_path`. Verify that PgBouncer allocates a distinct

@@ -112,15 +112,19 @@ deps := walletprovider.Dependencies{
 }
 ```
 
-SQLite (for example [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite),
-pure Go, no cgo) needs WAL mode and a busy timeout:
+SQLite needs WAL mode and a busy timeout. Set `synchronous=FULL` on every
+connection so an acknowledged revocation or consumption of a one-time code
+survives power loss. The pure Go driver accepts these settings in the DSN.
+[modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite)
 
 ```go
-sql.Open("sqlite", "file:store.db?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)")
+sql.Open("sqlite", "file:store.db?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)")
 ```
 
 `Migrate` and `CheckSchema` refuse a database not in WAL mode, an
 in-memory one among them: in tests, use a file under `t.TempDir()`.
+On PostgreSQL, keep `fsync=on` and `synchronous_commit=on` for application
+writes. [Database deployment checklist](../DEPLOYING.md#every-role-the-database)
 
 ## A whole issuer deployment
 
@@ -226,19 +230,19 @@ The table lists the root release tagged with each sqlstore release and
 the minimum root version in that sqlstore release's `go.mod`. Run
 `Migrate` once after upgrading the modules. [Upgrade guide](../UPGRADING.md)
 
-To install the v0.98.0 root and v0.23.0 SQL releases together, run
+To install the v0.99.0 root and v0.24.0 SQL releases together, run
 
 ```sh
-go get github.com/idfoundry/oid4vcgo@v0.98.0 github.com/idfoundry/oid4vcgo/sqlstore@v0.23.0
+go get github.com/idfoundry/oid4vcgo@v0.99.0 github.com/idfoundry/oid4vcgo/sqlstore@v0.24.0
 ```
 
-Installing sqlstore alone in a new Go module selects the minimum root version
-listed for v0.23.0 below. That root includes the Wallet Provider retirement
-fixes and supports FAPIgo v0.90.0 signer handles.
-[Signer upgrade steps](../UPGRADING.md#production-credential-endpoints-and-fapigo-signers)
+Installing sqlstore v0.24.0 alone in a new Go module selects OID4VCgo
+v0.98.0 and FAPIgo/sqlstore v0.14.1. See the rollout steps when upgrading
+existing signers and SQL client registrations.
+[Signer upgrade steps](../UPGRADING.md#production-credential-endpoints-and-fapigo-signers) · [Signed request rollout](#signed-requests-for-sql-backed-clients)
 
 ```sh
-go get github.com/idfoundry/oid4vcgo/sqlstore@v0.23.0
+go get github.com/idfoundry/oid4vcgo/sqlstore@v0.24.0
 ```
 
 Run OID4VCgo migrations through 0017. Deployments that also store FAPIgo
@@ -253,6 +257,7 @@ v0.21.0, select root v0.95.0 or later explicitly for that fix.
 
 | sqlstore | Released with | Requires oid4vcgo | Migrations |
 |---|---|---|---|
+| v0.24.0 | v0.99.0 | v0.98.0 | 0001–0017 |
 | v0.23.0 | v0.98.0 | v0.97.1-0.20261204103625-6751dd715ccf | 0001–0017 |
 | v0.22.0 | v0.96.0 | v0.95.1-0.20261202145908-9f95f3d15190 | 0001–0017 |
 | v0.21.1 | — (a patch) | v0.95.0 | 0001–0016 |
