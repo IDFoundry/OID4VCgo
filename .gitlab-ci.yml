@@ -1,0 +1,370 @@
+# GitLab CI for OID4VCgo, phase 1: the Go jobs of .github/workflows/ci.yml,
+# govulncheck.yml and fuzz.yml, ported to the self-hosted Linux runner (tag
+# idfoundry-linux) that FAPIgo's pipeline uses: a Docker executor in an
+# arm64 Linux VM, with host networking and the VM's Docker socket mounted.
+# Host networking means no services:; a job that needs a container
+# (sqlstore's PostgreSQL) starts it with `docker run` and reaches it on
+# 127.0.0.1.
+#
+# Not here yet (still on GitHub Actions): the iOS and Android jobs (they
+# need macOS, and an emulator with KVM), the wallet release workflows,
+# the OIDF conformance and interop suites, release-please and Scorecard.
+#
+# Differences from the GitHub workflows:
+#
+# - The runner is arm64, which can't execute 386 or 32-bit arm code, so
+#   test-32-bit vets both rather than running the 386 tests.
+# - Coverage goes to GitLab itself (the `coverage:` regex on the test job)
+#   as well as SonarCloud (the report stage).
+#
+# Scheduled pipelines (Build > Pipeline schedules), and manual ones
+# (Build > Pipelines > Run pipeline), select their jobs with a SCHEDULE
+# variable:
+#
+#   SCHEDULE=nightly  the govulncheck jobs
+#   SCHEDULE=fuzz     the fuzz shards
+#
+# Every other job runs on merge requests and branch pushes (and a manual
+# pipeline without SCHEDULE), never in a SCHEDULE pipeline.
+
+workflow:
+  rules:
+    # A merge request runs a merge request pipeline; its source branch
+    # doesn't also run a branch pipeline for the same commit.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web" || $SCHEDULE
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+default:
+  tags: [idfoundry-linux]
+  # go.mod's minimum Go, pinned by digest (the same image FAPIgo pins). A
+  # go.mod raising its go directive needs this raised with it.
+  image: golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52
+  interruptible: true
+  timeout: 30m
+
+variables:
+  # Remove anything an earlier job left in a reused checkout (coverage
+  # files, a generated go.work).
+  GIT_CLEAN_FLAGS: -ffdx
+  # The runner's /cache volume outlives each job's container; Go's caches
+  # are safe to share between concurrent jobs.
+  GOMODCACHE: /cache/go/mod
+  GOCACHE: /cache/go/build
+  GOWORK: "off"
+  GOLANGCI_LINT_VERSION: v2.12.2
+  # The scanner only (go run verifies it against the checksum database);
+  # the vulnerability database it reads is always current. Raise by hand.
+  GOVULNCHECK_VERSION: v1.9.0
+  # The PostgreSQL the GitHub sqlstore job uses as its service.
+  POSTGRES_IMAGE: postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+  # The packages built with -tags conformance_production.
+  PROD_PKGS: ./cmd/conformance-issuer ./cmd/conformance-verifier ./internal/prodwallet ./internal/proddb ./interop/eudi/scripts/pidwallet ./interop/waltid/scripts/wallet
+
+stages: [check, test, report]
+
+# Merge request and branch pipelines (and a manual one without SCHEDULE),
+# never a schedule or a SCHEDULE pipeline.
+.mr:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
+      when: never
+    - when: on_success
+
+# The golang image has no docker CLI: fetch Docker's static build and
+# check it against the checksums recorded here (FAPIgo's pins). The CLI
+# talks to the VM's Docker through the socket the runner mounts.
+.docker-cli:
+  variables:
+    DOCKER_CLI_VERSION: "29.10.1"
+  before_script:
+    - |
+      case "$(uname -m)" in
+        aarch64) arch=aarch64 sum=a38c8a9ef6d17bce07499bfd3a3688542274769dc3b4f75c06ea2705fe65053e ;;
+        x86_64)  arch=x86_64  sum=061642059fa7f2ed9b2f04a327a951cff4249585cf04b2661c2a6539197c9962 ;;
+        *) echo "no docker CLI pinned for $(uname -m)"; exit 1 ;;
+      esac
+      curl -fsSLo /tmp/docker.tgz "https://download.docker.com/linux/static/stable/$arch/docker-$DOCKER_CLI_VERSION.tgz"
+      echo "$sum  /tmp/docker.tgz" | sha256sum -c -
+      tar -xzf /tmp/docker.tgz -C /usr/local/bin --strip-components=1 docker/docker
+      docker version --format 'docker client {{.Client.Version}}, server {{.Server.Version}}'
+
+# A throwaway PostgreSQL on a free loopback port of the VM, reachable
+# through host networking, and SQLSTORE_POSTGRES_DSN pointing at it for
+# the rest of the script. Needs .docker-cli.
+.postgres:
+  script:
+    - |
+      docker run -d --name "oid4vcgo-ci-pg-$CI_JOB_ID" -p 127.0.0.1::5432 \
+        -e POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE" >/dev/null
+      for _ in $(seq 60); do
+        docker exec "oid4vcgo-ci-pg-$CI_JOB_ID" pg_isready -U postgres >/dev/null 2>&1 && break
+        sleep 1
+      done
+      docker exec "oid4vcgo-ci-pg-$CI_JOB_ID" pg_isready -U postgres
+      port=$(docker port "oid4vcgo-ci-pg-$CI_JOB_ID" 5432/tcp | head -1 | sed 's/.*://')
+      export SQLSTORE_POSTGRES_DSN="postgres://postgres@127.0.0.1:$port/postgres?sslmode=disable"
+  after_script:
+    - docker rm -fv "oid4vcgo-ci-pg-$CI_JOB_ID" >/dev/null 2>&1 || true
+
+# Pin GOTOOLCHAIN to the go directive of the go.mod in the job's working
+# directory (MODULE_DIR, default the repo root).
+.min-go:
+  before_script:
+    - cd "${MODULE_DIR:-.}"
+    - export GOTOOLCHAIN="go$(awk '/^go /{print $2; exit}' go.mod)"
+    - go version
+
+# golangci-lint built through the module proxy with the job's own Go, so
+# its export-data reader always matches the toolchain. LINT_ARGS adds
+# build tags or package patterns.
+.golangci-lint:
+  script:
+    - go run "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}" run ${LINT_ARGS:-./...}
+
+lint:
+  stage: check
+  extends: [.min-go, .mr]
+  script:
+    - |
+      fmt_out="$(gofmt -l .)"
+      if [ -n "$fmt_out" ]; then
+        echo "The following files are not gofmt-formatted:"
+        echo "$fmt_out"
+        exit 1
+      fi
+    - .github/scripts/check-fuzz-matrix.sh
+    - !reference [.golangci-lint, script]
+
+test:
+  stage: test
+  extends: [.min-go, .mr]
+  script:
+    - go vet ./...
+    - go build ./...
+    # AES-GCM wire formats, HKDF, offer storage and certificate checks in
+    # FIPS-only mode. A subshell, so the settings don't leak further.
+    - |
+      (
+        set -e
+        GOFIPS140=v1.0.0 GODEBUG=fips140=only go test -count=1 -run '^(TestAESGCMSealer_SealsAndBinds|TestEncryptDecryptRoundTrip|TestVectorRFC5869Case[123])$' ./sealing ./internal/jwe ./internal/hkdf
+        GODEBUG=fips140=only go test -count=1 -run '^TestOfferStorageFIPSOnly$' ./issuer
+        GODEBUG=fips140=only go test -count=1 -run '^(TestDerivedIdentifiersForP256|TestCertificateAndCRLAlgorithmPolicy)$' ./internal/certchain ./internal/x509sig
+      )
+    - go test -race -coverpkg=./... -coverprofile=coverage.out ./...
+    - go tool cover -func=coverage.out | tail -1
+    # A second run in go test's -json event format, for SonarCloud's
+    # test-execution reporting. Its output goes only to report.json, so on
+    # failure name what failed.
+    - |
+      status=0
+      go test -race -json ./... > report.json || status=$?
+      if [ "$status" -ne 0 ]; then
+        echo "Failed in the -json run:"
+        grep '"Action":"fail"' report.json | grep -oE '"Package":"[^"]*"(,"Test":"[^"]*")?' | sort -u
+        exit "$status"
+      fi
+  coverage: '/total:\s+\(statements\)\s+(\d+\.\d+)%/'
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths: [coverage.out, report.json]
+
+# Catches 64-bit int assumptions that don't compile where int is 32 bits.
+# go vet builds every package, tests included. The GitHub job also runs
+# the 386 tests, which this arm64 runner can't execute.
+test-32-bit:
+  stage: test
+  extends: [.min-go, .mr]
+  script:
+    - GOOS=linux GOARCH=arm go vet ./...
+    - GOOS=linux GOARCH=386 go vet ./...
+    - cd mobile
+    - GOOS=linux GOARCH=arm go vet ./...
+    - GOOS=linux GOARCH=arm go vet -tags mobiletest ./...
+    - GOOS=linux GOARCH=386 go vet -tags mobiletest ./...
+
+# examples/passport-vdc is its own Go module.
+examples:
+  stage: test
+  extends: [.min-go, .mr]
+  variables:
+    MODULE_DIR: examples/passport-vdc
+  script:
+    - go vet ./...
+    - go test -race ./...
+    - !reference [.golangci-lint, script]
+
+# sqlstore/ is its own module: every store against SQLite and PostgreSQL
+# (.postgres), tenant isolation through PgBouncer, and a build from a
+# standalone consumer module.
+sqlstore:
+  stage: test
+  extends: [.mr, .docker-cli]
+  timeout: 45m
+  variables:
+    MODULE_DIR: sqlstore
+  before_script:
+    - !reference [.docker-cli, before_script]
+    - !reference [.min-go, before_script]
+  script:
+    - |
+      (
+        set -e
+        cd "$(mktemp -d)"
+        go mod init example.com/sqlstore-consumer
+        go mod edit -require=github.com/idfoundry/oid4vcgo/sqlstore@v0.0.0 \
+          -replace=github.com/idfoundry/oid4vcgo/sqlstore="$CI_PROJECT_DIR/sqlstore"
+        go list -mod=mod -m github.com/idfoundry/oid4vcgo
+        go build -mod=mod github.com/idfoundry/oid4vcgo/sqlstore
+      )
+    - go vet ./...
+    - !reference [.postgres, script]
+    - go test -race -timeout 30m ./...
+    - ../.github/scripts/test-sqlstore-tenant-pools.sh
+    - !reference [.golangci-lint, script]
+  after_script:
+    - !reference [.postgres, after_script]
+
+# The conformance harnesses' production configuration, built with the
+# conformance_production tag against this checkout's sqlstore.
+conformance-production:
+  stage: test
+  extends: [.min-go, .mr]
+  variables:
+    LINT_ARGS: --build-tags conformance_production ./cmd/conformance-issuer/... ./cmd/conformance-verifier/... ./internal/prodwallet/... ./internal/proddb/... ./interop/eudi/scripts/pidwallet/... ./interop/waltid/scripts/wallet/...
+  script:
+    - env -u GOWORK go work init . ./sqlstore
+    - export GOWORK="$PWD/go.work"
+    - go vet -tags conformance_production $PROD_PKGS
+    - go test -race -tags conformance_production $PROD_PKGS
+    - !reference [.golangci-lint, script]
+
+# The gomobile façade's Go module, with and without the mobiletest tag.
+mobile:
+  stage: test
+  extends: [.min-go, .mr]
+  variables:
+    MODULE_DIR: mobile
+    LINT_ARGS: --build-tags mobiletest ./...
+  script:
+    - go vet ./...
+    - go test -race ./...
+    - go test -race -tags mobiletest ./...
+    - !reference [.golangci-lint, script]
+
+# govulncheck, under each module's own go.mod Go version (.min-go). Runs
+# on merge requests and branch pushes, and nightly (SCHEDULE=nightly),
+# since an advisory is often published while nothing changes here.
+govulncheck:
+  stage: test
+  extends: .min-go
+  rules:
+    - if: $SCHEDULE == "nightly"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
+      when: never
+    - when: on_success
+  parallel:
+    matrix:
+      - MODULE_DIR: [".", mobile, sqlstore, examples/passport-vdc]
+  script:
+    - go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+
+# SonarCloud, configured by sonar-project.properties. Full history, for
+# accurate blame and new-code data. The scanner image is amd64 only, so it
+# runs under the VM's Rosetta. Default branch only for now: the SonarCloud
+# project is still bound to the GitHub repository. Skips, passing, while
+# SONAR_TOKEN is unset; scope that variable to the coverage-upload
+# environment (Settings > CI/CD > Variables) so no other job gets it.
+sonar:
+  stage: report
+  needs:
+    - job: test
+      artifacts: true
+  environment:
+    name: coverage-upload
+    action: verify
+  allow_failure: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  image:
+    name: sonarsource/sonar-scanner-cli:12.5.0.4351_8.5.0@sha256:8bb84373f00346f9a579adb7ccb2999f8cd050ab7167fa9ae08a16069de03c84
+    entrypoint: [""]
+    docker:
+      platform: linux/amd64
+  variables:
+    GIT_DEPTH: "0"
+    SONAR_HOST_URL: https://sonarcloud.io
+  script:
+    - if [ -z "${SONAR_TOKEN:-}" ]; then echo "SONAR_TOKEN is unset, skipping the scan"; exit 0; fi
+    - sonar-scanner
+
+# Native Go fuzzing (go test -fuzz) of every FuzzXxx target in the four
+# modules, found at run time, for FUZZTIME each, split across the shards
+# (target n goes to shard n mod shards). SCHEDULE=fuzz, nightly. Each
+# target runs as fuzz.yml runs it: stopped with SIGQUIT (a goroutine
+# dump) if still running FUZZTIME plus three minutes later, and the known
+# "context deadline exceeded" quirk with no failing input passes with a
+# warning. The corpus stays in the runner's /cache volume ($GOCACHE/fuzz),
+# so each run resumes where the last one left off. A real finding fails
+# the shard and keeps the failing input (written under
+# <pkg>/testdata/fuzz/<Target>/) as an artifact under fuzz-failures/:
+# replay it with go test <pkg> -run '<Target>/<file>' and commit it with
+# the fix.
+fuzz:
+  stage: test
+  extends: .min-go
+  parallel: 5
+  timeout: 3h
+  rules:
+    - if: $SCHEDULE == "fuzz"
+  variables:
+    FUZZTIME: 5m
+    GOMAXPROCS: "4"
+  script:
+    - |
+      # Each module's own targets: the root's exclude the directories
+      # that are modules of their own.
+      for dir in . mobile examples/passport-vdc; do
+        (cd "$dir" && grep -rE --include='*_test.go' -o '^func Fuzz[A-Za-z0-9_]*\(f \*testing\.F\)' . |
+          sed -E 's#^(\./)?#./#; s#^(.*)/[^/]+_test\.go:func (Fuzz[A-Za-z0-9_]*)\(.*#\1 \2#' |
+          { if [ "$dir" = . ]; then grep -vE '^\./(mobile|sqlstore|examples)/'; else cat; fi; } |
+          sed "s#^#$dir #")
+      done | sort -u > /tmp/fuzz-targets
+      echo "$(wc -l < /tmp/fuzz-targets) fuzz targets; this is shard $CI_NODE_INDEX of $CI_NODE_TOTAL"
+      failed=""
+      n=0
+      while read -r dir pkg name <&3; do
+        n=$((n + 1))
+        [ $(( (n - 1) % CI_NODE_TOTAL + 1 )) -eq "$CI_NODE_INDEX" ] || continue
+        echo "=== $dir $pkg $name"
+        log=$(mktemp)
+        (cd "$dir" && timeout --signal=QUIT --kill-after=1m "$(( ${FUZZTIME%m} + 3 ))m" \
+          go test "$pkg" -run='^$' -fuzz="^${name}\$" -fuzztime="$FUZZTIME" -fuzzminimizetime=10s) > "$log" 2>&1
+        status=$?
+        cat "$log"
+        if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+          echo "$name was still running after FUZZTIME plus 3 minutes and was stopped; the goroutine dump above shows where it was"
+          failed="$failed $dir/$pkg:$name"
+        elif [ "$status" -ne 0 ] && grep -q 'context deadline exceeded' "$log" && ! grep -q 'Failing input written to' "$log"; then
+          echo "WARNING: $name hit the fuzz engine's own deadline error with no failing input; treating as a pass"
+        elif [ "$status" -ne 0 ]; then
+          failed="$failed $dir/$pkg:$name"
+        fi
+        rm -f "$log"
+      done 3< /tmp/fuzz-targets
+      if [ -n "$failed" ]; then
+        git ls-files --others --exclude-standard -- 'testdata/fuzz/*' '*/testdata/fuzz/*' |
+          while read -r f; do mkdir -p "fuzz-failures/$(dirname "$f")"; cp "$f" "fuzz-failures/$f"; done
+        echo "Failed:$failed"
+        exit 1
+      fi
+  artifacts:
+    when: on_failure
+    expire_in: 30 days
+    paths: [fuzz-failures/]
