@@ -8,7 +8,8 @@
 #
 # Not here yet (still on GitHub Actions): the iOS and Android jobs (they
 # need macOS, and an emulator with KVM), the wallet release workflows,
-# the interop suites and Scorecard. Releases run here: see the release job.
+# the EUDI, Multipaz and Credo interop suites and Scorecard. Releases run
+# here: see the release job.
 #
 # Differences from the GitHub workflows:
 #
@@ -25,6 +26,8 @@
 #   SCHEDULE=fuzz         the fuzz shards
 #   SCHEDULE=conformance  the OIDF conformance suites (also run by hand
 #                         on main before merging a release)
+#   SCHEDULE=interop      the interop suites against their pinned versions
+#   SCHEDULE=interop-latest  the same against each counterpart's latest
 #
 # Every other job runs on merge requests and branch pushes (and a manual
 # pipeline without SCHEDULE), never in a SCHEDULE pipeline.
@@ -51,7 +54,9 @@ default:
 variables:
   # Remove anything an earlier job left in a reused checkout (coverage
   # files, a generated go.work).
-  GIT_CLEAN_FLAGS: -ffdx
+  # interop-work/ is excluded: an earlier run left files there that only
+  # a container can delete, which .interop's before_script does.
+  GIT_CLEAN_FLAGS: -ffdx -e interop-work
   # The runner's /cache volume outlives each job's container; Go's caches
   # are safe to share between concurrent jobs.
   GOMODCACHE: /cache/go/mod
@@ -532,3 +537,193 @@ release:
   resource_group: release
   script:
     - go run .gitlab/scripts/release.go
+
+# Polaris's negative vectors (verifier/polaris_vectors_test.go and
+# polaris_mdoc_vectors_test.go), each against the vectors file of the
+# polaris-id commit pinned here.
+.polaris-vectors:
+  stage: test
+  extends: [.min-go, .mr]
+  timeout: 15m
+  script:
+    - |
+      set -e
+      dir=$(mktemp -d)
+      git -C "$dir" init -q
+      git -C "$dir" fetch -q --depth 1 https://github.com/EgorKhaklin/polaris-id.git "$POLARIS_COMMIT"
+      git -C "$dir" show "FETCH_HEAD:lab/interop/negative-vectors/$VECTORS_FILE" > "$CI_PROJECT_DIR/$VECTORS_FILE"
+      export "$VECTORS_ENV=$CI_PROJECT_DIR/$VECTORS_FILE"
+      go test -race -count=1 -v -run "^${VECTORS_TEST}\$" ./verifier/ 2>&1 | tee polaris-vectors.log
+      grep -q -e "^--- PASS: ${VECTORS_TEST} " polaris-vectors.log
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths: [polaris-vectors.log]
+
+polaris-vectors:
+  extends: .polaris-vectors
+  variables:
+    POLARIS_COMMIT: 675c59ac4c6a2679d8c624eb782583159bc6d2ee
+    VECTORS_FILE: vectors.json
+    VECTORS_ENV: POLARIS_VECTORS
+    VECTORS_TEST: TestPolarisNegativeVectors
+
+polaris-mdoc-vectors:
+  extends: .polaris-vectors
+  variables:
+    POLARIS_COMMIT: afa39e9d753a354c8158bf3f34edc9fa41ca8d8d
+    VECTORS_FILE: mdoc-vectors.json
+    VECTORS_ENV: POLARIS_MDOC_VECTORS
+    VECTORS_TEST: TestPolarisMdocVectors
+
+# The interop suites (conformance/README.md "Interop with …", interop/
+# <implementation>/README.md): OID4VCgo against independent
+# implementations, with negative controls asserted by their reasons.
+# Informational (allow_failure: a failure shows as a warning without
+# blocking a merge). They run on every merge request, daily against
+# their pinned versions (SCHEDULE=interop), and weekly against each
+# counterpart's latest (SCHEDULE=interop-latest). A manual pipeline with
+# SCHEDULE=interop can pick other versions with WALTID_TAG, EUDIPLO_TAG,
+# PROTOCOLSOUP_REF_INPUT or POLARIS_REF, as GitHub's dispatch inputs did.
+#
+# Like the conformance jobs they run on the shell runner, one at a time
+# (resource_group), since their counterparts listen on fixed ports. Each
+# keeps its work files under interop-work/ as artifacts.
+.interop:
+  stage: test
+  tags: [idfoundry-linux-host]
+  resource_group: vm-host-ports
+  allow_failure: true
+  timeout: 40m
+  rules:
+    - if: $SCHEDULE == "interop" || $SCHEDULE == "interop-latest"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  # Each suite's work directory is outside the checkout: the counterparts'
+  # containers write files there (private keys among them) as their own
+  # users, which neither the artifact upload nor the next job's clean-up
+  # could read or delete. It is cleared from a container of the pinned
+  # PostgreSQL image, and after the run only the logs and JSON results
+  # are copied into interop-work/ for the artifacts, as GitHub kept them.
+  before_script:
+    - unset GOMODCACHE GOCACHE GOWORK
+    - go version
+    - export WORK="/tmp/oid4vcgo-ci/interop/$CI_JOB_NAME"
+    - |
+      if [ -e interop-work ]; then
+        docker run --rm -v "$CI_PROJECT_DIR:/parent" --entrypoint rm "$POSTGRES_IMAGE" -rf /parent/interop-work
+      fi
+      if [ -e "$WORK" ]; then
+        docker run --rm -v "$(dirname "$WORK"):/parent" --entrypoint rm "$POSTGRES_IMAGE" -rf "/parent/$CI_JOB_NAME"
+      fi
+    - mkdir -p "$WORK"
+    - set -o pipefail
+  after_script:
+    - |
+      work="/tmp/oid4vcgo-ci/interop/$CI_JOB_NAME" out="interop-work/$CI_JOB_NAME"
+      mkdir -p "$out"
+      (cd "$work" 2>/dev/null && find . -maxdepth 2 -type f \( -name '*.log' -o -name '*.json' -o -name '*.html' \) -readable -print0 |
+        xargs -0 -r cp --parents -t "$CI_PROJECT_DIR/$out") || true
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths: [interop-work/]
+
+# polaris-id's own OID4VCgo lab (lab/interop/oid4vcgo/run.sh): the pinned
+# commit, polaris-id's main weekly. On a merge request it builds the
+# merge request's code (OID4VCGO_SRC); otherwise the latest release.
+interop-polaris:
+  extends: .interop
+  timeout: 30m
+  variables:
+    POLARIS_PIN: 6afe4e032687f653b9fdf3d4ee404c34ec788ebc
+  script:
+    - |
+      ref="${POLARIS_REF:-$POLARIS_PIN}"
+      [ "$SCHEDULE" = "interop-latest" ] && ref=main
+      [[ "$ref" =~ ^[0-9A-Za-z._/-]+$ ]] || { echo "bad polaris-id ref: $ref"; exit 1; }
+      rm -rf polaris-id
+      git clone -q https://github.com/EgorKhaklin/polaris-id.git polaris-id
+      git -C polaris-id checkout -q "$ref"
+      # A ref chosen by hand must be on polaris-id's default branch.
+      if [ -n "${POLARIS_REF:-}" ] && ! git -C polaris-id merge-base --is-ancestor HEAD origin/HEAD; then
+        echo "Select a revision from polaris-id's default branch."; exit 1
+      fi
+      echo "polaris-id $(git -C polaris-id rev-parse HEAD)"
+      export OID4VCGO_VERSION="${OID4VCGO_VERSION:-latest}"
+      if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then export OID4VCGO_SRC="$CI_PROJECT_DIR"; fi
+      (cd polaris-id && bash lab/interop/oid4vcgo/run.sh) 2>&1 | tee "$WORK/polaris-interop.log"
+
+# walt.id (interop/waltid/run.sh), development assurance with its stores
+# on a throwaway PostgreSQL, and production assurance.
+# interop/waltid/run.sh builds a Java truststore with keytool, which the
+# VM doesn't have: run it from a pinned Java runtime image, in the
+# current directory and as the runner's user.
+.keytool:
+  variables:
+    KEYTOOL_IMAGE: eclipse-temurin:21-jre@sha256:6685f53f44eb3e4878625c6995e05384066e9d400df2eb18fcc7888740492ec7
+  script:
+    - |
+      mkdir -p "$WORK/bin"
+      cat > "$WORK/bin/keytool" <<'KEYTOOL'
+      #!/bin/sh
+      exec docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" --entrypoint keytool "$KEYTOOL_IMAGE" "$@"
+      KEYTOOL
+      chmod +x "$WORK/bin/keytool"
+      export PATH="$WORK/bin:$PATH"
+
+interop-waltid:
+  extends: [.interop, .keytool]
+  timeout: 30m
+  script:
+    - !reference [.keytool, script]
+    - |
+      [ "$SCHEDULE" = "interop-latest" ] && export WALTID_TAG=latest
+      [ -n "${WALTID_TAG:-}" ] || unset WALTID_TAG
+      pg="oid4vcgo-interop-pg-$CI_JOB_ID"
+      docker run -d --name "$pg" -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE" >/dev/null
+      for _ in $(seq 60); do docker exec "$pg" pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+      docker exec "$pg" pg_isready -U postgres
+      export POSTGRES_URL="postgres://postgres@127.0.0.1:$(docker port "$pg" 5432/tcp | head -1 | sed 's/.*://')/postgres?sslmode=disable"
+      bash interop/waltid/run.sh 2>&1 | tee "$WORK/waltid-interop.log"
+  after_script:
+    - docker rm -fv "oid4vcgo-interop-pg-$CI_JOB_ID" >/dev/null 2>&1 || true
+    - !reference [.interop, after_script]
+
+interop-waltid-production:
+  extends: [.interop, .keytool]
+  timeout: 30m
+  variables:
+    WALLET_ASSURANCE: production
+  script:
+    - !reference [.keytool, script]
+    - |
+      [ "$SCHEDULE" = "interop-latest" ] && export WALTID_TAG=latest
+      [ -n "${WALTID_TAG:-}" ] || unset WALTID_TAG
+      bash interop/waltid/run.sh 2>&1 | tee "$WORK/waltid-interop.log"
+
+# EUDIPLO (interop/eudiplo/run.sh), both directions.
+interop-eudiplo:
+  extends: .interop
+  timeout: 30m
+  script:
+    - |
+      [ "$SCHEDULE" = "interop-latest" ] && export EUDIPLO_TAG=latest
+      [ -n "${EUDIPLO_TAG:-}" ] || unset EUDIPLO_TAG
+      bash interop/eudiplo/run.sh 2>&1 | tee "$WORK/eudiplo-interop.log"
+
+# ProtocolSoup (interop/protocolsoup/run.sh), built from source at the
+# pinned commit (master weekly). The images it builds are kept per
+# commit in the runner user's cache, as GitHub's actions/cache kept them.
+interop-protocolsoup:
+  extends: .interop
+  script:
+    - |
+      ref="${PROTOCOLSOUP_REF_INPUT:-$(sed -n 's/^PROTOCOLSOUP_PIN=//p' interop/protocolsoup/run.sh)}"
+      [ "$SCHEDULE" = "interop-latest" ] && ref=master
+      [[ "$ref" =~ ^[0-9A-Za-z._/-]+$ ]] || { echo "bad ProtocolSoup ref: $ref"; exit 1; }
+      if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then sha="$ref"
+      else sha="$(git ls-remote https://github.com/ParleSec/ProtocolSoup.git "$ref" "refs/tags/$ref^{}" | tail -1 | cut -f1)"; fi
+      [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "can't resolve $ref"; exit 1; }
+      export PROTOCOLSOUP_REF="$sha" PROTOCOLSOUP_IMAGE_CACHE="$HOME/.cache/oid4vcgo-ci/protocolsoup-images-$sha"
+      mkdir -p "$PROTOCOLSOUP_IMAGE_CACHE"
+      bash interop/protocolsoup/run.sh 2>&1 | tee "$WORK/protocolsoup-interop.log"
