@@ -226,19 +226,24 @@ The table lists the root release tagged with each sqlstore release and
 the minimum root version in that sqlstore release's `go.mod`. Run
 `Migrate` once after upgrading the modules. [Upgrade guide](../UPGRADING.md)
 
-To install the v0.98.0 root and v0.23.0 SQL releases together, run
+From v0.24.0, sqlstore is published at `go.idfoundry.dev/oid4vcgo/sqlstore`
+and requires the root at `go.idfoundry.dev/oid4vcgo` (v0.99.0 or later).
+Releases up to v0.23.0 were published at `github.com/idfoundry/oid4vcgo/sqlstore`.
+[Module path change](../UPGRADING.md#new-module-paths-oid4vcgo-and-fapigo)
+
+To install the v0.99.0 root and v0.24.0 SQL releases together, run
 
 ```sh
-go get github.com/idfoundry/oid4vcgo@v0.98.0 github.com/idfoundry/oid4vcgo/sqlstore@v0.23.0
+go get go.idfoundry.dev/oid4vcgo@v0.99.0 go.idfoundry.dev/oid4vcgo/sqlstore@v0.24.0
 ```
 
 Installing sqlstore alone in a new Go module selects the minimum root version
-listed for v0.23.0 below. That root includes the Wallet Provider retirement
-fixes and supports FAPIgo v0.90.0 signer handles.
+listed for v0.24.0 below. Like v0.23.0's, that root includes the Wallet
+Provider retirement fixes and supports FAPIgo v0.90.0 signer handles.
 [Signer upgrade steps](../UPGRADING.md#production-credential-endpoints-and-fapigo-signers)
 
 ```sh
-go get github.com/idfoundry/oid4vcgo/sqlstore@v0.23.0
+go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.24.0
 ```
 
 Run OID4VCgo migrations through 0017. Deployments that also store FAPIgo
@@ -253,6 +258,7 @@ v0.21.0, select root v0.95.0 or later explicitly for that fix.
 
 | sqlstore | Released with | Requires oid4vcgo | Migrations |
 |---|---|---|---|
+| v0.24.0 | — (sqlstore alone) | v0.99.0 | 0001–0017 |
 | v0.23.0 | v0.98.0 | v0.97.1-0.20261204103625-6751dd715ccf | 0001–0017 |
 | v0.22.0 | v0.96.0 | v0.95.1-0.20261202145908-9f95f3d15190 | 0001–0017 |
 | v0.21.1 | — (a patch) | v0.95.0 | 0001–0016 |
