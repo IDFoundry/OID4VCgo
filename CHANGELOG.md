@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.99.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.98.0...v0.99.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** OID4VCgo's API uses FAPIgo types, and the old and new FAPIgo paths are different modules to Go, so code passing FAPIgo values to OID4VCgo must import FAPIgo from go.idfoundry.dev/fapigo too, at v0.91.0 or later. UPGRADING.md links FAPIgo's rewrite steps.
+* the module path is now go.idfoundry.dev/oid4vcgo, and sqlstore's is go.idfoundry.dev/oid4vcgo/sqlstore. Importers rewrite their import paths and go.mod requirements as UPGRADING.md describes.
+
+
+### Features
+
+* **wallet:** report verified mdoc identifier-list references ([681828c](https://gitlab.com/idfoundry/oid4vcgo/-/commit/681828c01c82ead2597628be3ceac384b680fa20))
+* **sealing:** provide a contract test for record sealers ([90126ee](https://gitlab.com/idfoundry/oid4vcgo/-/commit/90126ee0be1c6be5bbe82c875df4cfa5eca4d852))
+* move the module path to go.idfoundry.dev/oid4vcgo ([3ce7fe9](https://gitlab.com/idfoundry/oid4vcgo/-/commit/3ce7fe9839b56dd447ebb691cb1b9ef3d3caf787))
+
+
+### Bug Fixes
+
+* **verifier:** advertise both HAIP response encryption algorithms ([f6ad45e](https://gitlab.com/idfoundry/oid4vcgo/-/commit/f6ad45ef4d4e58f278020ced761314bf44b54204))
+* **wallet:** advertise request signing and response encryption on POST ([80286fa](https://gitlab.com/idfoundry/oid4vcgo/-/commit/80286fa51484eee1c0a24e031a09aabd8883c525))
+* **deps:** require FAPIgo v0.91.0 at go.idfoundry.dev/fapigo ([c380f34](https://gitlab.com/idfoundry/oid4vcgo/-/commit/c380f34f301416542b5c6609d2368ce665e9229f))
+
 ## [0.98.0](https://github.com/IDFoundry/OID4VCgo/compare/v0.97.0...v0.98.0) (2026-12-04)
 
 
