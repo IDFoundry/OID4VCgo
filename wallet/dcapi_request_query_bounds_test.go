@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // withClaims sets an unsigned request's query to one SD-JWT VC

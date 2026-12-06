@@ -14,11 +14,11 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/internal/strictcbor"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
-	"github.com/idfoundry/oid4vcgo/sealing"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/sealing"
 )
 
 // TransactionCodecVersion is the version of the encoding

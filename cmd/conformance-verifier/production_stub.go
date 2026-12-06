@@ -5,7 +5,7 @@ package main
 import (
 	"errors"
 
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // openProductionStore refuses Config.Production in a binary built

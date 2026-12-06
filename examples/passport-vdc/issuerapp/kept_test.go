@@ -12,10 +12,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demotest"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/issuerapp"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/walletapp"
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demotest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/issuerapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/walletapp"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // refreshingWallet is a walletflow wallet that asks for refresh tokens,

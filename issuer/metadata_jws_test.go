@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 func testSignerAndCert(t *testing.T) (*ecdsa.PrivateKey, *x509.Certificate) {

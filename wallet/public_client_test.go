@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // A public client's refresh carries no client authentication, only the

@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/wallet"
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // The walletflow engine's key store holds the configured holder key

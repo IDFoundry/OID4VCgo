@@ -9,12 +9,12 @@ import (
 	"sync"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/wallet"
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // RefreshGrant is what an issuance keeps to refresh its credentials

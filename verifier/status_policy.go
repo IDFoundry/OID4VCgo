@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/idfoundry/oid4vcgo/internal/assurancecheck"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // StatusPolicy is a Verifier's revocation decision: how the status of

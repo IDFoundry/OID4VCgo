@@ -6,7 +6,7 @@ import (
 	"crypto/x509/pkix"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 )
 
 // These tests re-implement, in Go, the exact checks the OIDF

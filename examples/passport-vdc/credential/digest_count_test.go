@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/passport"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/passport"
 )
 
 // born is adult() with an exactly known date of birth.

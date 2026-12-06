@@ -13,16 +13,16 @@ import (
 	"slices"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/fapihttp"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/fapihttp"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/jwe"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
-	"github.com/idfoundry/oid4vcgo/internal/jwtdate"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jwe"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/jwtdate"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // requestObjectTyp is the Request Object JWS's own mandatory "typ"

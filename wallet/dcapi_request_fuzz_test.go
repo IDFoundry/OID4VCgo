@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/testverifier"
-	"github.com/idfoundry/oid4vcgo/verifier"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/testverifier"
+	"go.idfoundry.dev/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // FuzzParseDCAPIRequest exercises ParseDCAPIRequest past the signature

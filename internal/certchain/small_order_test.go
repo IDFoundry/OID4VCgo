@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
 
 // A leaf certifying a small-order Ed25519 key is refused, as jwk and

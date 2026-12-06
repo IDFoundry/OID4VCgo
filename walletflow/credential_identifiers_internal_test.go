@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 // A Token Response's credential_identifiers are kept per configuration,

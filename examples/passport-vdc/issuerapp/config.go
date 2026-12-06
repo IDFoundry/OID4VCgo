@@ -49,8 +49,8 @@ import (
 
 	"github.com/gmrtd/gmrtd/cms"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demoaccess"
-	"github.com/idfoundry/oid4vcgo/sqlstore"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demoaccess"
+	"go.idfoundry.dev/oid4vcgo/sqlstore"
 )
 
 // Config configures an App.

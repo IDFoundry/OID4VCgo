@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // One key proved twice in a batch is refused: each key binds at most

@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/idfoundry/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 // preAuthorizedCodeBytes is a generated pre-authorized_code's entropy:

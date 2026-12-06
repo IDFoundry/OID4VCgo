@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // DPoPResourceClient returns a ProtectedResourceClient that presents

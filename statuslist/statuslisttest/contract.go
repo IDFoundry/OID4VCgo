@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // The lists the contract reserves indices of.

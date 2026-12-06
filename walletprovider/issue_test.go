@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/attestation"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
-	"github.com/idfoundry/oid4vcgo/statuslist"
-	"github.com/idfoundry/oid4vcgo/walletprovider"
-	"github.com/idfoundry/oid4vcgo/walletprovider/walletprovidertest"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/walletprovidertest"
 )
 
 func (h *harness) x5c() []string {

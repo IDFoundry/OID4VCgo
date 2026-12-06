@@ -7,7 +7,7 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // dcapiRequest is what handleDCAPI takes: one of the DC API request's

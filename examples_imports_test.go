@@ -14,7 +14,7 @@ import (
 // integrator copies, so it mustn't import this module's internal
 // packages, which their module can't.
 func TestExamplesUseOnlyPublicPackages(t *testing.T) {
-	const internalPrefix = "github.com/idfoundry/oid4vcgo/internal/"
+	const internalPrefix = "go.idfoundry.dev/oid4vcgo/internal/"
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err

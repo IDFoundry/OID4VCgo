@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
 )
 
 // issueWith issues the fixture's claims signed by dsKey, with ds as the

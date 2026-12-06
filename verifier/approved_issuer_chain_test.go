@@ -10,10 +10,10 @@ import (
 	"math/big"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 var (

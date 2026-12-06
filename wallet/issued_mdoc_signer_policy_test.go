@@ -6,8 +6,8 @@ import (
 	"crypto/x509/pkix"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // Without an IssuerLeafPolicy, an mdoc signed by an OCSP signer's

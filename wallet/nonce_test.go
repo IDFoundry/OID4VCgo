@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 func testNonceEndpoint(t *testing.T) fapi.URL {

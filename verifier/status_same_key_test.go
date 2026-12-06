@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/statuslist"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // The EU reference PID's shape: an https iss, signed from a certificate

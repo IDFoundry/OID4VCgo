@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // ClientDataPrefix is the first line of the client data an attestation

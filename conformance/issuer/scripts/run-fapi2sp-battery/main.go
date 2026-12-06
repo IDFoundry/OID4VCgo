@@ -61,10 +61,10 @@ import (
 	"strings"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
-	"github.com/idfoundry/oid4vcgo/internal/conformancesuite"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancesuite"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 )
 
 // metadataTestName/happyFlowTestName are the two already-known-passing
@@ -559,7 +559,7 @@ func insecureSuiteHTTPClient() *http.Client {
 // container so it picks up both the freshly-written (volume-mounted)
 // config.json and, critically, this repo's own current source —
 // --build is required, not optional: the binary itself (including
-// whatever github.com/idfoundry/fapigo version go.mod currently pins)
+// whatever go.idfoundry.dev/fapigo version go.mod currently pins)
 // is baked into the image, not bind-mounted, so a plain
 // --force-recreate silently keeps running a stale build against
 // whatever source existed the last time this image was built —

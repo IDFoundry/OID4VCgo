@@ -4,8 +4,8 @@ import (
 	"fmt"
 
 	"github.com/fxamacker/cbor/v2"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/internal/strictcbor"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
 )
 
 // tag24 is RFC 8949 §3.4.5.1's "encoded CBOR data item" tag, which

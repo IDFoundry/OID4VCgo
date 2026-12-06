@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/cose"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
 // A token signer's certificates are checked at VerifyOptions.Now, as the

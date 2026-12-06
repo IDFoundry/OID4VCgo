@@ -9,8 +9,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletprovider"
-	"github.com/idfoundry/oid4vcgo/walletprovider/androidkey"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
 )
 
 // renamedAndroid is the adapter served under a Kind of the integrator's

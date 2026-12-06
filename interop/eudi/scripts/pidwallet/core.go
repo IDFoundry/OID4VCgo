@@ -10,15 +10,15 @@ import (
 	"fmt"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/storage"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/wallet"
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // Deferred polling: the issuer defers by a few seconds.

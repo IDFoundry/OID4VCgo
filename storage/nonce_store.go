@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // NonceStore is an in-memory issuer.NonceStore. See the package doc

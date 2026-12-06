@@ -13,8 +13,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
-	"github.com/idfoundry/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/proximity"
 )
 
 // What Multipaz sends walletflow that walletflow is lenient about

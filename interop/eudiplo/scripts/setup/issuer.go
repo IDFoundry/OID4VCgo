@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"path/filepath"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 )
 
 // Each issuance config document's $schema, as EUDIPLO 10.1 publishes them.

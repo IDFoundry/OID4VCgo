@@ -5,11 +5,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/sqlstore"
-	"github.com/idfoundry/oid4vcgo/verifier"
-	"github.com/idfoundry/oid4vcgo/walletflow"
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/sqlstore"
+	"go.idfoundry.dev/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // A key PostgreSQL's text columns can't hold — invalid UTF-8, or one

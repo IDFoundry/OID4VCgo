@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	wp "github.com/idfoundry/oid4vcgo/walletprovider"
+	wp "go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // The challenge endpoint's limit for each client address: a burst of

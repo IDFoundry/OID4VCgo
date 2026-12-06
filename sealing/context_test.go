@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/sealing"
-	"github.com/idfoundry/oid4vcgo/sealing/sealingtest"
+	"go.idfoundry.dev/oid4vcgo/sealing"
+	"go.idfoundry.dev/oid4vcgo/sealing/sealingtest"
 )
 
 type contextRecordingSealer struct {

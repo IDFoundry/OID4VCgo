@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // walletflow stores an mdoc's claims as its CBOR decoded them: an

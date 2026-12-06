@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/statefile"
-	wp "github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/statefile"
+	wp "go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // instanceFileVersion is instanceFile's Version: 2 since instances

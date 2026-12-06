@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"path"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwe"
+	"go.idfoundry.dev/oid4vcgo/internal/jwe"
 )
 
 // HTTP header names and values the handlers set.

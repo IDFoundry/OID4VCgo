@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/idfoundry/oid4vcgo/internal/displaytext"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/internal/displaytext"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 var (

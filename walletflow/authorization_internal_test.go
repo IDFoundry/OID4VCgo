@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/fapigo/storage"
-	"github.com/idfoundry/oid4vcgo"
+	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 // The SessionStore walletflow gives fapigo/client, over its

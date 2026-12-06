@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // DeferredCredentialRequest is a Deferred Credential Request (§9.1).

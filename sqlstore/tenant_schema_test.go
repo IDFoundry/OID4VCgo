@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/sqlstore"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/sqlstore"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 func TestTenantSchemaOption(t *testing.T) {

@@ -10,13 +10,13 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/idfoundry/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/fapihttp"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/internal/assurancecheck"
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
 // Config bounds this Wallet's own behavior. None of these have an

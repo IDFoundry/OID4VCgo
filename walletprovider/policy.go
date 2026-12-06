@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/idfoundry/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/attestation"
 )
 
 // DefaultMaxKeys is the Policy.MaxKeys used when it's zero.

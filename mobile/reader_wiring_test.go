@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/internal/teststatuslist"
-	"github.com/idfoundry/oid4vcgo/proximity"
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/internal/teststatuslist"
+	"go.idfoundry.dev/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
 // readerVerdict runs an in-person presentation of h's mdoc, mdocID, to a

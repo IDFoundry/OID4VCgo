@@ -12,16 +12,16 @@ import (
 	"testing"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/credential"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/democrl"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demotest"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/issuerapp"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/walletapp"
-	"github.com/idfoundry/oid4vcgo/haip"
-	"github.com/idfoundry/oid4vcgo/statuslist"
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/credential"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/democrl"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demotest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/issuerapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/walletapp"
+	"go.idfoundry.dev/oid4vcgo/haip"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // fetchCRL gets the issuer's CRL and checks it's one its CA signed, in

@@ -41,15 +41,15 @@ import (
 	"sync"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
-	"github.com/idfoundry/oid4vcgo/mdocdcapi"
-	"github.com/idfoundry/oid4vcgo/proximity"
-	"github.com/idfoundry/oid4vcgo/statuslist"
-	"github.com/idfoundry/oid4vcgo/verifier"
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/mdocdcapi"
+	"go.idfoundry.dev/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 const (

@@ -6,7 +6,7 @@ import (
 	"encoding/asn1"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
 
 // A reader certificate carrying EKU is refused under an intermediate CA

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // ErrNotFound is what CredentialOfferStore.Get returns, wrapped, for a

@@ -16,11 +16,11 @@ import (
 
 	"github.com/gmrtd/gmrtd/cms"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/democert"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/democrl"
-	"github.com/idfoundry/oid4vcgo/haip"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/democert"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/democrl"
+	"go.idfoundry.dev/oid4vcgo/haip"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // testCRLURL is the distribution point the tests' identities name.

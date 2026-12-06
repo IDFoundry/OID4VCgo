@@ -7,10 +7,10 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demoaccess"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/democrl"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demoaccess"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/democrl"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // CRLPath is where the issuer's CA serves its Certificate Revocation

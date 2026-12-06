@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demotls"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demotls"
 )
 
 func TestChromeArgs(t *testing.T) {

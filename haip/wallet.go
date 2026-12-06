@@ -1,6 +1,6 @@
 package haip
 
-import oid4vci "github.com/idfoundry/oid4vcgo"
+import oid4vci "go.idfoundry.dev/oid4vcgo"
 
 // WalletRecommendations is what RecommendedWalletConfig returns: the
 // pieces of a wallet.Config HAIP 1.0 actually grounds a specific

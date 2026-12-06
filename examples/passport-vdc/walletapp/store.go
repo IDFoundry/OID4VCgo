@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // Store keeps received credentials, one JSON file each, in a directory.

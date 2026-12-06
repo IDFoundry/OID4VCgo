@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/registrationid"
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/internal/registrationid"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 const registrationSecretTable = "walletprovider_registration_secret"

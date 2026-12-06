@@ -41,8 +41,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 )
 
 // country is the issuer's certificates': an mdoc's Document Signer

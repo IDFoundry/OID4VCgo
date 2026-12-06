@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"slices"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/internal/cose"
-	"github.com/idfoundry/oid4vcgo/internal/mdlage"
-	"github.com/idfoundry/oid4vcgo/internal/mdocresponse"
-	"github.com/idfoundry/oid4vcgo/oid4vpmdoc"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocresponse"
+	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
 )
 
 // BuildDeviceResponse builds the DeviceResponse (§8.3.2.1.2.2) answering

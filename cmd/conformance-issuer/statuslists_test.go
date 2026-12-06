@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // issuePreAuthorized redeems a pre-authorized code offer of

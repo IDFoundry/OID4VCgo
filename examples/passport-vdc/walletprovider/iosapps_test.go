@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	wp "github.com/idfoundry/oid4vcgo/walletprovider"
-	"github.com/idfoundry/oid4vcgo/walletprovider/appattest"
+	wp "go.idfoundry.dev/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/appattest"
 )
 
 // TestIOSAppsFlag: each value is one App ID, a 10-character team ID

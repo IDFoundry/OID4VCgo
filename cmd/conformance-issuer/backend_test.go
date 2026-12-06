@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"testing"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
-	"github.com/idfoundry/oid4vcgo/internal/conformanceconfig"
-	"github.com/idfoundry/oid4vcgo/issuer"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformanceconfig"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // withProduction is cfg with Config.Production set, its key

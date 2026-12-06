@@ -8,10 +8,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/walletflow"
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
 // IssuerRevocation refuses, on receipt, a credential of either format

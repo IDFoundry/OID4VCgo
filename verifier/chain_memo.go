@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 )
 
 // MaxFailedIssuerChainsPerResponse bounds how many distinct issuer

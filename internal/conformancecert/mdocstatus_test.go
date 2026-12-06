@@ -5,7 +5,7 @@ import (
 	"crypto/x509"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 )
 
 // TestGenerateMdocRevocationListSigner_MeetsTableB9 mirrors the OIDF

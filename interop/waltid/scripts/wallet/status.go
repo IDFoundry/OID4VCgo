@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // call is an issuer's API call, -revoke-call's file: a POST of Body,

@@ -10,9 +10,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
 // TypHeader is the JOSE "typ" header value for the Issuer-signed JWT

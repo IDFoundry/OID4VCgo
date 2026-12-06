@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"fmt"
 
-	"github.com/idfoundry/oid4vcgo/internal/identifier"
+	"go.idfoundry.dev/oid4vcgo/internal/identifier"
 )
 
 // Limits on one document request's DocRequestInfo (DocRequest's

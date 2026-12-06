@@ -8,7 +8,7 @@ import (
 
 	"github.com/gmrtd/gmrtd/cms"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/passport"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/passport"
 )
 
 // TestSample_BothFormats runs a real gmrtd portable passport file

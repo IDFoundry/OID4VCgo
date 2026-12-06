@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
 // Verify accepts the dc+sd-jwt typ (draft-19 §2.2.1) and, only when

@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/democrl"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/democrl"
 )
 
 // Where the verifier's CAs serve their Certificate Revocation Lists,

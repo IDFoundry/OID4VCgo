@@ -6,10 +6,10 @@ import (
 	"math"
 	"strings"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // KeyAttestationRequirement is a proof type's key_attestations_required

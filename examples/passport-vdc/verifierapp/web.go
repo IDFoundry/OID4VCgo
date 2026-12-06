@@ -12,11 +12,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/credential"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demoaccess"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demoqr"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demoui"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/credential"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demoaccess"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demoqr"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demoui"
 )
 
 // HTTP header names and values the pages use.

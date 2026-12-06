@@ -15,10 +15,10 @@ import (
 	"sync/atomic"
 
 	"github.com/fxamacker/cbor/v2"
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
-	"github.com/idfoundry/oid4vcgo/internal/ecdsafixed"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
-	"github.com/idfoundry/oid4vcgo/internal/strictcbor"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/ecdsafixed"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
 )
 
 // Alg identifies a COSE algorithm this package supports, by its IANA

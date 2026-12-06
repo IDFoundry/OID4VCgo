@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/b64url"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
-	"github.com/idfoundry/oid4vcgo/internal/weborigin"
+	"go.idfoundry.dev/oid4vcgo/internal/b64url"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
 )
 
 // dcAPIResponseMode is the only Response Mode a DC API request may ask

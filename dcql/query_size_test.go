@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/dcql"
 )
 
 // A query past any size bound is refused by Validate, before a wallet

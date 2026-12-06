@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/wallet"
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // A failed fetch of a by-reference offer's credential_offer_uri, or of a

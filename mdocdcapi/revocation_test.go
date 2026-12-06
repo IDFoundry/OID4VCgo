@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/internal/testmdoc"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/internal/testmdoc"
 )
 
 // ReaderTrust.Revocation leaves a reader whose certificate is revoked

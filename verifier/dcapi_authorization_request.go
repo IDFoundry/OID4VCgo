@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/internal/weborigin"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
 )
 
 // dcAPIResponseMode is the Response Mode every BuildDCAPIAuthorizationRequest

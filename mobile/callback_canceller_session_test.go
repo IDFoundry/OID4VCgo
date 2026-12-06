@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
 // Cancelling a presentation while its holder key's prompt shows

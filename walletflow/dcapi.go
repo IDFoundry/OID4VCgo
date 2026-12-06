@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // StartDCAPIPresentation parses an OpenID4VP request delivered through

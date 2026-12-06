@@ -2,14 +2,14 @@ package issuer
 
 import (
 	"fmt"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"slices"
 
-	"github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
-	"github.com/idfoundry/oid4vcgo/internal/jwe"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
+	"go.idfoundry.dev/oid4vcgo/internal/jwe"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 )
 
 // CredentialConfiguration describes one Credential this issuer

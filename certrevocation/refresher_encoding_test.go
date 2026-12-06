@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
 )
 
 // A fetch asks for no content coding, and a gzip answer sent anyway is

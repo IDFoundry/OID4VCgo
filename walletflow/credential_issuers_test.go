@@ -11,11 +11,11 @@ import (
 	"sync"
 	"testing"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/walletflow"
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
 // With Config.CredentialIssuers set, an offer from another issuer is

@@ -8,9 +8,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
 // candidateView is what a consent screen reads of a credential that

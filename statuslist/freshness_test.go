@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
 // VerifyToken reads a token's times and applies VerifyOptions' freshness

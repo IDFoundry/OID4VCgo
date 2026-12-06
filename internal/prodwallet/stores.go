@@ -13,11 +13,11 @@ import (
 	"path/filepath"
 	"time"
 
-	fapisqlstore "github.com/idfoundry/fapigo/sqlstore"
+	fapisqlstore "go.idfoundry.dev/fapigo/sqlstore"
 	_ "modernc.org/sqlite" // the database/sql driver for the SQLite file
 
-	"github.com/idfoundry/oid4vcgo/sealing"
-	"github.com/idfoundry/oid4vcgo/sqlstore"
+	"go.idfoundry.dev/oid4vcgo/sealing"
+	"go.idfoundry.dev/oid4vcgo/sqlstore"
 )
 
 // Built reports whether Open works in this binary.

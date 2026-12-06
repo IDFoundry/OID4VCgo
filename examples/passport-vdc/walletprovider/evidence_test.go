@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/attestation"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/androidattest"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/androidattest/attesttest"
+	"go.idfoundry.dev/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/androidattest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/androidattest/attesttest"
 )
 
 // evidenceFixture is a service with a clock the test moves and a log it

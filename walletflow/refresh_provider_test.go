@@ -9,9 +9,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // refusingProvider is a Wallet Provider whose Wallet Attestations are

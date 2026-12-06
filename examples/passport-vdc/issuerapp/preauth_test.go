@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demotest"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/walletapp"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demotest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/walletapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/walletprovider"
 )
 
 // TestPreAuthorized_IssuesWithPINAndWalletAttestation: an offer "at the

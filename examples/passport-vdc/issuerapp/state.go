@@ -15,10 +15,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/credential"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/statefile"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/credential"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/statefile"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // Files an issuer keeps in Config.StateDir.

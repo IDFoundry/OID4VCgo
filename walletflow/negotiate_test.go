@@ -9,8 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
 // anonymousWallet is a wallet with no Wallet Provider, client_id or

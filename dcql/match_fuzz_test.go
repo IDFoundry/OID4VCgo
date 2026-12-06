@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/dcql"
 )
 
 // FuzzMatch feeds an arbitrary query and arbitrary claims, as a

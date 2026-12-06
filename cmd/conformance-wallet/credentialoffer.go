@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancesuite"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancesuite"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // credentialOfferPath is appended to -credential-offer-endpoint to

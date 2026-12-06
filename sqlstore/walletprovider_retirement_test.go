@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/sqlstore"
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/sqlstore"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 func TestProviderRetirementAcrossReplicasAndRestart(t *testing.T) {

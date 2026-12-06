@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // Issuance receives the credentials one Credential Offer offers

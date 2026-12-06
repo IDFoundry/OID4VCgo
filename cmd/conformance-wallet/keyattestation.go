@@ -10,11 +10,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/attestation"
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // proofStrategy selects which Credential Request proof mechanism a
@@ -62,7 +62,7 @@ const keyAttestationLifetime = 5 * time.Minute
 // support key attestations" requirement. Built via
 // wallet.Wallet.GenerateAttestationProof — the production attestation
 // package's own issuance path
-// (github.com/idfoundry/oid4vcgo/attestation), not a hand-rolled JWT,
+// (go.idfoundry.dev/oid4vcgo/attestation), not a hand-rolled JWT,
 // so this binary's live run proves that real code path works, not a
 // test double of it.
 //

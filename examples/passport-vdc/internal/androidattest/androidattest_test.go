@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/androidattest"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/androidattest/attesttest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/androidattest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/androidattest/attesttest"
 )
 
 // The testdata chains are real devices' attestation chains, from

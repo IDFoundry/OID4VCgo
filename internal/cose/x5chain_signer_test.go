@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
 
 // X5ChainSigner verifies a token's x5chain and returns its leaf and

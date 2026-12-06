@@ -12,9 +12,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/idfoundry/oid4vcgo/internal/identifier"
-	"github.com/idfoundry/oid4vcgo/internal/mdlage"
-	"github.com/idfoundry/oid4vcgo/internal/mdocresponse"
+	"go.idfoundry.dev/oid4vcgo/internal/identifier"
+	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocresponse"
 	"slices"
 	"sort"
 	"strings"
@@ -22,11 +22,11 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/internal/readerauth"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
-	"github.com/idfoundry/oid4vcgo/oid4vpmdoc"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/readerauth"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
 )
 
 // The wallet side: an mdoc answering an org-iso-mdoc request, as an iOS

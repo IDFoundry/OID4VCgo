@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/internal/cose"
-	"github.com/idfoundry/oid4vcgo/internal/testmdoc"
-	"github.com/idfoundry/oid4vcgo/internal/testverify"
-	"github.com/idfoundry/oid4vcgo/oid4vpmdoc"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/testmdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/testverify"
+	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // fixedMdocIssuerKeyResolver always resolves to the one issuer key a

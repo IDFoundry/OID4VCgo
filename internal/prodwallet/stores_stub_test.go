@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/prodwallet"
+	"go.idfoundry.dev/oid4vcgo/internal/prodwallet"
 )
 
 func TestOpenNeedsTheTag(t *testing.T) {

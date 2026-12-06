@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 // Only a logo an app may load is kept: https, or a data: image.

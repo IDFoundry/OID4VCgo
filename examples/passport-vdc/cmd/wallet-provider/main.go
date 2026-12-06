@@ -43,8 +43,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demotls"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demotls"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/walletprovider"
 )
 
 func main() {

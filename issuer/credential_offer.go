@@ -3,9 +3,9 @@ package issuer
 import (
 	"fmt"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 
-	"github.com/idfoundry/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 // validateCredentialOffer checks o against oid4vci.CredentialOffer's

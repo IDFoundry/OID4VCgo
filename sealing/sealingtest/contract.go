@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/sealing"
+	"go.idfoundry.dev/oid4vcgo/sealing"
 )
 
 type sealerMethods struct {

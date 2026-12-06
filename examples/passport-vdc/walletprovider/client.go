@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/attestation"
 )
 
 // maxResponseBytes bounds the service's answer a Client reads.

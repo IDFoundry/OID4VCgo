@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // countOnlyCodeStore counts wrong tx_code attempts but never locks a

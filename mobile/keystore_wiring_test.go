@@ -9,8 +9,8 @@ import (
 	"crypto/sha256"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/proximity"
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // blankIDKeys is a goKeyStore whose CreateKey returns no key ID, though

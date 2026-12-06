@@ -18,10 +18,10 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/internal/cose"
-	"github.com/idfoundry/oid4vcgo/internal/strictcbor"
-	"github.com/idfoundry/oid4vcgo/oid4vpmdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
+	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
 )
 
 // version is the DeviceResponse version §8.3.2.1.2.2 defines.

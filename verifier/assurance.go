@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 )
 
 // AssuranceLevel gates how strict this package's own validation is —

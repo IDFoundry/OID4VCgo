@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // WalletAttestationStatusList is a fapigo/server

@@ -56,9 +56,9 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/mobile/internal/devjwk"
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/mobile/internal/devjwk"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
 func main() {

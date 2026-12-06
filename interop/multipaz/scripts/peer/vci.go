@@ -20,11 +20,11 @@ import (
 	"strconv"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/attestation"
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
-	"github.com/idfoundry/oid4vcgo/interop/internal/interopwp"
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/interop/internal/interopwp"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // Who attests the wallets: for Multipaz's wallet, at OID4VCgo's issuer,

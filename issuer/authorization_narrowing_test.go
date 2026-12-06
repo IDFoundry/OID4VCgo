@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/extension"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/extension"
 
-	"github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // A request by credential_configuration_id is refused whenever one of

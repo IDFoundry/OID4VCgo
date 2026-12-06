@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/idfoundry/oid4vcgo/internal/readerauth"
+	"go.idfoundry.dev/oid4vcgo/internal/readerauth"
 )
 
 // DeviceRequest is a whole DeviceRequest (§8.3.2.1.2.1), as

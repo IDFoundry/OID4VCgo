@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
 // haipWallet is f's wallet under ProfileHAIP.

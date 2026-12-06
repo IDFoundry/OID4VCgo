@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 // unknownTransactionID describes a transaction_id the issuer has no

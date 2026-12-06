@@ -1,8 +1,8 @@
 package oid4vci
 
 import (
-	"github.com/idfoundry/oid4vcgo/internal/cose"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
 // JOSEAlg and COSEAlg name internal/jose's and internal/cose's signature

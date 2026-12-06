@@ -31,10 +31,10 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/idfoundry/fapigo/resource"
+	"go.idfoundry.dev/fapigo/resource"
 
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // Verifier is an issuer.AccessTokenVerifier backed by a

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 // chooseProof sends a plain jwt proof where the issuer allows one, and

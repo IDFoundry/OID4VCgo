@@ -15,7 +15,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/idfoundry/oid4vcgo/internal/strictcbor"
+	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
 )
 
 // Bounds on what Verify parses.

@@ -6,8 +6,8 @@ import (
 	"net/url"
 
 	"github.com/fxamacker/cbor/v2"
-	"github.com/idfoundry/oid4vcgo/internal/strictcbor"
-	"github.com/idfoundry/oid4vcgo/internal/weborigin"
+	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
+	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
 )
 
 // tag24 is CBOR tag 24, an encoded CBOR data item (RFC 8949 §3.4.5.1).

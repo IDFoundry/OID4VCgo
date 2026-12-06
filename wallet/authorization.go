@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/extension"
 
-	"github.com/idfoundry/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 // BuildAuthorizationRequest translates a resolved Credential Offer and

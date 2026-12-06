@@ -3,7 +3,7 @@ package verifier
 import (
 	"fmt"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
 )
 
 // validateRevocation refuses a resolver's missing Revocation, or one

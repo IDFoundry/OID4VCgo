@@ -2,7 +2,7 @@ package mobile
 
 import (
 	"errors"
-	"github.com/idfoundry/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/proximity"
 )
 
 // StartNFCDataProximityPresentation prepares static NFC engagement and

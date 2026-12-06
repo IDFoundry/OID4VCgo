@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/proximity"
 )
 
 // errExchangeClosed ends an Exchange's sequence when it is closed.

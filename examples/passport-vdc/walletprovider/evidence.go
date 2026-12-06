@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/androidattest"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/statefile"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/androidattest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/statefile"
 )
 
 const (

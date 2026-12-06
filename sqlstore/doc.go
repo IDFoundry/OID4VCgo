@@ -104,7 +104,7 @@
 // A Credential Issuer also runs an Authorization Server
 // (fapigo/server), and its Credential Endpoint checks access tokens
 // with fapigo/serverresource: their stores are FAPIgo's interfaces,
-// which github.com/idfoundry/fapigo/sqlstore implements. The two
+// which go.idfoundry.dev/fapigo/sqlstore implements. The two
 // modules share one database and one *sql.DB:
 //
 //	sqlDB, err := sql.Open("pgx", dsn)

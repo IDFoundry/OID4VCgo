@@ -12,9 +12,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
 
-	"github.com/idfoundry/oid4vcgo/internal/x509sig"
+	"go.idfoundry.dev/oid4vcgo/internal/x509sig"
 )
 
 // crlSet holds the Certificate Revocation Lists the revocation checks

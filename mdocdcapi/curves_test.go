@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/mdocdcapi"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/mdocdcapi"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // An org-iso-mdoc exchange whose IACA, document signer and device key

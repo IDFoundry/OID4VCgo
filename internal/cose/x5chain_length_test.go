@@ -6,7 +6,7 @@ import (
 	"crypto/rand"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 )
 
 // An x5chain longer than certchain.MaxChainLength is refused when its

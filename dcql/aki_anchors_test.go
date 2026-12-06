@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
 
 // BenchmarkAKITrustedAuthoritiesChecker_Anchors checks a chain against

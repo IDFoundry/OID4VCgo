@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"regexp"
 
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // TypeMetadata is an SD-JWT VC Type Metadata document (draft-13 §6.2):

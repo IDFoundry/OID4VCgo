@@ -10,16 +10,16 @@ import (
 	"slices"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/internal/assurancecheck"
-	"github.com/idfoundry/oid4vcgo/internal/b64url"
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
-	"github.com/idfoundry/oid4vcgo/internal/cose"
-	"github.com/idfoundry/oid4vcgo/internal/mdlage"
-	"github.com/idfoundry/oid4vcgo/internal/mdocresponse"
-	"github.com/idfoundry/oid4vcgo/internal/weborigin"
-	"github.com/idfoundry/oid4vcgo/oid4vpmdoc"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
+	"go.idfoundry.dev/oid4vcgo/internal/b64url"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocresponse"
+	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
+	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // ErrRequestExpired is VerifyResponse's error for a response to a

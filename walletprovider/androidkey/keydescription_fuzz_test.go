@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletprovider/androidkey"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
 )
 
 // FuzzParseKeyDescription: any input parses or is refused with

@@ -37,7 +37,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/democert"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/democert"
 )
 
 // Provider signs Wallet Attestations and Key Attestations.

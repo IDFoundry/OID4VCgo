@@ -13,7 +13,7 @@
 [![EUDIPLO interop](https://github.com/IDFoundry/OID4VCgo/actions/workflows/eudiplo-interop.yml/badge.svg)](https://github.com/IDFoundry/OID4VCgo/actions/workflows/eudiplo-interop.yml)
 [![ProtocolSoup interop](https://github.com/IDFoundry/OID4VCgo/actions/workflows/protocolsoup-interop.yml/badge.svg)](https://github.com/IDFoundry/OID4VCgo/actions/workflows/protocolsoup-interop.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/IDFoundry/OID4VCgo/badge)](https://securityscorecards.dev/viewer/?uri=github.com/IDFoundry/OID4VCgo)
-[![Go Reference](https://pkg.go.dev/badge/github.com/idfoundry/oid4vcgo.svg)](https://pkg.go.dev/github.com/idfoundry/oid4vcgo)
+[![Go Reference](https://pkg.go.dev/badge/go.idfoundry.dev/oid4vcgo.svg)](https://pkg.go.dev/go.idfoundry.dev/oid4vcgo)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 [![Quality Gate](https://sonarcloud.io/api/project_badges/quality_gate?project=IDFoundry_OID4VCgo)](https://sonarcloud.io/summary/new_code?id=IDFoundry_OID4VCgo)
@@ -110,15 +110,18 @@ verified against the spec's own published/status text and, for drafts,
 the exact `draft-…-NN` a Final OIDF spec pins, rather than assumed.
 
 ```
-go get github.com/idfoundry/oid4vcgo
+go get go.idfoundry.dev/oid4vcgo
 ```
 
-*(Go module paths are lowercased; the GitHub repository itself is
-[IDFoundry/OID4VCgo](https://github.com/IDFoundry/OID4VCgo).)*
+*(From v0.99.0 the module path is `go.idfoundry.dev/oid4vcgo`, served
+from [gitlab.com/idfoundry/oid4vcgo](https://gitlab.com/idfoundry/oid4vcgo).
+Releases up to v0.98.0 (and sqlstore up to v0.23.0) were published as
+`github.com/idfoundry/oid4vcgo`; [UPGRADING.md](UPGRADING.md#new-module-paths-oid4vcgo-and-fapigo)
+shows how to move a project over.)*
 
 ## Usage
 
-Each role package's own doc comment (`go doc github.com/idfoundry/oid4vcgo/issuer`,
+Each role package's own doc comment (`go doc go.idfoundry.dev/oid4vcgo/issuer`,
 `.../wallet`, `.../verifier`, or [pkg.go.dev][pkgdev]) is the primary
 API reference — it documents what's implemented, what's deliberately
 out of scope, and the boundary with `fapigo/server`/`fapigo/client` for
@@ -203,7 +206,7 @@ Where to start, by role:
   SQLite through `database/sql`: versioned migrations, atomic consumes
   and updates across processes, records optionally sealed, and a
   `Sweep` for expired ones. For a whole issuer deployment it shares one
-  database with FAPIgo's [`fapigo/sqlstore`](https://pkg.go.dev/github.com/idfoundry/fapigo/sqlstore),
+  database with FAPIgo's [`fapigo/sqlstore`](https://pkg.go.dev/go.idfoundry.dev/fapigo/sqlstore),
   which keeps the Authorization Server's stores.
 - **Your own stores and resolvers** — `issuer/issuertest`,
   `verifier/verifiertest`, `walletflow/storetest`,
@@ -234,7 +237,7 @@ no same-device `response_code` bound to the browser, and the conformance
 wallets skip `walletflow`. Each `conformance/<role>/README.md` says what
 not to copy from its binary.
 
-[pkgdev]: https://pkg.go.dev/github.com/idfoundry/oid4vcgo
+[pkgdev]: https://pkg.go.dev/go.idfoundry.dev/oid4vcgo
 
 ## Relevant specifications
 

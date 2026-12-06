@@ -1,6 +1,6 @@
 package oid4vci
 
-import "github.com/idfoundry/fapigo/extension"
+import "go.idfoundry.dev/fapigo/extension"
 
 // IssuerStateExtension declares the issuer_state authorization
 // parameter (OID4VCI 1.0 §4.1.1) to fapigo's own extension.Definition

@@ -22,14 +22,14 @@ import (
 
 	"github.com/gmrtd/gmrtd/cms"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demotls"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/issuerapp"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/passport"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/verifierapp"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/walletapp"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/walletprovider"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/webwallet"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demotls"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/issuerapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/passport"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/verifierapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/walletapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/webwallet"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // httpsURL prefixes a test server's address to make its URL.

@@ -20,8 +20,8 @@ import (
 	"time"
 	"weak"
 
-	"github.com/idfoundry/oid4vcgo/internal/defaulttransport"
-	"github.com/idfoundry/oid4vcgo/internal/statuscache"
+	"go.idfoundry.dev/oid4vcgo/internal/defaulttransport"
+	"go.idfoundry.dev/oid4vcgo/internal/statuscache"
 )
 
 // Fetcher fetches Status List Tokens (draft-14 §8.1): an HTTPS GET of a

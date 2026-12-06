@@ -4,8 +4,8 @@ import (
 	"crypto"
 	"fmt"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/attestation"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/attestation"
 )
 
 // GenerateAttestationProof builds and signs a Key Attestation JWT

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // A Checker's Cache revalidates a list past its MaxAge with

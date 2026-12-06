@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/internal/testjose"
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/internal/testjose"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // Signed Credential Issuer Metadata (OID4VCI 1.0 §12.2.3) signed ES384

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // BeginDCAPI takes only an origin of TransactionsConfig.Origins, so one

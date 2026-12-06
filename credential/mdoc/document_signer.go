@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 )
 
 // The namespaces whose issuing_country and issuing_jurisdiction name

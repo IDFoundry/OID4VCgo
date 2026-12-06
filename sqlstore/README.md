@@ -2,7 +2,7 @@
 
 Durable stores for OID4VCgo's `issuer`, `verifier`, `walletflow`,
 `statuslist` and `walletprovider` packages, in PostgreSQL or SQLite through `database/sql`. It's a Go
-module of its own, `github.com/idfoundry/oid4vcgo/sqlstore`, so the
+module of its own, `go.idfoundry.dev/oid4vcgo/sqlstore`, so the
 library itself takes no database driver.
 
 The package documentation ([doc.go](doc.go)) is the reference: setup,
@@ -18,10 +18,10 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib" // or _ "modernc.org/sqlite"
 
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/sealing"
-	"github.com/idfoundry/oid4vcgo/sqlstore"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/sealing"
+	"go.idfoundry.dev/oid4vcgo/sqlstore"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 sqlDB, err := sql.Open("pgx", os.Getenv("DATABASE_URL"))
@@ -126,7 +126,7 @@ in-memory one among them: in tests, use a file under `t.TempDir()`.
 
 A Credential Issuer also runs a `fapigo/server` Authorization Server and
 checks access tokens with `fapigo/serverresource`, whose stores are
-FAPIgo's: [`github.com/idfoundry/fapigo/sqlstore`](https://pkg.go.dev/github.com/idfoundry/fapigo/sqlstore)
+FAPIgo's: [`go.idfoundry.dev/fapigo/sqlstore`](https://pkg.go.dev/go.idfoundry.dev/fapigo/sqlstore)
 implements them. Both modules share one database, one `*sql.DB` and one
 sealer:
 

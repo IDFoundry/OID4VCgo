@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 var credentialDetailNames = []string{"type", "credential_configuration_id", "credential_identifiers", "locations", "claims"}

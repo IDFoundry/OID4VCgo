@@ -3,9 +3,9 @@ package oid4vci_test
 import (
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/extension"
 
-	"github.com/idfoundry/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 func TestIssuerStateExtension(t *testing.T) {

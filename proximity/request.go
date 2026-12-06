@@ -3,7 +3,7 @@ package proximity
 import (
 	"bytes"
 	"fmt"
-	"github.com/idfoundry/oid4vcgo/internal/identifier"
+	"go.idfoundry.dev/oid4vcgo/internal/identifier"
 	"maps"
 	"slices"
 	"sort"
@@ -11,8 +11,8 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/idfoundry/oid4vcgo/internal/mdlage"
-	"github.com/idfoundry/oid4vcgo/internal/strictcbor"
+	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
 )
 
 // deviceRequestVersion is the DeviceRequest version this package writes

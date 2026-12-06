@@ -3,8 +3,8 @@ package verifierapp
 import (
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/statuslist"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // statusPolicy is how a presented credential's revocation status is

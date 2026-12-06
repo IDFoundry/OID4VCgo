@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // idPattern is the character set §6.1 ("id" in a Credential Query) and

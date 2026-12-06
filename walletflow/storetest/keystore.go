@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // purposes are every walletflow.KeyPurpose.

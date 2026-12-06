@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/sealing"
+	"go.idfoundry.dev/oid4vcgo/sealing"
 )
 
 func randomKey(t *testing.T) []byte {

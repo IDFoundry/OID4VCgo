@@ -5,8 +5,8 @@ import (
 	"crypto/x509/pkix"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
 
 // A role's EKU policy holds the verified path to it too: a leaf with

@@ -8,7 +8,7 @@ import (
 	"crypto/rsa"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
 )
 
 // TestMdocAlgForKey and TestSdjwtvcAlgForKey cover each function's own

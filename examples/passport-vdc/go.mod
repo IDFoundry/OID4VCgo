@@ -1,16 +1,16 @@
-module github.com/idfoundry/oid4vcgo/examples/passport-vdc
+module go.idfoundry.dev/oid4vcgo/examples/passport-vdc
 
 go 1.26.11
 
 require (
 	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/gmrtd/gmrtd v1.11.3
-	github.com/idfoundry/fapigo v0.90.0
-	github.com/idfoundry/fapigo/sqlstore v0.14.1
-	github.com/idfoundry/oid4vcgo v0.98.0
-	github.com/idfoundry/oid4vcgo/sqlstore v0.0.0-00010101000000-000000000000
 	github.com/mrjoshuak/go-jpeg2000 v1.5.12
-	modernc.org/sqlite v1.63.0
+	go.idfoundry.dev/fapigo v0.91.0
+	go.idfoundry.dev/fapigo/sqlstore v0.15.1
+	go.idfoundry.dev/oid4vcgo v0.98.0
+	go.idfoundry.dev/oid4vcgo/sqlstore v0.0.0-00010101000000-000000000000
+	modernc.org/sqlite v1.64.0
 	rsc.io/qr v0.2.0
 )
 
@@ -33,6 +33,6 @@ require (
 // sqlstore module, not a published release, so a library change and the
 // demo using it land together.
 replace (
-	github.com/idfoundry/oid4vcgo => ../..
-	github.com/idfoundry/oid4vcgo/sqlstore => ../../sqlstore
+	go.idfoundry.dev/oid4vcgo => ../..
+	go.idfoundry.dev/oid4vcgo/sqlstore => ../../sqlstore
 )

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/idfoundry/oid4vcgo/internal/testonly"
+	"go.idfoundry.dev/oid4vcgo/internal/testonly"
 )
 
 // AssuranceLevel gates how strict New is about what a Provider is

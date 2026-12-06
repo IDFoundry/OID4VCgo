@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // InstanceKey is an instance key: the key a Wallet Attestation's cnf
@@ -90,7 +90,7 @@ func (k InstanceKey) clone() InstanceKey {
 
 // InstanceKeyStore keeps instance keys. A production store is durable
 // and shared by every process serving the provider, as the
-// github.com/idfoundry/oid4vcgo/sqlstore module's
+// go.idfoundry.dev/oid4vcgo/sqlstore module's
 // DB.WalletProviderInstanceKeys is. A record changes only when the
 // key moves to a later period's status lists (Update). A store may
 // delete a record once its RetainUntil, if set, has passed, and should,

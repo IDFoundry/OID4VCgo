@@ -54,7 +54,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 )
 
 // tenant is the EUDIPLO tenant's id, its config folder's name.

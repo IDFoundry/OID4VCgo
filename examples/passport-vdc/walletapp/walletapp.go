@@ -22,7 +22,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // Config configures a demo wallet.

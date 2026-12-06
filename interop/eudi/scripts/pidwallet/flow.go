@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // runWalletflow receives the credential with walletflow, OID4VCgo's

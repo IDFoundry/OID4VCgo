@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/fxamacker/cbor/v2"
-	"github.com/idfoundry/oid4vcgo/internal/strictcbor"
+	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
 )
 
 // encMode/decMode encode time.Time as CBOR tag 0 (tdate, RFC 8949

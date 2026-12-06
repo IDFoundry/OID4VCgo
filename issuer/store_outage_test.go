@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // errStoreDown is what the outage stores below fail with: a backend

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/listhttp"
+	"go.idfoundry.dev/oid4vcgo/internal/listhttp"
 )
 
 // TokenStore shares the tokens a list's Publishers sign between the

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletprovider/androidkey"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
 )
 
 // TestVerify_RootKeyIsNoAnchorByItself: carrying a root's public key

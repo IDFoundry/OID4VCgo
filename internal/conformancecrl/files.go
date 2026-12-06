@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
 )
 
 // StartFiles starts the Publisher publisherPath holds and then the

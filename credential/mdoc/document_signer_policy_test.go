@@ -6,7 +6,7 @@ import (
 	"encoding/asn1"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 )
 
 // An OCSP signer, a certificate whose key usage doesn't allow digital

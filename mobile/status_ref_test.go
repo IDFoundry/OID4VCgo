@@ -3,7 +3,7 @@ package mobile
 import (
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 )
 
 // Both of an MSO's revocation mechanisms reach the app: an identifier

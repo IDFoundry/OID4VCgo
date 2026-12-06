@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 // HeadlessApprover approves without a browser, as a holder would: it

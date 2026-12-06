@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/passport"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/passport"
 )
 
 // Options controls validity and age claims for both encoders.

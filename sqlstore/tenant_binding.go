@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/idfoundry/oid4vcgo/sealing"
+	"go.idfoundry.dev/oid4vcgo/sealing"
 )
 
 // bindingSchema resolves a legacy PostgreSQL handle's schema on the same

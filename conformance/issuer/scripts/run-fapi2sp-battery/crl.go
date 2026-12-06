@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
-	"github.com/idfoundry/oid4vcgo/internal/conformancecrl"
-	"github.com/idfoundry/oid4vcgo/internal/conformancesuite"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecrl"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancesuite"
 )
 
 // crlListenAddr is cmd/conformance-issuer's https listener for the

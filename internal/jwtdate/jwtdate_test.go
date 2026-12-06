@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwtdate"
+	"go.idfoundry.dev/oid4vcgo/internal/jwtdate"
 )
 
 func TestFromFloatAndUnix(t *testing.T) {

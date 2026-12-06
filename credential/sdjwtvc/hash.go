@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"hash"
 
-	"github.com/idfoundry/oid4vcgo/internal/b64url"
+	"go.idfoundry.dev/oid4vcgo/internal/b64url"
 )
 
 // b64 is RFC 7515 §2 base64url: any byte outside its alphabet, line

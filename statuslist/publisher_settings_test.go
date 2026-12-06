@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
 
 // Token refuses a TTL or Lifetime a token can't carry, and a TTL longer

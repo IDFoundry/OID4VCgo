@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/attestation"
 )
 
 // A Key Attestation carries the status of the instance key the request

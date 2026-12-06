@@ -8,7 +8,7 @@ import (
 	"sync"
 	"weak"
 
-	"github.com/idfoundry/oid4vcgo/internal/x509sig"
+	"go.idfoundry.dev/oid4vcgo/internal/x509sig"
 )
 
 // listIndex is what checking against one parsed CRL finds that depends

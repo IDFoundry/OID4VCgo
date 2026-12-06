@@ -3,7 +3,7 @@ package nfcapdu
 import (
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/proximity"
 )
 
 // FuzzHolderStaticHandover is FuzzHolder for the holders that don't

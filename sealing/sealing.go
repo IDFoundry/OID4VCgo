@@ -1,6 +1,6 @@
 // Package sealing seals records at rest: the Sealer interface every
 // store of this library that keeps holders' data outside the process
-// takes (github.com/idfoundry/oid4vcgo/sqlstore's Options.Sealer, the
+// takes (go.idfoundry.dev/oid4vcgo/sqlstore's Options.Sealer, the
 // verifier's TransactionCodec.Sealer), AESGCMSealer to make one from a
 // key, and Store, by which a store declares whether it seals what it
 // holds, so a role's production assurance can refuse one that doesn't.
@@ -22,7 +22,7 @@ import (
 // additionalData: that's what binds each sealed value to the record
 // it belongs to. A KMS adapter supplies additionalData as authenticated
 // additional data or as the service's encryption context. Run
-// github.com/idfoundry/oid4vcgo/sealing/sealingtest.TestSealerContract
+// go.idfoundry.dev/oid4vcgo/sealing/sealingtest.TestSealerContract
 // with a test key to verify an adapter's behavior.
 // It protects only what it seals: whatever a store
 // keeps beside it stays as the store keeps it.
@@ -79,7 +79,7 @@ type Store interface {
 // 2^32 seals per key, so rotate the key before then. Changing the key
 // makes the records sealed under the previous one unreadable; to rotate
 // it, open with both until those records expire, with a Sealer of your
-// own or github.com/idfoundry/fapigo/sqlstore's RotatingSealer, which
+// own or go.idfoundry.dev/fapigo/sqlstore's RotatingSealer, which
 // seals with the first sealer it's given and opens with any of them.
 // Under a rolling deploy, give every instance RotatingSealer(old, new)
 // before any gets RotatingSealer(new, old), so none is handed a record

@@ -9,9 +9,9 @@ import (
 	"net"
 	"net/url"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
-	"github.com/idfoundry/oid4vcgo/internal/conformanceconfig"
-	"github.com/idfoundry/oid4vcgo/internal/conformancecrl"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformanceconfig"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecrl"
 )
 
 // run holds everything generated once per invocation: the throwaway

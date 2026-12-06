@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/passport"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/passport"
 )
 
 var testConfigIDs = []string{MdocConfigurationID, SDJWTConfigurationID}

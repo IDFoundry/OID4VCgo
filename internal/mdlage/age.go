@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 )
 
 const (

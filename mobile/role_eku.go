@@ -11,9 +11,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 
-	"github.com/idfoundry/oid4vcgo/internal/x509sig"
+	"go.idfoundry.dev/oid4vcgo/internal/x509sig"
 )
 
 // oidAnyExtendedKeyUsage is anyExtendedKeyUsage (RFC 5280 §4.2.1.12).

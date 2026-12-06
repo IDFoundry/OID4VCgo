@@ -10,16 +10,16 @@ import (
 	"os"
 	"time"
 
-	fapisqlstore "github.com/idfoundry/fapigo/sqlstore"
-	"github.com/idfoundry/fapigo/storage"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	fapisqlstore "go.idfoundry.dev/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/statefile"
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/sealing"
-	"github.com/idfoundry/oid4vcgo/sqlstore"
-	"github.com/idfoundry/oid4vcgo/statuslist"
-	oid4vcgostorage "github.com/idfoundry/oid4vcgo/storage"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/statefile"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/sealing"
+	"go.idfoundry.dev/oid4vcgo/sqlstore"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
+	oid4vcgostorage "go.idfoundry.dev/oid4vcgo/storage"
 
 	_ "modernc.org/sqlite" // the "sqlite" database/sql driver, for OpenDatabase
 )

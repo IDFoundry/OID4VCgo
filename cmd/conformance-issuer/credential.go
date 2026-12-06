@@ -10,14 +10,14 @@ import (
 	"net/url"
 	"time"
 
-	fapires "github.com/idfoundry/fapigo/resource"
+	fapires "go.idfoundry.dev/fapigo/resource"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
-	"github.com/idfoundry/oid4vcgo/internal/conformanceconfig"
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/issuer/fapiresource"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
+	"go.idfoundry.dev/oid4vcgo/internal/conformanceconfig"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/issuer/fapiresource"
 )
 
 // issuedCredentialLifetime bounds an issued credential's own "exp"

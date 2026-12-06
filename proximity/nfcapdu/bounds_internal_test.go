@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/testbounds"
-	"github.com/idfoundry/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/internal/testbounds"
+	"go.idfoundry.dev/oid4vcgo/proximity"
 )
 
 // An mdoc answering in one-byte slivers can't hold the reader past

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 func namedCert(t *testing.T, ca *x509.Certificate, caKey *ecdsa.PrivateKey, uri string) *x509.Certificate {

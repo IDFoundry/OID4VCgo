@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 )
 
 func validTypeMetadata() sdjwtvc.TypeMetadata {

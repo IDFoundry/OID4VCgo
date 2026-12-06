@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
 // A page asking over the Digital Credentials API, for the Android demo

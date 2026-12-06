@@ -8,7 +8,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/idfoundry/oid4vcgo/internal/hkdf"
+	"go.idfoundry.dev/oid4vcgo/internal/hkdf"
 )
 
 // engagementVersion is the DeviceEngagement version this package

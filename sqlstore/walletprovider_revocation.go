@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 var (

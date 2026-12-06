@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/assurancecheck"
+	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
 )
 
 // Defaults for Options' zero values.

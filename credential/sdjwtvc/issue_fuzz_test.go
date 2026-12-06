@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
 // FuzzIssueReservedNames issues SD-JWT VCs from fuzzed JSON for

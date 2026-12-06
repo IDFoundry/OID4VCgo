@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"net/http"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 
-	"github.com/idfoundry/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 // ProtectedResourceClient performs a sender-constrained request to a

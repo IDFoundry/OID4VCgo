@@ -12,9 +12,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/idfoundry/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/fapihttp"
 
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // maxDirectPostReplyBytes bounds the Verifier's reply to a direct_post

@@ -20,7 +20,7 @@ import (
 	"flag"
 	"log"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformanceverifier"
+	"go.idfoundry.dev/oid4vcgo/internal/conformanceverifier"
 )
 
 func main() {

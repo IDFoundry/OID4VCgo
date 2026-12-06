@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
-	"github.com/idfoundry/oid4vcgo"
+	"go.idfoundry.dev/fapigo/extension"
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 func TestCredentialExtensionsThroughConsent(t *testing.T) {

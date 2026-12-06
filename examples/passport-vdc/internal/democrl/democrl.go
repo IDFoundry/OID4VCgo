@@ -39,7 +39,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/statefile"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/statefile"
 )
 
 // Validity is how long a list is current for: its nextUpdate is this

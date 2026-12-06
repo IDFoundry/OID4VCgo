@@ -8,7 +8,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // vectorKeys are the P-256 keys whose private scalars are the bytes 1

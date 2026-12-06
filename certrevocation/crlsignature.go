@@ -6,7 +6,7 @@ import (
 	"encoding/asn1"
 	"errors"
 
-	"github.com/idfoundry/oid4vcgo/internal/x509sig"
+	"go.idfoundry.dev/oid4vcgo/internal/x509sig"
 )
 
 // signedListParts are the parts of a DER CertificateList (RFC 5280

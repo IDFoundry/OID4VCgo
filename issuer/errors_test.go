@@ -9,8 +9,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 func TestRequestCredential_ErrorFields(t *testing.T) {

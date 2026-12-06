@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/testverify"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/internal/testverify"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // An mso_mdoc vp_token is decoded as strict base64url (RFC 7515 §2's):

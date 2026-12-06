@@ -14,8 +14,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/proximity"
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // goKeyStore is a KeyStore over in-memory keys, as the app's would be,

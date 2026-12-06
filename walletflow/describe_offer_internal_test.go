@@ -3,7 +3,7 @@ package walletflow
 import (
 	"testing"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 // A tx_code's description reaches the PIN prompt cleaned, as every

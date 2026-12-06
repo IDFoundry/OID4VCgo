@@ -4,9 +4,9 @@ package walletmetadata
 import (
 	"encoding/json"
 
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/jwe"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jwe"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // ForPost describes the credential formats this wallet presents, the signatures

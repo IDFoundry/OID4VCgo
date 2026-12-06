@@ -11,7 +11,7 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/proximity"
 )
 
 // demoReader is an mdoc reader identity for the demo apps' reader mode:

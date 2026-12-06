@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"slices"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/internal/jwe"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/jwe"
 )
 
 // EncryptionFromMetadata chooses how RequestCredential and

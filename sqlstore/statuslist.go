@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // errUnstorableIndex is what StatusIndexStore.Reserve returns for an

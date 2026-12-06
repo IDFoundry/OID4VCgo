@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // errContract is what a contract check's update function fails with, to

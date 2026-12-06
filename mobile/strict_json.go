@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // decodeConfig decodes configJSON, one JSON object, into v, a pointer to

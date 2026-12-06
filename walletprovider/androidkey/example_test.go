@@ -7,7 +7,7 @@ import (
 	"errors"
 	"log"
 
-	"github.com/idfoundry/oid4vcgo/walletprovider/androidkey"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
 )
 
 // A Wallet Provider verifies the attestation chain its Android app

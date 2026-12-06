@@ -8,7 +8,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/idfoundry/oid4vcgo/internal/testbounds"
+	"go.idfoundry.dev/oid4vcgo/internal/testbounds"
 )
 
 // Reader/writer TNEP already assigns requester/selector roles. An Hr may

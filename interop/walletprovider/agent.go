@@ -16,8 +16,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
-	"github.com/idfoundry/oid4vcgo/interop/internal/interopwp"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/interop/internal/interopwp"
 )
 
 // maxAgentRequestBytes bounds an agent request: a few public JWKs.

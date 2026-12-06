@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
-	"github.com/idfoundry/oid4vcgo/internal/conformancecrl"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecrl"
 )
 
 // defaultCRLHost is -crl-host's default: run-pid-issuer.sh's CRL_PORT.

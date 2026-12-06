@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/testbounds"
+	"go.idfoundry.dev/oid4vcgo/internal/testbounds"
 )
 
 func TestNFCDataPresentation(t *testing.T) {

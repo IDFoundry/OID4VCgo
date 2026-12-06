@@ -9,7 +9,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // EvidenceKind is the walletprovider.Evidence Kind an EvidenceVerifier

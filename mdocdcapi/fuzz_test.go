@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/weborigin"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // FuzzVerifyResponse feeds VerifyResponse arbitrary responses, seeded

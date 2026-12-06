@@ -12,11 +12,11 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/idfoundry/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/fapihttp"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/internal/walletmetadata"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/walletmetadata"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // walletNonceEntropyBytes matches this repo's own nonce-generation

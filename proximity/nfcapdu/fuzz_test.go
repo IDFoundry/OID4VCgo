@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/testbounds"
-	"github.com/idfoundry/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/internal/testbounds"
+	"go.idfoundry.dev/oid4vcgo/proximity"
 )
 
 // splitAPDUs cuts b into APDUs, each prefixed by a one-byte length.
