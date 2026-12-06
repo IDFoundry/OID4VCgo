@@ -655,10 +655,27 @@ interop-polaris:
 
 # walt.id (interop/waltid/run.sh), development assurance with its stores
 # on a throwaway PostgreSQL, and production assurance.
+# interop/waltid/run.sh builds a Java truststore with keytool, which the
+# VM doesn't have: run it from a pinned Java runtime image, in the
+# current directory and as the runner's user.
+.keytool:
+  variables:
+    KEYTOOL_IMAGE: eclipse-temurin:21-jre@sha256:6685f53f44eb3e4878625c6995e05384066e9d400df2eb18fcc7888740492ec7
+  script:
+    - |
+      mkdir -p "$WORK/bin"
+      cat > "$WORK/bin/keytool" <<'KEYTOOL'
+      #!/bin/sh
+      exec docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" --entrypoint keytool "$KEYTOOL_IMAGE" "$@"
+      KEYTOOL
+      chmod +x "$WORK/bin/keytool"
+      export PATH="$WORK/bin:$PATH"
+
 interop-waltid:
-  extends: .interop
+  extends: [.interop, .keytool]
   timeout: 30m
   script:
+    - !reference [.keytool, script]
     - |
       [ "$SCHEDULE" = "interop-latest" ] && export WALTID_TAG=latest
       [ -n "${WALTID_TAG:-}" ] || unset WALTID_TAG
@@ -673,11 +690,12 @@ interop-waltid:
     - !reference [.interop, after_script]
 
 interop-waltid-production:
-  extends: .interop
+  extends: [.interop, .keytool]
   timeout: 30m
   variables:
     WALLET_ASSURANCE: production
   script:
+    - !reference [.keytool, script]
     - |
       [ "$SCHEDULE" = "interop-latest" ] && export WALTID_TAG=latest
       [ -n "${WALTID_TAG:-}" ] || unset WALTID_TAG
