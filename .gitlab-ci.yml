@@ -432,7 +432,9 @@ conformance-newer-suite:
   rules:
     - if: $SCHEDULE == "conformance"
   variables:
-    SUITE_DIR: /tmp/conformance-suite
+    # Our own path on the shared VM (FAPIgo's jobs use /tmp/conformance-
+    # suite), still named conformance-suite for the network name.
+    SUITE_DIR: /tmp/oid4vcgo-ci/conformance-suite
     WORKDIR: $CI_PROJECT_DIR/conformance-results
   before_script:
     - unset GOMODCACHE GOCACHE GOWORK
@@ -442,7 +444,14 @@ conformance-newer-suite:
     - |
       . conformance/scripts/suite-release.env
       : "${SUITE_TAG:?not set in suite-release.env}" "${SUITE_COMMIT:?not set in suite-release.env}"
-      rm -rf "$SUITE_DIR"
+      # The suite's MongoDB writes its data directory as the container's
+      # user, which this runner can't delete: clear the previous checkout
+      # from a container of the pinned MongoDB image.
+      if [ -e "$SUITE_DIR" ]; then
+        mongo=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*(mongo[^[:space:]]*).*/\1/p' conformance/scripts/suite-pinned.override.yml | head -1)
+        docker run --rm -v "$(dirname "$SUITE_DIR"):/parent" --entrypoint rm "$mongo" -rf "/parent/$(basename "$SUITE_DIR")"
+      fi
+      mkdir -p "$(dirname "$SUITE_DIR")"
       git clone -q --depth 1 --branch "$SUITE_TAG" https://gitlab.com/openid/conformance-suite.git "$SUITE_DIR"
       got=$(git -C "$SUITE_DIR" rev-parse HEAD)
       if [ "$got" != "$SUITE_COMMIT" ]; then
@@ -470,7 +479,7 @@ conformance-newer-suite:
         docker compose -f "conformance/$role/docker-compose.yml" logs --no-color --timestamps > "conformance-results/conformance-$role-container.log" 2>&1 || true
         docker compose -f "conformance/$role/docker-compose.yml" down || true
       done
-      (cd /tmp/conformance-suite && docker compose -f docker-compose-prebuilt.yml -f "$CI_PROJECT_DIR/conformance/scripts/suite-pinned.override.yml" down -v) || true
+      (cd "$SUITE_DIR" && docker compose -f docker-compose-prebuilt.yml -f "$CI_PROJECT_DIR/conformance/scripts/suite-pinned.override.yml" down -v) || true
   artifacts:
     when: always
     expire_in: 14 days
