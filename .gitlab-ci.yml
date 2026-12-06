@@ -173,6 +173,22 @@ test:
     expire_in: 1 week
     paths: [coverage.out, report.json]
 
+# The wallet release workflows' policy checks and their package script
+# (the GitHub test job's "wallet release workflows" step), still testing
+# the .github workflows the mobile releases run. Its Ruby coverage report
+# is the second report sonar-project.properties reads.
+wallet-release-scripts:
+  stage: test
+  extends: .mr
+  image: ruby:4.0-bookworm@sha256:12e5e38907dd5554d915fcb7aae188e622b27214988fe6a7d0046056cc80bfc5
+  script:
+    - ruby .github/scripts/test-wallet-release.rb coverage.wallet-release.xml
+    - bash .github/scripts/test-wallet-release-package.sh
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths: [coverage.wallet-release.xml]
+
 # Catches 64-bit int assumptions that don't compile where int is 32 bits.
 # go vet builds every package, tests included. The GitHub job also runs
 # the 386 tests, which this arm64 runner can't execute.
@@ -283,6 +299,8 @@ sonar:
   stage: report
   needs:
     - job: test
+      artifacts: true
+    - job: wallet-release-scripts
       artifacts: true
   environment:
     name: coverage-upload
