@@ -51,11 +51,10 @@ in history exactly as written — **every commit message, not just the PR
 title,** must follow [Conventional Commits](https://www.conventionalcommits.org/):
 `fix: …`, `feat: …`, `feat!: …`/`fix!: …` for a breaking change, or another
 standard type (`docs:`, `chore:`, `test:`, `refactor:`, `ci:`) for anything
-that shouldn't bump the version at all. [release-please](https://github.com/googleapis/release-please)
-reads these to compute the next version and `CHANGELOG.md` entry
-automatically — see `release-please-config.json` and
-`.github/workflows/release-please.yml`. OID4VCgo is pre-1.0
-(`bump-minor-pre-major`), so a breaking `feat!:`/`fix!:` bumps `0.x.0`,
+that shouldn't bump the version at all. The release tooling reads these to compute the next version and
+`CHANGELOG.md` entry (see "Releasing" below). Only `feat`, `fix`, `perf`
+and `revert` commits, and any breaking change, release anything or
+appear in the changelog. OID4VCgo is pre-1.0, so a breaking `feat!:`/`fix!:` bumps `0.x.0`,
 not straight to `1.0.0` — that jump is a deliberate, manual decision, not
 something a commit message alone should trigger.
 
@@ -122,10 +121,30 @@ release evidence.
 Don't open a public issue or PR for a vulnerability — see
 [SECURITY.md](SECURITY.md) for private disclosure.
 
-## Maintainers: the release-please token
+## Releasing
 
-`.github/workflows/release-please.yml` needs a `RELEASE_PLEASE_TOKEN` repo
-secret — a personal access token, not the default `GITHUB_TOKEN`, so the
-release PR it opens actually triggers `ci.yml` on itself. A fine-grained
-PAT scoped to this repo only, with **Contents: Read and write** and
-**Pull requests: Read and write**, is enough.
+Releases go through a merge request like any other change:
+
+1. From a clean, up-to-date `main`, run
+   `.gitlab/scripts/release-prep.sh` (add `--push` to push the branch
+   and open the merge request with `glab`). For each component with
+   releasable commits since its last tag — the library (`vX.Y.Z`, all
+   but `examples/`, `mobile/` and `sqlstore/`) and `sqlstore`
+   (`sqlstore/vX.Y.Z`, `sqlstore/` only) — it works out the next version
+   and changelog section with [git-cliff](https://git-cliff.org)
+   (`cliff.toml`), adds the section to the top of the component's
+   `CHANGELOG.md`, records the version in `.release-manifest.json`, and
+   commits that on a `release/` branch. The script fetches a pinned
+   git-cliff itself.
+2. Review the changelog sections (edit them in the merge request if
+   needed: a change that repeats a breaking-change note, say) and merge
+   it. Update `sqlstore/README.md`'s version table in the same merge
+   request when `sqlstore` releases.
+3. The `release` job in that `main` pipeline, once everything else has
+   passed, tags the merge commit with each new version and creates its
+   GitLab release from the `CHANGELOG.md` section
+   (`.gitlab/scripts/release.go`). It authenticates with the job's own
+   token, so there's no secret to keep.
+
+The Swift and Kotlin wallet libraries (`mobile/`) release separately;
+see AGENTS.md.
