@@ -8,7 +8,7 @@
 #
 # Not here yet (still on GitHub Actions): the iOS and Android jobs (they
 # need macOS, and an emulator with KVM), the wallet release workflows,
-# the OIDF conformance and interop suites, release-please and Scorecard.
+# the interop suites, release-please and Scorecard.
 #
 # Differences from the GitHub workflows:
 #
@@ -21,8 +21,10 @@
 # (Build > Pipelines > Run pipeline), select their jobs with a SCHEDULE
 # variable:
 #
-#   SCHEDULE=nightly  the govulncheck jobs
-#   SCHEDULE=fuzz     the fuzz shards
+#   SCHEDULE=nightly      the govulncheck jobs
+#   SCHEDULE=fuzz         the fuzz shards
+#   SCHEDULE=conformance  the OIDF conformance suites (also run by hand
+#                         on main before merging a release)
 #
 # Every other job runs on merge requests and branch pushes (and a manual
 # pipeline without SCHEDULE), never in a SCHEDULE pipeline.
@@ -386,3 +388,117 @@ fuzz:
     when: on_failure
     expire_in: 30 days
     paths: [fuzz-failures/]
+
+# The OIDF conformance suite (conformance/README.md), every configuration
+# conformance/scripts/run-oid4vci.sh and run-oid4vp.sh drive, against a
+# freshly started suite. SCHEDULE=conformance only: daily, and by hand on
+# main before a release merges (Build > Pipelines > Run pipeline, or
+# glab ci run -b main --variables SCHEDULE:conformance).
+#
+# Runs the pinned suite release only (conformance/scripts/
+# suite-release.env names the tag and commit, suite-pinned.override.yml
+# its images by digest; move them together), so only reviewed suite code
+# runs on this runner. conformance-newer-suite fails while a newer
+# release is out, without holding back the suites' own results.
+conformance-newer-suite:
+  stage: test
+  rules:
+    - if: $SCHEDULE == "conformance"
+  script:
+    - . conformance/scripts/suite-release.env
+    - newest=$(git ls-remote --tags --refs https://gitlab.com/openid/conformance-suite.git 'release-v*' | sed 's#.*refs/tags/##' | sort -V | tail -1)
+    - test -n "$newest" || { echo "no suite release found"; exit 1; }
+    - 'echo "OIDF conformance suite: pinned $SUITE_TAG, newest $newest"'
+    - |
+      if [ "$newest" != "$SUITE_TAG" ]; then
+        echo "The OIDF conformance suite released $newest; this runs $SUITE_TAG. Review the release, then move the pin in conformance/scripts/suite-release.env and suite-pinned.override.yml."
+        exit 1
+      fi
+
+# The suites run on FAPIgo's second runner in the same VM (tag
+# idfoundry-linux-host): a shell executor running jobs on the VM itself,
+# like GitHub's ubuntu-latest, since the harnesses' Docker Compose files
+# join the suite's network and build from the checkout. It takes one job
+# at a time, and resource_group keeps these to one at a time across
+# pipelines too, as the suite listens on fixed ports. The image: default
+# doesn't apply to a shell executor, nor does the Docker runner's /cache
+# volume, so Go's caches go back to their defaults. The suite checkout's
+# directory name makes Docker Compose's network conformance-suite_default,
+# the harnesses' default SUITE_NETWORK.
+.conformance:
+  stage: test
+  tags: [idfoundry-linux-host]
+  resource_group: vm-host-ports
+  rules:
+    - if: $SCHEDULE == "conformance"
+  variables:
+    # Our own path on the shared VM (FAPIgo's jobs use /tmp/conformance-
+    # suite), still named conformance-suite for the network name.
+    SUITE_DIR: /tmp/oid4vcgo-ci/conformance-suite
+    WORKDIR: $CI_PROJECT_DIR/conformance-results
+  before_script:
+    - unset GOMODCACHE GOCACHE GOWORK
+    - go version
+    - docker version --format 'docker client {{.Client.Version}}, server {{.Server.Version}}'
+    # The pinned release, checked to still be at its pinned commit.
+    - |
+      . conformance/scripts/suite-release.env
+      : "${SUITE_TAG:?not set in suite-release.env}" "${SUITE_COMMIT:?not set in suite-release.env}"
+      # The suite's MongoDB writes its data directory as the container's
+      # user, which this runner can't delete: clear the previous checkout
+      # from a container of the pinned MongoDB image.
+      if [ -e "$SUITE_DIR" ]; then
+        mongo=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*(mongo[^[:space:]]*).*/\1/p' conformance/scripts/suite-pinned.override.yml | head -1)
+        docker run --rm -v "$(dirname "$SUITE_DIR"):/parent" --entrypoint rm "$mongo" -rf "/parent/$(basename "$SUITE_DIR")"
+      fi
+      mkdir -p "$(dirname "$SUITE_DIR")"
+      git clone -q --depth 1 --branch "$SUITE_TAG" https://gitlab.com/openid/conformance-suite.git "$SUITE_DIR"
+      got=$(git -C "$SUITE_DIR" rev-parse HEAD)
+      if [ "$got" != "$SUITE_COMMIT" ]; then
+        echo "suite tag $SUITE_TAG is at $got, not the pinned $SUITE_COMMIT"
+        exit 1
+      fi
+    - (cd "$SUITE_DIR" && docker compose -f docker-compose-prebuilt.yml -f "$CI_PROJECT_DIR/conformance/scripts/suite-pinned.override.yml" up -d)
+    # Which suite this run tests: its commit, and each container's image
+    # by digest.
+    - |
+      mkdir -p "$WORKDIR"
+      {
+        echo "suite commit: $(git -C "$SUITE_DIR" rev-parse HEAD) ($(git -C "$SUITE_DIR" log -1 --format=%cI))"
+        for c in $(cd "$SUITE_DIR" && docker compose -f docker-compose-prebuilt.yml -f "$CI_PROJECT_DIR/conformance/scripts/suite-pinned.override.yml" ps -q); do
+          image=$(docker inspect --format '{{.Config.Image}}' "$c")
+          digest=$(docker image inspect --format '{{if .RepoDigests}}{{index .RepoDigests 0}}{{else}}{{.Id}}{{end}}' "$image")
+          echo "$(docker inspect --format '{{.Name}}' "$c" | tr -d /): $image $digest"
+        done
+      } | tee "$WORKDIR/suite-version.txt"
+  after_script:
+    # The harnesses' container logs, then the teardown, whatever happened.
+    - |
+      mkdir -p conformance-results
+      for role in $HARNESSES; do
+        docker compose -f "conformance/$role/docker-compose.yml" logs --no-color --timestamps > "conformance-results/conformance-$role-container.log" 2>&1 || true
+        docker compose -f "conformance/$role/docker-compose.yml" down || true
+      done
+      (cd "$SUITE_DIR" && docker compose -f docker-compose-prebuilt.yml -f "$CI_PROJECT_DIR/conformance/scripts/suite-pinned.override.yml" down -v) || true
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths: [conformance-results/]
+
+conformance-oid4vci:
+  extends: .conformance
+  timeout: 90m
+  variables:
+    HARNESSES: issuer
+  script:
+    - set -o pipefail
+    - ./conformance/scripts/run-oid4vci.sh | tee "$WORKDIR/conformance-run.log"
+
+conformance-oid4vp:
+  extends: .conformance
+  timeout: 60m
+  variables:
+    HARNESSES: verifier wallet-vp
+  script:
+    - set -o pipefail
+    - ./conformance/scripts/run-oid4vp.sh | tee "$WORKDIR/conformance-run.log"

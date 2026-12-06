@@ -257,7 +257,9 @@ func RestartContainer(buildTags string) error {
 	} else if current {
 		return runDocker(dockerPath, "compose", "-f", DockerComposeFile, "restart")
 	}
-	return runDocker(dockerPath, "compose", "-f", DockerComposeFile, "up", "-d")
+	// --force-recreate: Docker Compose may otherwise report the old
+	// container as Running and keep it, still on the previous config.
+	return runDocker(dockerPath, "compose", "-f", DockerComposeFile, "up", "-d", "--force-recreate")
 }
 
 // containerRunsBuiltImage reports whether the conformance-verifier
