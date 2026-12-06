@@ -4,8 +4,8 @@ import (
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage"
 
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // backend is what Config.Production changes in the wiring newServers

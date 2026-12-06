@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/idfoundry/oid4vcgo/sealing"
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/sealing"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // wpNotFound turns errNoRow into walletprovider.ErrNotFound.

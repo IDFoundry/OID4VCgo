@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demoaccess"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demotest"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/issuerapp"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/verifierapp"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/walletapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demoaccess"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demotest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/issuerapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/verifierapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/walletapp"
 )
 
 // TestPagesRefuseCrossOriginFraming: every page — the operator pages

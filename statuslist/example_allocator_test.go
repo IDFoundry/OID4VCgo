@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // An issuer handing out random, never-reused status list indices, and

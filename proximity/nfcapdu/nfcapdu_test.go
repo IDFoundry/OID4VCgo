@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/proximity"
 )
 
 // drive runs e against tag, as the native reader does, returning its

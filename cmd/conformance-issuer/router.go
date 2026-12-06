@@ -9,8 +9,8 @@ import (
 	fapires "go.idfoundry.dev/fapigo/resource"
 	"go.idfoundry.dev/fapigo/server"
 
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // metadataSigningIdentity is the same credential-issuer signing

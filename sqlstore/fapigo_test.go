@@ -14,8 +14,8 @@ import (
 	fapisqlstore "go.idfoundry.dev/fapigo/sqlstore"
 	"go.idfoundry.dev/fapigo/storage"
 
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/sqlstore"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/sqlstore"
 )
 
 // The tables, and their indexes, in the connection's current schema.

@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/attestation"
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 )
 
 // postPARWithAttestation sends a PAR request authenticated by

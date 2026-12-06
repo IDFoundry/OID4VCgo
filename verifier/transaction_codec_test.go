@@ -18,12 +18,12 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/internal/testmdoc"
-	"github.com/idfoundry/oid4vcgo/sealing"
-	"github.com/idfoundry/oid4vcgo/verifier"
-	"github.com/idfoundry/oid4vcgo/verifier/verifiertest"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/internal/testmdoc"
+	"go.idfoundry.dev/oid4vcgo/sealing"
+	"go.idfoundry.dev/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/verifier/verifiertest"
 )
 
 // codecStore is a TransactionStore that keeps each transaction as the

@@ -15,8 +15,8 @@ import (
 
 	"go.idfoundry.dev/fapigo/fapihttp"
 
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // productionConfig is the smallest Config New takes outside Development

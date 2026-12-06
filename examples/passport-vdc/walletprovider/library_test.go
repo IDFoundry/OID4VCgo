@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/attestation"
-	"github.com/idfoundry/oid4vcgo/statuslist"
-	wp "github.com/idfoundry/oid4vcgo/walletprovider"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
+	wp "go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // libraryFixture is a service over TLS, with the service itself at

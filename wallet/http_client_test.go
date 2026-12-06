@@ -12,7 +12,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/fapihttp"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwe"
+	"go.idfoundry.dev/oid4vcgo/internal/jwe"
 )
 
 // With no HTTP client, the Wallet builds fapihttp's hardened one: it

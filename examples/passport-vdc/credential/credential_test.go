@@ -16,11 +16,11 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/passport"
-	"github.com/idfoundry/oid4vcgo/haip"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/passport"
+	"go.idfoundry.dev/oid4vcgo/haip"
 )
 
 const testVCT = "https://issuer.example.com/vct/passport/1"

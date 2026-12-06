@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // reply is a response endpoint's whole answer: status and body.

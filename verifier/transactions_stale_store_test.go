@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/storage"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/storage"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // staleStore is a TransactionStore whose reads can lag its atomic

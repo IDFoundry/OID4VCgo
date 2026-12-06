@@ -4,7 +4,7 @@ import (
 	"math/big"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletprovider/androidkey"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
 )
 
 func TestParseStatusList(t *testing.T) {

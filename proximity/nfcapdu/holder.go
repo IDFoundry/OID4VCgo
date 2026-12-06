@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/idfoundry/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/proximity"
 )
 
 // HolderOptions configures a Holder.

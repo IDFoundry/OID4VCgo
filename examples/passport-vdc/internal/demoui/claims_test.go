@@ -6,7 +6,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/credential"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/credential"
 )
 
 // Claims are labelled for people, in either format: expiry_date is the

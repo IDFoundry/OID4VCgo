@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/dcql"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/credential"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/passport"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/credential"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/passport"
 )
 
 // TestDecide covers what each scenario's relying party decides, in

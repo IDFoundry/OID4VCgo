@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 )
 
 // b64 is used directly by this package's own tests to build raw

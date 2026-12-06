@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/testjose"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/testjose"
 )
 
 func genKey(t *testing.T, c elliptic.Curve) *ecdsa.PrivateKey {

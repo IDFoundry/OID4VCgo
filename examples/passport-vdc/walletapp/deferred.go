@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // ErrDenied is returned for a deferred credential the issuer refused

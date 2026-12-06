@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
 
 // status_cache_max_age_seconds picks the process's Cache a Wallet and

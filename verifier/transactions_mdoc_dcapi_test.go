@@ -19,14 +19,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/internal/cose"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/mdocdcapi"
-	"github.com/idfoundry/oid4vcgo/statuslist"
-	"github.com/idfoundry/oid4vcgo/storage"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/mdocdcapi"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/storage"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 const (

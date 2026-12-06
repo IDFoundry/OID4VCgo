@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/statefile"
-	"github.com/idfoundry/oid4vcgo/statuslist"
-	"github.com/idfoundry/oid4vcgo/statuslist/statuslisttest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/statefile"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/statuslist/statuslisttest"
 )
 
 func open(t *testing.T, path string) *statefile.IndexStore {

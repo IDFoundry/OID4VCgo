@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // RecommendedJWTProofType returns a jwt proof type's own

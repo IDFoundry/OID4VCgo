@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 )
 
 // A key for another algorithm than ECDH-ES isn't encrypted to, even

@@ -12,8 +12,8 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
-	"github.com/idfoundry/oid4vcgo/walletflow/storetest"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow/storetest"
 )
 
 // goCredentialStore is a CredentialStore in memory, as the app's would

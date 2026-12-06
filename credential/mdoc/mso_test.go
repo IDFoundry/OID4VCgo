@@ -3,7 +3,7 @@ package mdoc
 import (
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
 )
 
 // TestKeyAuthorizationsValidate is the regression test for the two

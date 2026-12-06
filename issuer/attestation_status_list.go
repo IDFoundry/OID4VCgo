@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/idfoundry/oid4vcgo/internal/attestationstatus"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/internal/attestationstatus"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // StatusListAttestationStatus is an AttestationStatusChecker for key

@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/walletflow"
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
 // A credential is checked against the trust for its format and type

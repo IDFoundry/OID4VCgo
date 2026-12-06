@@ -11,13 +11,13 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/attestation"
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/verifier"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // The OpenID4VP flow over the Digital Credentials API, from the

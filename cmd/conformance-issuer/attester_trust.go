@@ -11,8 +11,8 @@ import (
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // attesterTrust picks how fapigo/server trusts a Client Attestation's

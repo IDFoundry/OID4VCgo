@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 func chain(t *testing.T, f files, name string) []*x509.Certificate {

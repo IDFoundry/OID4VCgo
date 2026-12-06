@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancesuite"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancesuite"
 )
 
 // TestIssuerPKI checks the issuer's config publishes and checks all

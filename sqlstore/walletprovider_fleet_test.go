@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/sqlstore"
-	"github.com/idfoundry/oid4vcgo/statuslist"
-	"github.com/idfoundry/oid4vcgo/walletprovider"
-	"github.com/idfoundry/oid4vcgo/walletprovider/walletprovidertest"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/sqlstore"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/walletprovidertest"
 )
 
 // TestLargeProviderRevocation is an opt-in operational measurement using

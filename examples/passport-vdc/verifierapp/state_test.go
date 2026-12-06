@@ -3,7 +3,7 @@ package verifierapp
 import (
 	"crypto/x509"
 	"encoding/pem"
-	"github.com/idfoundry/oid4vcgo/mdocdcapi"
+	"go.idfoundry.dev/oid4vcgo/mdocdcapi"
 	"os"
 	"path/filepath"
 	"testing"

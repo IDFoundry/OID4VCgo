@@ -28,17 +28,17 @@ import (
 	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/credential"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demoaccess"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/democert"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/democrl"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/statefile"
-	"github.com/idfoundry/oid4vcgo/haip"
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/credential"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demoaccess"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/democert"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/democrl"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/statefile"
+	"go.idfoundry.dev/oid4vcgo/haip"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // Credential configuration IDs and the scopes that request them.

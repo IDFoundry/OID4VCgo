@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // statusListInfo is draft-14 §6.3's StatusListInfo CBOR structure — the

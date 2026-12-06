@@ -14,8 +14,8 @@ import (
 	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
 
-	"github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/haip"
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/haip"
 )
 
 // completeAuthorizationServerConfig fills in what

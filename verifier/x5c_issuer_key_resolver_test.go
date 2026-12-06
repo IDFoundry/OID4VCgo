@@ -8,9 +8,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/verifier"
-	"github.com/idfoundry/oid4vcgo/verifier/verifiertest"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/verifier/verifiertest"
 )
 
 func x5cHeader(certs ...*x509.Certificate) map[string]any {

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/attestation"
 )
 
 func newService(t *testing.T) (*Provider, Client) {

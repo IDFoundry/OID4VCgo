@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/identifierlist"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/identifierlist"
 )
 
 // identifierListEntry is the identifier list entry one of an mdoc's

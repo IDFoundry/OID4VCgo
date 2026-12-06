@@ -11,7 +11,7 @@ import (
 	"net/url"
 	"sync"
 
-	"github.com/idfoundry/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 // headerContentType is the Content-Type header's name.

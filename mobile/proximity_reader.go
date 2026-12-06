@@ -15,13 +15,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/identifierlist"
-	"github.com/idfoundry/oid4vcgo/proximity"
-	"github.com/idfoundry/oid4vcgo/statuslist"
-	"github.com/idfoundry/oid4vcgo/verifier"
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/identifierlist"
+	"go.idfoundry.dev/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // ProximityReader is an ISO/IEC 18013-5 mdoc reader: a verifier asking

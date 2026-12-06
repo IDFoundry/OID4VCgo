@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 func TestRecorderRefusesAnOversizedBody(t *testing.T) {

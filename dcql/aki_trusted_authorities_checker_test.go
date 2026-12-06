@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
 
 func TestAKITrustedAuthoritiesChecker_AcceptsMatchingAKI(t *testing.T) {

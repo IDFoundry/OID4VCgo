@@ -12,8 +12,8 @@ import (
 
 	"go.idfoundry.dev/fapigo/storage"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // ErrNoAuthorization is returned by ResumeIssuance for a redirect that

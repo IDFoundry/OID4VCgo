@@ -14,13 +14,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demoaccess"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/democrl"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demoui"
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demoaccess"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/democrl"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demoui"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // StatusListPath is where this issuer serves its one Token Status List,

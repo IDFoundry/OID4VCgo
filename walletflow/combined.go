@@ -2,7 +2,7 @@ package walletflow
 
 import (
 	"fmt"
-	"github.com/idfoundry/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/proximity"
 )
 
 // StartCombinedProximityPresentation owns QR and NFC offers with one consent

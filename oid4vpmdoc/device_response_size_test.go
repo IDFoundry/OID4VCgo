@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/internal/cose"
-	"github.com/idfoundry/oid4vcgo/internal/testmdoc"
-	"github.com/idfoundry/oid4vcgo/oid4vpmdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/testmdoc"
+	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
 )
 
 // TestUnmarshalDeviceResponseRejectsOversizedResponse builds a real,

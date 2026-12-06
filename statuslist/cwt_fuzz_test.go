@@ -6,7 +6,7 @@ import (
 	"crypto/rand"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
 )
 
 // FuzzVerifyTokenCWT exercises VerifyTokenCWT against arbitrary bytes

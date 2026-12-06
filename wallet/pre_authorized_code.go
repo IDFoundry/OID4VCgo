@@ -14,9 +14,9 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 
-	"github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // PreAuthorizedCodeGrantType is the Token Request's own "grant_type"

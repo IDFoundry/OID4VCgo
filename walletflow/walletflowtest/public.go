@@ -12,8 +12,8 @@ import (
 
 	"go.idfoundry.dev/fapigo/server"
 
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // publicTokens is an Anonymous issuer's own token service, under

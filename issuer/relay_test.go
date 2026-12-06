@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // TestIssuedSDJWTNamesTheIssuer: an SD-JWT VC whose Prepare set no iss

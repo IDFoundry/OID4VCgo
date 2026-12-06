@@ -27,7 +27,7 @@ func TestUsesOnlyPublicTypes(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, imp := range parsed.Imports {
-			if p, _ := strconv.Unquote(imp.Path.Value); strings.HasPrefix(p, "github.com/idfoundry/oid4vcgo/internal/") {
+			if p, _ := strconv.Unquote(imp.Path.Value); strings.HasPrefix(p, "go.idfoundry.dev/oid4vcgo/internal/") {
 				t.Errorf("%s imports %s", f, p)
 			}
 		}

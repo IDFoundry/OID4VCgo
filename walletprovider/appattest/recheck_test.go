@@ -8,7 +8,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // registered is an app registered with a testProvider, and an instance

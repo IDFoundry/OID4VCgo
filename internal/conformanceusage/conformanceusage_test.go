@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformanceusage"
+	"go.idfoundry.dev/oid4vcgo/internal/conformanceusage"
 )
 
 func TestSet(t *testing.T) {

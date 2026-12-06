@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 )
 
 // RoundedValidity gives every mdoc issued on one UTC day the same

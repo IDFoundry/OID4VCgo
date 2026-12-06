@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // recordingProfile is an issuer.Profile that records what New gives it

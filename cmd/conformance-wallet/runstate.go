@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 )
 
 // persistedRun is walletRun's on-disk counterpart for -save-run/

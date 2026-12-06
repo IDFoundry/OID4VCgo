@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/idfoundry/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 // notificationIDEntropyBytes sets how much randomness backs a

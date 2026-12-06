@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demotest"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/passport"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/verifierapp"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/walletapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demotest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/passport"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/verifierapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/walletapp"
 )
 
 // browser is an HTTP client that, like a person clicking through the

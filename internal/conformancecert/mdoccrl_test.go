@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 )
 
 // TestGenerateMdocCRL_MeetsSuiteProfile re-implements the OIDF

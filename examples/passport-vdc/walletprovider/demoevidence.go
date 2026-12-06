@@ -9,7 +9,7 @@ import (
 	"slices"
 	"sync"
 
-	wp "github.com/idfoundry/oid4vcgo/walletprovider"
+	wp "go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // DEMO ONLY. The demo's wallets speak this package's own stateless

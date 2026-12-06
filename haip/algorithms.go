@@ -1,6 +1,6 @@
 package haip
 
-import oid4vci "github.com/idfoundry/oid4vcgo"
+import oid4vci "go.idfoundry.dev/oid4vcgo"
 
 // RecommendedJOSEAlgorithm and RecommendedCOSEAlgorithm are the
 // digital signature algorithm HAIP 1.0 §7 requires every Issuer,

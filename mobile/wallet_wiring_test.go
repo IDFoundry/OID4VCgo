@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/wallet"
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // Each role's *_require_eku reaches the policy walletflow checks that

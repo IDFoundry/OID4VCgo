@@ -4,10 +4,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/internal/testmdoc"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/internal/testmdoc"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // sdJWTFuzzPaths are the claim paths of overDisclosureFixture's

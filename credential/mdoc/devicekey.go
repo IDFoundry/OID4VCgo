@@ -7,7 +7,7 @@ import (
 	"crypto/elliptic"
 	"fmt"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 )
 
 // COSE key type and curve identifiers (RFC 9053 §7) this package

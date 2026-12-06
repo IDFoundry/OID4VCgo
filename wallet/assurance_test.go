@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 func TestNewRejectsInvalidAssurance(t *testing.T) {

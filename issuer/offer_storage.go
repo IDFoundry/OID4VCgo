@@ -12,7 +12,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/assurancecheck"
+	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
 )
 
 // LegacyOfferStorage controls the transition from the v0.93.0 storage format.

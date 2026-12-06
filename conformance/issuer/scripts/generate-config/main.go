@@ -34,7 +34,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 )
 
 type generatedConfig struct {

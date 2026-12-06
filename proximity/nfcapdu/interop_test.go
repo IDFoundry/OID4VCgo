@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/proximity"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // TestHandoverWithProximitySessions reads each kind of Handover Select

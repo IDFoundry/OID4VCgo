@@ -10,7 +10,7 @@ import (
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage"
 
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // consentPendingTTL bounds how long a stashed pendingAuthorization

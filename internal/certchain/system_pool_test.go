@@ -5,7 +5,7 @@ import (
 	"encoding/pem"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
 
 // systemPoolOrSkip is a fresh copy of the system root pool, skipping

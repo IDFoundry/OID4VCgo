@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/proximity"
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // documentSignerCerts are a document signer certificate without an

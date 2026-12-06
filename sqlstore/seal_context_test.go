@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/sqlstore"
-	"github.com/idfoundry/oid4vcgo/walletflow"
 	fapistore "go.idfoundry.dev/fapigo/sqlstore"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/sqlstore"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 func TestNewRefusesSealContextOptions(t *testing.T) {

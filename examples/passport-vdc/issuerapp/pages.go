@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demoui"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demoui"
 )
 
 // HTTP header names and values the pages use.

@@ -25,11 +25,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 
-	"github.com/idfoundry/oid4vcgo/internal/x509sig"
+	"go.idfoundry.dev/oid4vcgo/internal/x509sig"
 )
 
 // MaxChainLength is the most certificates a presented chain may hold,

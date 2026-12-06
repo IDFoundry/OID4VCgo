@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // sessionTTL bounds how long a pending session (one BuildAuthorizationRequest

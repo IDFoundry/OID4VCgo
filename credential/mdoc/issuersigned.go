@@ -7,7 +7,7 @@ import (
 	"hash"
 
 	"github.com/fxamacker/cbor/v2"
-	"github.com/idfoundry/oid4vcgo/internal/strictcbor"
+	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
 )
 
 // randomMinLength is §12.3.5's minimum length for IssuerSignedItem.Random.

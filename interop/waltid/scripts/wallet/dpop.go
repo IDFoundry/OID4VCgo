@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/idfoundry/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
 // issueEndpointSuffix is the path a Credential Endpoint's URL ends in

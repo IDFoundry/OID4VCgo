@@ -51,15 +51,15 @@ import (
 	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/attestation"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
-	"github.com/idfoundry/oid4vcgo/haip"
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/issuer/fapiresource"
-	"github.com/idfoundry/oid4vcgo/statuslist"
-	oid4vcgostorage "github.com/idfoundry/oid4vcgo/storage"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
+	"go.idfoundry.dev/oid4vcgo/haip"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/issuer/fapiresource"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
+	oid4vcgostorage "go.idfoundry.dev/oid4vcgo/storage"
 )
 
 // The credential configurations the issuer offers.

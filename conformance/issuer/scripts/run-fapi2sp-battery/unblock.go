@@ -38,7 +38,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancesuite"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancesuite"
 )
 
 // firstImplicitSubmitExtraCycles gives only the very first

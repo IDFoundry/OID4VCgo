@@ -11,7 +11,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 func testDeferredCredentialEndpoint(t *testing.T) fapi.URL {

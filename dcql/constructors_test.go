@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/dcql"
 )
 
 // The constructors build the same query as setting Format and Meta by

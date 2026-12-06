@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // Endpoint is which of an issuer's endpoints answered with an Error.

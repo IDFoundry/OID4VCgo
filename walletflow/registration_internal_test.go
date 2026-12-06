@@ -7,7 +7,7 @@ import (
 	"crypto/x509"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/registration"
+	"go.idfoundry.dev/oid4vcgo/registration"
 )
 
 // TestSignedBySelf: a registration whose signing certificate has the

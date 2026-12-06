@@ -8,10 +8,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/registration"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/registration"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // RegistrationStatus is what the wallet found of the Verifier's

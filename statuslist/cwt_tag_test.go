@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
 )
 
 // A Status List Token MUST NOT be wrapped in the CWT tag (61, RFC 8392

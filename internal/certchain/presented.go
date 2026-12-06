@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/idfoundry/oid4vcgo/internal/x509sig"
+	"go.idfoundry.dev/oid4vcgo/internal/x509sig"
 )
 
 // MaxPresentedRSABits is the largest RSA modulus a presented

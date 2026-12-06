@@ -17,8 +17,8 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 
-	"github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 func TestCredentialOfferResult_RedactsLogs(t *testing.T) {

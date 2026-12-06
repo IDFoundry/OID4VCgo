@@ -16,10 +16,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/proddb"
-	"github.com/idfoundry/oid4vcgo/sealing"
-	"github.com/idfoundry/oid4vcgo/sqlstore"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/internal/proddb"
+	"go.idfoundry.dev/oid4vcgo/sealing"
+	"go.idfoundry.dev/oid4vcgo/sqlstore"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // productionConns sizes the PostgreSQL connection pool.

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/statuscache"
+	"go.idfoundry.dev/oid4vcgo/internal/statuscache"
 )
 
 // CacheOptions bounds a Cache. A zero or negative field means its

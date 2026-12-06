@@ -16,10 +16,10 @@ import (
 
 	"go.idfoundry.dev/fapigo/fapihttp"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/prodwallet"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/prodwallet"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // environment is what every engine shares: the run's trust anchors, an

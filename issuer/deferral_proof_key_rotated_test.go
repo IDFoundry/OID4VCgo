@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/issuer"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // switchingProofKeys resolves as next does until *other is set, then

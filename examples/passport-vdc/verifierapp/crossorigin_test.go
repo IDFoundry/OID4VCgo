@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demotest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demotest"
 )
 
 // TestCreateRequest_RefusesCrossOrigin: a form another site posts to

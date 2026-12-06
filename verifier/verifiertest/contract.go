@@ -11,8 +11,8 @@ import (
 	"encoding/base64"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // This file is a reusable contract test for one specific, common

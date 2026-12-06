@@ -11,8 +11,8 @@ import (
 
 	_ "modernc.org/sqlite" // the database/sql driver for the SQLite file
 
-	"github.com/idfoundry/oid4vcgo/sealing"
-	"github.com/idfoundry/oid4vcgo/sqlstore"
+	"go.idfoundry.dev/oid4vcgo/sealing"
+	"go.idfoundry.dev/oid4vcgo/sqlstore"
 )
 
 // openStores opens path, a SQLite file, as sqlstore's Wallet Provider

@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/statefile"
-	wp "github.com/idfoundry/oid4vcgo/walletprovider"
-	"github.com/idfoundry/oid4vcgo/walletprovider/walletprovidertest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/statefile"
+	wp "go.idfoundry.dev/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/walletprovidertest"
 )
 
 // TestFileInstanceStore_Contract: the file store is an InstanceStore,

@@ -11,9 +11,9 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/oid4vpmdoc"
-	"github.com/idfoundry/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
+	"go.idfoundry.dev/oid4vcgo/proximity"
 )
 
 // ErrReaderEnded is a ProximityEvent's Err when the reader ended the

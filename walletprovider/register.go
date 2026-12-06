@@ -10,8 +10,8 @@ import (
 	"io"
 	"slices"
 
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 )
 
 // RegisterRequest asks to register a wallet instance.

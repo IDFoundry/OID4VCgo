@@ -29,11 +29,11 @@ import (
 	"strings"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demotls"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/walletapp"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/walletprovider"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demotls"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/walletapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // Flags useState fills from a cmd/demo state directory, among others.

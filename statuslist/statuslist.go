@@ -4,7 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 
-	"github.com/idfoundry/oid4vcgo/internal/b64url"
+	"go.idfoundry.dev/oid4vcgo/internal/b64url"
 )
 
 // StatusList is the JSON-encoded Status List structure (draft-14

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
 // A reserved name inside a claim value with an encoding of its own — a

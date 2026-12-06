@@ -14,12 +14,12 @@ import (
 
 	"github.com/gmrtd/gmrtd/cms"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/credential"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demotest"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/passport"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/verifierapp"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/walletapp"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/credential"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demotest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/passport"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/verifierapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/walletapp"
 )
 
 // receiveInto runs issuance for e into a fresh wallet store.

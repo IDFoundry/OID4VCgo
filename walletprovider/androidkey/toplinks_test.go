@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletprovider/androidkey"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
 )
 
 // TestVerify_AnchorBeforeLinks: a chain is anchored before any link

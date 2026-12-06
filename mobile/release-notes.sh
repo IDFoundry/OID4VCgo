@@ -40,7 +40,7 @@ cd "$(git rev-parse --show-toplevel)"
 git cat-file -e "$PREV^{commit}" 2>/dev/null || { echo "no commit $PREV: fetch the full history" >&2; exit 1; }
 
 # Each OID4VCgo package the library compiles, as a pathspec for its own
-# Go files: github.com/idfoundry/oid4vcgo/internal/jose is internal/jose/*.go.
+# Go files: go.idfoundry.dev/oid4vcgo/internal/jose is internal/jose/*.go.
 PACKAGES=$(cd mobile && go list -deps . | sed -n 's|^github\.com/idfoundry/oid4vcgo||p' |
 	sed 's|^/||; s|^\(..*\)$|\1/|; s|^\(.*\)$|:(glob)\1*.go|')
 [ -n "$PACKAGES" ] || { echo "go list found no OID4VCgo packages in mobile/" >&2; exit 1; }

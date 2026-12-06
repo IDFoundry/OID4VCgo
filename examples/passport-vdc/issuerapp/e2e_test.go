@@ -15,16 +15,16 @@ import (
 	"sync"
 	"testing"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/credential"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demotest"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/issuerapp"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/walletapp"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/walletprovider"
-	"github.com/idfoundry/oid4vcgo/haip"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/credential"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demotest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/issuerapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/walletapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/haip"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // TestEndToEnd_PerFlowLoopbackPort receives with the CLI wallet's

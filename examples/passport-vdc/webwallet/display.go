@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/credential"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demoui"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/walletapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/credential"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demoui"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/walletapp"
 )
 
 // card is how a stored credential is shown: whose it is, its holder's

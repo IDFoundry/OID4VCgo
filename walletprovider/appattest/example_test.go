@@ -1,8 +1,8 @@
 package appattest_test
 
 import (
-	"github.com/idfoundry/oid4vcgo/walletprovider"
-	"github.com/idfoundry/oid4vcgo/walletprovider/appattest"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/appattest"
 )
 
 // A Wallet Provider taking iOS wallets' App Attest evidence. The App ID

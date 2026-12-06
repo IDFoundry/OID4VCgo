@@ -10,8 +10,8 @@ import (
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/server/interactioncookie"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demoui"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demoui"
 )
 
 // pendingInteraction links an approval page back to its fapigo

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // NotificationStore is an in-memory issuer.NotificationStore. See the

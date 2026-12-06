@@ -4,7 +4,7 @@ import (
 	"html/template"
 	"net/http"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demoui"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demoui"
 )
 
 var pageHead = demoui.Head("Demo wallet")

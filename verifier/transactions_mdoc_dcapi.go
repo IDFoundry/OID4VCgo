@@ -13,12 +13,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/internal/mdlage"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
-	"github.com/idfoundry/oid4vcgo/internal/weborigin"
-	"github.com/idfoundry/oid4vcgo/oid4vpmdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
+	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
 )
 
 // DCAPIProtocolMdoc is the Digital Credentials API protocol of an ISO/IEC

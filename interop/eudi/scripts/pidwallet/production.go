@@ -7,8 +7,8 @@ import (
 
 	"go.idfoundry.dev/fapigo/fapihttp"
 
-	"github.com/idfoundry/oid4vcgo/internal/prodwallet"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/internal/prodwallet"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // The -assurance levels. Under production the wallet is set up as a

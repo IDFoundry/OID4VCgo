@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 // ErrDeferredTransactionUnknown is what a DeferredTransactionStore's

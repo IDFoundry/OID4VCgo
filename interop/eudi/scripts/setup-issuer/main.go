@@ -35,8 +35,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
-	"github.com/idfoundry/oid4vcgo/internal/conformanceconfig"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformanceconfig"
 )
 
 // The EUDI PID, in both formats, as interop/eudi/scripts/setup issues

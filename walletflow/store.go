@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // StoredCredential is a credential the wallet holds.

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/idfoundry/oid4vcgo/mdocdcapi"
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/mdocdcapi"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // mdocProtocol is the Digital Credentials API protocol of ISO/IEC TS

@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/statuslist"
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // expectStatus checks the status of each of the instance keys keys, at

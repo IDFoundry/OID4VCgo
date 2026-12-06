@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
 
 // accept_x509_san_dns reaches walletflow.Config.AcceptX509SANDNS, is off

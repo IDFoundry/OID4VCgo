@@ -7,7 +7,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/fapihttp"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/dcql"
 )
 
 // Responded is what Respond sent, and the Verifier's reply.

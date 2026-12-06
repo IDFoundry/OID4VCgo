@@ -7,8 +7,8 @@ import (
 	"crypto/rand"
 	"testing"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/issuer"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // withProofAlgs has the SD-JWT VC configuration take the jwt proof type

@@ -10,7 +10,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 )
 
 // AKITrustedAuthoritiesChecker implements TrustedAuthoritiesChecker for

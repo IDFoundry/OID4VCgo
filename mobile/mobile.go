@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // ABIVersion is the version of this package's API across the gomobile

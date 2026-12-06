@@ -12,12 +12,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/idfoundry/oid4vcgo/internal/b64url"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/b64url"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 	"io"
 	"strings"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 )
 
 // Alg identifies a JWE key management algorithm this package supports.

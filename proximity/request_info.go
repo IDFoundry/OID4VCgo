@@ -7,8 +7,8 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/idfoundry/oid4vcgo/internal/displaytext"
-	"github.com/idfoundry/oid4vcgo/internal/strictcbor"
+	"go.idfoundry.dev/oid4vcgo/internal/displaytext"
+	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
 )
 
 // Limits on a DeviceRequest's request-level information and signatures

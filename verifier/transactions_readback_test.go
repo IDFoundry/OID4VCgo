@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/storage"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/storage"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // lossyStore is a TransactionStore whose schema lacks a column: every

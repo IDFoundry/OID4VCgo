@@ -1,11 +1,11 @@
-module github.com/idfoundry/oid4vcgo/mobile
+module go.idfoundry.dev/oid4vcgo/mobile
 
 go 1.26.11
 
 require (
 	github.com/fxamacker/cbor/v2 v2.10.0
-	github.com/idfoundry/oid4vcgo v0.0.0
 	go.idfoundry.dev/fapigo v0.91.0
+	go.idfoundry.dev/oid4vcgo v0.0.0
 )
 
 require (
@@ -16,7 +16,7 @@ require (
 	golang.org/x/tools v0.50.0 // indirect
 )
 
-replace github.com/idfoundry/oid4vcgo => ..
+replace go.idfoundry.dev/oid4vcgo => ..
 
 tool (
 	golang.org/x/mobile/cmd/gobind

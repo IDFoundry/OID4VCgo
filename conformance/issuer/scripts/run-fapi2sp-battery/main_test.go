@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancesuite"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancesuite"
 )
 
 // TestBatteryRuns checks a testName the plan lists under both

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
 )
 
 // CRLs is a certrevocation.CRLs holding one CRL from issuer/key, current

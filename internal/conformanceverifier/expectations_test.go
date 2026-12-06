@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancesuite"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancesuite"
 )
 
 func TestGrade(t *testing.T) {

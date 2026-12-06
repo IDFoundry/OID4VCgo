@@ -7,8 +7,8 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
-	"github.com/idfoundry/oid4vcgo/internal/conformancecrl"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecrl"
 )
 
 // crlFiles writes what OID4VCgo's wallet needs to publish the CA's CRL

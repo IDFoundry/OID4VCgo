@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/walletprovider/androidkey"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
 )
 
 // The testdata chains are real devices' attestation chains, from

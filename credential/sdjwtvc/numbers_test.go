@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
 // A number beyond ±(2^53 − 1) decodes to a float64 another number

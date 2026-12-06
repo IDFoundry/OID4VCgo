@@ -20,7 +20,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/fapihttp"
 
-	"github.com/idfoundry/oid4vcgo/internal/x509sig"
+	"go.idfoundry.dev/oid4vcgo/internal/x509sig"
 )
 
 // Defaults for a RefresherConfig field left zero, and the fixed bounds

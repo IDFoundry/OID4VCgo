@@ -3,7 +3,7 @@ package oid4vci_test
 import (
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 // TestMetadataUnmarshalJSON_NonceEndpoint covers

@@ -25,7 +25,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 )
 
 // SelfSignedPEM generates a fresh EC P-256 key and a self-signed

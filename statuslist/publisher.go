@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/cose"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/listhttp"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/listhttp"
 )
 
 // Publisher serves a Status List Token at its uri (draft-14 §8.1): an

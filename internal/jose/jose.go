@@ -17,10 +17,10 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/idfoundry/oid4vcgo/internal/b64url"
-	"github.com/idfoundry/oid4vcgo/internal/ecdsafixed"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/b64url"
+	"go.idfoundry.dev/oid4vcgo/internal/ecdsafixed"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // Alg identifies a JWS signature algorithm this package supports.

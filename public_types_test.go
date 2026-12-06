@@ -53,7 +53,7 @@ func checkExported(t *testing.T, path string) {
 	internal := map[string]bool{}
 	for _, imp := range f.Imports {
 		p, _ := strconv.Unquote(imp.Path.Value)
-		if !strings.HasPrefix(p, "github.com/idfoundry/oid4vcgo/internal/") {
+		if !strings.HasPrefix(p, "go.idfoundry.dev/oid4vcgo/internal/") {
 			continue
 		}
 		name := filepath.Base(p)

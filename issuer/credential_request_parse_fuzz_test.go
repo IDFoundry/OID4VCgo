@@ -3,8 +3,8 @@ package issuer_test
 import (
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwe"
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/internal/jwe"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // FuzzParseCredentialRequest exercises ParseCredentialRequest, which

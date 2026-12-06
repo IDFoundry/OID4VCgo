@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // TestTransactions_ResultRetention: a completed request's result is

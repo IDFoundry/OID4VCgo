@@ -13,8 +13,8 @@ import (
 
 	"github.com/gmrtd/gmrtd/cms"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/demotest"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/issuerapp"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demotest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/issuerapp"
 )
 
 func upload(t *testing.T, env *demotest.Env, data []byte) (*http.Response, string) {

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
 )
 
 const decoyTestNamespace = "org.iso.18013.5.1"

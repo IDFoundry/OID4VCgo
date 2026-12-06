@@ -1,6 +1,6 @@
 package oid4vci
 
-import "github.com/idfoundry/oid4vcgo/internal/jwe"
+import "go.idfoundry.dev/oid4vcgo/internal/jwe"
 
 // JWEAlg, JWEEnc and JWEZip name internal/jwe's key-management,
 // content-encryption and compression types, which an external caller

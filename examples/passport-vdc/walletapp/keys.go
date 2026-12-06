@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // softwareKeys is a walletflow.KeyStore of ordinary in-memory keys whose

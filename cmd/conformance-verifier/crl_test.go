@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/internal/conformancecrl"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecrl"
 )
 
 // TestIssuerCRL checks issuer_crl, with crl_publisher serving the CRL,

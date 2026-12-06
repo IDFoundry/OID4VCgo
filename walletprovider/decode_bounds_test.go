@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // A request body is refused at its bound on tokens, and a key in it is

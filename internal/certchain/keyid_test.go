@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 )
 
 func TestDerivedIdentifiersForP256(t *testing.T) {

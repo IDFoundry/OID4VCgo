@@ -12,8 +12,8 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 
-	"github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // ExchangePreAuthorizedCodeRequest is the Pre-Authorized Code Flow's

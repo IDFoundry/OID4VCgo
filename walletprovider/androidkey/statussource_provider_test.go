@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletprovider"
-	"github.com/idfoundry/oid4vcgo/walletprovider/androidkey"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
 )
 
 // statusProvider is a provider whose Android Verifier checks revocation

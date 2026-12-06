@@ -11,7 +11,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/x509sig"
+	"go.idfoundry.dev/oid4vcgo/internal/x509sig"
 )
 
 // ErrRevoked is the error, through errors.Is, a Checker returns for a

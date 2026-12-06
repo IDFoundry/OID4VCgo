@@ -22,13 +22,13 @@ import (
 	"sync"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/androidattest"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/statefile"
-	"github.com/idfoundry/oid4vcgo/statuslist"
-	wp "github.com/idfoundry/oid4vcgo/walletprovider"
-	"github.com/idfoundry/oid4vcgo/walletprovider/androidkey"
-	"github.com/idfoundry/oid4vcgo/walletprovider/appattest"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/androidattest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/statefile"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
+	wp "go.idfoundry.dev/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/appattest"
 )
 
 // The service's paths, relative to its URL: the demo wallets' own

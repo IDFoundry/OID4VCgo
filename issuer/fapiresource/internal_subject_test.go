@@ -14,8 +14,8 @@ import (
 	"go.idfoundry.dev/fapigo/resource"
 	"go.idfoundry.dev/fapigo/storage/memstore"
 
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/issuer/fapiresource"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/issuer/fapiresource"
 )
 
 // A resource verifier that reports no internal subject — one resolving

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
 )
 
 // TestMdocDeviceAlgForKey covers mdocDeviceAlgForKey's own EdDSA and

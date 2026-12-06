@@ -12,8 +12,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // EvidenceKind is the walletprovider.Evidence Kind an EvidenceVerifier

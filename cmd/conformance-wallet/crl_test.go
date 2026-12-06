@@ -7,8 +7,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 )
 
 // TestWalletCRL checks the run's CAs: the controls' signers are

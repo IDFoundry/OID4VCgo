@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // authorization is how the authorization code grant went: the

@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // statusListSize is how many credentials each of the peer's status

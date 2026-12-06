@@ -1,7 +1,7 @@
 package verifier
 
 import (
-	"github.com/idfoundry/oid4vcgo/internal/jwe"
+	"go.idfoundry.dev/oid4vcgo/internal/jwe"
 )
 
 // ResponseKeyID returns the "kid" in an encrypted Authorization

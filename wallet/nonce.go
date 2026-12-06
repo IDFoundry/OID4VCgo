@@ -8,7 +8,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // MaxCNonceLength is the longest c_nonce RequestNonce accepts, in bytes.

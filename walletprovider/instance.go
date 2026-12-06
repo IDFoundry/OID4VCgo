@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/registrationid"
+	"go.idfoundry.dev/oid4vcgo/internal/registrationid"
 )
 
 // State is a wallet instance's state.
@@ -156,7 +156,7 @@ func (in Instance) clone() Instance {
 
 // InstanceStore keeps registered instances. A production store is
 // durable and shared by every process serving the provider, as the
-// github.com/idfoundry/oid4vcgo/sqlstore module's
+// go.idfoundry.dev/oid4vcgo/sqlstore module's
 // DB.WalletProviderInstances is.
 type InstanceStore interface {
 	// Get returns the instance with id, or an error wrapping ErrNotFound.

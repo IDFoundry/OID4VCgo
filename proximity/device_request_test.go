@@ -10,7 +10,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/idfoundry/oid4vcgo/internal/readerauth"
+	"go.idfoundry.dev/oid4vcgo/internal/readerauth"
 )
 
 // testSigner is a reader key, its chain, and the pool of its CA.

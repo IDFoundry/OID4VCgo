@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // The HTTP protocol's paths, relative to where Handler is served. The

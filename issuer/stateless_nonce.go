@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/assurancecheck"
-	"github.com/idfoundry/oid4vcgo/internal/b64url"
+	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
+	"go.idfoundry.dev/oid4vcgo/internal/b64url"
 )
 
 // NonceSpender is a NonceStore that also records the c_nonces the

@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/jwtdate"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jwtdate"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // KeyBindingClaims is the input to NewKeyBindingJWT (RFC 9901 §4.3).

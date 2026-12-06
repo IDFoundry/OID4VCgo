@@ -8,8 +8,8 @@ import (
 
 	"go.idfoundry.dev/fapigo/extension"
 
-	"github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // This file is mostly documentation: its one function,

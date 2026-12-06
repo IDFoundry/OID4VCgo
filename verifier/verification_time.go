@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 )
 
 // WithVerificationTime returns ctx carrying now, the instant a

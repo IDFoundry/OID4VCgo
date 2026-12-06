@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/cose"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // TestMaxTokenBytes: a list over DefaultMaxTokenBytes is issued, served,

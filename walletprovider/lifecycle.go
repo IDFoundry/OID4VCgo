@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // stateError is nil for an active instance, and the error a request

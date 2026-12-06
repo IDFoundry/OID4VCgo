@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/passport"
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/passport"
 )
 
 // SDJWTClaims encodes e as dc+sd-jwt content under vct (the URL this

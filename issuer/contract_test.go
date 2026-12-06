@@ -3,9 +3,9 @@ package issuer_test
 import (
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/issuer/issuertest"
-	"github.com/idfoundry/oid4vcgo/storage"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/issuer/issuertest"
+	"go.idfoundry.dev/oid4vcgo/storage"
 )
 
 // TestContractSuitesAgainstStorage runs every contract test in this

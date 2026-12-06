@@ -26,9 +26,9 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
-	"github.com/idfoundry/oid4vcgo/walletprovider"
-	"github.com/idfoundry/oid4vcgo/walletprovider/walletprovidertest"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/walletprovidertest"
 )
 
 // EvidenceKind is the evidence kind the interop Wallet Provider's

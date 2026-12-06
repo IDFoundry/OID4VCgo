@@ -4,9 +4,9 @@ import (
 	"crypto/elliptic"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/cose"
-	"github.com/idfoundry/oid4vcgo/internal/testmdoc"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/testmdoc"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // An OpenID4VP mdoc presentation whose IssuerAuth is signed on P-384 or

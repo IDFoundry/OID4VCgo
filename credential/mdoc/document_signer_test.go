@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 )
 
 // signerChain is a document signer certificate under an IACA, with the

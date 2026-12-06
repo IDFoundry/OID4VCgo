@@ -3,7 +3,7 @@ package proximity
 import (
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/testbounds"
+	"go.idfoundry.dev/oid4vcgo/internal/testbounds"
 )
 
 // Every NFC message and field parser refuses, without panicking, any

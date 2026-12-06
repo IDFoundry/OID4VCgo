@@ -10,7 +10,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/idfoundry/oid4vcgo/internal/testbounds"
+	"go.idfoundry.dev/oid4vcgo/internal/testbounds"
 )
 
 func TestNFCStaticPresentation(t *testing.T) {

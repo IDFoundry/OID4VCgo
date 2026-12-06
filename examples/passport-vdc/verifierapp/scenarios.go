@@ -31,8 +31,8 @@ package verifierapp
 import (
 	"fmt"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/credential"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/credential"
 )
 
 // Scenario is a demo use case: a relying party, what it asks for, and

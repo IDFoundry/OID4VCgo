@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
 // With "revocation": ["issuer"], a credential is received only while the

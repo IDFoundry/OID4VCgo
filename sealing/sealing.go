@@ -1,6 +1,6 @@
 // Package sealing seals records at rest: the Sealer interface every
 // store of this library that keeps holders' data outside the process
-// takes (github.com/idfoundry/oid4vcgo/sqlstore's Options.Sealer, the
+// takes (go.idfoundry.dev/oid4vcgo/sqlstore's Options.Sealer, the
 // verifier's TransactionCodec.Sealer), AESGCMSealer to make one from a
 // key, and Store, by which a store declares whether it seals what it
 // holds, so a role's production assurance can refuse one that doesn't.
@@ -22,7 +22,7 @@ import (
 // additionalData: that's what binds each sealed value to the record
 // it belongs to. A KMS adapter supplies additionalData as authenticated
 // additional data or as the service's encryption context. Run
-// github.com/idfoundry/oid4vcgo/sealing/sealingtest.TestSealerContract
+// go.idfoundry.dev/oid4vcgo/sealing/sealingtest.TestSealerContract
 // with a test key to verify an adapter's behavior.
 // It protects only what it seals: whatever a store
 // keeps beside it stays as the store keeps it.

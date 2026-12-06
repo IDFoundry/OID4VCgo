@@ -9,9 +9,9 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/idfoundry/oid4vcgo/internal/proximitytest"
-	"github.com/idfoundry/oid4vcgo/internal/readerauth"
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
+	"go.idfoundry.dev/oid4vcgo/internal/proximitytest"
+	"go.idfoundry.dev/oid4vcgo/internal/readerauth"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
 // wholeRequest is the reader's SessionEstablishment for p asking for

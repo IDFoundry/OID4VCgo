@@ -9,7 +9,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // otherScope is Transactions sharing f's store with lax's policy: no

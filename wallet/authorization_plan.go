@@ -7,7 +7,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/client"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 // AuthorizationPlan is how a Wallet obtains, through the Authorization

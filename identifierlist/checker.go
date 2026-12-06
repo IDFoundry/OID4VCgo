@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/idfoundry/oid4vcgo/internal/statuscache"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/internal/statuscache"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // Checker checks an MSO's identifier list reference end to end: it

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletprovider"
-	"github.com/idfoundry/oid4vcgo/walletprovider/walletprovidertest"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider/walletprovidertest"
 )
 
 // hookedInstanceKeys is an InstanceKeyStore whose Get fails with

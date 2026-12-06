@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 )
 
 // X5ChainTrust is how X5ChainSigner verifies a token's x5chain.

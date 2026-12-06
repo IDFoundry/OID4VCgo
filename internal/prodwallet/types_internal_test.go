@@ -3,7 +3,7 @@ package prodwallet
 import (
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 func TestStoresDependenciesAndClose(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // StatusListTokenStore is a statuslist.TokenStore: the Status List

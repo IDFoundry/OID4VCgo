@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
 // driveNFC runs x against holder, as the native reader and holder do.

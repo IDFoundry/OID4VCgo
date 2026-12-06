@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 )
 
 // Fixture is a CA publishing, on a loopback port, a CRL that revokes

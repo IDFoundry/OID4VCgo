@@ -17,11 +17,11 @@ import (
 
 	"go.idfoundry.dev/fapigo/fapihttp"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/internal/testmdoc"
-	"github.com/idfoundry/oid4vcgo/oid4vpmdoc"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/internal/testmdoc"
+	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // sanDNSName is the Verifier's DNS name in these tests: the host of

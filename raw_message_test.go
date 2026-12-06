@@ -79,7 +79,7 @@ func exportData(t *testing.T) map[string]string {
 // Verifiers — so all of it with strictjson, which refuses what
 // parsers disagree on.
 var strictPackages = map[string]bool{
-	"github.com/idfoundry/oid4vcgo/wallet": true,
+	"go.idfoundry.dev/oid4vcgo/wallet": true,
 }
 
 func checkRawMessageDecodes(t *testing.T, fset *token.FileSet, imp types.Importer, raw types.Type, path, dir string, names []string) {

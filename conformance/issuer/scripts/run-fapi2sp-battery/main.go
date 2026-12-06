@@ -61,10 +61,10 @@ import (
 	"strings"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
-	"github.com/idfoundry/oid4vcgo/internal/conformancesuite"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancesuite"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 )
 
 // metadataTestName/happyFlowTestName are the two already-known-passing

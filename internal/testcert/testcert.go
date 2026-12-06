@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
 // SelfSigned builds a self-signed leaf certificate for pub, signed by

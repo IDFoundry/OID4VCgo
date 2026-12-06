@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 // PINApprover is an Approver that can also supply a pre-authorized

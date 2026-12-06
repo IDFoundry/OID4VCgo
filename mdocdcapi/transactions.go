@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/idfoundry/oid4vcgo/internal/readerauth"
-	"github.com/idfoundry/oid4vcgo/verifier"
+	"go.idfoundry.dev/oid4vcgo/internal/readerauth"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // ForTransactions is this package's protocol for verifier.Transactions

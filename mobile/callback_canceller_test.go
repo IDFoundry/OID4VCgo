@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/attestation"
 )
 
 // promptingKeyStore is a goKeyStore whose keys, while prompting is set,

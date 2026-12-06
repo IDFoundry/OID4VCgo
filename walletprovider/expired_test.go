@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // TestRecheckExpired: a recheck refusal fresh evidence would fix

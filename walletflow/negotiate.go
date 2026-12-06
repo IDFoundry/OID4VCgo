@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"slices"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // IssuanceProfile is the profile a Wallet's issuance follows. It doesn't

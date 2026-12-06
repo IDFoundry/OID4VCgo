@@ -1,6 +1,6 @@
 package mobile
 
-import "github.com/idfoundry/oid4vcgo/proximity"
+import "go.idfoundry.dev/oid4vcgo/proximity"
 
 // StartCombinedProximityPresentation prepares independent QR and NFC offers.
 // Omit QR when Bluetooth permission is unavailable and nfcData is true.

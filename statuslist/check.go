@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"math"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 // Check validates a Status List Token against issuerPub/alg, checks

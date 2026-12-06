@@ -14,9 +14,9 @@ import (
 // TestUsesOnlyPublicLibraryPackages: the demo is how an integrator would
 // build on the library, so it must not import the library's internal
 // packages — Go only allows it here because this module's path happens
-// to sit under github.com/idfoundry/oid4vcgo.
+// to sit under go.idfoundry.dev/oid4vcgo.
 func TestUsesOnlyPublicLibraryPackages(t *testing.T) {
-	const internalPrefix = "github.com/idfoundry/oid4vcgo/internal/"
+	const internalPrefix = "go.idfoundry.dev/oid4vcgo/internal/"
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err

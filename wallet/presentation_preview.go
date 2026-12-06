@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
-	"github.com/idfoundry/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
+	"go.idfoundry.dev/oid4vcgo/dcql"
 )
 
 // PreviewedCredential is one credential PresentCredentials would present.

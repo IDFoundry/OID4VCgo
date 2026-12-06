@@ -13,10 +13,10 @@ import (
 	"strings"
 	"sync"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/internal/walletmetadata"
-	"github.com/idfoundry/oid4vcgo/wallet"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/internal/walletmetadata"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // Verifier is who's asking, for the holder to see.

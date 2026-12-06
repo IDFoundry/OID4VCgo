@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/idfoundry/oid4vcgo/sealing"
+	"go.idfoundry.dev/oid4vcgo/sealing"
 )
 
 // Sealer seals and opens the records a DB writes: an AEAD, such as

@@ -9,10 +9,10 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecrl"
-	"github.com/idfoundry/oid4vcgo/internal/conformancesuite"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecrl"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancesuite"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // The dc_api.jwt module lists (-response-mode dc_api.jwt) of

@@ -12,7 +12,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/keys"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // keyRecord is a key as a KeyStore keeps it, always sealed.

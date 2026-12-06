@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
-	"github.com/idfoundry/oid4vcgo/issuer/fapiresource"
-	"github.com/idfoundry/oid4vcgo/wallet"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/resource"
 	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/issuer/fapiresource"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 type resolvedDPoPToken struct{ resource.ResolvedAccessToken }

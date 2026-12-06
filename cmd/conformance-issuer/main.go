@@ -18,8 +18,8 @@ import (
 
 	"go.idfoundry.dev/fapigo/server"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
-	"github.com/idfoundry/oid4vcgo/internal/conformanceusage"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformanceusage"
 )
 
 func main() {

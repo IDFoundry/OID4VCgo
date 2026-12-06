@@ -10,10 +10,10 @@ import (
 	"net/http"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/attestation"
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
 	"go.idfoundry.dev/fapigo/client"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 )
 
 // clientAttestationLifetime is how long this run's own Client

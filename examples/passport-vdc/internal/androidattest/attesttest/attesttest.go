@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/androidattest"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/androidattest"
 )
 
 // Chain is a synthesised attestation chain.

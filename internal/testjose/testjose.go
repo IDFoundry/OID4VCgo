@@ -16,7 +16,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/ecdsafixed"
+	"go.idfoundry.dev/oid4vcgo/internal/ecdsafixed"
 )
 
 // Sign returns the compact JWS of payload under header, its "alg" set

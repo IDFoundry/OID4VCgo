@@ -3,8 +3,8 @@ package mobile
 import (
 	"sync"
 
-	"github.com/idfoundry/oid4vcgo/proximity"
-	"github.com/idfoundry/oid4vcgo/proximity/nfcapdu"
+	"go.idfoundry.dev/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/proximity/nfcapdu"
 )
 
 // What a command APDU selects, from ClassifyNFCCommand. A SELECT of the

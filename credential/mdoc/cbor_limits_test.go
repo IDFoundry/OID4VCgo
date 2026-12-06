@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/fxamacker/cbor/v2"
-	"github.com/idfoundry/oid4vcgo/internal/strictcbor"
+	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
 )
 
 // The decoder an untrusted mdoc goes through is bounded: an array or

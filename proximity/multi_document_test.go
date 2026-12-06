@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/credential/mdoc"
-	"github.com/idfoundry/oid4vcgo/oid4vpmdoc"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
 )
 
 // The document types of a request for several documents: an mDL, a

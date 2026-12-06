@@ -9,8 +9,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // TestNewServerMux_ServesRealMetadataAndJWKS is the same scenario this

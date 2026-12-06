@@ -16,7 +16,7 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/proximity"
+	"go.idfoundry.dev/oid4vcgo/proximity"
 )
 
 // ProximityReader sets up an mdoc reader for in-person tests: it creates

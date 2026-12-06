@@ -8,10 +8,10 @@ import (
 	"os"
 	"sync"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
-	"github.com/idfoundry/oid4vcgo/issuer"
-	"github.com/idfoundry/oid4vcgo/mobile/internal/devjwk"
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
+	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/mobile/internal/devjwk"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
 // TestEnv is an in-process HAIP issuer, Wallet Provider and OpenID4VP

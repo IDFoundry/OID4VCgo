@@ -6,8 +6,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/credential/sdjwtvc"
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 )
 
 // cloneConfig is cfg with every map, slice and pointer New validated

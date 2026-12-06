@@ -63,7 +63,7 @@ breaking or security change of FAPIgo's is itself a `fix(deps)!:`.
 
 OID4VCgo cannot import `go-fapi/internal/*` — Go's `internal/` visibility
 rule is scoped to the importing path's own module tree, and this is a
-separate module (`github.com/idfoundry/oid4vcgo` vs.
+separate module (`go.idfoundry.dev/oid4vcgo` vs.
 `go.idfoundry.dev/fapigo`) even though both live under the same GitHub
 org. Anything this repo needs from FAPIgo's protocol core has to already
 be, or become, one of FAPIgo's *public* packages (e.g. `server`,
@@ -1948,7 +1948,7 @@ changes whether *every* bullet below is `(done)`.
   (`issuer.ErrNonceUnknown` and its siblings) tells an unknown record,
   the Wallet's error, from a store that couldn't answer, a 500.
   `issuer/issuertest` checks each of these.
-- **`sqlstore`** (separate module, `github.com/idfoundry/oid4vcgo/sqlstore`)
+- **`sqlstore`** (separate module, `go.idfoundry.dev/oid4vcgo/sqlstore`)
   — durable reference implementations of the issuer's stores
   (`NonceStore`, `PreAuthorizedCodeStore`, `DeferredTransactionStore`,
   `NotificationStore`, `CredentialOfferStore`), the verifier's

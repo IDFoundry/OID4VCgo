@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
-	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // TestVerifyRequestConsumesChallengeOfInactiveInstance: a signed

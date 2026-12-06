@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/cose"
-	"github.com/idfoundry/oid4vcgo/internal/listhttp"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/listhttp"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // Publisher signs an identifier list from the current identifiers:

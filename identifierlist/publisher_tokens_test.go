@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/listhttp"
-	"github.com/idfoundry/oid4vcgo/internal/testcert"
-	"github.com/idfoundry/oid4vcgo/statuslist"
-	"github.com/idfoundry/oid4vcgo/statuslist/statuslisttest"
+	"go.idfoundry.dev/oid4vcgo/internal/listhttp"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/statuslist/statuslisttest"
 )
 
 // oneTokenStore is a statuslist.TokenStore for one list's CWT form:

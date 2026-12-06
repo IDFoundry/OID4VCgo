@@ -45,8 +45,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/conformancecert"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 )
 
 // authority is a CA: its certificate and key.

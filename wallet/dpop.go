@@ -9,8 +9,8 @@ import (
 	"io"
 	"net/url"
 
-	"github.com/idfoundry/oid4vcgo/internal/jose"
-	"github.com/idfoundry/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 )
 
 // dpopProofTyp is DPoP's own required JOSE "typ" header (RFC 9449

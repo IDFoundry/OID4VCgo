@@ -9,8 +9,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/attestation"
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 )
 
 // WalletAttestationRequest asks for a Wallet Attestation. The HTTP

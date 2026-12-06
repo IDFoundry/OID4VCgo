@@ -9,7 +9,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/extension"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 func credentialRARRegistry(t *testing.T) *extension.RARRegistry {

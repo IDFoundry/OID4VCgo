@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/internal/registrationid"
+	"go.idfoundry.dev/oid4vcgo/internal/registrationid"
 )
 
 // ErrInstanceInUse means an attestation or key can still be in use, the

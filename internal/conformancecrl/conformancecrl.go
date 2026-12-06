@@ -46,7 +46,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/fapihttp"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
 )
 
 // ContentType is the media type RFC 2585 §4.2 registers for a

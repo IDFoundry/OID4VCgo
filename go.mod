@@ -1,4 +1,4 @@
-module github.com/idfoundry/oid4vcgo
+module go.idfoundry.dev/oid4vcgo
 
 go 1.26.11
 

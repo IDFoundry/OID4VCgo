@@ -1,12 +1,12 @@
-module github.com/idfoundry/oid4vcgo/sqlstore
+module go.idfoundry.dev/oid4vcgo/sqlstore
 
 go 1.26.11
 
 require (
-	github.com/idfoundry/oid4vcgo v0.98.0
 	github.com/jackc/pgx/v5 v5.13.0
 	go.idfoundry.dev/fapigo v0.91.0
 	go.idfoundry.dev/fapigo/sqlstore v0.15.1
+	go.idfoundry.dev/oid4vcgo v0.98.0
 	modernc.org/sqlite v1.64.0
 )
 
@@ -29,4 +29,4 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
-replace github.com/idfoundry/oid4vcgo => ..
+replace go.idfoundry.dev/oid4vcgo => ..

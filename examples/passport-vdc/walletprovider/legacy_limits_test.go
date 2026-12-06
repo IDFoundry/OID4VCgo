@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/attestation"
-	wp "github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/oid4vcgo/attestation"
+	wp "go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 // The older protocol's attestation endpoints, which need no challenge,

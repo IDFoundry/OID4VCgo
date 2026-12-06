@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	wp "github.com/idfoundry/oid4vcgo/walletprovider"
+	wp "go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
 func TestClientAddress(t *testing.T) {

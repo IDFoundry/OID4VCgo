@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletflow/walletflowtest"
+	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
 func newDCAPIRequests(t *testing.T, origin string) (*dcapiRequests, *http.ServeMux) {

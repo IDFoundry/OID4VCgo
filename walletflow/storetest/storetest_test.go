@@ -3,8 +3,8 @@ package storetest_test
 import (
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
-	"github.com/idfoundry/oid4vcgo/walletflow/storetest"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow/storetest"
 )
 
 func TestMemoryCredentialStore(t *testing.T) {

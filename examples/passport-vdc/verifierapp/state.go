@@ -18,9 +18,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/democert"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/statefile"
-	"github.com/idfoundry/oid4vcgo/mdocdcapi"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/democert"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/statefile"
+	"go.idfoundry.dev/oid4vcgo/mdocdcapi"
 )
 
 // identities are the verifier's request-signing identities: one per

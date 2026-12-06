@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/oid4vpmdoc"
+	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
 )
 
 // FuzzDeviceRequestDisclosure takes a DeviceRequest's plaintext, which

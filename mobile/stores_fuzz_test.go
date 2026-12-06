@@ -5,7 +5,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // FuzzStoredRecords reads arbitrary records back from the app's

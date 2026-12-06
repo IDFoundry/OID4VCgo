@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/internal/readerauth"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/internal/readerauth"
 )
 
 // ReaderTrust is which mdoc readers a holder recognizes, for

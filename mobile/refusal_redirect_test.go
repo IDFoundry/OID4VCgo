@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/oid4vcgo/walletflow"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // The refusal's redirect_uri is taken once.

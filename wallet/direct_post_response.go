@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/idfoundry/oid4vcgo/internal/jwe"
+	"go.idfoundry.dev/oid4vcgo/internal/jwe"
 )
 
 // BuildDirectPostResponseParams is the input to BuildDirectPostResponse.

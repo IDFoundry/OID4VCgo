@@ -7,8 +7,8 @@ import (
 	"crypto/elliptic"
 	"crypto/sha256"
 	"fmt"
-	"github.com/idfoundry/oid4vcgo/internal/b64url"
-	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/oid4vcgo/internal/b64url"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // b64 is RFC 7515 §2 base64url: any byte outside its alphabet, line

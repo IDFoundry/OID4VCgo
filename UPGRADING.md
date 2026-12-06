@@ -7,19 +7,36 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
-## FAPIgo's new module path
+## New module paths: OID4VCgo and FAPIgo
 
-OID4VCgo now requires FAPIgo v0.91.0 and FAPIgo SQL v0.15.1, the first
-releases at FAPIgo's new module path, `go.idfoundry.dev/fapigo` (it was
-`github.com/idfoundry/fapigo`).
+OID4VCgo's module path is now `go.idfoundry.dev/oid4vcgo` (it was
+`github.com/idfoundry/oid4vcgo`), and its SQL module's
+`go.idfoundry.dev/oid4vcgo/sqlstore`. The repository moved from GitHub to
+GitLab, and the custom path points at it, so a future move won't change
+import paths again. Releases up to v0.98.0 (and sqlstore up to v0.23.0)
+stay available at the old path from the Go module proxy, but no new
+release is published there.
 
+OID4VCgo also now requires FAPIgo v0.91.0 and FAPIgo SQL v0.15.1, the
+first releases at FAPIgo's new path, `go.idfoundry.dev/fapigo`.
 OID4VCgo's API takes and returns FAPIgo types, and the old and new paths
-are different modules to Go, so their types don't mix: code that passes
-FAPIgo values to OID4VCgo must import FAPIgo from the new path too.
-Rewrite your imports and `go.mod` requirements as
-[FAPIgo's UPGRADING.md](https://gitlab.com/idfoundry/fapigo/-/blob/main/UPGRADING.md#v0910)
-shows, and require at least v0.91.0 (and `go.idfoundry.dev/fapigo/sqlstore`
-v0.15.1 if you use it).
+are different modules to Go, so their types don't mix: move both
+together.
+
+Rewrite your imports and `go.mod` requirements, then require the new
+releases:
+
+```sh
+grep -rlE --include='*.go' --include=go.mod 'github\.com/idfoundry/(oid4vcgo|fapigo)' . |
+  xargs perl -pi -e 's#github\.com/idfoundry/(oid4vcgo|fapigo)#go.idfoundry.dev/$1#g'
+go get go.idfoundry.dev/oid4vcgo@latest go.idfoundry.dev/fapigo@latest
+# and go.idfoundry.dev/oid4vcgo/sqlstore@latest, go.idfoundry.dev/fapigo/sqlstore@latest if you use them
+go mod tidy
+gofmt -w .   # the new paths sort differently among your imports
+```
+
+[FAPIgo's own upgrade notes](https://gitlab.com/idfoundry/fapigo/-/blob/main/UPGRADING.md#v0910)
+cover its side of the move.
 
 ## Production credential endpoints and FAPIgo signers
 

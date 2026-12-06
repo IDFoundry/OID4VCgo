@@ -8,7 +8,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	"github.com/idfoundry/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/dcql"
 )
 
 func sdjwtQuery(t *testing.T, claims []dcql.ClaimsQuery, claimSets [][]string) dcql.CredentialQuery {

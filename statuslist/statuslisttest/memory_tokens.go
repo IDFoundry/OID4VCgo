@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // MemoryTokenStore is a statuslist.TokenStore in one process's memory,

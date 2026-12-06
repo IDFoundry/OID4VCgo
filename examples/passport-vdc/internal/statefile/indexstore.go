@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // MaxIndex bounds the indices an IndexStore reserves: a list of up to

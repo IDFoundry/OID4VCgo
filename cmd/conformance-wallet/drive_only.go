@@ -6,8 +6,8 @@ import (
 	"log"
 	"strings"
 
-	"github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/internal/conformancesuite"
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/conformancesuite"
 )
 
 // driveOnlyConfig bundles -drive-only's own flags — see main.go's own

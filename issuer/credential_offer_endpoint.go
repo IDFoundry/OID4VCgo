@@ -12,7 +12,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/idfoundry/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 // credentialOfferReferenceEntropyBytes sets how much randomness backs

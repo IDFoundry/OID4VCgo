@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/oid4vcgo/certrevocation"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/democert"
-	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/internal/democrl"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/democert"
+	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/democrl"
 )
 
 func newCA(t *testing.T) (*x509.Certificate, *ecdsa.PrivateKey) {

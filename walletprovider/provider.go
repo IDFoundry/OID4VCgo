@@ -17,11 +17,11 @@ import (
 	"strings"
 	"time"
 
-	oid4vci "github.com/idfoundry/oid4vcgo"
-	"github.com/idfoundry/oid4vcgo/attestation"
-	"github.com/idfoundry/oid4vcgo/internal/certchain"
-	"github.com/idfoundry/oid4vcgo/sealing"
-	"github.com/idfoundry/oid4vcgo/statuslist"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/sealing"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // Defaults for Config's durations and sizes, used when they're zero.
@@ -343,7 +343,7 @@ type Config struct {
 	// keys belong to one instance. Set it only where the stores are as
 	// protected as the provider's own signing key. Memory stores lose registrations
 	// and revocations on restart. For persistent stores use a
-	// Sealer (github.com/idfoundry/oid4vcgo/sqlstore's Options.Sealer,
+	// Sealer (go.idfoundry.dev/oid4vcgo/sqlstore's Options.Sealer,
 	// from sealing.AESGCMSealer). RequireSealedStore refuses them all
 	// the same.
 	UnsealedStores bool
