@@ -8,7 +8,7 @@
 #
 # Not here yet (still on GitHub Actions): the iOS and Android jobs (they
 # need macOS, and an emulator with KVM), the wallet release workflows,
-# the interop suites, release-please and Scorecard.
+# the interop suites and Scorecard. Releases run here: see the release job.
 #
 # Differences from the GitHub workflows:
 #
@@ -66,7 +66,7 @@ variables:
   # The packages built with -tags conformance_production.
   PROD_PKGS: ./cmd/conformance-issuer ./cmd/conformance-verifier ./internal/prodwallet ./internal/proddb ./interop/eudi/scripts/pidwallet ./interop/waltid/scripts/wallet
 
-stages: [check, test, report]
+stages: [check, test, report, release]
 
 # Merge request and branch pipelines (and a manual one without SCHEDULE),
 # never a schedule or a SCHEDULE pipeline.
@@ -502,3 +502,21 @@ conformance-oid4vp:
   script:
     - set -o pipefail
     - ./conformance/scripts/run-oid4vp.sh | tee "$WORKDIR/conformance-run.log"
+
+# Releases each version .release-manifest.json names that isn't released
+# yet (.gitlab/scripts/release.go): tags this commit and creates the
+# GitLab release from the version's CHANGELOG.md section. So merging a
+# release merge request (from .gitlab/scripts/release-prep.sh) releases
+# it, once everything else in that main pipeline has passed. Runs on
+# every push to main and does nothing when there's nothing new.
+# Authenticates with CI_JOB_TOKEN only.
+release:
+  stage: release
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+  interruptible: false
+  resource_group: release
+  script:
+    - go run .gitlab/scripts/release.go

@@ -130,7 +130,7 @@ agrees, and holds the keys.
   `golang.org/x/mobile` never enters this module's `go.mod`, and its
   ABI is versioned separately. It translates between JSON/primitives and
   `walletflow`'s Go types and holds no protocol logic. It's excluded
-  from this module's release-please package.
+  from this module's releases (`cliff.toml`, `.gitlab/scripts/release-prep.sh`).
 - **`mobile/ios`** holds the Swift package wrapping the XCFramework, and
   a demo app.
 - **`mobile/android`** holds the Kotlin library wrapping the AAR, and

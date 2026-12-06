@@ -14,7 +14,7 @@ into a verifiable digital credential in **both** `mso_mdoc` and
 
 This is a separate Go module: it's the only code in this repository
 that depends on gmrtd. It builds against this checkout of the library
-(`replace` in `go.mod`), and release-please ignores it.
+(`replace` in `go.mod`), and the release tooling ignores it.
 
 ## How it works
 

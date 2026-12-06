@@ -13,24 +13,24 @@ This file adds agent-specific process notes.
 - Only sync a local `main` after the user has confirmed the PR is actually
   merged (e.g. via `gh pr view <n> --json state,mergedAt`) — don't assume,
   and don't merge a PR yourself unless explicitly told to.
-- This repo uses [release-please](https://github.com/googleapis/release-please):
+- Releases are computed from commit messages (git-cliff, `cliff.toml`):
   every commit message must be a real [Conventional Commits](https://www.conventionalcommits.org/)
   type (`fix:`, `feat:`, `feat!:`/`fix!:` for breaking, or `docs:`/
   `chore:`/`test:`/`refactor:`/`ci:` for anything that shouldn't bump the
   version) — see CONTRIBUTING.md's "Commit messages" section. Don't invent
   non-standard types.
-- Merging a PR here triggers an automatic release-please PR bumping the
-  version and `CHANGELOG.md` — that PR needs its own merge before the new
-  version is actually cut/tagged.
+- Nothing is released until someone prepares a release merge request
+  with `.gitlab/scripts/release-prep.sh` and it's merged (by a human, or
+  on explicit instruction); the `release` job then tags it. See
+  CONTRIBUTING.md's "Releasing" section.
 - Write PR descriptions (and commit messages) as a focused summary of what
   changed and why — never narrate the conversation that produced it.
 - Pinning a FAPIgo release that makes breaking or security changes passes
   them on to OID4VCgo's own users, so it's a `fix(deps)!:` with a
   `BREAKING CHANGE:` migration note — not a `chore`.
-- Don't use a `BEGIN_COMMIT_OVERRIDE` block in a PR merged as a merge
-  commit: release-please then records the PR's entries more than once.
-  Fix a release PR's wording by editing its body and `CHANGELOG.md`
-  on the `release-please--branches--main` branch instead.
+- Fix a release's wording by editing its `CHANGELOG.md` section in the
+  release merge request before merging it: that section becomes the
+  GitLab release's notes.
 
 ## Relationship to FAPIgo
 
@@ -96,7 +96,7 @@ package layout and design rationale as it's built out.
   `ABIVersion` in `mobile/mobile.go`.
 - The Swift and Kotlin libraries are released by hand, by the
   `wallet-swift-release` and `wallet-kotlin-release` workflows, into
-  their own publish-only repositories, independently of release-please.
+  their own publish-only repositories, independently of the library releases.
   Both release from the same commit with the same version. The scripts
   they run (`mobile/ios/package-swift-release.sh`,
   `mobile/android/package-kotlin-release.sh`) write those repositories'
