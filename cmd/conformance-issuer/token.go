@@ -3,7 +3,7 @@ package main
 import (
 	"net/http"
 
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 // tokenHandler serves POST /token — authorization_code and

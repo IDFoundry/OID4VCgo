@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/extension"
 
 	oid4vci "github.com/idfoundry/oid4vcgo"
 )

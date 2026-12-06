@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
 	"github.com/idfoundry/oid4vcgo/issuer"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 func TestRequestNonce(t *testing.T) {

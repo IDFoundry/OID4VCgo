@@ -3,11 +3,11 @@ module github.com/idfoundry/oid4vcgo/sqlstore
 go 1.26.11
 
 require (
-	github.com/idfoundry/fapigo v0.90.0
-	github.com/idfoundry/fapigo/sqlstore v0.14.1
 	github.com/idfoundry/oid4vcgo v0.98.0
 	github.com/jackc/pgx/v5 v5.13.0
-	modernc.org/sqlite v1.63.0
+	go.idfoundry.dev/fapigo v0.91.0
+	go.idfoundry.dev/fapigo/sqlstore v0.15.1
+	modernc.org/sqlite v1.64.0
 )
 
 require (

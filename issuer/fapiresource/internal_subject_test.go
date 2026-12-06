@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/resource"
-	"github.com/idfoundry/fapigo/storage/memstore"
+	"go.idfoundry.dev/fapigo/resource"
+	"go.idfoundry.dev/fapigo/storage/memstore"
 
 	"github.com/idfoundry/oid4vcgo/internal/testcert"
 	"github.com/idfoundry/oid4vcgo/issuer/fapiresource"

@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/keys"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/keys"
 
 	"github.com/idfoundry/oid4vcgo/sqlstore"
 	"github.com/idfoundry/oid4vcgo/walletflow"

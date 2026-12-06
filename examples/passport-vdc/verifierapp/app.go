@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/gmrtd/gmrtd/cms"
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 
 	"github.com/idfoundry/oid4vcgo/dcql"
 	"github.com/idfoundry/oid4vcgo/examples/passport-vdc/credential"

@@ -16,12 +16,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/fapigo/fapihttp"
 	"github.com/idfoundry/oid4vcgo/attestation"
 	"github.com/idfoundry/oid4vcgo/internal/certchain"
 	"github.com/idfoundry/oid4vcgo/internal/jose"
 	"github.com/idfoundry/oid4vcgo/internal/jwk"
 	"github.com/idfoundry/oid4vcgo/internal/strictjson"
+	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
 // DefaultClientTimeout bounds each request a Client makes when its HTTP

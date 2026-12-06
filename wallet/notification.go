@@ -8,7 +8,7 @@ import (
 	"io"
 	"net/http"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 
 	"github.com/idfoundry/oid4vcgo"
 )

@@ -20,11 +20,11 @@ import (
 	"net/http"
 	"time"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/keys"
-	"github.com/idfoundry/fapigo/server"
-	fapisqlstore "github.com/idfoundry/fapigo/sqlstore"
-	"github.com/idfoundry/fapigo/storage"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/server"
+	fapisqlstore "go.idfoundry.dev/fapigo/sqlstore"
+	"go.idfoundry.dev/fapigo/storage"
 
 	"github.com/idfoundry/oid4vcgo/certrevocation"
 	"github.com/idfoundry/oid4vcgo/haip"

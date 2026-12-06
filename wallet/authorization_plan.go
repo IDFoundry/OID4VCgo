@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
 
 	oid4vci "github.com/idfoundry/oid4vcgo"
 )

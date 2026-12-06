@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/fapihttp"
-	"github.com/idfoundry/fapigo/server"
+	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/server"
 
 	oid4vci "github.com/idfoundry/oid4vcgo"
 	"github.com/idfoundry/oid4vcgo/attestation"

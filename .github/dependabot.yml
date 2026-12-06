@@ -23,7 +23,7 @@ updates:
       # Pinned by hand after reading each release: a FAPIgo release with
       # breaking or security changes is a fix(deps)! with a migration
       # note (AGENTS.md), not a chore.
-      - dependency-name: github.com/idfoundry/fapigo
+      - dependency-name: go.idfoundry.dev/fapigo
 
   # Keeps the pinned actions/checkout, actions/setup-go,
   # actions/upload-artifact, golang/govulncheck-action,

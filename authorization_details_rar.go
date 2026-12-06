@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/idfoundry/fapigo/extension"
+	"go.idfoundry.dev/fapigo/extension"
 )
 
 // AuthorizationDetailRARDefinition declares the openid_credential

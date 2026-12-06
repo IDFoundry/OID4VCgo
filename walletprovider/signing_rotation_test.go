@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/idfoundry/fapigo/server"
 	"github.com/idfoundry/oid4vcgo/attestation"
 	"github.com/idfoundry/oid4vcgo/haip"
 	"github.com/idfoundry/oid4vcgo/internal/jose"
@@ -22,6 +21,7 @@ import (
 	"github.com/idfoundry/oid4vcgo/issuer"
 	"github.com/idfoundry/oid4vcgo/statuslist"
 	"github.com/idfoundry/oid4vcgo/walletprovider"
+	"go.idfoundry.dev/fapigo/server"
 )
 
 type issuedPair struct {

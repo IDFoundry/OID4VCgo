@@ -203,7 +203,7 @@ Where to start, by role:
   SQLite through `database/sql`: versioned migrations, atomic consumes
   and updates across processes, records optionally sealed, and a
   `Sweep` for expired ones. For a whole issuer deployment it shares one
-  database with FAPIgo's [`fapigo/sqlstore`](https://pkg.go.dev/github.com/idfoundry/fapigo/sqlstore),
+  database with FAPIgo's [`fapigo/sqlstore`](https://pkg.go.dev/go.idfoundry.dev/fapigo/sqlstore),
   which keeps the Authorization Server's stores.
 - **Your own stores and resolvers** — `issuer/issuertest`,
   `verifier/verifiertest`, `walletflow/storetest`,

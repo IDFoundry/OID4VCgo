@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/fapihttp"
 
 	"github.com/idfoundry/oid4vcgo/certrevocation"
 

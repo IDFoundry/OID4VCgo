@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
-	"github.com/idfoundry/fapigo/client"
 	"github.com/idfoundry/oid4vcgo/wallet"
+	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // fapigo/client's ResourceClient takes a nonce the same way, so

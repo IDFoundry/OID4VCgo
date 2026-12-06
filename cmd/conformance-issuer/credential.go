@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"time"
 
-	fapires "github.com/idfoundry/fapigo/resource"
+	fapires "go.idfoundry.dev/fapigo/resource"
 
 	oid4vci "github.com/idfoundry/oid4vcgo"
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"

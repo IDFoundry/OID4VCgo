@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/idfoundry/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/fapihttp"
 )
 
 // DefaultStatusURL is where Google publishes its attestation status

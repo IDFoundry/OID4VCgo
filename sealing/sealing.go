@@ -79,7 +79,7 @@ type Store interface {
 // 2^32 seals per key, so rotate the key before then. Changing the key
 // makes the records sealed under the previous one unreadable; to rotate
 // it, open with both until those records expire, with a Sealer of your
-// own or github.com/idfoundry/fapigo/sqlstore's RotatingSealer, which
+// own or go.idfoundry.dev/fapigo/sqlstore's RotatingSealer, which
 // seals with the first sealer it's given and opens with any of them.
 // Under a rolling deploy, give every instance RotatingSealer(old, new)
 // before any gets RotatingSealer(new, old), so none is handed a record

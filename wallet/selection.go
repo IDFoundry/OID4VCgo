@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/idfoundry/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/fapihttp"
 
 	"github.com/idfoundry/oid4vcgo/dcql"
 )

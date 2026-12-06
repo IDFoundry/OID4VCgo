@@ -40,11 +40,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/idfoundry/fapigo/client"
 	"github.com/idfoundry/oid4vcgo"
 	"github.com/idfoundry/oid4vcgo/internal/conformancesuite"
 	"github.com/idfoundry/oid4vcgo/internal/conformanceusage"
 	"github.com/idfoundry/oid4vcgo/wallet"
+	"go.idfoundry.dev/fapigo/client"
 )
 
 // testNameCredentialIssuance is VCIWalletTestCredentialIssuance's own

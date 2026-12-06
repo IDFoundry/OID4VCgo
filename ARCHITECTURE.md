@@ -64,7 +64,7 @@ breaking or security change of FAPIgo's is itself a `fix(deps)!:`.
 OID4VCgo cannot import `go-fapi/internal/*` — Go's `internal/` visibility
 rule is scoped to the importing path's own module tree, and this is a
 separate module (`github.com/idfoundry/oid4vcgo` vs.
-`github.com/idfoundry/fapigo`) even though both live under the same GitHub
+`go.idfoundry.dev/fapigo`) even though both live under the same GitHub
 org. Anything this repo needs from FAPIgo's protocol core has to already
 be, or become, one of FAPIgo's *public* packages (e.g. `server`,
 `server/interactioncookie`, `client`, `resource`, `serverresource`,

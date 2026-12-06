@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strings"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // RefreshTokenRequest is the input to RequestRefreshToken.

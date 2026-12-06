@@ -7,6 +7,20 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## FAPIgo's new module path
+
+OID4VCgo now requires FAPIgo v0.91.0 and FAPIgo SQL v0.15.1, the first
+releases at FAPIgo's new module path, `go.idfoundry.dev/fapigo` (it was
+`github.com/idfoundry/fapigo`).
+
+OID4VCgo's API takes and returns FAPIgo types, and the old and new paths
+are different modules to Go, so their types don't mix: code that passes
+FAPIgo values to OID4VCgo must import FAPIgo from the new path too.
+Rewrite your imports and `go.mod` requirements as
+[FAPIgo's UPGRADING.md](https://gitlab.com/idfoundry/fapigo/-/blob/main/UPGRADING.md#v0910)
+shows, and require at least v0.91.0 (and `go.idfoundry.dev/fapigo/sqlstore`
+v0.15.1 if you use it).
+
 ## Production credential endpoints and FAPIgo signers
 
 OID4VCgo now requires FAPIgo v0.90.0.

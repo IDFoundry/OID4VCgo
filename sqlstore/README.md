@@ -126,7 +126,7 @@ in-memory one among them: in tests, use a file under `t.TempDir()`.
 
 A Credential Issuer also runs a `fapigo/server` Authorization Server and
 checks access tokens with `fapigo/serverresource`, whose stores are
-FAPIgo's: [`github.com/idfoundry/fapigo/sqlstore`](https://pkg.go.dev/github.com/idfoundry/fapigo/sqlstore)
+FAPIgo's: [`go.idfoundry.dev/fapigo/sqlstore`](https://pkg.go.dev/go.idfoundry.dev/fapigo/sqlstore)
 implements them. Both modules share one database, one `*sql.DB` and one
 sealer:
 

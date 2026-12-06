@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	fapi "github.com/idfoundry/fapigo"
+	fapi "go.idfoundry.dev/fapigo"
 )
 
 // A refresh token refused after another refresh stored a newer one

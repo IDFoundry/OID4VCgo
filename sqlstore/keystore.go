@@ -10,7 +10,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/idfoundry/fapigo/keys"
+	"go.idfoundry.dev/fapigo/keys"
 
 	"github.com/idfoundry/oid4vcgo/walletflow"
 )

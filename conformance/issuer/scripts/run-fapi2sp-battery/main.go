@@ -559,7 +559,7 @@ func insecureSuiteHTTPClient() *http.Client {
 // container so it picks up both the freshly-written (volume-mounted)
 // config.json and, critically, this repo's own current source —
 // --build is required, not optional: the binary itself (including
-// whatever github.com/idfoundry/fapigo version go.mod currently pins)
+// whatever go.idfoundry.dev/fapigo version go.mod currently pins)
 // is baked into the image, not bind-mounted, so a plain
 // --force-recreate silently keeps running a stale build against
 // whatever source existed the last time this image was built —

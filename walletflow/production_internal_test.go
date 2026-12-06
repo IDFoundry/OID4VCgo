@@ -11,8 +11,8 @@ import (
 
 	"github.com/idfoundry/oid4vcgo/internal/testcert"
 
-	"github.com/idfoundry/fapigo/client"
-	"github.com/idfoundry/fapigo/keys"
+	"go.idfoundry.dev/fapigo/client"
+	"go.idfoundry.dev/fapigo/keys"
 
 	oid4vci "github.com/idfoundry/oid4vcgo"
 	"github.com/idfoundry/oid4vcgo/credential/mdoc"
