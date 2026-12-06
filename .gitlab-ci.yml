@@ -54,7 +54,9 @@ default:
 variables:
   # Remove anything an earlier job left in a reused checkout (coverage
   # files, a generated go.work).
-  GIT_CLEAN_FLAGS: -ffdx
+  # interop-work/ is excluded: an earlier run left files there that only
+  # a container can delete, which .interop's before_script does.
+  GIT_CLEAN_FLAGS: -ffdx -e interop-work
   # The runner's /cache volume outlives each job's container; Go's caches
   # are safe to share between concurrent jobs.
   GOMODCACHE: /cache/go/mod
@@ -596,12 +598,31 @@ polaris-mdoc-vectors:
   rules:
     - if: $SCHEDULE == "interop" || $SCHEDULE == "interop-latest"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  # Each suite's work directory is outside the checkout: the counterparts'
+  # containers write files there (private keys among them) as their own
+  # users, which neither the artifact upload nor the next job's clean-up
+  # could read or delete. It is cleared from a container of the pinned
+  # PostgreSQL image, and after the run only the logs and JSON results
+  # are copied into interop-work/ for the artifacts, as GitHub kept them.
   before_script:
     - unset GOMODCACHE GOCACHE GOWORK
     - go version
-    - export WORK="$CI_PROJECT_DIR/interop-work/$CI_JOB_NAME"
+    - export WORK="/tmp/oid4vcgo-ci/interop/$CI_JOB_NAME"
+    - |
+      if [ -e interop-work ]; then
+        docker run --rm -v "$CI_PROJECT_DIR:/parent" --entrypoint rm "$POSTGRES_IMAGE" -rf /parent/interop-work
+      fi
+      if [ -e "$WORK" ]; then
+        docker run --rm -v "$(dirname "$WORK"):/parent" --entrypoint rm "$POSTGRES_IMAGE" -rf "/parent/$CI_JOB_NAME"
+      fi
     - mkdir -p "$WORK"
     - set -o pipefail
+  after_script:
+    - |
+      work="/tmp/oid4vcgo-ci/interop/$CI_JOB_NAME" out="interop-work/$CI_JOB_NAME"
+      mkdir -p "$out"
+      (cd "$work" 2>/dev/null && find . -maxdepth 2 -type f \( -name '*.log' -o -name '*.json' -o -name '*.html' \) -readable -print0 |
+        xargs -0 -r cp --parents -t "$CI_PROJECT_DIR/$out") || true
   artifacts:
     when: always
     expire_in: 14 days
@@ -649,6 +670,7 @@ interop-waltid:
       bash interop/waltid/run.sh 2>&1 | tee "$WORK/waltid-interop.log"
   after_script:
     - docker rm -fv "oid4vcgo-interop-pg-$CI_JOB_ID" >/dev/null 2>&1 || true
+    - !reference [.interop, after_script]
 
 interop-waltid-production:
   extends: .interop
