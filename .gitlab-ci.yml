@@ -422,43 +422,51 @@ conformance-newer-suite:
         exit 1
       fi
 
-# The suites run on FAPIgo's second runner in the same VM (tag
-# idfoundry-linux-host): a shell executor running jobs on the VM itself,
-# like GitHub's ubuntu-latest, since the harnesses' Docker Compose files
-# join the suite's network and build from the checkout. It takes one job
-# at a time, and resource_group keeps these to one at a time across
-# pipelines too, as the suite listens on fixed ports. The image: default
-# doesn't apply to a shell executor, nor does the Docker runner's /cache
-# volume, so Go's caches go back to their defaults. The suite checkout's
-# directory name makes Docker Compose's network conformance-suite_default,
-# the harnesses' default SUITE_NETWORK.
+# The conformance and interop suites run on the privileged dind runner
+# (tag idfoundry-linux-dind), whose image (idfoundry/ci-images) adds
+# Docker, Node and build tools to the pinned Go image. Each job starts
+# its own Docker daemon in its container (ci-dockerd-start), so the
+# suites' containers, networks and fixed ports are the job's own, and
+# jobs from different pipelines and projects run side by side. Paths,
+# 127.0.0.1 and host-gateway behave as on a plain Linux host, and the
+# runner's /cache volume keeps Go's caches.
+#
+# after_script runs in a new container, without the job's Docker daemon
+# (which goes, with everything it ran, when the job ends): what needs
+# Docker at the end of a job runs from an EXIT trap set in before_script.
+.dind:
+  tags: [idfoundry-linux-dind]
+  image: registry.gitlab.com/idfoundry/ci-images/dind@sha256:8b19a84bbf9a1514d10b5673cb053aad8957896fa88c85bb2d6bc0e2b352bad9
+
+# The suite checkout's directory name makes Docker Compose's network
+# conformance-suite_default, the harnesses' default SUITE_NETWORK.
 .conformance:
+  extends: .dind
   stage: test
-  tags: [idfoundry-linux-host]
-  resource_group: vm-host-ports
   rules:
     - if: $SCHEDULE == "conformance"
   variables:
-    # Our own path on the shared VM (FAPIgo's jobs use /tmp/conformance-
-    # suite), still named conformance-suite for the network name.
-    SUITE_DIR: /tmp/oid4vcgo-ci/conformance-suite
+    SUITE_DIR: /tmp/conformance-suite
     WORKDIR: $CI_PROJECT_DIR/conformance-results
   before_script:
-    - unset GOMODCACHE GOCACHE GOWORK
+    - ci-dockerd-start
+    - unset GOWORK
     - go version
+    # The harnesses' container logs, however the script ends.
+    - |
+      harness_logs() {
+        mkdir -p "$CI_PROJECT_DIR/conformance-results"
+        for role in $HARNESSES; do
+          docker compose -f "$CI_PROJECT_DIR/conformance/$role/docker-compose.yml" logs --no-color --timestamps > "$CI_PROJECT_DIR/conformance-results/conformance-$role-container.log" 2>&1 || true
+        done
+      }
+      trap harness_logs EXIT
     - docker version --format 'docker client {{.Client.Version}}, server {{.Server.Version}}'
     # The pinned release, checked to still be at its pinned commit.
     - |
       . conformance/scripts/suite-release.env
       : "${SUITE_TAG:?not set in suite-release.env}" "${SUITE_COMMIT:?not set in suite-release.env}"
-      # The suite's MongoDB writes its data directory as the container's
-      # user, which this runner can't delete: clear the previous checkout
-      # from a container of the pinned MongoDB image.
-      if [ -e "$SUITE_DIR" ]; then
-        mongo=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*(mongo[^[:space:]]*).*/\1/p' conformance/scripts/suite-pinned.override.yml | head -1)
-        docker run --rm -v "$(dirname "$SUITE_DIR"):/parent" --entrypoint rm "$mongo" -rf "/parent/$(basename "$SUITE_DIR")"
-      fi
-      mkdir -p "$(dirname "$SUITE_DIR")"
+      rm -rf "$SUITE_DIR"
       git clone -q --depth 1 --branch "$SUITE_TAG" https://gitlab.com/openid/conformance-suite.git "$SUITE_DIR"
       got=$(git -C "$SUITE_DIR" rev-parse HEAD)
       if [ "$got" != "$SUITE_COMMIT" ]; then
@@ -478,15 +486,6 @@ conformance-newer-suite:
           echo "$(docker inspect --format '{{.Name}}' "$c" | tr -d /): $image $digest"
         done
       } | tee "$WORKDIR/suite-version.txt"
-  after_script:
-    # The harnesses' container logs, then the teardown, whatever happened.
-    - |
-      mkdir -p conformance-results
-      for role in $HARNESSES; do
-        docker compose -f "conformance/$role/docker-compose.yml" logs --no-color --timestamps > "conformance-results/conformance-$role-container.log" 2>&1 || true
-        docker compose -f "conformance/$role/docker-compose.yml" down || true
-      done
-      (cd "$SUITE_DIR" && docker compose -f docker-compose-prebuilt.yml -f "$CI_PROJECT_DIR/conformance/scripts/suite-pinned.override.yml" down -v) || true
   artifacts:
     when: always
     expire_in: 14 days
@@ -576,43 +575,36 @@ polaris-mdoc-vectors:
 # SCHEDULE=interop can pick other versions with WALTID_TAG, EUDIPLO_TAG,
 # PROTOCOLSOUP_REF_INPUT or POLARIS_REF, as GitHub's dispatch inputs did.
 #
-# Like the conformance jobs they run on the shell runner, one at a time
-# (resource_group), since their counterparts listen on fixed ports. Each
+# Like the conformance jobs they run on the dind runner (.dind). Each
 # keeps its work files under interop-work/ as artifacts.
 .interop:
+  extends: .dind
   stage: test
-  tags: [idfoundry-linux-host]
-  resource_group: vm-host-ports
   allow_failure: true
   timeout: 40m
   rules:
     - if: $SCHEDULE == "interop" || $SCHEDULE == "interop-latest"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-  # Each suite's work directory is outside the checkout: the counterparts'
-  # containers write files there (private keys among them) as their own
-  # users, which neither the artifact upload nor the next job's clean-up
-  # could read or delete. It is cleared from a container of the pinned
-  # PostgreSQL image, and after the run only the logs and JSON results
-  # are copied into interop-work/ for the artifacts, as GitHub kept them.
+  # Each suite's work directory is outside the checkout (the counterparts'
+  # containers write files there, private keys among them); when the
+  # script ends, however it ends, only the logs and JSON results are
+  # copied into interop-work/ for the artifacts, as GitHub kept them.
   before_script:
-    - unset GOMODCACHE GOCACHE GOWORK
+    - ci-dockerd-start
+    - unset GOWORK
     - go version
     - export WORK="/tmp/oid4vcgo-ci/interop/$CI_JOB_NAME"
-    - |
-      if [ -e interop-work ]; then
-        docker run --rm -v "$CI_PROJECT_DIR:/parent" --entrypoint rm "$POSTGRES_IMAGE" -rf /parent/interop-work
-      fi
-      if [ -e "$WORK" ]; then
-        docker run --rm -v "$(dirname "$WORK"):/parent" --entrypoint rm "$POSTGRES_IMAGE" -rf "/parent/$CI_JOB_NAME"
-      fi
+    - rm -rf interop-work "$WORK"
     - mkdir -p "$WORK"
-    - set -o pipefail
-  after_script:
     - |
-      work="/tmp/oid4vcgo-ci/interop/$CI_JOB_NAME" out="interop-work/$CI_JOB_NAME"
-      mkdir -p "$out"
-      (cd "$work" 2>/dev/null && find . -maxdepth 2 -type f \( -name '*.log' -o -name '*.json' -o -name '*.html' \) -readable -print0 |
-        xargs -0 -r cp --parents -t "$CI_PROJECT_DIR/$out") || true
+      keep_work() {
+        out="$CI_PROJECT_DIR/interop-work/$CI_JOB_NAME"
+        mkdir -p "$out"
+        (cd "$WORK" 2>/dev/null && find . -maxdepth 2 -type f \( -name '*.log' -o -name '*.json' -o -name '*.html' \) -print0 |
+          xargs -0 -r cp --parents -t "$out") || true
+      }
+      trap keep_work EXIT
+    - set -o pipefail
   artifacts:
     when: always
     expire_in: 14 days
@@ -646,8 +638,8 @@ interop-polaris:
 # walt.id (interop/waltid/run.sh), development assurance with its stores
 # on a throwaway PostgreSQL, and production assurance.
 # interop/waltid/run.sh builds a Java truststore with keytool, which the
-# VM doesn't have: run it from a pinned Java runtime image, in the
-# current directory and as the runner's user.
+# job's image doesn't have: run it from a pinned Java runtime image, in
+# the current directory.
 .keytool:
   variables:
     KEYTOOL_IMAGE: eclipse-temurin:21-jre@sha256:6685f53f44eb3e4878625c6995e05384066e9d400df2eb18fcc7888740492ec7
@@ -675,9 +667,6 @@ interop-waltid:
       docker exec "$pg" pg_isready -U postgres
       export POSTGRES_URL="postgres://postgres@127.0.0.1:$(docker port "$pg" 5432/tcp | head -1 | sed 's/.*://')/postgres?sslmode=disable"
       bash interop/waltid/run.sh 2>&1 | tee "$WORK/waltid-interop.log"
-  after_script:
-    - docker rm -fv "oid4vcgo-interop-pg-$CI_JOB_ID" >/dev/null 2>&1 || true
-    - !reference [.interop, after_script]
 
 interop-waltid-production:
   extends: [.interop, .keytool]
@@ -703,7 +692,7 @@ interop-eudiplo:
 
 # ProtocolSoup (interop/protocolsoup/run.sh), built from source at the
 # pinned commit (master weekly). The images it builds are kept per
-# commit in the runner user's cache, as GitHub's actions/cache kept them.
+# commit in the runner's /cache volume, as GitHub's actions/cache kept them.
 interop-protocolsoup:
   extends: .interop
   script:
@@ -714,6 +703,6 @@ interop-protocolsoup:
       if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then sha="$ref"
       else sha="$(git ls-remote https://github.com/ParleSec/ProtocolSoup.git "$ref" "refs/tags/$ref^{}" | tail -1 | cut -f1)"; fi
       [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "can't resolve $ref"; exit 1; }
-      export PROTOCOLSOUP_REF="$sha" PROTOCOLSOUP_IMAGE_CACHE="$HOME/.cache/oid4vcgo-ci/protocolsoup-images-$sha"
+      export PROTOCOLSOUP_REF="$sha" PROTOCOLSOUP_IMAGE_CACHE="/cache/oid4vcgo-ci/protocolsoup-images-$sha"
       mkdir -p "$PROTOCOLSOUP_IMAGE_CACHE"
       bash interop/protocolsoup/run.sh 2>&1 | tee "$WORK/protocolsoup-interop.log"
