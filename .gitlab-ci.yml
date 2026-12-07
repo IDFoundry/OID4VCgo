@@ -7,9 +7,8 @@
 # 127.0.0.1.
 #
 # Not here yet (still on GitHub Actions): the iOS and Android jobs (they
-# need macOS, and an emulator with KVM), the wallet release workflows,
-# the EUDI, Multipaz and Credo interop suites and Scorecard. Releases run
-# here: see the release job.
+# need macOS, and an emulator with KVM), the wallet release workflows
+# and Scorecard. Releases run here: see the release job.
 #
 # Differences from the GitHub workflows:
 #
@@ -592,10 +591,13 @@ polaris-mdoc-vectors:
 # their pinned versions (SCHEDULE=interop), and weekly against each
 # counterpart's latest (SCHEDULE=interop-latest). A manual pipeline with
 # SCHEDULE=interop can pick other versions with WALTID_TAG, EUDIPLO_TAG,
-# PROTOCOLSOUP_REF_INPUT or POLARIS_REF, as GitHub's dispatch inputs did.
+# PROTOCOLSOUP_REF_INPUT, POLARIS_REF, VERIFIER_IMAGE, PID_ISSUER_IMAGE,
+# MULTIPAZ_VERSION or CREDO_VERSION, as GitHub's dispatch inputs did.
 #
 # Like the conformance jobs they run on the dind runner (.dind). Each
-# keeps its work files under interop-work/ as artifacts.
+# keeps its work files under interop-work/ as artifacts: those matching
+# INTEROP_KEEP (find -name patterns), its logs and results, never the
+# run's throwaway keys.
 .interop:
   extends: .dind
   stage: test
@@ -608,6 +610,8 @@ polaris-mdoc-vectors:
   # containers write files there, private keys among them); when the
   # script ends, however it ends, only the logs and JSON results are
   # copied into interop-work/ for the artifacts, as GitHub kept them.
+  variables:
+    INTEROP_KEEP: "*.log *.json *.html"
   before_script:
     - ci-dockerd-start
     - unset GOWORK
@@ -619,7 +623,8 @@ polaris-mdoc-vectors:
       keep_work() {
         out="$CI_PROJECT_DIR/interop-work/$CI_JOB_NAME"
         mkdir -p "$out"
-        (cd "$WORK" 2>/dev/null && find . -maxdepth 2 -type f \( -name '*.log' -o -name '*.json' -o -name '*.html' \) -print0 |
+        set -f; keep=(); for p in $INTEROP_KEEP; do keep+=(-o -name "$p"); done; set +f
+        (cd "$WORK" 2>/dev/null && find . -maxdepth 2 -type f \( "${keep[@]:1}" \) -print0 |
           xargs -0 -r cp --parents -t "$out") || true
       }
       trap keep_work EXIT
@@ -672,6 +677,17 @@ interop-polaris:
       chmod +x "$WORK/bin/keytool"
       export PATH="$WORK/bin:$PATH"
 
+# A throwaway PostgreSQL in the job's Docker, on a free loopback port,
+# and POSTGRES_URL pointing at it for the rest of the script.
+.interop-postgres:
+  script:
+    - |
+      pg="oid4vcgo-interop-pg-$CI_JOB_ID"
+      docker run -d --name "$pg" -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE" >/dev/null
+      for _ in $(seq 60); do docker exec "$pg" pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+      docker exec "$pg" pg_isready -U postgres
+      export POSTGRES_URL="postgres://postgres@127.0.0.1:$(docker port "$pg" 5432/tcp | head -1 | sed 's/.*://')/postgres?sslmode=disable"
+
 interop-waltid:
   extends: [.interop, .keytool]
   timeout: 30m
@@ -680,11 +696,8 @@ interop-waltid:
     - |
       [ "$SCHEDULE" = "interop-latest" ] && export WALTID_TAG=latest
       [ -n "${WALTID_TAG:-}" ] || unset WALTID_TAG
-      pg="oid4vcgo-interop-pg-$CI_JOB_ID"
-      docker run -d --name "$pg" -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE" >/dev/null
-      for _ in $(seq 60); do docker exec "$pg" pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
-      docker exec "$pg" pg_isready -U postgres
-      export POSTGRES_URL="postgres://postgres@127.0.0.1:$(docker port "$pg" 5432/tcp | head -1 | sed 's/.*://')/postgres?sslmode=disable"
+    - !reference [.interop-postgres, script]
+    - |
       bash interop/waltid/run.sh 2>&1 | tee "$WORK/waltid-interop.log"
 
 interop-waltid-production:
@@ -725,3 +738,153 @@ interop-protocolsoup:
       export PROTOCOLSOUP_REF="$sha" PROTOCOLSOUP_IMAGE_CACHE="/cache/oid4vcgo-ci/protocolsoup-images-$sha"
       mkdir -p "$PROTOCOLSOUP_IMAGE_CACHE"
       bash interop/protocolsoup/run.sh 2>&1 | tee "$WORK/protocolsoup-interop.log"
+
+# A JDK for the interop jobs that build a JVM driver with Gradle (or need
+# keytool): Eclipse Temurin, pinned by version and SHA-256 and kept in
+# the runner's /cache volume, checked when downloaded. Each committed
+# gradle-wrapper.jar must be the one Gradle publishes for its version
+# before anything runs it, as GitHub's wrapper-validation checked.
+# GRADLE_USER_HOME is shared between runs of the pinned versions (their
+# dependencies are checked against the drivers' verification metadata);
+# a run of another version sets its own first.
+.jdk:
+  variables:
+    JDK_VERSION: 21.0.13.1+2
+  script:
+    - |
+      case "$(uname -m)" in
+        aarch64) a=aarch64 sum=8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1 ;;
+        x86_64)  a=x64     sum=bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e ;;
+        *) echo "no JDK pinned for $(uname -m)"; exit 1 ;;
+      esac
+      jdk="/cache/oid4vcgo-ci/jdk/temurin-$JDK_VERSION-$a"
+      if [ ! -x "$jdk/bin/java" ]; then
+        mkdir -p /cache/oid4vcgo-ci/jdk
+        tmp="$(mktemp -d /cache/oid4vcgo-ci/jdk/.download.XXXXXX)"
+        curl -fsSLo "$tmp/jdk.tar.gz" "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-${JDK_VERSION/+/%2B}/OpenJDK21U-jdk_${a}_linux_hotspot_${JDK_VERSION/+/_}.tar.gz"
+        echo "$sum  $tmp/jdk.tar.gz" | sha256sum -c -
+        mkdir "$tmp/jdk"
+        tar -xzf "$tmp/jdk.tar.gz" -C "$tmp/jdk" --strip-components=1
+        # Another job may have put it there meanwhile.
+        mv -T "$tmp/jdk" "$jdk" 2>/dev/null || true
+        rm -rf "$tmp"
+      fi
+      export JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH"
+      java -version 2>&1 | head -1
+      export GRADLE_USER_HOME="${GRADLE_USER_HOME:-/cache/oid4vcgo-ci/gradle}"
+      for props in interop/*/*/gradle/wrapper/gradle-wrapper.properties; do
+        dir="$(dirname "$props")"
+        version="$(sed -n 's|^distributionUrl=.*/gradle-\(.*\)-bin\.zip$|\1|p' "$props")"
+        want="$(curl -fsSL "https://services.gradle.org/distributions/gradle-$version-wrapper.jar.sha256")"
+        echo "$want  $dir/gradle-wrapper.jar" | sha256sum -c -
+      done
+
+# The EUDI reference implementations (interop/eudi/README.md).
+#
+# The Verifier Endpoint (interop/eudi/run-verifier.sh), from its
+# published image, presented to by OID4VCgo's wallet; the weekly run
+# tests EUDI's latest image. Its -production job runs the wallet at
+# production assurance, in a container on interop/prodnet.sh's network.
+.interop-eudi-verifier:
+  extends: .interop
+  variables:
+    INTEROP_KEEP: "*.log *.txt result-*.json"
+  script:
+    - |
+      [ "$SCHEDULE" = "interop-latest" ] && export VERIFIER_IMAGE=ghcr.io/eu-digital-identity-wallet/eudi-srv-verifier-endpoint:latest
+      [ -n "${VERIFIER_IMAGE:-}" ] || unset VERIFIER_IMAGE
+      bash interop/eudi/run-verifier.sh 2>&1 | tee "$WORK/eudi-interop.log"
+
+interop-eudi-verifier:
+  extends: .interop-eudi-verifier
+
+interop-eudi-verifier-production:
+  extends: .interop-eudi-verifier
+  variables:
+    WALLET_ASSURANCE: production
+
+# The EUDI wallet libraries, from JVM drivers whose every dependency is
+# pinned: eudi-lib-jvm-openid4vp-kt presenting to OID4VCgo's
+# conformance-verifier (run-wallet.sh), and eudi-lib-jvm-openid4vci-kt
+# obtaining credentials from its conformance-issuer (run-issuer.sh, the
+# last profile two issuer instances sharing a PostgreSQL). Neither runs
+# against a newer EUDI image, so neither runs weekly or when a pipeline
+# names one.
+.interop-eudi-library:
+  extends: [.interop, .jdk]
+  rules:
+    - if: $SCHEDULE == "interop-latest" || $VERIFIER_IMAGE || $PID_ISSUER_IMAGE
+      when: never
+    - !reference [.interop, rules]
+
+interop-eudi-wallet:
+  extends: .interop-eudi-library
+  variables:
+    INTEROP_KEEP: "*.log result-*.json wallet-metadata.json"
+  script:
+    - !reference [.jdk, script]
+    - bash interop/eudi/run-wallet.sh 2>&1 | tee "$WORK/eudi-wallet-interop.log"
+
+interop-eudi-issuer:
+  extends: .interop-eudi-library
+  variables:
+    INTEROP_KEEP: "*.log"
+  script:
+    - !reference [.jdk, script]
+    - !reference [.interop-postgres, script]
+    - bash interop/eudi/run-issuer.sh 2>&1 | tee "$WORK/eudi-issuer-interop.log"
+
+# The PID Issuer (run-pid-issuer.sh), as its own docker-compose stack,
+# issuing to OID4VCgo's wallet (keytool builds its keystore); the weekly
+# run tests its latest image. The stack's downloads are kept in /cache
+# under their pinned SHA-256s, checked again on use. Its -production job
+# runs the wallet at production assurance.
+.interop-eudi-pid-issuer:
+  extends: [.interop, .jdk]
+  variables:
+    INTEROP_KEEP: "*.log result-*.json"
+  script:
+    - !reference [.jdk, script]
+    - |
+      [ "$SCHEDULE" = "interop-latest" ] && export PID_ISSUER_IMAGE=ghcr.io/eu-digital-identity-wallet/eudi-srv-pid-issuer:latest
+      [ -n "${PID_ISSUER_IMAGE:-}" ] || unset PID_ISSUER_IMAGE
+      export DOWNLOAD_CACHE=/cache/oid4vcgo-ci/eudi-downloads
+      bash interop/eudi/run-pid-issuer.sh 2>&1 | tee "$WORK/eudi-pid-interop.log"
+
+interop-eudi-pid-issuer:
+  extends: .interop-eudi-pid-issuer
+
+interop-eudi-pid-issuer-production:
+  extends: .interop-eudi-pid-issuer
+  variables:
+    WALLET_ASSURANCE: production
+
+# Multipaz (interop/multipaz/run.sh), from its published library, pinned
+# by version, lock and checksum; the weekly run tests its newest release
+# on Maven Central, without them, and with its own Gradle home.
+interop-multipaz:
+  extends: [.interop, .jdk]
+  variables:
+    INTEROP_KEEP: "*.log"
+  script:
+    - |
+      [ "$SCHEDULE" = "interop-latest" ] && export MULTIPAZ_VERSION=latest
+      [ -n "${MULTIPAZ_VERSION:-}" ] || unset MULTIPAZ_VERSION
+      [ -z "${MULTIPAZ_VERSION:-}" ] || export GRADLE_USER_HOME="$WORK/gradle"
+    - !reference [.jdk, script]
+    - bash interop/multipaz/run.sh 2>&1 | tee "$WORK/multipaz-interop.log"
+
+# Credo (interop/credo/run.sh), from its npm packages, pinned by version
+# and lock; the weekly run tests its newest release on npm, without the
+# lock, and with its own npm cache.
+interop-credo:
+  extends: .interop
+  variables:
+    INTEROP_KEEP: "*.log"
+  script:
+    - |
+      [ "$SCHEDULE" = "interop-latest" ] && export CREDO_VERSION=latest
+      [ -n "${CREDO_VERSION:-}" ] || unset CREDO_VERSION
+      if [ -n "${CREDO_VERSION:-}" ]; then export npm_config_cache="$WORK/npm"
+      else export npm_config_cache=/cache/oid4vcgo-ci/npm; fi
+      bash interop/credo/run.sh 2>&1 | tee "$WORK/credo-interop.log"
