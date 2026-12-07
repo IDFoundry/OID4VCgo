@@ -307,13 +307,14 @@
 // new) on every instance, so all of them open the new key, then
 // RotatingSealer(new, old), which seals with it. Making the new key
 // current in one deploy leaves the instances not yet redeployed unable
-// to open what the redeployed ones seal. There is no pass here that
-// re-seals records under the new key. Run Migrate once all writers use the
-// new primary key to refresh the tenant marker, and keep the previous key for as
-// long as records it sealed exist. Issuer records expire and are swept, but a wallet's
-// credentials, refresh grants and keys never expire: while a wallet
-// keeps any sealed under the previous key, dropping that key makes
-// them unreadable, the keys and credentials lost.
+// to open what the redeployed ones seal. Once all writers use the new key,
+// run Migrate through the new-primary ring to refresh the tenant marker.
+// On a separate DB whose Sealer opens with only the new key, use
+// [DB.RekeyRecords] to rotate retained records in resumable pages and
+// verify a complete inventory. Include verifier and FAPIgo data and the
+// recovery lifetime of old backups before retiring a shared key.
+// [DB.ReserveSealBudget] and [DB.ReservedSeals] allocate and report a
+// physical key's lifetime budget across writers using one durable ledger.
 //
 // # Sweeping
 //

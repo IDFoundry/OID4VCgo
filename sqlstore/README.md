@@ -201,14 +201,84 @@ binding its records to additional data of its own. Sweep each. See
   query, and (`TransactionCodec` version 2) its status, expiry, nonce,
   state and kid, which stay readable. Its response_code hash and last
   error are unprotected, and a whole older copy of the record still
-  opens, so the database must be trusted for those. To change the key, use fapigo/sqlstore's `RotatingSealer`
-  in two deploys, `RotatingSealer(old, new)` everywhere and then
-  `RotatingSealer(new, old)`, so every instance opens the new key
-  before any seals with it, and keep the previous key while records it
-  sealed exist: a wallet's credentials and keys never expire.
+  opens, so the database must be trusted for those. The key rotation procedure below also covers stored wallet keys, refresh grants and dormant Wallet Provider instances.
 - **Sharing**: Credential Issuers may share the issuer tables (every
   record but a Credential Offer, found by its reference alone, keeps
   its Owner). A wallet's tables belong to one user.
+
+## Rotating sealing keys
+
+1. Give the new physical key its own version in your KMS. Deploy FAPIgo's
+   `RotatingSealer(old, new)` on every reader before switching writers to
+   `RotatingSealer(new, old)`. Let the last transaction using the old primary
+   finish. The ciphertext format stays compatible with older replicas.
+2. For each tenant using a `SealContext`, run `Migrate` through the new-primary
+   ring on a verified tenant connection. This refreshes the tenant marker.
+   Open a separate maintenance `DB` with the **new key alone**, the same
+   tenant context and schema. An old key in that handle would make old rows
+   count as current. A contextless deployment uses its dedicated tenant key.
+   Finish any tenant-binding migration independently.
+3. Inventory with `RekeyRecords(ctx, nil, cursor, 100)`. Start each pass at
+   a nil cursor, sum `Current` and `Remaining`, and follow `Next` until nil.
+   Supply the previous key to rewrite rows. Each page checks the stored bytes
+   before replacing them. A failed page rolls back and can be retried from
+   its incoming cursor. Save the counts, cursor and completion flag together. Keep checkpoints private because they contain row IDs.
+
+   ```go
+   // maintenance uses the new key alone. Load the last committed cursor on restart.
+   for {
+       page, err := maintenance.RekeyRecords(ctx, old, cursor, 100)
+       if err != nil {
+           return err
+       }
+       if err := saveProgress(page); err != nil {
+           return err
+       }
+       if page.Next == nil {
+           break
+       }
+       cursor = page.Next
+   }
+   ```
+
+4. Start a fresh inventory at nil after the old writers have drained.
+   A multi-page pass can race new inserts or updates behind its cursor.
+   Repeat the rewrite and inventory until a complete inventory reports zero
+   remaining. Investigate any unreadable row against the tenant inventory.
+   Test a new backup by restoring it separately, using only the active key.
+   Keep access to the old key for older backups until they expire or are
+   replaced. Verifier transaction fields and FAPIgo's own tables have separate
+   codecs and lifetimes. Account for them before retiring a shared key.
+
+### Counting sealing operations
+
+A live row count cannot measure AES-GCM nonce usage. To meter a fresh
+physical key, reserve a block before installing it on a writer:
+
+```go
+writer, err := ledger.ReserveSealBudget(ctx, keyVersion, key, 10_000)
+```
+
+Pass the returned sealer wherever that key is used. Reserve each key separately
+before assembling a rotation ring. All replicas, tenants, verifier codecs
+and other modules sharing the key must draw from the **same durable ledger
+and key version**. Run `Migrate` on the ledger first. Each allocation
+commits independently of application transactions. Opening spends nothing.
+A failed seal, a rolled-back application transaction and a lost allocation
+all remain charged. An exhausted allocation returns `ErrSealBudgetExhausted`.
+Reserve a fresh block for the writer while the ledger has capacity.
+
+Monitor `ledger.ReservedSeals(ctx, keyVersion)` as a conservative lifetime
+total. Alert early, for example at half of `sqlstore.MaxSealsPerKey` (2³²).
+This leaves room to move traffic and reseal retained rows. Start with a
+fresh key if past usage is unknown. Protect the ledger from rollback,
+including during backup recovery or failover. If its high-water mark is
+uncertain, switch to a fresh key before issuing further allocations.
+
+If a sealing key was exposed, re-encrypting the database cannot undo access
+to old copies. Revoke affected refresh grants, replace affected holder keys
+and reissue their credentials as appropriate. Include encrypted backups and
+other users of the same key in the incident inventory.
 
 ## Signed requests for SQL-backed clients
 
