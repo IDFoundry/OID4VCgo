@@ -9,7 +9,6 @@ import (
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/internal/jwe"
-	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 )
 
 // CredentialConfiguration describes one Credential this issuer
@@ -206,12 +205,8 @@ func (iss *Issuer) Metadata() oid4vci.Metadata {
 	if rs := iss.cfg.RequestEncryption; rs != nil {
 		jwks := make([]oid4vci.JWK, len(rs.Keys))
 		for i, k := range rs.Keys {
-			// New already validated every key is P-256, so this can't
-			// fail.
-			wireJWK, _ := jwk.Marshal(&k.PrivateKey.PublicKey)
-			// "use" is OPTIONAL (§10 lets a Wallet choose a key by it),
-			// but some Wallets refuse a key without it.
-			jwks[i] = oid4vci.JWK{JWK: wireJWK, Kid: k.KeyID, Alg: jwe.ECDHES, Use: "enc"}
+			// New validated each recipient's identifier and P-256 key.
+			jwks[i], _ = oid4vci.NewEncryptionJWK(&k.PrivateKey.PublicKey, k.KeyID, jwe.ECDHES)
 		}
 		md.CredentialRequestEncryption = &oid4vci.RequestEncryptionMetadata{
 			JWKS: oid4vci.JWKSet{Keys: jwks}, EncValuesSupported: slices.Clone(rs.EncValuesSupported),

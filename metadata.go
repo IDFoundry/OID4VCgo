@@ -1,6 +1,9 @@
 package oid4vci
 
 import (
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -364,16 +367,9 @@ type CredentialConfigurationMetadata struct {
 // published key with no "alg" member outright ("expected at least one
 // key with... an asymmetric JWE alg").
 //
-// The embedded internal/jwk.JWK's own PublicKey() method promotes
-// onto this type (json.Unmarshal into a JWK, then call .PublicKey())
-// — a caller outside this module that only needs to decode a fetched
-// JWK back into a crypto.PublicKey (e.g. to build its own
-// verifier.SDJWTVCIssuerKeyResolver against a pinned Issuer key) can
-// use this exported type for that, without needing internal/jwk
-// itself. Alg here is specifically the JWE encryption algorithm
-// (§10's own contract above); a signing-algorithm use case needs its
-// own alg field alongside this type, the same way this repo's own
-// cmd/conformance-verifier does.
+// Use ParsePublicJWK to read public key material from JSON.
+// NewEncryptionJWK constructs an entry suitable for this library's
+// credential encryption metadata. Alg identifies a JWE algorithm here.
 type JWK struct {
 	jwk.JWK
 	Kid string `json:"kid"`
@@ -386,6 +382,29 @@ type JWK struct {
 	// KeyOps is the operations the key is for (RFC 7517 §4.3), e.g.
 	// "deriveKey" for an ECDH-ES encryption key. OPTIONAL.
 	KeyOps []string `json:"key_ops,omitempty"`
+}
+
+// ParsePublicJWK reads a public EC or Ed25519 JWK. It checks the raw JSON
+// for ambiguous member names and refuses a private key member.
+func ParsePublicJWK(raw []byte) (crypto.PublicKey, error) {
+	return jwk.ParsePublicKey(raw)
+}
+
+// NewEncryptionJWK constructs an encryption metadata entry for ECDH-ES
+// with a P-256 public key. kid identifies the recipient's decryption key.
+func NewEncryptionJWK(pub crypto.PublicKey, kid string, alg JWEAlg) (JWK, error) {
+	if kid == "" {
+		return JWK{}, fmt.Errorf("oid4vci: encryption JWK requires a kid")
+	}
+	key, ok := pub.(*ecdsa.PublicKey)
+	if !ok || key == nil || key.Curve != elliptic.P256() || alg != ECDHES {
+		return JWK{}, fmt.Errorf("oid4vci: encryption requires a P-256 public key and %s", ECDHES)
+	}
+	wire, err := jwk.Marshal(key)
+	if err != nil {
+		return JWK{}, err
+	}
+	return JWK{JWK: wire, Kid: kid, Alg: alg, Use: "enc"}, nil
 }
 
 // JWKSet is a JSON Web Key Set (RFC 7517 §5) — §12.2.4's own "jwks"

@@ -50,7 +50,7 @@ func checkExported(t *testing.T, path string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	internal := map[string]bool{}
+	internal := map[string]string{}
 	for _, imp := range f.Imports {
 		p, _ := strconv.Unquote(imp.Path.Value)
 		if !strings.HasPrefix(p, "go.idfoundry.dev/oid4vcgo/internal/") {
@@ -60,7 +60,7 @@ func checkExported(t *testing.T, path string) {
 		if imp.Name != nil {
 			name = imp.Name.Name
 		}
-		internal[name] = true
+		internal[name] = p
 	}
 	if len(internal) == 0 {
 		return
@@ -68,7 +68,11 @@ func checkExported(t *testing.T, path string) {
 	report := func(n ast.Node, what string) {
 		ast.Inspect(n, func(m ast.Node) bool {
 			if sel, ok := m.(*ast.SelectorExpr); ok {
-				if id, ok := sel.X.(*ast.Ident); ok && internal[id.Name] {
+				if id, ok := sel.X.(*ast.Ident); ok && internal[id.Name] != "" {
+					// Grandfather the promoted JWK fields and methods used by existing callers.
+					if path == "metadata.go" && what == "JWK embedded field" && internal[id.Name] == "go.idfoundry.dev/oid4vcgo/internal/jwk" && sel.Sel.Name == "JWK" {
+						return true
+					}
 					t.Errorf("%s: %s names %s.%s", fset.Position(sel.Pos()), what, id.Name, sel.Sel.Name)
 				}
 			}
@@ -100,7 +104,9 @@ func checkExportedType(ts *ast.TypeSpec, report func(ast.Node, string)) {
 	switch tt := ts.Type.(type) {
 	case *ast.StructType:
 		for _, fld := range tt.Fields.List {
-			if len(fld.Names) > 0 && fld.Names[0].IsExported() {
+			if len(fld.Names) == 0 {
+				report(fld.Type, ts.Name.Name+" embedded field")
+			} else if fld.Names[0].IsExported() {
 				report(fld.Type, ts.Name.Name+"."+fld.Names[0].Name)
 			}
 		}

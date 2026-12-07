@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
-	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
@@ -24,7 +24,7 @@ type staticIssuerKeyResolver struct {
 }
 
 func newStaticIssuerKeyResolver(rawJWK json.RawMessage) (staticIssuerKeyResolver, error) {
-	pub, err := jwk.ParsePublicKey(rawJWK)
+	pub, err := oid4vci.ParsePublicJWK(rawJWK)
 	if err != nil {
 		return staticIssuerKeyResolver{}, fmt.Errorf("parse credential_issuer_jwk: %w", err)
 	}
