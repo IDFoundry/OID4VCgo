@@ -235,27 +235,17 @@ sqlstore:
     - !reference [.min-go, before_script]
   script:
     # sqlstore built as a consumer would, against the root release its
-    # go.mod requires. Skipped while that requirement predates the move
-    # to go.idfoundry.dev/oid4vcgo (first release there: v0.99.0): an
-    # older tag's go.mod names github.com/idfoundry/oid4vcgo, so it can't
-    # be fetched at the new path. It runs again once sqlstore requires a
-    # root release at the new path; this guard can then go.
+    # go.mod requires.
     - |
-      required=$(go list -m -f '{{.Version}}' go.idfoundry.dev/oid4vcgo)
-      first=v0.99.0
-      if [ "$(printf '%s\n%s\n' "$first" "$required" | sort -V | head -1)" != "$first" ]; then
-        echo "Skipping the standalone consumer build: sqlstore requires OID4VCgo $required, from before the module moved to go.idfoundry.dev/oid4vcgo (first release there: $first)."
-      else
-        (
-          set -e
-          cd "$(mktemp -d)"
-          go mod init example.com/sqlstore-consumer
-          go mod edit -require=go.idfoundry.dev/oid4vcgo/sqlstore@v0.0.0 \
-            -replace=go.idfoundry.dev/oid4vcgo/sqlstore="$CI_PROJECT_DIR/sqlstore"
-          go list -mod=mod -m go.idfoundry.dev/oid4vcgo
-          go build -mod=mod go.idfoundry.dev/oid4vcgo/sqlstore
-        )
-      fi
+      (
+        set -e
+        cd "$(mktemp -d)"
+        go mod init example.com/sqlstore-consumer
+        go mod edit -require=go.idfoundry.dev/oid4vcgo/sqlstore@v0.0.0 \
+          -replace=go.idfoundry.dev/oid4vcgo/sqlstore="$CI_PROJECT_DIR/sqlstore"
+        go list -mod=mod -m go.idfoundry.dev/oid4vcgo
+        go build -mod=mod go.idfoundry.dev/oid4vcgo/sqlstore
+      )
     - go vet ./...
     - !reference [.postgres, script]
     - go test -race -timeout 30m ./...
