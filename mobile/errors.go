@@ -201,14 +201,9 @@ const DetailNotConfigured = "not_configured"
 // refresh is done.
 const DetailRefreshInProgress = "refresh_in_progress"
 
-// DetailTooManyDeferred is the detail of an unavailable error from
-// StartIssuance or RefreshCredential while the issuer has 64 deferred
-// credentials pending, or the wallet 256 in all
-// (walletflow.DefaultMaxPendingDeferredPerIssuer,
-// walletflow.DefaultMaxPendingDeferred), not counting any whose access
-// token has expired: nothing is sent to the issuer.
-// Poll the pending ones (Deferred, PollDeferred), or abandon those the
-// issuer won't issue (AbandonDeferred), then try again.
+// DetailTooManyDeferred is the detail of an unavailable error when
+// the wallet has reserved or retained 64 deferred places for the issuer,
+// or 256 in all. Poll or abandon saved credentials to free capacity.
 const DetailTooManyDeferred = "too_many_deferred"
 
 // configNames are walletflow's names for what a wallet is configured

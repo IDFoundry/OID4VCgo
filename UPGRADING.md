@@ -7,6 +7,13 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Wallets with retained deferred credentials
+
+Deferred records now count toward both storage limits until collected or
+explicitly abandoned. After upgrading, a wallet at either limit can poll
+existing records or abandon unwanted ones to make room. Concurrent credential
+requests reserve capacity before contacting the issuer.
+
 ## New module paths: OID4VCgo and FAPIgo
 
 OID4VCgo's module path is now `go.idfoundry.dev/oid4vcgo` (it was
@@ -1474,8 +1481,8 @@ every request had the wallet make up to 32 more, with their holder
 keys and Key Attestations, for each offer the holder accepted. Nothing
 pending or held is lost: poll the pending ones (`Wallet.Deferred`), or
 `Abandon` those the issuer won't issue, and its offers are taken
-again. A pending one whose access token has expired
-(`PendingDeferred.AccessTokenExpiresAt`) doesn't count: the issuer
+again. In that release a pending one whose access token had expired
+(`PendingDeferred.AccessTokenExpiresAt`) did not count: the issuer
 won't be polled with it, so it will never be issued. It still stays,
 with its keys, until it's abandoned, as before. The new
 `Config.MaxPendingDeferredPerIssuer` and

@@ -259,7 +259,7 @@ the wallet's own:
 |---|---|---|
 | `not_configured` | `invalid_input` | the configuration lacks what the call needs |
 | `refresh_in_progress` | `unavailable` | another process is refreshing with the same grant (ABI 13) |
-| `too_many_deferred` | `unavailable` | `StartIssuance` or `RefreshCredential` while the issuer has 64 deferred credentials pending, or the wallet 256 in all, not counting any whose access token has expired: nothing is sent to the issuer. Poll them (`PollDeferred`), or abandon those the issuer won't issue (`AbandonDeferred`), then try again. Added within ABI 16 |
+| `too_many_deferred` | `unavailable` | The wallet has 64 pending or in-flight credential requests for this issuer, or 256 in all. Each retained deferred credential counts until collected or abandoned, including after its reported token expiry. Retry after an in-flight request finishes, or poll or abandon a retained record. Added within ABI 16 |
 | the Wallet Provider's error code | `platform` | a Wallet Provider callback (or a `CreateKey` that asked the provider for a challenge) failed with `[refused:code]`: the provider refused with that error code of its protocol, such as `instance_not_active` (suspended), `instance_revoked` or `invalid_signed_request` ([WALLET_PROVIDER.md](WALLET_PROVIDER.md)); a refresh refused with `instance_key_expired`, `registration_expired` or `instance_key_registered`, or at its `WalletAttestation` with `evidence_required`, is `reissue_required` instead. Added within ABI 15 |
 | `certificate_revoked` | any code without a detail of its own, such as `protocol` or `untrusted_verifier` | a certificate in a chain checked under `revocation` is revoked (its CA's CRL names it): a credential's issuer on receipt, a Verifier's or mdoc reader's request signer, a status list's signer, or, from a ProximityReader's `HandleMessage`, the document's signer. The message names the certificate. Added within ABI 14 (OID4VCWallet 0.27.0) |
 | `no_current_crl` | likewise | a role named in `revocation` holds no current CRL from the certificate's CA, so its revocation can't be decided and the chain is refused: `RefreshCRLs` (or `SetCRLs`) and try again. Added within ABI 14 (OID4VCWallet 0.27.0) |
@@ -1165,8 +1165,8 @@ credential request. Start a new issuance with a smaller grant.
 A **pending** deferred credential is `{"id", "credential_issuer",
 "configuration_id", "interval_seconds", "deferred_at",
 "access_token_expires_at"}`. `access_token_expires_at` is present only
-when the issuer gave the token a lifetime; once it has passed, polls
-fail and the credential can only be abandoned.
+when the issuer reported a positive lifetime. Poll to learn whether the token
+is still accepted. The record counts toward the limits until collected or abandoned.
 
 ABI version 3 moved `PollDeferred` from the `Issuance` to the `Wallet`,
 and added `Deferred` and `AbandonDeferred`.

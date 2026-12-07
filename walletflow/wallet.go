@@ -445,12 +445,9 @@ type Config struct {
 	// error wrapping ErrTooManyDeferred, before anything is sent there:
 	// nothing pending or held is lost. Poll the pending ones
 	// (Wallet.Deferred), or Abandon those the issuer won't issue, then
-	// try again. A pending one whose access token has expired
-	// (PendingDeferred.AccessTokenExpiresAt) doesn't count: the issuer
-	// refuses to be polled with it, so it will never be issued, and stays,
-	// with its keys, until it's abandoned. They're checked as an offer is
-	// taken, and one issuance defers at most MaxCredentialRequests, so up
-	// to that many less one may be pending past a bound. Zero means
+	// try again. All retained records count until collected or abandoned,
+	// including those past their issuer-reported token expiry. Each
+	// in-flight credential request reserves one place. Zero means
 	// DefaultMaxPendingDeferredPerIssuer and DefaultMaxPendingDeferred;
 	// New refuses a negative one.
 	MaxPendingDeferredPerIssuer int
@@ -622,6 +619,10 @@ type Wallet struct {
 	deps Dependencies
 	core *wallet.Wallet
 
+	// deferredMu orders admission and transfer to the durable store.
+	deferredMu       sync.Mutex
+	deferredRequests map[*Issuance]string // one possible deferral per in-flight credential request
+
 	mu       sync.Mutex
 	deferred map[string]*Deferred // the pending ones handed out, by ID
 	// settled are the IDs of the deferred credentials settling:
@@ -764,7 +765,8 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		return nil, fmt.Errorf("walletflow: %w", err)
 	}
 	w := &Wallet{
-		cfg: cfg, deps: deps, core: core, deferred: map[string]*Deferred{}, settled: map[string]bool{}, liveKeys: map[string]int{}, resuming: map[string]bool{},
+		deferredRequests: make(map[*Issuance]string),
+		cfg:              cfg, deps: deps, core: core, deferred: map[string]*Deferred{}, settled: map[string]bool{}, liveKeys: map[string]int{}, resuming: map[string]bool{},
 		openGrants: map[string]bool{}, grantLocks: map[string]*grantLock{}, systemClock: systemClock,
 		statusCache: deps.StatusCache, statusHTTP: statusHTTP(cfg, deps.HTTP),
 	}

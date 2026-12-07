@@ -194,7 +194,7 @@ func (w *Wallet) StartIssuance(ctx context.Context, offerURI string) (*Issuance,
 	if err := w.checkCredentialIssuer(offer.CredentialIssuer); err != nil {
 		return nil, err
 	}
-	if err := w.checkPendingDeferred(ctx, offer.CredentialIssuer); err != nil {
+	if err := w.checkPendingDeferred(ctx, offer.CredentialIssuer, nil); err != nil {
 		return nil, err
 	}
 	metadata, err := w.core.FetchCredentialIssuerMetadata(ctx, offer.CredentialIssuer)
@@ -994,6 +994,10 @@ func (s *Issuance) request(ctx context.Context, configID, identifier string, req
 	if err != nil {
 		return StoredCredential{}, nil, fmt.Errorf("walletflow: credential %q: %w", configID, err)
 	}
+	if err := s.w.checkPendingDeferred(ctx, s.offer.CredentialIssuer, s); err != nil {
+		return StoredCredential{}, nil, err
+	}
+	defer s.w.releaseDeferredRequest(s)
 	var holders []Key
 	keep := false
 	defer func() {
@@ -1264,7 +1268,7 @@ func (s *Issuance) deferred(ctx context.Context, configID, identifier string, ho
 	} else {
 		p.DPoPKeyID = s.dpopKey.ID()
 	}
-	d, err := s.w.keepDeferred(ctx, p, s.metadata, s.resource, requestEnc, responseEnc)
+	d, err := s.keepDeferred(ctx, p, s.metadata, s.resource, requestEnc, responseEnc)
 	if err != nil {
 		return nil, err
 	}

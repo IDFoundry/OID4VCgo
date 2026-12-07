@@ -120,7 +120,8 @@
 // While an issuer has Config.MaxPendingDeferredPerIssuer of them pending
 // (64 by default), or the wallet Config.MaxPendingDeferred in all (256),
 // StartIssuance and RefreshCredential take nothing more from it
-// (ErrTooManyDeferred): Poll them, or Abandon those it won't issue.
+// (ErrTooManyDeferred). A saved record counts until collection or Abandon,
+// including after its reported token expiry.
 //
 // and a presentation:
 //

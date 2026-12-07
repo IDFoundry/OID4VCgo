@@ -190,8 +190,8 @@ func waitFor(_ deferred: DeferredCredential, wallet: Wallet) async throws -> Cre
 }
 ```
 
-``Wallet/abandonDeferred(id:)`` gives one up, deleting its keys: once
-its access token has expired, say (``DeferredCredential/accessTokenExpiresAt``).
+``Wallet/abandonDeferred(id:)`` releases a deferred record and its unused keys.
+Poll to check whether the issuer accepts the token after its reported expiry (``DeferredCredential/accessTokenExpiresAt``).
 
 ### Look after held credentials
 

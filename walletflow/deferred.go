@@ -60,9 +60,9 @@ type PendingDeferred struct {
 	// AccessToken is the issuance's access token, which the Deferred
 	// Credential Endpoint takes.
 	AccessToken fapi.Secret
-	// AccessTokenExpiresAt is when the access token expires, or zero
-	// when the Token Response didn't say. Once it has passed, the issuer
-	// refuses to be polled with it.
+	// AccessTokenExpiresAt is the issuer-reported access-token expiry,
+	// or zero for an unspecified lifetime. The record still counts
+	// toward the wallet's limits until collected or abandoned.
 	AccessTokenExpiresAt time.Time
 	// DPoPKeyID names the DPoP key the access token is bound to, and
 	// HolderKeyIDs the keys the credential's copies will be bound to.
@@ -147,13 +147,14 @@ func (s *MemoryDeferredStore) DeleteDeferred(_ context.Context, id string) error
 type Deferred struct {
 	w *Wallet
 
-	mu          sync.Mutex
-	p           PendingDeferred
-	metadata    *oid4vci.Metadata // fetched on the first poll after a restart
-	resource    wallet.ProtectedResourceClient
-	requestEnc  *wallet.RequestEncryption
-	responseEnc *wallet.ResponseEncryption
-	done        bool
+	mu            sync.Mutex
+	p             PendingDeferred
+	metadata      *oid4vci.Metadata // fetched on the first poll after a restart
+	resource      wallet.ProtectedResourceClient
+	requestEnc    *wallet.RequestEncryption
+	responseEnc   *wallet.ResponseEncryption
+	done          bool
+	deletePending bool // issuer work is finished; durable cleanup can be retried by Abandon
 	// received is the credential the issuer handed over, kept until the
 	// wallet has stored it: a store that failed is retried by the next
 	// Poll, since the issuer won't hand it over again.
@@ -172,9 +173,8 @@ func (d *Deferred) CredentialIssuer() string { return d.p.CredentialIssuer }
 // DeferredAt is when the issuer deferred it.
 func (d *Deferred) DeferredAt() time.Time { return d.p.DeferredAt }
 
-// AccessTokenExpiresAt is when the access token it's polled with
-// expires — after which the issuer refuses the poll, and it can only be
-// abandoned — or zero when the Token Response didn't say.
+// AccessTokenExpiresAt returns the issuer-reported expiry, or zero for an
+// unspecified lifetime. A poll determines whether the issuer accepts the token.
 func (d *Deferred) AccessTokenExpiresAt() time.Time { return d.p.AccessTokenExpiresAt }
 
 // Done reports whether the Deferred is settled — issued, denied,
@@ -327,11 +327,12 @@ func (d *Deferred) prepare(ctx context.Context) error {
 // Abandon gives up on the Deferred: it's deleted from the DeferredStore
 // with its holder key, and the issuer is never asked again. Use it when
 // the issuer can no longer be polled — the access token has expired,
-// say — or the holder no longer wants the credential.
+// say — or the holder no longer wants the credential. Retry if the store
+// could not delete the record.
 func (d *Deferred) Abandon(ctx context.Context) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.done {
+	if d.done && !d.deletePending {
 		return nil
 	}
 	return d.settle(ctx, true)
@@ -347,11 +348,18 @@ func (d *Deferred) settle(ctx context.Context, deleteHolder bool) error {
 	// Settled before it leaves the store, so a Wallet.Deferred listing
 	// it meanwhile doesn't hand it out again.
 	d.w.markSettled(d.p.ID)
-	deleteErr := d.w.deps.Deferred.DeleteDeferred(ctx, d.p.ID)
-	if deleteErr == nil {
-		d.w.markDeleted(d.p.ID)
+	if err := d.w.deps.Deferred.DeleteDeferred(ctx, d.p.ID); err != nil {
+		// Keep this same handle discoverable so Abandon can retry without
+		// asking the issuer again. Its record still owns its keys and quota.
+		d.deletePending = true
+		d.w.mu.Lock()
+		delete(d.w.settled, d.p.ID)
+		d.w.mu.Unlock()
+		return fmt.Errorf("walletflow: delete deferred credential: %w", err)
 	}
-	errs := []error{deleteErr}
+	d.deletePending = false
+	d.w.markDeleted(d.p.ID)
+	var errs []error
 	if deleteHolder {
 		errs = append(errs, d.w.deleteHolderKeys(ctx, d.p.HolderKeyIDs))
 	}
@@ -435,15 +443,12 @@ func (w *Wallet) endListing() {
 	}
 }
 
-// checkPendingDeferred refuses, wrapping ErrTooManyDeferred, to take
-// more from credentialIssuer while it has
-// Config.MaxPendingDeferredPerIssuer deferred credentials pending, or
-// the wallet Config.MaxPendingDeferred in all: before an offer from it
-// is taken, or one of its credentials refreshed, either of which may be
-// deferred too. One whose access token has expired doesn't count: the
-// issuer refuses to be polled with it, so it will never be issued, and
-// only Abandon removes it.
-func (w *Wallet) checkPendingDeferred(ctx context.Context, credentialIssuer string) error {
+// checkPendingDeferred checks the durable store and in-flight credential requests.
+// A non-nil request reserves one place before contacting the issuer. Its
+// session releases the place on completion or transfers it to a stored record.
+func (w *Wallet) checkPendingDeferred(ctx context.Context, credentialIssuer string, request *Issuance) error {
+	w.deferredMu.Lock()
+	defer w.deferredMu.Unlock()
 	perIssuer, total := w.cfg.MaxPendingDeferredPerIssuer, w.cfg.MaxPendingDeferred
 	if perIssuer == 0 {
 		perIssuer = DefaultMaxPendingDeferredPerIssuer
@@ -455,31 +460,45 @@ func (w *Wallet) checkPendingDeferred(ctx context.Context, credentialIssuer stri
 	if err != nil {
 		return fmt.Errorf("walletflow: list deferred credentials: %w", err)
 	}
-	now := w.deps.Clock()
-	fromIssuer, live := 0, 0
+	fromIssuer := 0
 	for _, p := range pending {
-		if !p.AccessTokenExpiresAt.IsZero() && !now.Before(p.AccessTokenExpiresAt) {
-			continue
-		}
-		live++
 		if p.CredentialIssuer == credentialIssuer {
+			fromIssuer++
+		}
+	}
+	for _, issuer := range w.deferredRequests {
+		if issuer == credentialIssuer {
 			fromIssuer++
 		}
 	}
 	switch {
 	case fromIssuer >= perIssuer:
 		return fmt.Errorf("walletflow: %w: %d from %q, the most the wallet keeps from one issuer", ErrTooManyDeferred, fromIssuer, credentialIssuer)
-	case live >= total:
-		return fmt.Errorf("walletflow: %w: %d, the most the wallet keeps", ErrTooManyDeferred, live)
+	case len(pending)+len(w.deferredRequests) >= total:
+		return fmt.Errorf("walletflow: %w: %d, the most the wallet keeps", ErrTooManyDeferred, total)
+	}
+	if request != nil {
+		w.deferredRequests[request] = credentialIssuer
 	}
 	return nil
 }
 
+func (w *Wallet) releaseDeferredRequest(request *Issuance) {
+	w.deferredMu.Lock()
+	defer w.deferredMu.Unlock()
+	delete(w.deferredRequests, request)
+}
+
 // keepDeferred stores p as pending, already prepared to poll with its
 // issuance's metadata and resource client, and returns its Deferred.
-func (w *Wallet) keepDeferred(ctx context.Context, p PendingDeferred, metadata oid4vci.Metadata, resource wallet.ProtectedResourceClient,
+func (s *Issuance) keepDeferred(ctx context.Context, p PendingDeferred, metadata oid4vci.Metadata, resource wallet.ProtectedResourceClient,
 	requestEnc *wallet.RequestEncryption, responseEnc *wallet.ResponseEncryption) (*Deferred, error) {
-	if err := w.deps.Deferred.PutDeferred(ctx, p); err != nil {
+	w := s.w
+	w.deferredMu.Lock()
+	err := w.deps.Deferred.PutDeferred(ctx, p)
+	delete(w.deferredRequests, s)
+	w.deferredMu.Unlock()
+	if err != nil {
 		return nil, fmt.Errorf("walletflow: store deferred credential %q: %w", p.ConfigurationID, err)
 	}
 	d := &Deferred{w: w, p: p, metadata: &metadata, resource: resource, requestEnc: requestEnc, responseEnc: responseEnc}
@@ -520,7 +539,7 @@ func (w *Wallet) markDeleted(id string) {
 }
 
 // deleteHolderKeys deletes the holder keys ids names that no stored
-// credential's copy is bound to. When the credentials can't be listed
+// credential or pending deferral holds. When either store can't be listed
 // it deletes none: a key sweep (KeysInUse) removes them later.
 func (w *Wallet) deleteHolderKeys(ctx context.Context, ids []string) error {
 	creds, err := w.deps.Credentials.List(ctx)
@@ -532,6 +551,13 @@ func (w *Wallet) deleteHolderKeys(ctx context.Context, ids []string) error {
 		for _, cp := range c.AllCopies() {
 			used.add(cp.HolderKeyID)
 		}
+	}
+	pending, err := w.deps.Deferred.ListDeferred(ctx)
+	if err != nil {
+		return err
+	}
+	for _, p := range pending {
+		used.add(p.HolderKeyIDs...)
 	}
 	var errs []error
 	for _, id := range ids {
