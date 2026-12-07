@@ -31,15 +31,21 @@
 // ProfileFAPISecurity always uses PAR and PKCE with S256; its
 // SenderConstrain zero value is already SenderConstrainDPoP; and
 // client.RecommendedAlgorithms already picks ES256 for
-// ClientAuthentication/DPoP, matching HAIP §7's own minimum. HAIP
-// §4.4.1's Wallet Attestation client authentication —
-// storage.ClientAuthMethodAttestation, added so fapigo/server can
-// verify one (see ARCHITECTURE.md's "Relationship to FAPIgo") — is now
-// fully supported client-side too: set Config.ClientAuthMethod to it,
-// Config.Algorithms.ClientAttestationPoP, and supply a
-// Dependencies.Attestation (an AttestationSource holding the wallet's
-// own, out-of-band-issued Client Attestation JWT). fapigo/client builds
-// and signs the per-request PoP JWT itself. See
+// ClientAuthentication/DPoP, matching HAIP §7's own minimum.
+//
+// For Wallet Attestation client authentication (HAIP 1.0 §4.4.1),
+// obtain a separate Wallet Attestation for each Credential Issuer, even
+// when two issuers use the same Authorization Server. Create a fresh
+// Client Instance Key and ask the Wallet Provider to attest its public
+// key. Configure the FAPIgo client for the selected Authorization Server with
+// storage.ClientAuthMethodAttestation, Config.Algorithms.ClientAttestationPoP
+// and the matching signer for keys.ClientAttestationPoPSigning. Supply
+// the JWT through Dependencies.Attestation. client.StaticAttestation
+// can hold it for that issuer until it expires. FAPIgo signs a fresh
+// proof of possession for each request to the Authorization Server.
+// The [ClientAttestationSource] example shows this setup. The higher-level
+// walletflow package obtains a fresh key and attestation for each issuance
+// that uses Wallet Attestation. See
 // cmd/conformance-issuer's own TestFullFlow_RealClientDrivesAttestationAuth
 // for a genuine end-to-end proof — a real fapigo/client wallet
 // authenticating this way against a real fapigo/server-based

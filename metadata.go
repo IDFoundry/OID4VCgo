@@ -420,10 +420,11 @@ type ResponseEncryptionMetadata struct {
 	EncryptionRequired bool     `json:"encryption_required"`
 }
 
-// Metadata is a Credential Issuer's own Credential Issuer Metadata
-// document (§12.2.4) — issuer.Issuer.Metadata() builds one to serve at
-// GET /.well-known/openid-credential-issuer, and
-// wallet.FetchCredentialIssuerMetadata decodes one fetched from there.
+// Metadata is the Credential Issuer Metadata document (§12.2.4).
+// issuer.Issuer.Metadata builds it and wallet.Wallet.FetchCredentialIssuerMetadata
+// fetches it at /.well-known/openid-credential-issuer followed by the
+// issuer identifier's path, including any trailing slash (§12.2.2).
+// CredentialIssuer must match that identifier exactly.
 type Metadata struct {
 	CredentialIssuer fapi.URL `json:"credential_issuer"`
 	// AuthorizationServers are the OAuth 2.0 Authorization Servers

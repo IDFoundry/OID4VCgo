@@ -68,8 +68,11 @@ type PreAuthorizedCodeTokenRequest struct {
 	// ClientAttestation, if set, authenticates this Wallet with its
 	// Wallet Attestation and a fresh Client Attestation PoP (OAuth 2.0
 	// Attestation-Based Client Authentication), as HAIP 1.0 §4.4.1
-	// requires at the Token Endpoint. fapigo/client's *client.Client
-	// is one, configured for storage.ClientAuthMethodAttestation, so the
+	// requires at the Token Endpoint. Select a source bound to the offer's
+	// Credential Issuer and configured for the chosen Authorization Server.
+	// Each Credential Issuer needs its own attestation even when several
+	// share a Token Endpoint. A FAPIgo *client.Client configured for
+	// storage.ClientAuthMethodAttestation implements this source, so the
 	// PoP is built exactly as for its own PAR and token requests. The
 	// request then also carries client_id, the Wallet Attestation's sub:
 	// an Authorization Server that doesn't redeem pre-authorized codes
@@ -97,10 +100,10 @@ type PreAuthorizedCodeTokenRequest struct {
 
 // ClientAttestationSource supplies the OAuth-Client-Attestation and a
 // fresh OAuth-Client-Attestation-PoP header value for one request to the
-// Authorization Server; RequestPreAuthorizedCodeToken calls it for each
-// attempt. fapigo/client's (*client.Client).ClientAttestationHeaders
-// implements it, and its ObserveAttestationChallenge implements
-// AttestationChallengeObserver too.
+// Authorization Server. RequestPreAuthorizedCodeToken calls it for each
+// attempt. Scope the source and its bound instance key to one Credential
+// Issuer (HAIP 1.0 §4.4.1). FAPIgo's *client.Client implements this
+// interface and [AttestationChallengeObserver].
 type ClientAttestationSource interface {
 	ClientAttestationHeaders(ctx context.Context) (attestation, pop string, err error)
 }
