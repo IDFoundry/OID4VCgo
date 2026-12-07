@@ -95,11 +95,12 @@ configuration](https://go.dev/doc/security/fips140)
   any. **Rotate in two phases**, so no replica reads a record sealed
   under a key it doesn't hold: first deploy `RotatingSealer(old, new)`
   everywhere (new opened, not yet used), then `RotatingSealer(new,
-  old)` (new used). A record sealed under the old key needs it until
-  the record is written again or deleted, and some are kept for long —
-  a Wallet Provider's registered instances, a wallet's credentials and
-  keys never expire — so keep the old key in the `RotatingSealer`
-  until no record needs it. **Several tenants under one key** (a
+  old)` (new used). Before retiring the old key, rekey long-lived wallet and
+  provider records per tenant, verify a fresh inventory using the new key
+  alone, and test a restore. Account for each codec and backup that shares
+  the key. SQL-backed seal budgets can meter a key across replicas.
+  See the [SQL key rotation procedure](sqlstore/README.md#rotating-sealing-keys).
+  **Several tenants under one key** (a
   schema or SQLite file each, as a server keeping many users' wallets
   does): give each tenant's `DB` its own `Options.SealContext`, a
   stable tenant ID, never the schema's or file's name, or each tenant
