@@ -110,20 +110,43 @@ final class FileCredentialStoreTests: XCTestCase {
 
     #if os(iOS)
     func testWrittenRecordHasCompleteProtection() throws {
-        let s = try store()
+        let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                               appropriateFor: nil, create: true)
+        let dir = base.appendingPathComponent("protection-test-\(UUID())", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let s = try FileCredentialStore(directory: dir)
         let first = Data(#"{"id":"a"}"#.utf8)
         let replacement = Data(#"{"id":"a","v":2}"#.utf8)
-        let path = s.directory.appendingPathComponent("a.json").path
-        func protection() throws -> FileProtectionType {
-            let attributes = try FileManager.default.attributesOfItem(atPath: path)
-            return try XCTUnwrap(attributes[.protectionKey] as? FileProtectionType)
+        let file = s.directory.appendingPathComponent("a.json")
+        func hasCompleteProtection(_ url: URL) throws -> Bool? {
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            if let value = attributes[.protectionKey] as? FileProtectionType { return value == .complete }
+            if let value = attributes[.protectionKey] as? String { return value == FileProtectionType.complete.rawValue }
+            return try url.resourceValues(forKeys: [.fileProtectionKey]).fileProtection.map { $0 == .complete }
         }
 
         try s.put(id: "a", record: first)
-        XCTAssertEqual(try protection(), .complete)
+        let onCreation = try hasCompleteProtection(file)
         XCTAssertEqual(try s.compareAndSwap(id: "a", expected: first, record: replacement), first)
         XCTAssertEqual(try s.record(id: "a"), replacement)
-        XCTAssertEqual(try protection(), .complete)
+        let onReplacement = try hasCompleteProtection(file)
+
+        #if targetEnvironment(simulator)
+        // Some simulator filesystems report the same class for every file.
+        // Check two independent Foundation writes before trusting the read-back.
+        let complete = s.directory.appendingPathComponent("control-complete")
+        let untilUnlock = s.directory.appendingPathComponent("control-until-unlock")
+        try first.write(to: complete, options: [.atomic, .completeFileProtection])
+        try first.write(to: untilUnlock, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        let positive = try hasCompleteProtection(complete)
+        let negative = try hasCompleteProtection(untilUnlock)
+        if positive != true || negative != false {
+            throw XCTSkip("Simulator cannot distinguish file-protection classes (complete: \(String(describing: positive)), until first unlock: \(String(describing: negative))).")
+        }
+        #endif
+
+        XCTAssertEqual(onCreation, true, "protection after put")
+        XCTAssertEqual(onReplacement, true, "protection after compare-and-swap")
     }
     #endif
 
