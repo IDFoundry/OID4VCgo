@@ -186,6 +186,14 @@ jobs:
           check-latest: true
           cache-dependency-path: examples/passport-vdc/go.sum
 
+      - name: Check that Git ignores the standalone issuer's state
+        run: |
+          for path in issuer.db issuer.db.key issuer.db.key.tmp123 \
+                      issuer.db-wal issuer.db-shm issuer.db-journal \
+                      custom.sqlite custom.sqlite3 .demo-state-issuer/custom; do
+            git check-ignore -v -- "$path"
+          done
+
       - name: go vet
         run: go vet ./...
 
