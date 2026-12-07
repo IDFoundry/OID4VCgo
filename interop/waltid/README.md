@@ -145,14 +145,14 @@ with no `ttl`, don't set.
 
 Where SPECIFICATIONS.md's "Known leniencies" let OID4VCgo accept less
 than a specification asks, the run records what walt.id sends and
-asserts it as 1.2.1 sends it, so that a change is noticed. Wallet2's
+asserts it as 1.3.1 sends it, so that a change is noticed. Wallet2's
 requests to OID4VCgo's issuer go through a tap in
 [`scripts/serve`](scripts/serve), which logs each Client Attestation
 PoP's `iss` and claims and each DPoP proof's header; the wallet's
 transport ([`scripts/wallet`](scripts/wallet)) records what Issuer2 and
 Verifier2 send it.
 
-| From | What | Seen with 1.2.1 |
+| From | What | Seen with 1.2.1 and 1.3.1 |
 |---|---|---|
 | Wallet2 | Client Attestation PoP (draft-07 §5.2 requires `iss`) | `iss` the `client_id`; claims `aud`, `exp`, `iat`, `iss`, `jti` |
 | Wallet2 | DPoP proof | `typ` `dpop+jwt`, `ES256`, its `jwk` without `alg` (RFC 9449 asks for none); a `nonce` only once asked for one |
@@ -217,12 +217,14 @@ asks.
 
 ## Findings
 
-Seen running walt.id 1.2.1; none reported upstream.
+Seen running walt.id 1.2.1 and checked again with 1.3.1; none reported
+upstream.
 
 1. **Issuer2 serves its signing keys.** `GET /issuer2/profiles`, which
    takes no authentication, returns every profile, issuer private key
    (`d`) included. The configs ship test keys, but a deployment's own
-   keys are served the same way.
+   keys are served the same way. Fixed upstream by 1.3.1, which returns
+   each profile's `issuerKey` as `{"type": "redacted"}`.
 2. **Verifier2 serves unsigned requests for an `x509_hash` client by
    default.** A session without `signed_request` names the `x509_hash`
    Client Identifier but serves the request object as plain JSON, which
@@ -236,9 +238,12 @@ Seen running walt.id 1.2.1; none reported upstream.
    signed again with a fresh key under a self-signed certificate (the
    session `SUCCESSFUL`, the response answered 200). Its other
    policies (`allowed-issuer`, an ETSI trust list, a VICAL) don't take
-   X.509 roots, so the run tests Verifier2's handling of OID4VCgo's
+   X.509 roots at 1.2.1, so the run tests Verifier2's handling of OID4VCgo's
    wallet's presentation, not its issuer trust; the self-signed case is
-   a note, and fails the run if Verifier2 starts refusing it.
+   a note, and fails the run if Verifier2 starts refusing it. 1.3.0
+   adds an opt-in `x509-trust` policy that checks the signing chain
+   against caller-supplied roots; the run doesn't use it yet, and the
+   default policies still accept the self-signed case.
 
 Observations, not deviations:
 
@@ -275,7 +280,7 @@ Found by the negative presentations:
    of whose disclosures has another value, so that its digest isn't in
    the Issuer-signed JWT, Verifier2 refuses it (RFC 9901 §7.1), but
    answers the response with `503` `temporarily_unavailable`.
-   Versions 1.2.1 and 1.3.0 both record
+   Versions 1.2.1, 1.3.0 and 1.3.1 all record
    `UnreachableDisclosuresException` in the session's failure reason.
    `temporarily_unavailable`
    tells the Wallet the failure is transient (RFC 6749 §4.1.2.1: the
@@ -366,10 +371,10 @@ at both.
   `jwt` proof only from a `KeyAttestationProvider` attached to the
   wallet (`waltid-openid4vc-wallet`'s `KeyAttestationProvider.kt`,
   `keyAttestationForProof`: "Issuer requires key attestation but no
-  wallet-provider service is configured"), and at 1.2.1 nothing in the
-  Wallet2 service (`waltid-services/waltid-wallet-api2`) attaches one:
-  `attachKeyAttestationProvider` is called only by the demo apps and
-  the ITB conformance runner. Before that, it refuses the REST API's
+  wallet-provider service is configured"), and at 1.2.1 and 1.3.1
+  nothing in the Wallet2 service (`waltid-services/waltid-wallet-api2`)
+  attaches one: `attachKeyAttestationProvider` is called only by the
+  demo apps, the mobile SDK, tests and the ITB conformance runner. Before that, it refuses the REST API's
   keys, which aren't Crypto2 keys (`WalletCredentialIssuance.kt`,
   `resolveProofHolderBindings`: "Key attestation requires a Crypto2
   holder key"), which is the refusal the run sees, with no Credential
