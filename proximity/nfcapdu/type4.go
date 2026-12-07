@@ -102,7 +102,7 @@ func (t *type4Tag) process(apdu []byte) (resp []byte, read bool) {
 			return response(swWrongP1P2, nil), false
 		}
 		// A failed application selection undoes any file selection.
-		t.selected = bytes.Equal(c.Data, NDEFApplication)
+		t.selected = bytes.Equal(c.Data, ndefApplication)
 		t.file = 0
 		if !t.selected {
 			return response(swFileNotFound, nil), false

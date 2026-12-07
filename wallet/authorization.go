@@ -62,7 +62,7 @@ func buildAuthorizationRequest(offer oid4vci.CredentialOffer, scopes []string) (
 	if offer.Grants == nil || offer.Grants.AuthorizationCode == nil || offer.Grants.AuthorizationCode.IssuerState == "" {
 		return req, nil
 	}
-	if err := extension.Set(&req.Extensions, oid4vci.IssuerStateExtension, offer.Grants.AuthorizationCode.IssuerState); err != nil {
+	if err := extension.Set(&req.Extensions, oid4vci.IssuerStateParameter(), offer.Grants.AuthorizationCode.IssuerState); err != nil {
 		return client.BeginAuthorizationRequest{}, fmt.Errorf("wallet: build authorization request: attach issuer_state: %w", err)
 	}
 	return req, nil

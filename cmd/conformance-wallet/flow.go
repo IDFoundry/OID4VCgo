@@ -408,7 +408,7 @@ func (r moduleRunner) authorizeAndGetProtectedResource(ctx context.Context, meta
 
 	beginReq := client.BeginAuthorizationRequest{Scope: []string{run.scope}, Resource: []string{metadata.CredentialIssuer.String()}}
 	if grant != nil && grant.IssuerState != "" {
-		if err := extension.Set(&beginReq.Extensions, oid4vci.IssuerStateExtension, grant.IssuerState); err != nil {
+		if err := extension.Set(&beginReq.Extensions, oid4vci.IssuerStateParameter(), grant.IssuerState); err != nil {
 			return nil, fmt.Errorf("set issuer_state extension: %w", err)
 		}
 	}

@@ -220,7 +220,7 @@ func init() { certchain.RegisterNonSeparating(AnyDocumentSigner) }
 // MDLDocumentSignerEKU is the extended key usage of an mDL document
 // signer certificate (ISO/IEC 18013-5 Annex B: id-mdl-kp-mdlDS,
 // 1.0.18013.5.1.2): mdoc.MDLDocumentSignerEKU.
-var MDLDocumentSignerEKU = mdoc.MDLDocumentSignerEKU
+var MDLDocumentSignerEKU = certchain.MDLDocumentSignerEKU()
 
 // RequireMDLDocumentSignerEKU is a WithDocumentSignerPolicy policy
 // refusing a document signer certificate without MDLDocumentSignerEKU,

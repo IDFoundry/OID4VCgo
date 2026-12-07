@@ -259,7 +259,7 @@ type Registrars struct {
 // registrarRole is DefaultRegistrarLeafPolicy's role.
 var registrarRole = certchain.LeafRole{
 	Name:         "the registrar certificate",
-	OtherISOEKUs: []asn1.ObjectIdentifier{certchain.MDLDocumentSignerEKU, certchain.ReaderAuthenticationEKU},
+	OtherISOEKUs: []asn1.ObjectIdentifier{certchain.MDLDocumentSignerEKU(), certchain.ReaderAuthenticationEKU()},
 	Strict:       true,
 }
 

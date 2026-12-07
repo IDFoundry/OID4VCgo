@@ -39,11 +39,17 @@ const (
 const maxCommandAPDU = 4 + 3 + 65535 + 2
 
 // NDEFApplication is the NFC Forum Type 4 Tag NDEF application's AID.
-var NDEFApplication = []byte{0xd2, 0x76, 0, 0, 0x85, 1, 1}
+// Its value is independent of the protocol implementation.
+var NDEFApplication = bytes.Clone(ndefApplication)
+
+var ndefApplication = []byte{0xd2, 0x76, 0, 0, 0x85, 1, 1}
 
 // DataApplication is the AID of ISO/IEC 18013-5's NFC data retrieval
 // application (§8.3.3.1.2).
-var DataApplication = []byte{0xa0, 0, 0, 2, 0x48, 4, 0}
+// Its value is independent of the protocol implementation.
+var DataApplication = bytes.Clone(dataApplication)
+
+var dataApplication = []byte{0xa0, 0, 0, 2, 0x48, 4, 0}
 
 // Command is an ISO/IEC 7816-4 command APDU.
 type Command struct {
@@ -178,9 +184,9 @@ func Classify(apdu []byte) CommandKind {
 		return CommandOther
 	}
 	switch {
-	case bytes.Equal(c.Data, NDEFApplication):
+	case bytes.Equal(c.Data, ndefApplication):
 		return CommandSelectNDEF
-	case bytes.Equal(c.Data, DataApplication):
+	case bytes.Equal(c.Data, dataApplication):
 		return CommandSelectData
 	}
 	return CommandSelectOther
