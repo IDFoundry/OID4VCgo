@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 // blockingDeferredStore pauses the first ListDeferred, once it has read
@@ -196,5 +198,41 @@ func TestDeferredCapacityAfterDeleteRetry(t *testing.T) {
 	}
 	if _, err := keys.Key(ctx, key.ID()); err != nil {
 		t.Fatal("key still held by another deferred credential:", err)
+	}
+}
+
+type publishingDeferredStore struct {
+	*MemoryDeferredStore
+	saved, finish chan struct{}
+}
+
+func (s *publishingDeferredStore) PutDeferred(ctx context.Context, p PendingDeferred) error {
+	if err := s.MemoryDeferredStore.PutDeferred(ctx, p); err != nil {
+		return err
+	}
+	close(s.saved)
+	<-s.finish
+	return nil
+}
+
+func TestConcurrentDeferredListingReturnsIssuedHandle(t *testing.T) {
+	ctx := t.Context()
+	store := &publishingDeferredStore{NewMemoryDeferredStore(), make(chan struct{}), make(chan struct{})}
+	w := &Wallet{deps: Dependencies{Deferred: store}, deferred: map[string]*Deferred{}}
+	session := &Issuance{w: w}
+	done := make(chan *Deferred, 1)
+	go func() {
+		d, err := session.keepDeferred(ctx, PendingDeferred{ID: "saved", CredentialIssuer: "issuer"}, oid4vci.Metadata{}, nil, nil, nil)
+		if err != nil {
+			t.Error(err)
+		}
+		done <- d
+	}()
+	<-store.saved
+	rows, err := w.Deferred(ctx)
+	close(store.finish)
+	d := <-done
+	if err != nil || len(rows) != 1 || rows[0] != d {
+		t.Fatal("listing and issuance did not share the pending handle", err)
 	}
 }

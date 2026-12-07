@@ -494,17 +494,20 @@ func (w *Wallet) releaseDeferredRequest(request *Issuance) {
 func (s *Issuance) keepDeferred(ctx context.Context, p PendingDeferred, metadata oid4vci.Metadata, resource wallet.ProtectedResourceClient,
 	requestEnc *wallet.RequestEncryption, responseEnc *wallet.ResponseEncryption) (*Deferred, error) {
 	w := s.w
+	// Deferred lists the durable store. Install its handle before the new
+	// row can be observed, including while PutDeferred is returning.
+	d := &Deferred{w: w, p: p, metadata: &metadata, resource: resource, requestEnc: requestEnc, responseEnc: responseEnc}
+	w.mu.Lock()
+	w.deferred[p.ID] = d
+	w.mu.Unlock()
 	w.deferredMu.Lock()
 	err := w.deps.Deferred.PutDeferred(ctx, p)
 	delete(w.deferredRequests, s)
 	w.deferredMu.Unlock()
 	if err != nil {
+		w.forgetDeferred(p.ID)
 		return nil, fmt.Errorf("walletflow: store deferred credential %q: %w", p.ConfigurationID, err)
 	}
-	d := &Deferred{w: w, p: p, metadata: &metadata, resource: resource, requestEnc: requestEnc, responseEnc: responseEnc}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.deferred[p.ID] = d
 	return d, nil
 }
 
