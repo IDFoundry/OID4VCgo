@@ -440,3 +440,36 @@ func TestCRLImportBounds(t *testing.T) {
 		t.Fatalf("restore: %v", err)
 	}
 }
+
+func TestCRLImportDuringCARotation(t *testing.T) {
+	previous, oldKey := testcert.CA(t, "rotating issuer")
+	current, newKey := testcert.CA(t, "rotating issuer")
+	oldList := pemOf("X509 CRL", testcert.CRL(t, previous, oldKey).Raw)
+	newList := pemOf("X509 CRL", testcert.CRL(t, current, newKey).Raw)
+	currentPEM := pemOf("CERTIFICATE", current.Raw)
+	refresh := crlRefreshConfig{points: []crlDistributionPoint{{URL: "https://issuer.example/current", Issuer: currentPEM}}}
+	// The current CA is supplied only by a distribution point. Startup
+	// must apply the same signer policy as the two replacement APIs.
+	if _, err := newCRLSet(oldList, "", refresh); code(err) != CodeInvalidInput {
+		t.Fatalf("retired key at startup: %v", err)
+	}
+	s, err := newCRLSet(newList, "", refresh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, set := range []func(string) error{(&Wallet{crls: s}).SetCRLs, (&ProximityReader{crls: s}).SetCRLs} {
+		if err := set(oldList); code(err) != CodeInvalidInput {
+			t.Fatalf("retired key at update: %v", err)
+		}
+		if s.pem() != newList {
+			t.Fatal("replacement discarded the current CA's list")
+		}
+	}
+	both, err := newCRLSet(oldList, pemOf("CERTIFICATE", previous.Raw), refresh)
+	if err != nil {
+		t.Fatalf("overlap: %v", err)
+	}
+	if err := both.set(newList); err != nil {
+		t.Fatalf("rollover: %v", err)
+	}
+}
