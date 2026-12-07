@@ -33,7 +33,10 @@ import (
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
-// Config configures a Wallet.
+// Config configures a Wallet. New takes a snapshot of its trust pools,
+// maps and slices. Construct a new wallet to apply a change of trust.
+// Callbacks, custom VerifierTrust implementations and revocation checkers
+// remain live and must support concurrent calls.
 type Config struct {
 	// ClientID and RedirectURI are the wallet's registration with
 	// Authorization Servers: the client_id its Wallet Attestations
@@ -687,6 +690,52 @@ const (
 	maxResponseBytes = 1 << 20
 )
 
+// snapshot takes ownership of the configuration data used by this wallet.
+func (c Config) snapshot() Config {
+	owned := make(map[*x509.CertPool]*x509.CertPool)
+	pool := func(p *x509.CertPool) *x509.CertPool {
+		if p == nil {
+			return nil
+		}
+		if owned[p] == nil {
+			owned[p] = p.Clone()
+		}
+		return owned[p]
+	}
+	pools := func(src map[string]*x509.CertPool) map[string]*x509.CertPool {
+		out := maps.Clone(src)
+		for name, p := range out {
+			out[name] = pool(p)
+		}
+		return out
+	}
+	stringLists := func(src map[string][]string) map[string][]string {
+		out := maps.Clone(src)
+		for name, v := range out {
+			out[name] = slices.Clone(v)
+		}
+		return out
+	}
+	c.IssuerRoots = pool(c.IssuerRoots)
+	c.MdocIssuerRoots = pool(c.MdocIssuerRoots)
+	c.IssuerMetadataRoots = pool(c.IssuerMetadataRoots)
+	c.RegistrarRoots = pool(c.RegistrarRoots)
+	c.MdocReaderRoots = pool(c.MdocReaderRoots)
+	c.IssuerRootsByVCT = pools(c.IssuerRootsByVCT)
+	c.MdocIssuerRootsByDocType = pools(c.MdocIssuerRootsByDocType)
+	if verifier, ok := x5cVerifierRoots(c.VerifierTrust); ok {
+		verifier.Roots = pool(verifier.Roots)
+		c.VerifierTrust = verifier
+	}
+	c.TLSPins = stringLists(c.TLSPins)
+	c.StatusIssuers = stringLists(c.StatusIssuers)
+	c.Locales = slices.Clone(c.Locales)
+	c.AllowedPrivateHosts = slices.Clone(c.AllowedPrivateHosts)
+	c.CredentialIssuers = slices.Clone(c.CredentialIssuers)
+	c.VerifierRedirectSchemes = slices.Clone(c.VerifierRedirectSchemes)
+	return c
+}
+
 // New returns a Wallet. Make one per set of stores and share it: a
 // Wallet serializes its own use of them (choosing the copies a
 // presentation uses, consuming an authorization, refreshing a grant), so
@@ -698,6 +747,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 	if deps.Keys == nil || deps.Credentials == nil {
 		return nil, errors.New("walletflow: Dependencies.Keys and Credentials are required")
 	}
+	cfg = cfg.snapshot()
 	if cfg.RequireTrustedMdocReader && cfg.MdocReaderRoots == nil {
 		return nil, errors.New("walletflow: Config.RequireTrustedMdocReader needs MdocReaderRoots")
 	}
@@ -739,10 +789,6 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 	if err := checkCallersPrivateHosts(cfg, deps.HTTP); err != nil {
 		return nil, err
 	}
-	// The caller's slice stays theirs: changing it later changes nothing.
-	cfg.AllowedPrivateHosts = slices.Clone(cfg.AllowedPrivateHosts)
-	cfg.CredentialIssuers = slices.Clone(cfg.CredentialIssuers)
-	cfg.VerifierRedirectSchemes = slices.Clone(cfg.VerifierRedirectSchemes)
 	systemClock := deps.Clock == nil
 	deps, err := withDefaultDependencies(cfg, deps)
 	if err != nil {
