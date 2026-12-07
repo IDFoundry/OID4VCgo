@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.24.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.23.0...sqlstore/v0.24.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** Upgrade every SQL client-registration reader and writer before enabling signed Request Objects at PAR. Reapply the signing requirement from the provisioning inventory for existing clients that require it.
+* **deps:** OID4VCgo's API uses FAPIgo types, and the old and new FAPIgo paths are different modules to Go, so code passing FAPIgo values to OID4VCgo must import FAPIgo from go.idfoundry.dev/fapigo too, at v0.91.0 or later. UPGRADING.md links FAPIgo's rewrite steps.
+* the module path is now go.idfoundry.dev/oid4vcgo, and sqlstore's is go.idfoundry.dev/oid4vcgo/sqlstore. Importers rewrite their import paths and go.mod requirements as UPGRADING.md describes.
+
+
+### Features
+
+* move the module path to go.idfoundry.dev/oid4vcgo ([3ce7fe9](https://gitlab.com/idfoundry/oid4vcgo/-/commit/3ce7fe9839b56dd447ebb691cb1b9ef3d3caf787))
+
+
+### Bug Fixes
+
+* **deps:** require FAPIgo SQL v0.14.1 for client registrations ([2dbfcf6](https://gitlab.com/idfoundry/oid4vcgo/-/commit/2dbfcf69068225ea878a85733b324e6e50edfc5e))
+* **sqlstore:** propagate cancellation to record sealers ([75c0933](https://gitlab.com/idfoundry/oid4vcgo/-/commit/75c0933cace0564346a1c351e33ba026c1f509d0))
+* **deps:** require FAPIgo v0.91.0 at go.idfoundry.dev/fapigo ([c380f34](https://gitlab.com/idfoundry/oid4vcgo/-/commit/c380f34f301416542b5c6609d2368ce665e9229f))
+* **deps:** require OID4VCgo v0.99.0 in sqlstore ([2a8be47](https://gitlab.com/idfoundry/oid4vcgo/-/commit/2a8be4706125b99eda631baf82e8b2c8bffd0a84))
+
 ## [0.23.0](https://github.com/IDFoundry/OID4VCgo/compare/sqlstore/v0.22.0...sqlstore/v0.23.0) (2026-12-04)
 
 
