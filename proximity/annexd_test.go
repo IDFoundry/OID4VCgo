@@ -122,6 +122,20 @@ func TestAnnexDDeviceEngagement(t *testing.T) {
 	}
 }
 
+func TestAnnexDBLEIdent(t *testing.T) {
+	reader, err := NewReaderSession(encodeQR(mustHex(t, annexDDeviceEngagement)), devReader()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// OpenSSL HKDF-SHA256 over the QR fixture's encoded EDeviceKeyBytes
+	// (including tag 24), with empty salt and info "BLEIdent", per
+	// ISO/IEC 18013-5:2021 §8.3.3.1.1.
+	want := mustHex(t, "8da0b7a85919f05673054ea996bbd124")
+	if got := reader.BLEIdent(); !bytes.Equal(got, want) {
+		t.Errorf("reader BLE Ident = %x, want %x", got, want)
+	}
+}
+
 // TestAnnexDHolder drives a DeviceSession through Annex D's session:
 // SessionEstablishment decrypts to the published DeviceRequest under
 // the derived SKReader, the SessionTranscriptBytes match, the published
