@@ -91,6 +91,11 @@ starting updated replicas.
 
 ## Certificate revocation
 
+Mobile wallets and proximity readers limit manually supplied CRLs to 1 MiB
+of DER per list, 8 MiB of DER per set, and 12 MiB of PEM input. Prefer
+`RefreshCRLs` for distribution points. Bound app-managed downloads before
+passing them to `SetCRLs`.
+
 A verified X.509 chain says nothing about a certificate its CA has since
 revoked. The verifier's issuer trust checks revocation:
 `verifier.X5CIssuerKeyResolver` and `verifier.X5ChainIssuerKeyResolver`

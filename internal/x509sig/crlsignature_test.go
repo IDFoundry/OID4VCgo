@@ -1,4 +1,4 @@
-package certrevocation
+package x509sig
 
 import (
 	"bytes"
@@ -13,6 +13,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"math/big"
+	"slices"
 	"testing"
 	"time"
 )
@@ -222,7 +223,8 @@ func TestSignedByOneOf(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			got, err := signedByOneOf(tc.der, tc.issuers)
+			signer, _, err := CRLSigner(tc.der, tc.issuers)
+			got := signer != nil
 			if (err == nil) != tc.split {
 				t.Fatalf("signedByOneOf error = %v, want split %v", err, tc.split)
 			}
@@ -233,7 +235,9 @@ func TestSignedByOneOf(t *testing.T) {
 			if err != nil {
 				return
 			}
-			parsedVerified := signerOf(list, tc.issuers) != nil
+			parsedVerified := slices.ContainsFunc(tc.issuers, func(ca *x509.Certificate) bool {
+				return bytes.Equal(list.RawIssuer, ca.RawSubject) && CRLFrom(list, ca) == nil
+			})
 			if tc.split && parsedVerified != got {
 				t.Errorf("signedByOneOf = %v, but the parsed list's CheckSignatureFrom says %v", got, parsedVerified)
 			}

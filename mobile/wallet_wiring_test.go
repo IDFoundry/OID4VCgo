@@ -216,7 +216,7 @@ func crlWithoutNumber(t *testing.T, ca *x509.Certificate, key *ecdsa.PrivateKey,
 func TestCRLs_RefusesAnOlderListWithoutNumbers(t *testing.T) {
 	ca, caKey := testcert.CA(t, "revocation test CA")
 	now := time.Now().Truncate(time.Second)
-	s, err := newCRLSet(pemOf("X509 CRL", crlWithoutNumber(t, ca, caKey, now).Raw), pemOf("CERTIFICATE", ca.Raw))
+	s, err := newCRLSet(pemOf("X509 CRL", crlWithoutNumber(t, ca, caKey, now).Raw), pemOf("CERTIFICATE", ca.Raw), crlRefreshConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}

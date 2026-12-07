@@ -694,11 +694,11 @@ func (r *Refresher) parseFetched(u string, body []byte) (*x509.RevocationList, e
 		der = block.Bytes
 	}
 	candidates, bound := r.candidates(u)
-	signed, err := signedByOneOf(der, candidates)
+	signer, _, err := x509sig.CRLSigner(der, candidates)
 	switch {
 	case err != nil:
 		return nil, fmt.Errorf("parse the CRL: %w", err)
-	case !signed:
+	case signer == nil:
 		return nil, notSignedError(bound)
 	}
 	list, err := x509.ParseRevocationList(der)

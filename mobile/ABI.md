@@ -966,6 +966,13 @@ is `invalid_input`. Lists expire at their nextUpdate: fetch fresh ones
 from the CAs' distribution points and pass them to `SetCRLs` before
 then, or have `RefreshCRLs` fetch them. Added within ABI version 12.
 
+The wallet and proximity reader accept up to 1 MiB of DER per list, 8 MiB of
+DER across the set, 2 MiB per PEM block and 12 MiB of PEM input. These limits cover configuration
+at startup and both `SetCRLs` methods. A list naming a configured CA must
+verify before its entries are decoded. A bounded intermediate-CA list is
+checked when its issuer appears on a verified chain. A failed replacement
+leaves the previous set active. Cap an app-managed download before buffering it.
+
 ### Refreshing CRLs
 
 `RefreshCRLs(op)` fetches each configured CRL distribution point once

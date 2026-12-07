@@ -6,6 +6,8 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/pem"
 	"errors"
 	"math/big"
@@ -30,7 +32,7 @@ func TestCRLs_Parse(t *testing.T) {
 	crl := pemOf("X509 CRL", list.Raw)
 
 	for name, text := range map[string]string{"empty": "", "one": crl, "two": crl + "\n" + crl} {
-		if _, err := parseCRLs(text); err != nil {
+		if _, err := parseCRLs(text, nil); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -43,12 +45,12 @@ func TestCRLs_Parse(t *testing.T) {
 		"too many":           strings.Repeat(crl, maxCRLs+1),
 		"a truncated header": "-----BEGIN X509 CRL-----\n",
 	} {
-		if _, err := parseCRLs(text); err == nil {
+		if _, err := parseCRLs(text, nil); err == nil {
 			t.Errorf("%s: parsed", name)
 		}
 	}
 
-	s, err := newCRLSet(crl, "")
+	s, err := newCRLSet(crl, "", crlRefreshConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +60,7 @@ func TestCRLs_Parse(t *testing.T) {
 	if got, _ := s.checker().Lists(context.Background()); len(got) != 1 {
 		t.Errorf("after a refused set, %d lists, want the 1 kept", len(got))
 	}
-	if _, err := newCRLSet("not PEM", ""); code(err) != CodeInvalidInput || !strings.Contains(err.Error(), "crls") {
+	if _, err := newCRLSet("not PEM", "", crlRefreshConfig{}); code(err) != CodeInvalidInput || !strings.Contains(err.Error(), "crls") {
 		t.Errorf("newCRLSet: %v, want invalid_input naming crls", err)
 	}
 }
@@ -75,7 +77,7 @@ func TestCRLs_RefusesAnOlderList(t *testing.T) {
 		tmpl := &x509.RevocationList{Number: big.NewInt(n), ThisUpdate: time.Now().Add(-time.Duration(hoursAgo) * time.Hour)}
 		return pemOf("X509 CRL", testcert.CRLFromTemplate(t, tmpl, ca, caKey).Raw)
 	}
-	s, err := newCRLSet(at(5, 2), pemOf("CERTIFICATE", ca.Raw))
+	s, err := newCRLSet(at(5, 2), pemOf("CERTIFICATE", ca.Raw), crlRefreshConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,7 +332,7 @@ func TestCRLs_ForgedListIsNoFloor(t *testing.T) {
 	caPEM := pemOf("CERTIFICATE", ca.Raw)
 
 	t.Run("known CA", func(t *testing.T) {
-		s, err := newCRLSet(pemOf("X509 CRL", genuine.Raw), caPEM)
+		s, err := newCRLSet(pemOf("X509 CRL", genuine.Raw), caPEM, crlRefreshConfig{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -347,7 +349,7 @@ func TestCRLs_ForgedListIsNoFloor(t *testing.T) {
 	t.Run("held from before", func(t *testing.T) {
 		// "crls" an earlier version held, with the forged list in it: the
 		// CA is known only once the distribution points are configured.
-		s, err := newCRLSet(pemOf("X509 CRL", forged.Raw), "")
+		s, err := newCRLSet(pemOf("X509 CRL", forged.Raw), "", crlRefreshConfig{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -362,7 +364,7 @@ func TestCRLs_ForgedListIsNoFloor(t *testing.T) {
 		}
 	})
 	t.Run("unknown CA", func(t *testing.T) {
-		s, err := newCRLSet(pemOf("X509 CRL", genuine.Raw), "")
+		s, err := newCRLSet(pemOf("X509 CRL", genuine.Raw), "", crlRefreshConfig{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -385,4 +387,56 @@ func TestCRLs_ForgedListIsNoFloor(t *testing.T) {
 			t.Errorf("crls %q, want the genuine list alone", got)
 		}
 	})
+}
+
+func TestCRLImportBounds(t *testing.T) {
+	ca, key := testcert.CA(t, "mobile import CA")
+	valid := pemOf("X509 CRL", testcert.CRL(t, ca, key).Raw)
+	caPEM := pemOf("CERTIFICATE", ca.Raw)
+	cfg := crlRefreshConfig{points: []crlDistributionPoint{{URL: "https://ca.example/list", Issuer: caPEM}}}
+	store, err := newCRLSet(valid, "", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, reader := &Wallet{crls: store}, &ProximityReader{crls: store}
+	for name, input := range map[string]string{
+		"PEM input":      strings.Repeat(" ", maxCRLSetPEM+1),
+		"individual DER": pemOf("X509 CRL", make([]byte, maxCRLDER+1)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := newCRLSet(input, caPEM, cfg); code(err) != CodeInvalidInput {
+				t.Fatalf("startup: %v", err)
+			}
+			for _, set := range []func(string) error{w.SetCRLs, reader.SetCRLs} {
+				if err := set(input); code(err) != CodeInvalidInput {
+					t.Fatalf("replacement: %v", err)
+				}
+				if got := store.pem(); got != valid {
+					t.Fatal("lost last accepted list")
+				}
+			}
+		})
+	}
+	now := time.Now()
+	padded := testcert.CRLFromTemplate(t, &x509.RevocationList{
+		Number: big.NewInt(2), ThisUpdate: now, NextUpdate: now.Add(time.Hour),
+		ExtraExtensions: []pkix.Extension{{Id: asn1.ObjectIdentifier{1, 2, 3, 4}, Value: make([]byte, maxCRLDER-(64<<10))}},
+	}, ca, key)
+	one := pemOf("X509 CRL", padded.Raw)
+	if err := reader.SetCRLs(one); err != nil {
+		t.Fatalf("valid signed list near the per-list limit: %v", err)
+	}
+	aggregate := strings.Repeat(one, 9)
+	if len(aggregate) > maxCRLSetPEM {
+		t.Fatal("fixture exceeds the unrelated PEM limit")
+	}
+	if err := w.SetCRLs(aggregate); code(err) != CodeInvalidInput {
+		t.Fatalf("aggregate DER: %v", err)
+	}
+	if got := store.pem(); got != one {
+		t.Fatal("failed aggregate import changed the active set")
+	}
+	if _, err := newCRLSet(store.pem(), caPEM, cfg); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
 }

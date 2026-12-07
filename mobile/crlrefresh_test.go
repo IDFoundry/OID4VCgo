@@ -125,7 +125,7 @@ func TestRefreshCRLs_Outcomes(t *testing.T) {
 	if held().Int64() != 5 {
 		t.Errorf("held %v, want 5", held())
 	}
-	if lists, err := parseCRLs(r.CRLs); err != nil || len(lists) != 1 || lists[0].Number.Int64() != 5 {
+	if lists, err := parseCRLs(r.CRLs, nil); err != nil || len(lists) != 1 || lists[0].Number.Int64() != 5 {
 		t.Errorf("crls %q: %v, want list 5", r.CRLs, err)
 	}
 	if r.Results[0].URL != srv.URL+"/ca.crl" || r.Results[0].Error != "" {

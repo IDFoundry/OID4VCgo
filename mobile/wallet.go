@@ -434,19 +434,16 @@ func walletRevocation(cfg config, wcfg *walletflow.Config) (*crlSet, error) {
 	if err != nil {
 		return nil, err
 	}
-	crls, err := newCRLSet(cfg.CRLs, cfg.CRLIssuers)
-	if err != nil {
-		return nil, err
-	}
 	client, err := crlHTTP(cfg.Development, cfg.DevelopmentRoots)
 	if err != nil {
 		return nil, err
 	}
-	if err := crls.configureRefresh(crlRefreshConfig{
+	crls, err := newCRLSet(cfg.CRLs, cfg.CRLIssuers, crlRefreshConfig{
 		points: cfg.CRLDistributionPoints, fromRoots: cfg.CRLDistributionPointsFromRoots,
 		roots: walletRevocationRoots(cfg, named), requireHTTPS: cfg.CRLRequireHTTPS, development: cfg.Development,
 		http: client, privateHosts: cfg.AllowedPrivateHosts,
-	}); err != nil {
+	})
+	if err != nil {
 		return nil, err
 	}
 	vt, isX5C := wcfg.VerifierTrust.(wallet.X5CVerifierRoots)

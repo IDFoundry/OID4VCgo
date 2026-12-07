@@ -209,6 +209,9 @@ along with its Wallet Attestations (the Wallet Provider protocol's
 
 ### Keeping revocation lists current
 
+An app-managed import accepts up to 1 MiB of DER per list, 8 MiB of DER
+in total and 12 MiB of PEM. Limit the download before buffering it.
+
 Rather than fetching CRLs yourself, name the distribution points in
 ``RevocationChecking/distributionPoints``, each with the
 certificate of the CA whose list it serves, or set
