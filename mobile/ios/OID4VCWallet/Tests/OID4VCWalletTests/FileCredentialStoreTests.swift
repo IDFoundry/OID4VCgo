@@ -101,6 +101,32 @@ final class FileCredentialStoreTests: XCTestCase {
         }
     }
 
+    func testDefaultProtectionIsComplete() throws {
+        let s = try store()
+        XCTAssertEqual(FileCredentialStore.Options().protection, .complete)
+        XCTAssertEqual(s.options.protection, .complete)
+        XCTAssertEqual(FileCredentialStore.writeOptions(s.options.protection), [.atomic, .completeFileProtection])
+    }
+
+    #if os(iOS)
+    func testWrittenRecordHasCompleteProtection() throws {
+        let s = try store()
+        let first = Data(#"{"id":"a"}"#.utf8)
+        let replacement = Data(#"{"id":"a","v":2}"#.utf8)
+        let path = s.directory.appendingPathComponent("a.json").path
+        func protection() throws -> FileProtectionType {
+            let attributes = try FileManager.default.attributesOfItem(atPath: path)
+            return try XCTUnwrap(attributes[.protectionKey] as? FileProtectionType)
+        }
+
+        try s.put(id: "a", record: first)
+        XCTAssertEqual(try protection(), .complete)
+        XCTAssertEqual(try s.compareAndSwap(id: "a", expected: first, record: replacement), first)
+        XCTAssertEqual(try s.record(id: "a"), replacement)
+        XCTAssertEqual(try protection(), .complete)
+    }
+    #endif
+
     func testWriteOptions() {
         let cases: [(FileProtectionType, Data.WritingOptions)] = [
             (.complete, [.atomic, .completeFileProtection]),
