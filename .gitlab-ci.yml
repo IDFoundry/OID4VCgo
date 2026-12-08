@@ -85,7 +85,7 @@ variables:
   # The packages built with -tags conformance_production.
   PROD_PKGS: ./cmd/conformance-issuer ./cmd/conformance-verifier ./internal/prodwallet ./internal/proddb ./interop/eudi/scripts/pidwallet ./interop/waltid/scripts/wallet
 
-stages: [check, test, report, release]
+stages: [check, test, report, release, badges]
 
 # Merge request and branch pipelines (and a manual one without SCHEDULE),
 # never a schedule or a SCHEDULE pipeline.
@@ -1013,3 +1013,31 @@ interop-credo:
       if [ -n "${CREDO_VERSION:-}" ]; then export npm_config_cache="$WORK/npm"
       else export npm_config_cache=/cache/oid4vcgo-ci/npm; fi
       bash interop/credo/run.sh 2>&1 | tee "$WORK/credo-interop.log"
+
+# Publishes the README's status badges (CI, and the BADGES_JOBS and
+# BADGES_GROUPS jobs') for this pipeline: see .gitlab/scripts/badges.
+# Last, however the pipeline went (when: always), on main only, except
+# the weekly SCHEDULE=interop-latest run, whose results aren't the
+# pinned suites' that the badges show; a merge request changing the
+# script runs it as a dry run. Reads the job list from the public API
+# and uploads with CI_JOB_TOKEN only.
+badges:
+  stage: badges
+  rules:
+    - if: $SCHEDULE == "interop-latest"
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: always
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - .gitlab/scripts/badges/**/*
+      when: always
+  interruptible: false
+  dependencies: []
+  timeout: 10m
+  variables:
+    BADGES_JOBS: conformance-oid4vci conformance-oid4vp interop-polaris interop-multipaz interop-credo interop-eudiplo interop-protocolsoup
+    # Suites split into several jobs, one badge each.
+    BADGES_GROUPS: polaris-vectors=polaris-*vectors interop-eudi=interop-eudi-* interop-waltid=interop-waltid*
+  script:
+    - go run ./.gitlab/scripts/badges
