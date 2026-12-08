@@ -1565,9 +1565,9 @@ var correlatingClaims = []string{"jti", "sub"}
 // copiesCorrelated reports whether two of a batch's copies, in format,
 // with claims each, share what should set them apart — an SD-JWT VC's
 // jti or sub (correlatingClaims), a status list entry (an mdoc's too),
-// a disclosure digest or a validity timestamp not rounded to the day
-// (copyMarks) — so presenting different copies doesn't keep
-// presentations unlinkable. The copies are kept all the same: they're
+// a disclosure digest, an mdoc item's random value or a validity timestamp
+// not rounded to the day (copyMarks). Verifiers could then link presentations
+// of different copies. The copies are kept all the same: they're
 // still valid.
 func copiesCorrelated(format string, copies []CredentialCopy, claims []map[string]any) bool {
 	for i := range copies {

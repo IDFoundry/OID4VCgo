@@ -1,7 +1,9 @@
 package walletflow
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"slices"
 	"testing"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 	"go.idfoundry.dev/oid4vcgo/internal/testmdoc"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
 // Copies of one credential may differ in what makes each a separate
@@ -153,5 +156,57 @@ func TestCopiesCorrelated_DigestsAndTimestamps(t *testing.T) {
 		if got := copiesCorrelated(tc.format, copies, []map[string]any{{}, {}}); got != tc.want {
 			t.Errorf("%s: copiesCorrelated = %v, want %v", name, got, tc.want)
 		}
+	}
+}
+
+func TestMdocCopyRandoms(t *testing.T) {
+	f := testmdoc.Issue(t)
+	raw, err := f.IssuerSigned.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	marks := marksOf(mdoc.CredentialFormat, base64.RawURLEncoding.EncodeToString(raw))
+	for _, item := range f.IssuerSigned.NameSpaces[testmdoc.Namespace] {
+		if !slices.Contains(marks.itemRandoms, string(item.Random)) {
+			t.Fatalf("missing random for %s", item.ElementIdentifier)
+		}
+	}
+}
+
+func TestPresentationLinkable_MdocItemRandoms(t *testing.T) {
+	// Both copies use the same ordinary digest IDs, with distinct MSO digests.
+	// Compare the decoded elements at the same point as receipt of a verified batch.
+	marks := func(copyName, given, family string) copyMarks {
+		d0 := sha256.Sum256([]byte(copyName + " given"))
+		d1 := sha256.Sum256([]byte(copyName + " family"))
+		return mdocMarks(map[string][]mdoc.IssuerSignedItem{testmdoc.Namespace: {
+			{DigestID: 0, ElementIdentifier: "given_name", Random: []byte(given)},
+			{DigestID: 1, ElementIdentifier: "family_name", Random: []byte(family)},
+		}}, mdoc.MobileSecurityObject{ValueDigests: map[string]mdoc.DigestIDs{testmdoc.Namespace: {0: d0[:], 1: d1[:]}}})
+	}
+	const a, b, c, d = "0123456789abcdef", "123456789abcdef0", "23456789abcdef01", "3456789abcdef012"
+	first := marks("first", a, b)
+	for _, tc := range []struct {
+		name   string
+		second copyMarks
+		want   bool
+	}{
+		{"same random in different elements", marks("second", c, a), true},
+		{"distinct randoms with the same digest IDs", marks("second", c, d), false},
+		{"repeat within only one copy", marks("second", c, c), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := Presentation{
+				w:   &Wallet{cfg: Config{CopyPolicy: CopyPerPresentation}, deps: Dependencies{Clock: time.Now}},
+				req: wallet.AuthorizationRequest{ClientID: "second-verifier"},
+				byID: map[string]StoredCredential{"doc": {
+					Copies:           []CredentialCopy{{Presented: true, ShownTo: []string{VerifierHash("first-verifier")}}, {}},
+					CopiesCorrelated: marksShared([]copyMarks{first, tc.second}),
+				}},
+			}
+			if got := p.Linkable("doc"); got != tc.want {
+				t.Errorf("Linkable = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

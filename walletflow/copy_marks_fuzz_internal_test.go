@@ -8,7 +8,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/testmdoc"
 )
 
-// FuzzCopyMarks checks mdocMarks and sdjwtvcMarks never panic on a
+// FuzzCopyMarks checks storedMdocMarks and sdjwtvcMarks never panic on a
 // stored credential, however malformed — they read copies verifyCopy
 // checked, but run on every refresh and receipt — and that a copy
 // always shares its marks with itself when it has any.
@@ -25,8 +25,8 @@ func FuzzCopyMarks(f *testing.F) {
 	f.Add("oA")
 	f.Add("eyJhbGciOiJFUzI1NiJ9.e30.c2ln~WyJzIiwibiIsInYiXQ~")
 	f.Fuzz(func(t *testing.T, credential string) {
-		for _, m := range []copyMarks{mdocMarks(credential), sdjwtvcMarks(credential)} {
-			if len(m.digests)+len(m.entries)+len(m.times) > 0 && !marksShared([]copyMarks{m, m}) {
+		for _, m := range []copyMarks{storedMdocMarks(credential), sdjwtvcMarks(credential)} {
+			if len(m.digests)+len(m.itemRandoms)+len(m.entries)+len(m.times) > 0 && !marksShared([]copyMarks{m, m}) {
 				t.Fatalf("%q: a copy's marks aren't shared with themselves", credential)
 			}
 		}

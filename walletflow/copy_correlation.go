@@ -11,21 +11,14 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
-// copyMarks are what a copy shows every Verifier it's presented to,
-// whatever the holder discloses, that should differ between copies:
-// its disclosure digests (an SD-JWT VC's _sd and array element digests,
-// an mdoc's valueDigests), those of its validity timestamps the issuer
-// didn't round to the day (an SD-JWT VC's iat, nbf and exp, an mdoc's
-// validityInfo signed, validFrom, validUntil and expectedUpdate), by
-// name, and an mdoc's identifier list entry (its id at its uri). Two
-// copies sharing a digest or a revocation entry are the same to a
-// Verifier, and so are two sharing a timestamp to the second: rounded
-// to the day, every credential the issuer issued that day shares it,
-// so it says little. A status list entry is compared on the copies'
-// own references (pairCorrelated), not here.
+// copyMarks are values that can link presentations of different copies.
+// Every Verifier sees the disclosure digests, validity timestamps and mdoc
+// identifier list entry. A Verifier sees an mdoc item's random value when
+// the holder discloses that item. pairCorrelated compares status list entries.
 type copyMarks struct {
-	digests []string
-	times   map[string]int64
+	digests     []string
+	itemRandoms []string
+	times       map[string]int64
 	// entries are the revocation entries the copy names, each as one
 	// string.
 	entries []string
@@ -38,24 +31,23 @@ func marksOf(format, credential string) copyMarks {
 	case sdjwtvc.CredentialFormat:
 		return sdjwtvcMarks(credential)
 	case mdoc.CredentialFormat:
-		return mdocMarks(credential)
+		return storedMdocMarks(credential)
 	}
 	return copyMarks{}
 }
 
-// marksShared reports whether two of marks, each a copy's, share a
-// digest, a revocation entry or a timestamp: one pass over them all,
-// keyed by what's shared.
+// marksShared compares each kind of mark across copies in a single pass.
 func marksShared(marks []copyMarks) bool {
 	type timestamp struct {
 		name string
 		at   int64
 	}
 	digestOf := map[string]int{}
+	randomOf := map[string]int{}
 	entryOf := map[string]int{}
 	timeOf := map[timestamp]int{}
 	for i, m := range marks {
-		if sharedWith(digestOf, m.digests, i) || sharedWith(entryOf, m.entries, i) {
+		if sharedWith(digestOf, m.digests, i) || sharedWith(randomOf, m.itemRandoms, i) || sharedWith(entryOf, m.entries, i) {
 			return true
 		}
 		for name, at := range m.times {
@@ -177,11 +169,8 @@ func dayAligned(v float64) bool {
 	return v == math.Trunc(v) && math.Mod(v, 86400) == 0
 }
 
-// mdocMarks are an mdoc's copyMarks: its MSO's valueDigests, its
-// validityInfo timestamps, expectedUpdate among them, not on a UTC day
-// boundary (mdoc.RoundedValidity's, with a lifetime of whole days), and
-// its identifier list entry.
-func mdocMarks(credential string) copyMarks {
+// storedMdocMarks reads the issuer-signed elements and MSO of a verified copy.
+func storedMdocMarks(credential string) copyMarks {
 	issuerSigned, err := storedIssuerSigned(credential)
 	if err != nil {
 		return copyMarks{}
@@ -190,7 +179,16 @@ func mdocMarks(credential string) copyMarks {
 	if err != nil {
 		return copyMarks{}
 	}
+	return mdocMarks(issuerSigned.NameSpaces, mso)
+}
+
+func mdocMarks(namespaces map[string][]mdoc.IssuerSignedItem, mso mdoc.MobileSecurityObject) copyMarks {
 	m := copyMarks{times: map[string]int64{}}
+	for _, items := range namespaces {
+		for _, item := range items {
+			m.itemRandoms = append(m.itemRandoms, string(item.Random))
+		}
+	}
 	if mso.Status != nil && mso.Status.IdentifierList != nil {
 		// The id is binary: length-prefixed, so no id and uri pair reads
 		// as another.
