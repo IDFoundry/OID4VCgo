@@ -7,7 +7,9 @@
 #                                  pre-authorized code, each checked as
 #                                  OID4VCgo's wallet does
 #   our wallet → Verifier2         a signed x509_hash request, the response
-#                                  encrypted (direct_post.jwt)
+#                                  encrypted (direct_post.jwt); Verifier2
+#                                  trusting the issuer by its x509-trust
+#                                  policy
 #   Wallet2 ← our issuer           cmd/conformance-issuer (HAIP): a Wallet
 #                                  Attestation from a stand-in Wallet
 #                                  Provider, DPoP, both formats; then
@@ -24,7 +26,7 @@
 #     Verifier2                    wallet attested by OID4VCgo's Wallet
 #                                  Provider (interop/walletprovider);
 #                                  Verifier2 checks the credentials'
-#                                  status
+#                                  issuer and status
 #
 # then controls that one side or the other must refuse. See README.md.
 #
@@ -233,6 +235,13 @@ run_service() {  # $1 name, $2 image, $3 its config directory, $4 host port, $5 
     -e SERVICE_HOST="$HOST" -e ISSUER_API2_PORT=7005 -e VERIFIER_API2_PORT=7004 -e WALLET_API2_PORT=7006 \
     -v "$WORK/waltid/$dir/config:/waltid-$dir/config" "$@" "$image" >/dev/null
 }
+# trust_policies prints Verifier2 VC policies checking the credential's
+# signature and that its signing certificate chains to the PEM root $1,
+# then any further policies given as JSON.
+trust_policies() {  # $1 the root; then more VC policies
+  jq -cn --rawfile root "$1" --args '{vc_policies: (["signature", {policy: "x509-trust", trustRoots: [$root]}]
+    + [$ARGS.positional[] | fromjson])}' "${@:2}"
+}
 if [[ "$WALLET_ASSURANCE" = production ]]; then
   # shellcheck source=production.sh
   . "$HERE/production.sh"
@@ -439,17 +448,38 @@ else bad "observed: what Issuer2 sends changed: $(jq -c -s '[.[].observed]' rece
 echo "### OID4VCgo's wallet → walt.id Verifier2"
 # session creates a Verifier2 session for DCQL query $2, signed and
 # encrypted unless $1 is "plain"; it prints the session's id and link.
-session() {  # $1 signed or plain, $2 the DCQL query
-  local mode="$1" query="$2" signed=true
+# Its VC policies are Verifier2's default, signature, and x509-trust,
+# which trusts the issuer whose certificate chains to $3 (the run's CA
+# by default; README finding 3); with $3 "default", Verifier2's default
+# policies alone.
+session() {  # $1 signed or plain, $2 the DCQL query, $3 the issuers' root or "default"
+  local mode="$1" query="$2" root="${3:-ca.pem}" signed=true policies='{}'
   if [[ "$mode" = plain ]]; then signed=false; fi
+  if [[ "$root" != default ]]; then policies="$(trust_policies "$root")"; fi
   curl -sS --max-time 30 -X POST -H "$JSON" \
-    --data "$(jq -cn --argjson q "$query" --argjson s "$signed" \
-      '{flow_type: "cross_device", core_flow: {signed_request: $s, encrypted_response: $s, dcql_query: $q}}')" \
+    --data "$(jq -cn --argjson q "$query" --argjson s "$signed" --argjson p "$policies" \
+      '{flow_type: "cross_device", core_flow: ({signed_request: $s, encrypted_response: $s, dcql_query: $q}
+        + if $p == {} then {} else {policies: $p} end)}')" \
     "http://127.0.0.1:$VERIFIER2_HTTP/verification-session/create" | jq -r '"\(.sessionId) \(.bootstrapAuthorizationRequestUrl)"'
 }
 session_status() {
   local id="$1"
   curl -sS --max-time 30 "http://127.0.0.1:$VERIFIER2_HTTP/verification-session/$id/info" | jq -r '.status'
+}
+session_info() {
+  local id="$1"
+  curl -sS --max-time 30 "http://127.0.0.1:$VERIFIER2_HTTP/verification-session/$id/info"
+}
+# x509_trust prints the x509-trust policy's results in the session info
+# $1: whether it passed, how it bound the issuer, and its error.
+x509_trust() {  # $1 the session's info
+  jq -c '[.policy_results.vc_policies[]? | select(.policy.policy == "x509-trust")
+    | {success, issuer_binding: .result.issuer_binding, error: (.error // null)}]' "$1" 2>/dev/null | head -c 400
+}
+# signature_passed reports whether the signature policy passed in the
+# session info $1.
+signature_passed() {  # $1 the session's info
+  jq -e '[.policy_results.vc_policies[]? | select(.policy.policy == "signature")] | length >= 1 and all(.success)' "$1" >/dev/null 2>&1
 }
 PID_QUERY='{"credentials": [{"id": "pid", "format": "dc+sd-jwt", "meta": {"vct_values": ["urn:eudi:pid:1"]}, "claims": [{"path": ["family_name"]}]}]}'
 MDL_QUERY='{"credentials": [{"id": "mdl", "format": "mso_mdoc", "meta": {"doctype_value": "org.iso.18013.5.1.mDL"}, "claims": [{"path": ["org.iso.18013.5.1", "family_name"]}]}]}'
@@ -457,10 +487,11 @@ for case in "pid eudiPidSdJwt $PID_QUERY" "mdl isoMdl $MDL_QUERY"; do
   read -r name profile query <<< "$case"
   read -r id link <<< "$(session signed "$query")"
   wallet "present-$name" -issuer-ca ca.pem -verifier-ca ca.pem -offer "$(issuer2_offer "$profile")" -request "$link"
-  status="$(session_status "$id")"
-  if jq -e '.stage == "done"' "present-$name.json" >/dev/null && [[ "$status" = SUCCESSFUL ]]; then
-    ok "$name: presented to a signed x509_hash request, encrypted; Verifier2 accepted it"
-  else bad "$name: wallet $(why "present-$name.json"), Verifier2 $status"; fi
+  session_info "$id" > "present-$name-info.json"
+  if jq -e '.stage == "done"' "present-$name.json" >/dev/null && jq -e '.status == "SUCCESSFUL"' "present-$name-info.json" >/dev/null \
+      && [[ "$(x509_trust "present-$name-info.json")" == '[{"success":true,'* ]]; then
+    ok "$name: presented to a signed x509_hash request, encrypted; Verifier2 accepted it, its x509-trust policy trusting the issuer's chain to the run's CA ($(x509_trust "present-$name-info.json"))"
+  else bad "$name: wallet $(why "present-$name.json"), Verifier2 $(jq -r '.status' "present-$name-info.json" 2>/dev/null), x509-trust $(x509_trust "present-$name-info.json")"; fi
 done
 # Its response encryption key, in each signed request's client_metadata:
 # one key, with the alg and kid OpenID4VP 1.0 §8.3 asks for, as 1.3.1
@@ -479,16 +510,12 @@ else bad "observed: Verifier2's response encryption JWK changed: $(jq -c -s '[.[
 # birthdate too, the PID's one selectively disclosable claim, so there
 # is a disclosure to change.
 TAMPER_QUERY='{"credentials": [{"id": "pid", "format": "dc+sd-jwt", "meta": {"vct_values": ["urn:eudi:pid:1"]}, "claims": [{"path": ["family_name"]}, {"path": ["birthdate"]}]}]}'
-session_info() {
-  local id="$1"
-  curl -sS --max-time 30 "http://127.0.0.1:$VERIFIER2_HTTP/verification-session/$id/info"
-}
-tamper() {  # $1 mode: the session's info in tamper-$1-info.json, the wallet's outcome in tamper-$1.json
-  local mode="$1" id link
-  read -r id link <<< "$(session signed "$TAMPER_QUERY")"
-  wallet "tamper-$mode" -issuer-ca ca.pem -verifier-ca ca.pem -offer "$(issuer2_offer eudiPidSdJwt)" -request "$link" \
+tamper() {  # $1 mode, $2 a name for its files (the mode's own by default), $3 session's root: the session's info in tamper-$2-info.json, the wallet's outcome in tamper-$2.json
+  local mode="$1" name="${2:-$1}" root="${3:-ca.pem}" id link
+  read -r id link <<< "$(session signed "$TAMPER_QUERY" "$root")"
+  wallet "tamper-$name" -issuer-ca ca.pem -verifier-ca ca.pem -offer "$(issuer2_offer eudiPidSdJwt)" -request "$link" \
     -tamper "$mode" -verifier2-key verifier2-key.pem
-  session_info "$id" > "tamper-$mode-info.json"
+  session_info "$id" > "tamper-$name-info.json"
 }
 tampered() {  # $1 mode: what was changed, Verifier2's answer and the session's status
   local mode="$1"
@@ -523,15 +550,42 @@ tamper disclosure
 if refusal_matches disclosure "disclosure " ""; then
   ok "control: Verifier2 refuses a presentation with a changed disclosure, for its digest (as 503 temporarily_unavailable: README finding 7)"
 else bad "control: a changed disclosure: $(why tamper-disclosure.json); $(tampered disclosure)"; fi
-# README finding 3: Verifier2 checks an SD-JWT VC's signature against
-# its own x5c, not that the chain reaches a trust anchor. A known
-# upstream gap, so a note, not a failure; but the run fails if it
-# changes, so that the finding and this note are revisited.
+# The Issuer-signed JWT signed again with a fresh key under a
+# self-signed certificate: its signature verifies against its own x5c,
+# which doesn't reach the run's CA, so x509-trust must refuse it, and
+# signature alone accept it.
+SELF_SIGNED="Issuer-signed JWT signed by a self-signed certificate"
+# refused_by_trust checks that Verifier2 refused the session in
+# $1-info.json, the wallet's outcome in $1.json, for x509-trust alone:
+# the signature policy passed, x509-trust failed, and the wallet's
+# response was answered 400 invalid_request.
+refused_by_trust() {  # $1 the files' name
+  local name="$1"
+  jq -e '.status == "FAILED"' "$name-info.json" >/dev/null 2>&1 && signature_passed "$name-info.json" \
+    && [[ "$(x509_trust "$name-info.json")" == '[{"success":false,'* ]] \
+    && jq -e '.stage == "response" and .tampered.reply.status == 400 and ((.tampered.reply.body | fromjson).error == "invalid_request")' "$name.json" >/dev/null 2>&1
+}
 tamper issuer
-if jq -e '.stage == "done" and .tampered.changed == "Issuer-signed JWT signed by a self-signed certificate" and .tampered.reply.status == 200' \
-    tamper-issuer.json >/dev/null 2>&1 && jq -e '.status == "SUCCESSFUL"' tamper-issuer-info.json >/dev/null 2>&1; then
-  echo "  note  Verifier2 accepts a PID signed again by a self-signed certificate nobody configured it with (README finding 3): $(tampered issuer)"
-else bad "a PID signed by a self-signed certificate: README finding 3 has changed (Verifier2 no longer accepts it); make it a control: $(why tamper-issuer.json); $(tampered issuer)"; fi
+if jq -e --arg c "$SELF_SIGNED" '.tampered.changed == $c' tamper-issuer.json >/dev/null 2>&1 && refused_by_trust tamper-issuer; then
+  ok "control: Verifier2 refuses a PID signed again under a self-signed certificate, by its x509-trust policy ($(x509_trust tamper-issuer-info.json))"
+else bad "control: a PID signed by a self-signed certificate: $(why tamper-issuer.json); $(tampered issuer); x509-trust $(x509_trust tamper-issuer-info.json)"; fi
+# README finding 3: without x509-trust, Verifier2's default policies
+# check an SD-JWT VC's signature against its own x5c, not that the chain
+# reaches a trust anchor. A known upstream default, so a note, not a
+# failure; but the run fails if it changes, so that the finding and
+# this note are revisited.
+tamper issuer issuer-default default
+if jq -e --arg c "$SELF_SIGNED" '.stage == "done" and .tampered.changed == $c and .tampered.reply.status == 200' \
+    tamper-issuer-default.json >/dev/null 2>&1 && jq -e '.status == "SUCCESSFUL"' tamper-issuer-default-info.json >/dev/null 2>&1; then
+  echo "  note  with its default policies, Verifier2 accepts a PID signed again by a self-signed certificate nobody configured it with (README finding 3): $(tampered issuer-default)"
+else bad "a PID signed by a self-signed certificate, default policies: README finding 3 has changed (Verifier2 no longer accepts it); make it a control: $(why tamper-issuer-default.json); $(tampered issuer-default)"; fi
+# The PID itself, unchanged but for the transport's relay, to a session
+# whose x509-trust trusts only an unrelated CA: refused, for that alone
+# (it differs from the relay case before in that root).
+tamper relay untrusted-issuer-root other-ca.pem
+if jq -e '.tampered.changed == "nothing"' tamper-untrusted-issuer-root.json >/dev/null 2>&1 && refused_by_trust tamper-untrusted-issuer-root; then
+  ok "control: Verifier2 refuses a PID from an issuer outside its x509-trust roots ($(x509_trust tamper-untrusted-issuer-root-info.json))"
+else bad "control: an issuer outside x509-trust's roots: $(why tamper-untrusted-issuer-root.json); $(tampered untrusted-issuer-root); x509-trust $(x509_trust tamper-untrusted-issuer-root-info.json)"; fi
 
 read -r id link <<< "$(session plain "$PID_QUERY")"
 wallet present-unsigned -issuer-ca ca.pem -verifier-ca ca.pem -offer "$(issuer2_offer eudiPidSdJwt)" -request "$link"
@@ -564,7 +618,8 @@ echo "### OID4VCgo's issuer → OID4VCgo's wallet → walt.id Verifier2: status 
 # Verifier2 checks the Token Status List entry of credentials OID4VCgo's
 # issuer issued, from the list the issuer publishes (statuslist's
 # Allocator and Publisher, in cmd/conformance-issuer): its VC policies
-# are the signature and credential-status, IETF, value 0 (VALID). The
+# are signature, x509-trust (the issuer's CA for the SD-JWT VC, its IACA
+# for the mdoc) and credential-status, IETF, value 0 (VALID). The
 # wallet redeems the issuer's offer, attested by OID4VCgo's Wallet
 # Provider (interop/walletprovider: walletprovider.Provider over sealed
 # SQLite stores, its status lists served), then presents to a signed,
@@ -604,11 +659,11 @@ for _ in $(seq 1 50); do
   if curl -s -o /dev/null --max-time 1 --cacert ca.pem "https://localhost:$STATUS_ISSUER_PORT/.well-known/openid-credential-issuer"; then break; fi
   sleep 0.2
 done
-STATUS_POLICIES='{"vc_policies": ["signature", {"policy": "credential-status", "argument": {"discriminator": "ietf", "value": 0}}]}'
-status_session() {  # $1 the DCQL query: prints the session's id and link
-  local query="$1"
+STATUS_POLICY='{"policy": "credential-status", "argument": {"discriminator": "ietf", "value": 0}}'
+status_session() {  # $1 the DCQL query, $2 the issuer's root: prints the session's id and link
+  local query="$1" root="$2"
   curl -sS --max-time 30 -X POST -H "$JSON" \
-    --data "$(jq -cn --argjson q "$query" --argjson p "$STATUS_POLICIES" \
+    --data "$(jq -cn --argjson q "$query" --argjson p "$(trust_policies "$root" "$STATUS_POLICY")" \
       '{flow_type: "cross_device", core_flow: {signed_request: true, encrypted_response: true, dcql_query: $q, policies: $p}}')" \
     "http://127.0.0.1:$VERIFIER2_HTTP/verification-session/create" | jq -r '"\(.sessionId) \(.bootstrapAuthorizationRequestUrl)"'
 }
@@ -623,13 +678,14 @@ OUR_NAMESPACE="$(jq -r '.namespace' issuer-files/driver.json)"
 OUR_PID_QUERY="$(jq -cn --arg v "$OUR_VCT" '{credentials: [{id: "pid", format: "dc+sd-jwt", meta: {vct_values: [$v]}, claims: [{path: ["family_name"]}]}]}')"
 OUR_MDOC_QUERY="$(jq -cn --arg d "$OUR_DOCTYPE" --arg n "$OUR_NAMESPACE" '{credentials: [{id: "pid", format: "mso_mdoc", meta: {doctype_value: $d}, claims: [{path: [$n, "family_name"]}]}]}')"
 # status_present has OID4VCgo's wallet redeem an offer of configuration
-# $2 and present it to a status-checking session for query $3; $4,
-# "revoked", has the issuer revoke it first. The wallet's outcome is in
-# status-$1.json, the session's info in status-$1-info.json.
-status_present() {  # $1 name, $2 configuration, $3 query, $4 "valid" or "revoked"
-  local name="$1" config="$2" query="$3" want="$4" id link revoke=()
+# $2 and present it to a status-checking session for query $3 that
+# trusts issuers under $5; $4, "revoked", has the issuer revoke it
+# first. The wallet's outcome is in status-$1.json, the session's info
+# in status-$1-info.json.
+status_present() {  # $1 name, $2 configuration, $3 query, $4 "valid" or "revoked", $5 the issuer's root
+  local name="$1" config="$2" query="$3" want="$4" root="$5" id link revoke=()
   if [[ "$want" = revoked ]]; then revoke=(-revoke "http://127.0.0.1:$STATUS_OFFERS_PORT/status"); fi
-  read -r id link <<< "$(status_session "$query")"
+  read -r id link <<< "$(status_session "$query" "$root")"
   # -crl-set none: OID4VCgo's issuer's CAs (setup-issuer's) publish no
   # CRL, so this wallet checks no certificate's revocation here.
   wallet "status-$name" -issuer-ca issuer-ca.pem -mdoc-issuer-ca iaca.pem -verifier-ca ca.pem -crl-set none \
@@ -658,15 +714,15 @@ status_policy() {
     | {success, error: (.error // .result.error // null)}]' "status-$name-info.json" 2>/dev/null | head -c 600
 }
 STATUS_REFUSAL='Status validation failed: expected one of [0], but got 1'
-for case in "pid eu.europa.ec.eudi.pid_vc_sd_jwt OUR_PID_QUERY" "mdoc eu.europa.ec.eudi.pid_mso_mdoc OUR_MDOC_QUERY"; do
-  read -r name config query <<< "$case"
-  status_present "$name" "$config" "${!query}" valid
+for case in "pid eu.europa.ec.eudi.pid_vc_sd_jwt OUR_PID_QUERY issuer-ca.pem" "mdoc eu.europa.ec.eudi.pid_mso_mdoc OUR_MDOC_QUERY iaca.pem"; do
+  read -r name config query root <<< "$case"
+  status_present "$name" "$config" "${!query}" valid "$root"
   if answered "status-$name.json" && jq -e '.received[0].status_lists | length >= 1' "status-$name.json" >/dev/null 2>&1 \
       && jq -e '.status == "SUCCESSFUL"' "status-$name-info.json" >/dev/null 2>&1 \
       && [[ "$(status_policy "$name")" == *'"success":true'* ]]; then
     ok "$name from OID4VCgo's issuer, its status list entry $(jq -r '.received[0].status_lists[0]' "status-$name.json" | sed 's|.*/statuslists|/statuslists|'): Verifier2's credential-status policy passed, and it accepted it"
   else bad "$name from OID4VCgo's issuer: wallet $(why "status-$name.json"), session $(jq -r '.status' "status-$name-info.json" 2>/dev/null), credential-status $(status_policy "$name")"; fi
-  status_present "$name-revoked" "$config" "${!query}" revoked
+  status_present "$name-revoked" "$config" "${!query}" revoked "$root"
   if jq -e '(.revoked | length >= 1) and .stage != "done"' "status-$name-revoked.json" >/dev/null 2>&1 \
       && jq -e '.status == "FAILED"' "status-$name-revoked-info.json" >/dev/null 2>&1 \
       && [[ "$(status_policy "$name-revoked")" == *'"success":false'*"$STATUS_REFUSAL"* ]]; then

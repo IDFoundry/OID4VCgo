@@ -218,6 +218,9 @@ func issuer2Files(put func(name, content string), ca authority, p ports, crl str
 	}
 	sdjwt, err := leafFor(ca, &key.PublicKey, &x509.Certificate{
 		Subject: pkix.Name{CommonName: "walt.id Issuer2", Country: []string{country}}, CRLDistributionPoints: []string{crl},
+		// The host of the iss it signs (its base URL's), which Verifier2's
+		// x509-trust policy binds to a DNS name.
+		DNSNames: []string{p.issuer2Host},
 	})
 	if err != nil {
 		return nil, err
