@@ -49,7 +49,11 @@ func TestX5C_SignerCertificateCheckedAtNow(t *testing.T) {
 	ref := StatusListRef{Idx: 0, URI: x5cTestURI}
 	atThen := VerifyOptions{UnboundSigner: AnyListSigner, Now: func() time.Time { return then }}
 
-	jwt, err := IssueTokenX5C(key, jose.ES256, claims, []*x509.Certificate{leaf})
+	chain := []*x509.Certificate{leaf}
+	if _, err := IssueTokenX5C(key, jose.ES256, claims, chain); err == nil {
+		t.Fatal("signed a new JWT with an expired certificate")
+	}
+	jwt, err := issueTokenX5CAt(key, jose.ES256, claims, chain, then)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +64,10 @@ func TestX5C_SignerCertificateCheckedAtNow(t *testing.T) {
 		t.Error("JWT, at the current time: accepted a list whose signer's certificate has expired")
 	}
 
-	cwt, err := IssueTokenCWTX5Chain(key, cose.ES256, claims, []*x509.Certificate{leaf})
+	if _, err := IssueTokenCWTX5Chain(key, cose.ES256, claims, chain); err == nil {
+		t.Fatal("signed a new CWT with an expired certificate")
+	}
+	cwt, err := issueTokenCWTX5ChainAt(key, cose.ES256, claims, chain, then)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"time"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
@@ -20,7 +21,11 @@ import (
 // anchor's certificate not to be. chain is the signer's certificate
 // first, then any intermediates — not the trust anchor.
 func IssueTokenX5C(signer crypto.Signer, alg oid4vci.JOSEAlg, claims TokenClaims, chain []*x509.Certificate) (string, error) {
-	ders, err := certchain.SignerChainDERs(signer, chain)
+	return issueTokenX5CAt(signer, alg, claims, chain, time.Now())
+}
+
+func issueTokenX5CAt(signer crypto.Signer, alg oid4vci.JOSEAlg, claims TokenClaims, chain []*x509.Certificate, now time.Time) (string, error) {
+	ders, err := certchain.SignerChainDERsAt(signer, chain, now)
 	if err != nil {
 		return "", fmt.Errorf("statuslist: %w", err)
 	}
@@ -35,7 +40,11 @@ func IssueTokenX5C(signer crypto.Signer, alg oid4vci.JOSEAlg, claims TokenClaims
 // chain in the token's protected "x5chain" header (RFC 9360) instead of
 // a "kid" — the CWT counterpart to IssueTokenX5C.
 func IssueTokenCWTX5Chain(signer crypto.Signer, alg oid4vci.COSEAlg, claims TokenClaims, chain []*x509.Certificate) ([]byte, error) {
-	ders, err := certchain.SignerChainDERs(signer, chain)
+	return issueTokenCWTX5ChainAt(signer, alg, claims, chain, time.Now())
+}
+
+func issueTokenCWTX5ChainAt(signer crypto.Signer, alg oid4vci.COSEAlg, claims TokenClaims, chain []*x509.Certificate, now time.Time) ([]byte, error) {
+	ders, err := certchain.SignerChainDERsAt(signer, chain, now)
 	if err != nil {
 		return nil, fmt.Errorf("statuslist: %w", err)
 	}

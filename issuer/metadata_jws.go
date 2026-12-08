@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,6 +54,9 @@ func SignMetadataJWS(meta oid4vci.Metadata, signer crypto.Signer, alg oid4vci.JO
 // later.
 func signMetadataJWSAt(now time.Time, lifetime time.Duration, meta oid4vci.Metadata, signer crypto.Signer, alg oid4vci.JOSEAlg, cert *x509.Certificate, intermediates ...*x509.Certificate) (string, error) {
 	if err := certchain.CheckPresentedChain(cert, intermediates); err != nil {
+		return "", fmt.Errorf("issuer: sign metadata: %w", err)
+	}
+	if err := certchain.SigningValidity(cert, intermediates).Check(now); err != nil {
 		return "", fmt.Errorf("issuer: sign metadata: %w", err)
 	}
 	metaJSON, err := json.Marshal(meta)
@@ -148,6 +152,7 @@ func NewMetadataHandler(iss *Issuer, signer *MetadataSigner) (http.Handler, erro
 		return h, nil
 	}
 	s := *signer
+	s.Intermediates = slices.Clone(s.Intermediates)
 	if s.Signer == nil || s.Certificate == nil {
 		return nil, fmt.Errorf("issuer: metadata handler: signer and certificate are required")
 	}
@@ -167,6 +172,7 @@ func NewMetadataHandler(iss *Issuer, signer *MetadataSigner) (http.Handler, erro
 		return nil, fmt.Errorf("issuer: metadata handler: Lifetime %s must be longer than Refresh %s, or Wallets are served expired metadata", s.Lifetime, s.Refresh)
 	}
 	h.signer = &s
+	h.validity = certchain.SigningValidity(s.Certificate, s.Intermediates)
 	if _, err := h.signed(); err != nil {
 		return nil, fmt.Errorf("issuer: metadata handler: %w", err)
 	}
@@ -174,8 +180,9 @@ func NewMetadataHandler(iss *Issuer, signer *MetadataSigner) (http.Handler, erro
 }
 
 type metadataHandler struct {
-	iss    *Issuer
-	signer *MetadataSigner
+	iss      *Issuer
+	signer   *MetadataSigner
+	validity certchain.ValidityPeriod
 
 	mu       sync.Mutex
 	jws      string
@@ -188,11 +195,17 @@ func (h *metadataHandler) signed() (string, error) {
 	defer h.mu.Unlock()
 	now := h.iss.deps.Clock.Now()
 	if h.jws != "" && !now.Before(h.signedAt) && now.Sub(h.signedAt) < h.signer.Refresh {
+		if err := h.validity.Check(now); err != nil {
+			return "", err
+		}
 		return h.jws, nil
 	}
 	s := h.signer
 	jws, err := signMetadataJWSAt(now, s.Lifetime, h.iss.Metadata(), s.Signer, s.Alg, s.Certificate, s.Intermediates...)
 	if err != nil {
+		return "", err
+	}
+	if err := h.validity.Check(h.iss.deps.Clock.Now()); err != nil {
 		return "", err
 	}
 	h.jws, h.signedAt = jws, now

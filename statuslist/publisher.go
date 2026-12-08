@@ -3,6 +3,7 @@ package statuslist
 import (
 	"context"
 	"crypto"
+	"crypto/sha256"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/listhttp"
@@ -120,7 +122,7 @@ type Publisher struct {
 	// sign their own: a replica that holds the lease but can't sign
 	// keeps nobody serving its stale token. Invalidate has this replica sign
 	// the next token itself. A stored token is served only by a replica
-	// with the same leaf certificate in Chain: after a key or
+	// with the same presented certificates in Chain: after a key or
 	// certificate changes, a replica signs its own rather than serve the
 	// old signer's, and while replicas with different signers serve the
 	// list, as during a rollout, the token stored changes hands about
@@ -171,11 +173,24 @@ func (p *Publisher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return p.token(ctx, cwt, now)
 	}
 	var served listhttp.Served
-	var err error
-	if p.Tokens != nil {
-		served, err = p.cached[form].GetShared(r.Context(), p.shared(form), p.now, sign)
-	} else {
-		served, err = p.cached[form].Get(r.Context(), p.cacheWindow(), p.now, sign)
+	validity := p.signingValidity()
+	err := validity.Check(p.now())
+	if err == nil {
+		if p.Tokens != nil {
+			served, err = p.cached[form].GetShared(r.Context(), p.shared(form), p.now, sign)
+		} else {
+			served, err = p.cached[form].Get(r.Context(), p.cacheWindow(), p.now, sign)
+		}
+	}
+	if served.Token != nil {
+		served.Now = p.now()
+		if timeErr := validity.Check(served.Now); timeErr != nil {
+			served, err = listhttp.Served{}, timeErr
+		} else if !served.Now.Before(served.Exp) {
+			served, err = listhttp.Served{}, errors.New("statuslist: token expired before serving")
+		} else {
+			served.CacheUntil = validity.NotAfter()
+		}
 	}
 	if err != nil && p.OnError != nil {
 		p.OnError(r, err)
@@ -298,13 +313,26 @@ func (p *Publisher) shared(form Form) listhttp.Shared {
 	}
 }
 
-// signerOf names the signer whose chain is chain to a TokenStore: its
-// leaf certificate's SHA-256.
+// signerOf identifies the exact chain stored with the token. A renewed
+// intermediate can use the same key and still expire on a different date.
 func signerOf(chain []*x509.Certificate) []byte {
 	if len(chain) == 0 {
 		return nil
 	}
-	return listhttp.SignerOf(chain[0].Raw)
+	h := sha256.New()
+	for _, cert := range chain {
+		// The DER encodings are self-delimiting. A single certificate
+		// retains the identifier used by earlier replicas.
+		_, _ = h.Write(cert.Raw)
+	}
+	return h.Sum(nil)
+}
+
+func (p *Publisher) signingValidity() certchain.ValidityPeriod {
+	if len(p.Chain) == 0 {
+		return certchain.ValidityPeriod{}
+	}
+	return certchain.SigningValidity(p.Chain[0], p.Chain[1:])
 }
 
 // cacheWindow is CacheFor's effective value.
@@ -350,6 +378,10 @@ func (p *Publisher) token(ctx context.Context, cwt bool, now time.Time) ([]byte,
 	if err := p.validate(); err != nil {
 		return nil, time.Time{}, err
 	}
+	validity := p.signingValidity()
+	if err := validity.Check(now); err != nil {
+		return nil, time.Time{}, err
+	}
 	limit, err := VerifyOptions{MaxTokenBytes: p.MaxTokenBytes}.maxTokenBytes()
 	if err != nil {
 		return nil, time.Time{}, fmt.Errorf("statuslist: Publisher.MaxTokenBytes: %w", err)
@@ -362,7 +394,15 @@ func (p *Publisher) token(ctx context.Context, cwt bool, now time.Time) ([]byte,
 	if len(token) > limit {
 		return nil, time.Time{}, fmt.Errorf("statuslist: the token is %d bytes, over the %d a Relying Party reads (Publisher.MaxTokenBytes)", len(token), limit)
 	}
-	return token, time.Unix(exp, 0), nil
+	if err := validity.Check(p.now()); err != nil {
+		return nil, time.Time{}, err
+	}
+	// The cache uses an exclusive end and X.509 includes NotAfter.
+	cacheEnd := time.Unix(exp, 0)
+	if last := validity.NotAfter(); last.Before(cacheEnd) {
+		cacheEnd = last.Add(time.Nanosecond)
+	}
+	return token, cacheEnd, nil
 }
 
 // validate checks p's settings.
@@ -417,7 +457,7 @@ func (p *Publisher) sign(ctx context.Context, cwt bool, now time.Time, exp int64
 		return nil, fmt.Errorf("statuslist: Publisher.Signer: %w", err)
 	}
 	if cwt {
-		return IssueTokenCWTX5Chain(p.Signer, alg, claims, p.Chain)
+		return issueTokenCWTX5ChainAt(p.Signer, alg, claims, p.Chain, p.now())
 	}
 	var joseAlg jose.Alg
 	switch alg {
@@ -428,6 +468,6 @@ func (p *Publisher) sign(ctx context.Context, cwt bool, now time.Time, exp int64
 	default:
 		return nil, errors.New("statuslist: Publisher.Signer's key signs CWT tokens only (ES384 or ES512), not JWTs")
 	}
-	token, err := IssueTokenX5C(p.Signer, joseAlg, claims, p.Chain)
+	token, err := issueTokenX5CAt(p.Signer, joseAlg, claims, p.Chain, p.now())
 	return []byte(token), err
 }

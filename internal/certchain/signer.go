@@ -18,7 +18,7 @@ import (
 // carry no package prefix but CheckPresentedChain's, for the caller to
 // add its own.
 func SignerChainDERs(signer crypto.Signer, chain []*x509.Certificate) ([][]byte, error) {
-	if len(chain) == 0 {
+	if len(chain) == 0 || chain[0] == nil || signer == nil {
 		return nil, errors.New("a certificate chain is required")
 	}
 	pub, ok := chain[0].PublicKey.(interface{ Equal(crypto.PublicKey) bool })
@@ -35,16 +35,35 @@ func SignerChainDERs(signer crypto.Signer, chain []*x509.Certificate) ([][]byte,
 	return ders, nil
 }
 
+// SignerChainDERsAt also checks that every presented certificate is valid at signing.
+func SignerChainDERsAt(signer crypto.Signer, chain []*x509.Certificate, at time.Time) ([][]byte, error) {
+	ders, err := SignerChainDERs(signer, chain)
+	if err != nil {
+		return nil, err
+	}
+	if err := SigningValidity(chain[0], chain[1:]).Check(at); err != nil {
+		return nil, err
+	}
+	return ders, nil
+}
+
 // ValidityPeriod is the inclusive validity interval shared by a signing
 // certificate and its presented intermediates (RFC 5280 §4.1.2.5).
 type ValidityPeriod struct {
 	notBefore, notAfter time.Time
 }
 
-// SigningValidity returns the intersection of a checked chain's validity periods.
+// SigningValidity returns the intersection of the certificates' validity periods.
+// An incomplete chain has no valid signing time.
 func SigningValidity(leaf *x509.Certificate, intermediates []*x509.Certificate) ValidityPeriod {
+	if leaf == nil {
+		return ValidityPeriod{}
+	}
 	period := ValidityPeriod{notBefore: leaf.NotBefore, notAfter: leaf.NotAfter}
 	for _, cert := range intermediates {
+		if cert == nil {
+			return ValidityPeriod{}
+		}
 		if cert.NotBefore.After(period.notBefore) {
 			period.notBefore = cert.NotBefore
 		}
@@ -55,9 +74,12 @@ func SigningValidity(leaf *x509.Certificate, intermediates []*x509.Certificate) 
 	return period
 }
 
+// NotAfter is the last instant when all certificates in the chain are valid.
+func (p ValidityPeriod) NotAfter() time.Time { return p.notAfter }
+
 // Check reports whether the signing chain can be used at the given time.
 func (p ValidityPeriod) Check(at time.Time) error {
-	if at.Before(p.notBefore) || at.After(p.notAfter) {
+	if p.notAfter.IsZero() || at.Before(p.notBefore) || at.After(p.notAfter) {
 		return fmt.Errorf("the signing certificate chain isn't valid now (%s to %s)", p.notBefore.Format(time.RFC3339), p.notAfter.Format(time.RFC3339))
 	}
 	return nil
