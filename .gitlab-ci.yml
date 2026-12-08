@@ -522,7 +522,11 @@ wallet-swift-release-build:
       set -euo pipefail
       V="$WALLET_SWIFT_VERSION"
       if [ "${WALLET_SWIFT_DOCS_ONLY:-}" != 1 ]; then
-        git clone -q "https://gitlab.com/$WALLET_PROJECT.git" wallet-swift
+        # The package repository's main, whatever its default branch;
+        # before the first release there is none, and the package starts
+        # from an empty repository.
+        git clone -q --branch main "https://gitlab.com/$WALLET_PROJECT.git" wallet-swift 2>/dev/null \
+          || { rm -rf wallet-swift; git init -q -b main wallet-swift; }
         SKIP_FRAMEWORK_BUILD=1 mobile/ios/package-swift-release.sh "$V" wallet-swift "$RUNNER_TEMP/assets" | tee "$RUNNER_TEMP/summary.txt"
         (cd "$RUNNER_TEMP/assets" && shasum -a 256 Mobile.xcframework.zip | tee SHA256SUMS)
         # What's new since the previous release, before anything is
@@ -594,7 +598,8 @@ wallet-swift-release-publish:
         [ "$latest" = "$SOURCE_SHA" ] || { echo "the latest release changed: built from $latest, not $SOURCE_SHA" >&2; exit 1; }
       else
         go run ./.gitlab/scripts/walletrelease check-new -project "$WALLET_PROJECT" -version "$V"
-        git "${auth[@]}" clone -q "$remote" wallet-swift
+        git "${auth[@]}" clone -q --branch main "$remote" wallet-swift 2>/dev/null \
+          || { rm -rf wallet-swift; git init -q -b main wallet-swift; git -C wallet-swift remote add origin "$remote"; }
         msg="OID4VCWallet $V from idfoundry/oid4vcgo@$SOURCE_SHA"
         # A rerun after the package was committed doesn't commit it again.
         if [ "$(git -C wallet-swift log -1 --format=%s 2>/dev/null || true)" != "$msg" ]; then
@@ -621,9 +626,15 @@ wallet-swift-release-publish:
           "$B/assets/Mobile.xcframework.zip"
 
         if [ "$DRY" = 1 ]; then
-          git -C wallet-swift "${auth[@]}" push -q origin HEAD:refs/heads/release-dry-run
-          git -C wallet-swift "${auth[@]}" push -q origin :refs/heads/release-dry-run
-          echo "dry run: the package commit pushes; nothing uploaded or released"
+          # A repository's first branch becomes its default, which can't
+          # be deleted: a dry run pushes only to a repository with one.
+          if [ -n "$(git -C wallet-swift "${auth[@]}" ls-remote --heads origin)" ]; then
+            git -C wallet-swift "${auth[@]}" push -q origin HEAD:refs/heads/release-dry-run
+            git -C wallet-swift "${auth[@]}" push -q origin :refs/heads/release-dry-run
+            echo "dry run: the package commit pushes; nothing uploaded or released"
+          else
+            echo "dry run: the package repository has no branch yet, so the package commit isn't pushed; nothing uploaded or released"
+          fi
         else
           [ "$committed" = 0 ] || git -C wallet-swift "${auth[@]}" push -q origin HEAD:main
           {
@@ -656,6 +667,10 @@ wallet-swift-release-publish:
       git -C "$site" "${ident[@]}" commit -q -m "Documentation for OID4VCWallet $V from idfoundry/oid4vcgo@$SOURCE_SHA"
       branch=pages
       [ "$DRY" != 1 ] || branch=pages-dry-run
+      if [ "$DRY" = 1 ] && [ -z "$(git -C "$site" "${auth[@]}" ls-remote --heads origin)" ]; then
+        echo "dry run: the package repository has no branch yet, so the documentation isn't pushed"
+        exit 0
+      fi
       # A push this size can time out: try it again.
       for attempt in 1 2 3; do
         if git -C "$site" "${auth[@]}" push -q origin "HEAD:refs/heads/$branch"; then break; fi
