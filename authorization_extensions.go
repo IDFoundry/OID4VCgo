@@ -2,6 +2,10 @@ package oid4vci
 
 import "go.idfoundry.dev/fapigo/extension"
 
+// MaxIssuerStateBytes is the largest JSON encoding of an issuer_state string
+// accepted by offer creation, the wallet and the authorization server.
+const MaxIssuerStateBytes = 2048
+
 // IssuerStateExtension declares the issuer_state authorization
 // parameter (OID4VCI 1.0 §4.1.1) to fapigo's own extension.Definition
 // mechanism — a plain opaque string neither role here interprets, only
@@ -35,7 +39,7 @@ func IssuerStateParameter() extension.Definition[string] {
 		Name:           "issuer_state",
 		Cardinality:    extension.Single,
 		AllowedSources: extension.SourcePlainParameter | extension.SourceRequestObject,
-		MaxBytes:       2048,
+		MaxBytes:       MaxIssuerStateBytes,
 		Sensitivity:    extension.Sensitive,
 	}
 }

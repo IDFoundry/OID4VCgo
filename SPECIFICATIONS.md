@@ -236,6 +236,12 @@ implementation that relies on the latitude. Most aren't needed for the
 security of an exchange both sides run as this library does; those that
 guard against a third party say so.
 
+- **Credential offer state.** For an authorization-code offer (OpenID4VCI
+  §4.1.1), the issuer, wallet and authorization server accept up to 2,048
+  bytes for the JSON encoding of `issuer_state`, including quotes and escapes.
+  The authorization server's consent cookie must also fit the rest of the
+  interaction. Use FAPIgo's `interactioncookie.Options.Lookup` or server-side
+  interaction storage when the complete request exceeds the cookie budget.
 - **JOSE certificate paths.** For a HAIP `x5c`, the signing certificate is
   required. A non-self-signed signing certificate pinned by the relying party
   still undergoes the configured leaf and revocation checks. Beyond the signer,

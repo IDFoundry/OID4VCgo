@@ -1,6 +1,7 @@
 package issuer
 
 import (
+	"encoding/json"
 	"fmt"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -32,8 +33,11 @@ func validateCredentialOffer(o oid4vci.CredentialOffer, cfg Config) error {
 		// offering none omits them.
 		return fmt.Errorf("grants must declare at least one grant type when present")
 	}
-	if o.Grants.AuthorizationCode != nil {
-		if err := checkGrantAuthorizationServer(o.Grants.AuthorizationCode.AuthorizationServer, cfg.AuthorizationServers); err != nil {
+	if grant := o.Grants.AuthorizationCode; grant != nil {
+		if !issuerStateFits(grant.IssuerState) {
+			return fmt.Errorf("grants.authorization_code.issuer_state exceeds %d JSON-encoded bytes", oid4vci.MaxIssuerStateBytes)
+		}
+		if err := checkGrantAuthorizationServer(grant.AuthorizationServer, cfg.AuthorizationServers); err != nil {
 			return fmt.Errorf("grants.authorization_code.%w", err)
 		}
 	}
@@ -43,6 +47,15 @@ func validateCredentialOffer(o oid4vci.CredentialOffer, cfg Config) error {
 		}
 	}
 	return nil
+}
+
+// FAPIgo's extension.Set measures the JSON encoding, including its quotes.
+func issuerStateFits(state string) bool {
+	if len(state) > oid4vci.MaxIssuerStateBytes {
+		return false
+	}
+	encoded, _ := json.Marshal(state) // A string always marshals.
+	return len(encoded) <= oid4vci.MaxIssuerStateBytes
 }
 
 // checkGrantAuthorizationServer applies §4.1.1's rule for a grant's
