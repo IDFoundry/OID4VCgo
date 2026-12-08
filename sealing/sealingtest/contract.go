@@ -78,3 +78,49 @@ func checkOpen(t *testing.T, reader sealerMethods, sealed []byte, record, ad str
 		t.Error("opened a truncated record")
 	}
 }
+
+// TestSealerRotation checks writes and reads throughout a rolling key change.
+// oldKey and newKey must use independent test keys. rotate returns an adapter
+// that writes with primary and reads with either key. The test exercises both
+// primary choices and checks which records remain readable after retirement.
+// A remote adapter makes real calls to its test keys.
+func TestSealerRotation(t *testing.T, oldKey, newKey sealing.Sealer, rotate func(primary, secondary sealing.Sealer) (sealing.Sealer, error)) {
+	t.Helper()
+	oldPrimary, err := rotate(oldKey, newKey)
+	if err != nil {
+		t.Fatalf("configure old primary: %v", err)
+	}
+	newPrimary, err := rotate(newKey, oldKey)
+	if err != nil {
+		t.Fatalf("configure new primary: %v", err)
+	}
+	for _, phase := range []struct {
+		name                   string
+		writer, primary, other sealing.Sealer
+	}{
+		{"before rotation", oldKey, oldKey, newKey},
+		{"old primary", oldPrimary, oldKey, newKey},
+		{"new primary", newPrimary, newKey, oldKey},
+		{"after retirement", newKey, newKey, oldKey},
+	} {
+		t.Run(phase.name, func(t *testing.T) {
+			record, ad := []byte("rotation contract"), []byte("record-1")
+			sealed, err := sealing.SealContext(t.Context(), phase.writer, record, ad)
+			if err != nil || len(sealed) == 0 {
+				t.Fatalf("seal with %s: %v (length %d)", phase.name, err, len(sealed))
+			}
+			for _, reader := range []struct {
+				name   string
+				sealer sealing.Sealer
+			}{{"primary key alone", phase.primary}, {"old primary", oldPrimary}, {"new primary", newPrimary}} {
+				got, err := sealing.OpenContext(t.Context(), reader.sealer, bytes.Clone(sealed), ad)
+				if err != nil || !bytes.Equal(got, record) {
+					t.Errorf("read with %s: error %v, plaintext matches %t", reader.name, err, bytes.Equal(got, record))
+				}
+			}
+			if _, err := sealing.OpenContext(t.Context(), phase.other, bytes.Clone(sealed), ad); err == nil {
+				t.Error("record opened with the other key alone")
+			}
+		})
+	}
+}

@@ -85,6 +85,26 @@ func TestAESGCMSealer_SealsAndBinds(t *testing.T) {
 
 }
 
+func TestAESGCMSealerFreshNonces(t *testing.T) {
+	s, err := sealing.AESGCMSealer(randomKey(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const nonceSize = 12 // Prefix of the documented AES-GCM wire format.
+	seen := make(map[[nonceSize]byte]bool)
+	for range 64 {
+		record, err := s.Seal([]byte("same record"), []byte("same binding"))
+		if err != nil || len(record) < nonceSize {
+			t.Fatalf("Seal: %v (length %d)", err, len(record))
+		}
+		nonce := [nonceSize]byte(record[:nonceSize])
+		if seen[nonce] {
+			t.Fatal("repeated nonce under one key")
+		}
+		seen[nonce] = true
+	}
+}
+
 // TestLegacyAESGCMWireFormat checks both directions with an external-IV AEAD.
 func TestLegacyAESGCMWireFormat(t *testing.T) {
 	key := randomKey(t)
