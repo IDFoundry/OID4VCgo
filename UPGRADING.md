@@ -45,6 +45,14 @@ gofmt -w .   # the new paths sort differently among your imports
 [FAPIgo's own upgrade notes](https://gitlab.com/idfoundry/fapigo/-/blob/main/UPGRADING.md#v0910)
 cover its side of the move.
 
+## Credential offers after v0.99.0
+
+`issuer.CreateCredentialOffer` now checks the size of `issuer_state` for
+both inline and referenced authorization-code offers. Its JSON encoding,
+including quotes and escapes, must fit in `oid4vci.MaxIssuerStateBytes`
+(2,048 bytes). If your issuer embedded a larger application record, store
+the record at the issuer and send a short opaque reference as the state.
+
 ## Production credential endpoints and FAPIgo signers
 
 OID4VCgo now requires FAPIgo v0.90.0.

@@ -127,7 +127,8 @@ func (r CredentialOfferResult) LogValue() slog.Value {
 // in a deep-link URI or, when req.ByReference is set, stored and
 // referenced by a credential_offer_uri deep-link URI.
 //
-// A grant's pre-authorized_code and issuer_state are the caller's.
+// A grant's pre-authorized_code and issuer_state are the caller's. The
+// JSON-encoded issuer_state must fit within oid4vci.MaxIssuerStateBytes.
 // For a pre-authorized code grant, prefer CreatePreAuthorizedOffer,
 // which generates the code and stores its record too: an offer built
 // here asks for whatever Transaction Code its tx_code says, while

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/extension"
 
 	"go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/issuer"
@@ -348,6 +349,60 @@ func TestCreateCredentialOffer_AcceptsAuthorizationCodeGrant(t *testing.T) {
 	}
 	if result.Offer.Grants.AuthorizationCode.IssuerState != "opaque-state" {
 		t.Errorf("IssuerState = %q, want %q", result.Offer.Grants.AuthorizationCode.IssuerState, "opaque-state")
+	}
+}
+
+func TestCreateCredentialOffer_IssuerStateLimit(t *testing.T) {
+	const limit = oid4vci.MaxIssuerStateBytes
+	for _, tc := range []struct {
+		name  string
+		state string
+		fits  bool
+	}{
+		{"empty", "", true},
+		{"at limit", strings.Repeat("x", limit-2), true},
+		{"over limit", strings.Repeat("x", limit-1), false},
+		{"escaped at limit", strings.Repeat("x", limit-8) + "&", true},
+		{"escaped over limit", strings.Repeat("x", limit-7) + "&", false},
+		{"large input", strings.Repeat("x", 2*limit), false},
+	} {
+		for _, byReference := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/reference=%t", tc.name, byReference), func(t *testing.T) {
+				var params extension.Values
+				if err := extension.Set(&params, oid4vci.IssuerStateParameter(), tc.state); (err == nil) != tc.fits {
+					t.Fatalf("wallet issuer_state extension: %v", err)
+				}
+				store := newFakeCredentialOfferStore()
+				deps := validDependencies(t)
+				deps.CredentialOffers = store
+				iss := newTestIssuer(t, validConfig(t), deps)
+				result, err := iss.CreateCredentialOffer(t.Context(), issuer.CreateCredentialOfferRequest{
+					CredentialConfigurationIDs: []string{"IdentityCredential"}, ByReference: byReference,
+					Grants: &oid4vci.Grants{AuthorizationCode: &oid4vci.GrantAuthorizationCode{IssuerState: tc.state}},
+				})
+				if !tc.fits {
+					if err == nil || !strings.Contains(err.Error(), "issuer_state") || result.URI != "" || len(store.records) != 0 {
+						t.Fatalf("expected refusal before delivery or storage, got %v, %v, %d records", result, err, len(store.records))
+					}
+					return
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				var delivered oid4vci.CredentialOffer
+				if byReference {
+					delivered, err = iss.GetCredentialOffer(t.Context(), result.Reference)
+					if err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					delivered = decodeOfferURI(t, result.URI, "credential_offer")
+				}
+				if delivered.Grants.AuthorizationCode.IssuerState != tc.state {
+					t.Error("delivered offer changed issuer_state")
+				}
+			})
+		}
 	}
 }
 
