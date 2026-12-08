@@ -246,7 +246,7 @@ jobs:
 
       # The consumer supplies the SQL candidate locally. Go resolves its root
       # dependency as it would for an application installing this module.
-      - name: Build sqlstore from a standalone consumer
+      - name: Build sqlstore and test sealer rotation from a standalone consumer
         env:
           GOWORK: "off"
         run: |
@@ -256,6 +256,7 @@ jobs:
             -replace=go.idfoundry.dev/oid4vcgo/sqlstore="$GITHUB_WORKSPACE/sqlstore"
           go list -mod=mod -m go.idfoundry.dev/oid4vcgo
           go build -mod=mod go.idfoundry.dev/oid4vcgo/sqlstore
+          go test -mod=mod -run '^TestRotatingSealerContract$' go.idfoundry.dev/oid4vcgo/sqlstore
 
       - name: go vet
         run: go vet ./...
