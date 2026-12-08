@@ -239,6 +239,32 @@ controls to the Verifier and Wallet Provider. See the
 
 ## Credential Issuer
 
+Check every active signing chain for the lead time needed to renew it. If
+verifiers check certificates at presentation time, renew at least one
+credential lifetime before the first certificate expires. Mount the handler
+returned by `iss.MetadataHandler(metadataSigner)` and use that same handler
+and each mounted list publisher in the readiness probe. Certificate index
+zero is the leaf.
+
+```go
+at := time.Now().Add(7 * 24 * time.Hour)
+err := errors.Join(
+    iss.CheckSigningCertificates(at),
+    metadata.CheckSigningCertificate(at),
+    jwtList.CheckSigningCertificate(at),
+    cwtList.CheckSigningCertificate(at),
+)
+```
+
+Set `issuer.Config.RequireCertificateBoundExpiry` to require each SD-JWT VC
+and mdoc to expire by the earliest expiry in its presented chain. Supply a
+rounded SD-JWT VC `exp` or mdoc `validUntil` in both immediate and deferred
+issuance. Applications that use `sdjwtvc.RoundedExp` or `mdoc.RoundedValidity`
+can choose a whole-day lifetime that ends within the chain's validity.
+The issuer refuses an omitted SD-JWT VC expiry or a later expiry
+under this policy. With the default settings SD-JWT VC expiry is optional,
+and mdoc validity is already bounded by the document signer leaf.
+
 Register `issuer.AuthorizationDetailRARDefinition` on a paired FAPIgo
 Authorization Server to check a new request against the credential
 configurations offered at this issuer. A configuration can be requested

@@ -769,14 +769,11 @@ func checkDistinctKeys(keys []resolvedKey) error {
 	return nil
 }
 
-// checkCredentialSigner checks the SD-JWT VC signing chain before consuming
+// checkCredentialSigner checks the credential signing chain before consuming
 // a proof nonce or beginning deferred issuance. The signer is checked again
 // after deployment callbacks, immediately before signing each credential.
 func (iss *Issuer) checkCredentialSigner(cc CredentialConfiguration) error {
-	if cc.Format == sdjwtvc.CredentialFormat {
-		return iss.deps.SDJWTSigner.checkCertificateTime(iss.deps.Clock.Now())
-	}
-	return nil
+	return iss.deps.checkCredentialCertificate(cc.Format, iss.deps.Clock.Now())
 }
 
 // issueBatch issues one Credential per key, each from its own copy of
@@ -802,6 +799,11 @@ func (iss *Issuer) issueBatch(ctx context.Context, cc CredentialConfiguration, r
 			return nil, fmt.Errorf("issuer: credential issuance failed: %w", err)
 		}
 		credentials = append(credentials, oid4vci.IssuedCredential{Credential: credential})
+	}
+	// The signer or the random source can take the batch past certificate
+	// expiry after the final pre-sign check.
+	if err := iss.checkCredentialSigner(cc); err != nil {
+		return nil, fmt.Errorf("issuer: credential issuance failed: %w", err)
 	}
 	return credentials, nil
 }
@@ -941,7 +943,7 @@ func (iss *Issuer) issueSDJWT(claims sdjwtvc.Claims, key resolvedKey, typeMetada
 	if nested := iss.deps.SDJWTSigner.NestedDecoys; nested != nil {
 		nestedDecoys = func() (int, error) { return nested.count(iss.deps.Random) }
 	}
-	if err := iss.deps.SDJWTSigner.checkCertificateTime(iss.deps.Clock.Now()); err != nil {
+	if err := iss.checkPreparedValidity(sdjwtvc.CredentialFormat, claims.Exp); err != nil {
 		return "", err
 	}
 	sdjwt, _, err := sdjwtvc.Issue(iss.deps.SDJWTSigner.Signer, iss.deps.SDJWTSigner.Alg, claims, sdjwtvc.IssueOptions{
@@ -964,6 +966,10 @@ func (iss *Issuer) issueMdoc(claims mdoc.Claims, key resolvedKey) (string, error
 	claims.DeviceKey = key.Public
 	if err := iss.addMdocDecoys(&claims); err != nil {
 		return "", fmt.Errorf("issuer: issue mdoc: %w", err)
+	}
+	exp := claims.ValidUntil.Unix()
+	if err := iss.checkPreparedValidity(mdoc.CredentialFormat, &exp); err != nil {
+		return "", err
 	}
 	signed, err := mdoc.Issue(iss.deps.MdocSigner.Signer, iss.deps.MdocSigner.Alg, claims, mdoc.IssueOptions{
 		X5Chain: iss.deps.MdocSigner.X5Chain,

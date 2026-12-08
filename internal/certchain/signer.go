@@ -50,7 +50,8 @@ func SignerChainDERsAt(signer crypto.Signer, chain []*x509.Certificate, at time.
 // ValidityPeriod is the inclusive validity interval shared by a signing
 // certificate and its presented intermediates (RFC 5280 §4.1.2.5).
 type ValidityPeriod struct {
-	notBefore, notAfter time.Time
+	notBefore, notAfter           time.Time
+	notBeforeIndex, notAfterIndex int
 }
 
 // SigningValidity returns the intersection of the certificates' validity periods.
@@ -60,15 +61,17 @@ func SigningValidity(leaf *x509.Certificate, intermediates []*x509.Certificate) 
 		return ValidityPeriod{}
 	}
 	period := ValidityPeriod{notBefore: leaf.NotBefore, notAfter: leaf.NotAfter}
-	for _, cert := range intermediates {
+	for i, cert := range intermediates {
 		if cert == nil {
 			return ValidityPeriod{}
 		}
 		if cert.NotBefore.After(period.notBefore) {
 			period.notBefore = cert.NotBefore
+			period.notBeforeIndex = i + 1
 		}
 		if cert.NotAfter.Before(period.notAfter) {
 			period.notAfter = cert.NotAfter
+			period.notAfterIndex = i + 1
 		}
 	}
 	return period
@@ -79,8 +82,13 @@ func (p ValidityPeriod) NotAfter() time.Time { return p.notAfter }
 
 // Check reports whether the signing chain can be used at the given time.
 func (p ValidityPeriod) Check(at time.Time) error {
-	if p.notAfter.IsZero() || at.Before(p.notBefore) || at.After(p.notAfter) {
-		return fmt.Errorf("the signing certificate chain isn't valid now (%s to %s)", p.notBefore.Format(time.RFC3339), p.notAfter.Format(time.RFC3339))
+	switch {
+	case p.notAfter.IsZero():
+		return errors.New("the signing certificate chain is incomplete")
+	case at.Before(p.notBefore):
+		return fmt.Errorf("the signing certificate chain isn't valid now: certificate[%d] starts at %s", p.notBeforeIndex, p.notBefore.Format(time.RFC3339))
+	case at.After(p.notAfter):
+		return fmt.Errorf("the signing certificate chain isn't valid now: certificate[%d] expires at %s", p.notAfterIndex, p.notAfter.Format(time.RFC3339))
 	}
 	return nil
 }

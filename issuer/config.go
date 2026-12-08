@@ -147,6 +147,12 @@ type Config struct {
 	// checks by omission.
 	Assurance AssuranceLevel
 
+	// RequireCertificateBoundExpiry requires an SD-JWT VC exp or mdoc
+	// validUntil no later than the earliest expiry in its signing chain.
+	// SD-JWT VCs then require an issuer certificate under either assurance
+	// level. The deployment supplies the expiry, including its rounding.
+	RequireCertificateBoundExpiry bool
+
 	// Profile, if set, holds this issuer to a profile of OpenID4VCI,
 	// whose requirements New checks along with its own:
 	// haip.IssuerProfile{} for HAIP 1.0. Nil is plain OpenID4VCI.
@@ -557,18 +563,26 @@ func (s *MdocSigner) validate(assurance AssuranceLevel) error {
 	if err := s.Decoys.validate("mdoc_signer.decoys", mdoc.MaxDecoys); err != nil {
 		return err
 	}
+	chain, err := s.certificateChain()
+	if err != nil {
+		return err
+	}
+	return checkSignerCertificate("mdoc_signer", s.Signer, chain[0], chain[1:], assurance)
+}
+
+func (s *MdocSigner) certificateChain() ([]*x509.Certificate, error) {
 	if len(s.X5Chain) == 0 {
-		return fmt.Errorf("mdoc_signer.x5chain must include at least one certificate")
+		return nil, fmt.Errorf("mdoc_signer.x5chain must include at least one certificate")
 	}
 	chain := make([]*x509.Certificate, len(s.X5Chain))
 	for i, der := range s.X5Chain {
 		c, err := x509.ParseCertificate(der)
 		if err != nil {
-			return fmt.Errorf("mdoc_signer.x5chain[%d]: %w", i, err)
+			return nil, fmt.Errorf("mdoc_signer.x5chain[%d]: %w", i, err)
 		}
 		chain[i] = c
 	}
-	return checkSignerCertificate("mdoc_signer", s.Signer, chain[0], chain[1:], assurance)
+	return chain, nil
 }
 
 // AttestationVerifier resolves the trusted public key (and its JOSE
@@ -1098,6 +1112,9 @@ func validateSignerDependencies(cfg Config, deps Dependencies) error {
 			if err := deps.SDJWTSigner.validate(cfg.Assurance); err != nil {
 				return fmt.Errorf("credential_configurations_supported[%q]: %w", id, err)
 			}
+			if cfg.RequireCertificateBoundExpiry && deps.SDJWTSigner.IssuerCertificate == nil {
+				return fmt.Errorf("credential_configurations_supported[%q]: RequireCertificateBoundExpiry requires sdjwt_signer.issuer_certificate", id)
+			}
 		case mdoc.CredentialFormat:
 			if err := deps.MdocSigner.validate(cfg.Assurance); err != nil {
 				return fmt.Errorf("credential_configurations_supported[%q]: %w", id, err)
@@ -1190,26 +1207,13 @@ func checkIssuable(c CredentialConfiguration, deps Dependencies) error {
 	if deps.Clock != nil {
 		now = deps.Clock.Now()
 	}
-	leaf, err := signerLeaf(c, deps)
-	if err != nil {
+	if err := checkSigningAlgorithm(c, deps); err != nil {
 		return err
 	}
-	if leaf == nil || now.IsZero() {
+	if now.IsZero() {
 		return nil
 	}
-	if c.Format == sdjwtvc.CredentialFormat {
-		return deps.SDJWTSigner.checkCertificateTime(now)
-	}
-	return certchain.SigningValidity(leaf, nil).Check(now)
-}
-
-// checkCertificateTime checks the chain carried in x5c. Development
-// configurations can issue an SD-JWT VC without a certificate header.
-func (s *SDJWTSigner) checkCertificateTime(now time.Time) error {
-	if s.IssuerCertificate == nil {
-		return nil
-	}
-	return certchain.SigningValidity(s.IssuerCertificate, s.IssuerIntermediates).Check(now)
+	return deps.checkCredentialCertificate(c.Format, now)
 }
 
 // checkBindingMethods refuses a configuration binding no key, or by a
@@ -1229,24 +1233,17 @@ func checkBindingMethods(c CredentialConfiguration) error {
 	return nil
 }
 
-// signerLeaf refuses a configuration whose
-// credential_signing_alg_values_supported doesn't list its format's
-// signer's algorithm, and returns that signer's certificate, if any.
-func signerLeaf(c CredentialConfiguration, deps Dependencies) (*x509.Certificate, error) {
-	var leaf *x509.Certificate
+// checkSigningAlgorithm checks the advertised algorithms against the signer.
+func checkSigningAlgorithm(c CredentialConfiguration, deps Dependencies) error {
 	switch c.Format {
 	case sdjwtvc.CredentialFormat:
 		if algs := c.CredentialSigningAlgValuesSupported; len(algs) > 0 && !slices.Contains(algs, string(deps.SDJWTSigner.Alg)) {
-			return nil, fmt.Errorf("credential_signing_alg_values_supported %v doesn't list the signer's %q", algs, deps.SDJWTSigner.Alg)
+			return fmt.Errorf("credential_signing_alg_values_supported %v doesn't list the signer's %q", algs, deps.SDJWTSigner.Alg)
 		}
-		leaf = deps.SDJWTSigner.IssuerCertificate
 	case mdoc.CredentialFormat:
 		if algs := c.CredentialSigningAlgValuesSupportedCOSE; len(algs) > 0 && !slices.Contains(algs, deps.MdocSigner.Alg) {
-			return nil, fmt.Errorf("credential_signing_alg_values_supported %v doesn't list the signer's %d", algs, deps.MdocSigner.Alg)
-		}
-		if len(deps.MdocSigner.X5Chain) > 0 {
-			leaf, _ = x509.ParseCertificate(deps.MdocSigner.X5Chain[0])
+			return fmt.Errorf("credential_signing_alg_values_supported %v doesn't list the signer's %d", algs, deps.MdocSigner.Alg)
 		}
 	}
-	return leaf, nil
+	return nil
 }
