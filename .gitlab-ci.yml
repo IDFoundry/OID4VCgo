@@ -406,9 +406,8 @@ mobile-ios:
     # Wallet record protection, on iOS.
     - |
       device=$(xcrun simctl list devices available --json | jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
-      cd mobile/ios/OID4VCWallet
-      OID4VC_TEST_FRAMEWORK=1 xcodebuild test -scheme OID4VCWallet -destination "id=$device" -parallel-testing-enabled NO \
-        -only-testing:OID4VCWalletTests/FileCredentialStoreTests -quiet
+      (cd mobile/ios/OID4VCWallet && OID4VC_TEST_FRAMEWORK=1 xcodebuild test -scheme OID4VCWallet -destination "id=$device" \
+        -parallel-testing-enabled NO -only-testing:OID4VCWalletTests/FileCredentialStoreTests -quiet)
     # The demo wallet app links the shipping build, without TestEnv.
     - mobile/build-xcframework.sh
     # Built for iOS, the package is checked against its own minimum,
