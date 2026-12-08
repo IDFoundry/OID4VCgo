@@ -59,11 +59,13 @@ class EitherTransportTest {
 
     @Test
     fun firstAcceptedWins(): Unit = runBlocking {
-        val go = CompletableDeferred<Unit>()
-        val waiting = Fake { awaitCancellation() }
-        val connecting = Fake { go.await() }
+        val waitingStarted = CompletableDeferred<Unit>()
+        val waiting = Fake {
+            waitingStarted.complete(Unit)
+            awaitCancellation()
+        }
+        val connecting = Fake { waitingStarted.await() }
         val either = EitherTransport(listOf(waiting, connecting))
-        go.complete(Unit)
         either.connect()
         assertNull("chosen before any message was accepted", either.connected)
         assertFalse("the other was stopped on a connection alone", waiting.closed)
