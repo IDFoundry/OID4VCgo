@@ -11,55 +11,60 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
-// TestCache_SharesOneSignature: concurrent calls wait on one signature,
-// made with a context the caller's cancellation doesn't end, and get
-// its token.
+// The starter and a later caller can both leave while the other callers
+// get the same signed token. The signature keeps its own deadline.
 func TestCache_SharesOneSignature(t *testing.T) {
-	var c Cache
-	now := time.Now()
-	clock := func() time.Time { return now }
-	entered, release := make(chan struct{}), make(chan struct{})
-	var calls atomic.Int32
-	sign := func(ctx context.Context, now time.Time) ([]byte, time.Time, error) {
-		if calls.Add(1) == 1 {
-			close(entered)
+	synctest.Test(t, func(t *testing.T) {
+		var c Cache
+		release := make(chan struct{})
+		finish := sync.OnceFunc(func() { close(release) })
+		defer finish()
+		var calls atomic.Int32
+		sign := func(ctx context.Context, now time.Time) ([]byte, time.Time, error) {
+			calls.Add(1)
+			if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(now.Add(SignTimeout)) {
+				return nil, time.Time{}, errors.New("unexpected signing deadline")
+			}
+			<-release
+			return []byte("token"), now.Add(time.Hour), ctx.Err()
 		}
-		<-release
-		if ctx.Err() != nil {
-			return nil, time.Time{}, ctx.Err()
+
+		starter, cancelStarter := context.WithCancel(t.Context())
+		defer cancelStarter()
+		waiter, cancelWaiter := context.WithCancel(t.Context())
+		defer cancelWaiter()
+		ctxs := []context.Context{starter, waiter, t.Context(), t.Context()}
+		results := make([]Served, len(ctxs))
+		errs := make([]error, len(ctxs))
+		get := func(i int) {
+			results[i], errs[i] = c.Get(ctxs[i], time.Minute, time.Now, sign)
 		}
-		return []byte("token"), now.Add(time.Hour), nil
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	var wg sync.WaitGroup
-	results := make([]Served, 8)
-	errs := make([]error, len(results))
-	get := func(i int) {
-		defer wg.Done()
-		results[i], errs[i] = c.Get(ctx, time.Minute, clock, sign)
-	}
-	wg.Add(1)
-	go get(0)
-	<-entered
-	wg.Add(len(results) - 1)
-	for i := 1; i < len(results); i++ {
-		go get(i)
-	}
-	time.Sleep(20 * time.Millisecond) // let them reach the wait
-	close(release)
-	wg.Wait()
-	if n := calls.Load(); n != 1 {
-		t.Errorf("%d signatures, want 1", n)
-	}
-	for i, served := range results {
-		if errs[i] != nil || served.Token != results[0].Token {
-			t.Errorf("call %d: %v, %v; want the shared token", i, served.Token, errs[i])
+		go get(0)
+		synctest.Wait()
+		for i := 1; i < len(ctxs); i++ {
+			go get(i)
 		}
-	}
+		synctest.Wait()
+		cancelStarter()
+		cancelWaiter()
+		synctest.Wait()
+		for i := range 2 {
+			if !errors.Is(errs[i], context.Canceled) || results[i].Token != nil {
+				t.Errorf("canceled caller %d: token %v, error %v", i, results[i].Token, errs[i])
+			}
+		}
+
+		finish()
+		synctest.Wait()
+		if calls.Load() != 1 || errs[2] != nil || errs[3] != nil || results[2].Token == nil || results[2].Token != results[3].Token {
+			t.Fatalf("remaining callers: %d signatures, errors %v and %v, tokens %p and %p",
+				calls.Load(), errs[2], errs[3], results[2].Token, results[3].Token)
+		}
+	})
 }
 
 // TestCache_ServesStaleOnError: a failed signature falls back on the
@@ -103,10 +108,11 @@ func TestCache_ServesStaleOnError(t *testing.T) {
 		t.Errorf("invalidated: %v, %v; want no token and the error", served.Token, err)
 	}
 
-	func() {
-		defer func() { _ = recover() }()
-		_, _ = c.Get(context.Background(), time.Minute, clock, func(context.Context, time.Time) ([]byte, time.Time, error) { panic("boom") })
-	}()
+	if served, err := c.Get(context.Background(), time.Minute, clock, func(context.Context, time.Time) ([]byte, time.Time, error) {
+		panic("boom")
+	}); err == nil || served.Token != nil {
+		t.Fatalf("panicking signer: token %v, error %v", served.Token, err)
+	}
 	failWith = nil
 	if served, err := c.Get(context.Background(), time.Minute, clock, sign); err != nil || served.Token == nil {
 		t.Errorf("after a panic: %v, %v; want a new token", served.Token, err)
@@ -134,6 +140,32 @@ func TestCache_InvalidateDuringSigning(t *testing.T) {
 	}
 	if calls != 2 {
 		t.Errorf("%d signatures, want 2", calls)
+	}
+}
+
+func TestCache_ChecksExpiryWhenServing(t *testing.T) {
+	var c Cache
+	now := time.Now()
+	clock := func() time.Time { return now }
+	sign := func(_ context.Context, at time.Time) ([]byte, time.Time, error) {
+		return []byte("token"), at.Add(time.Minute), nil
+	}
+	first, err := c.Get(t.Context(), time.Hour, clock, sign)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = first.Exp
+	second, err := c.Get(t.Context(), time.Hour, clock, sign)
+	if err != nil || second.Token == nil || second.Token == first.Token {
+		t.Fatalf("at expiry within the cache window: token %p, error %v", second.Token, err)
+	}
+	c.Invalidate()
+	served, err := c.Get(t.Context(), time.Hour, clock, func(ctx context.Context, at time.Time) ([]byte, time.Time, error) {
+		now = at.Add(time.Minute)
+		return sign(ctx, at)
+	})
+	if err == nil || served.Token != nil {
+		t.Fatalf("expired while signing: token %p, error %v", served.Token, err)
 	}
 }
 

@@ -32,7 +32,8 @@ import (
 //
 // Each form's token is signed once and served for CacheFor, so
 // requests — which anyone can make — don't each cost a signature, and
-// concurrent requests for a form wait on one signature. A status
+// concurrent requests for a form wait on one signature. Canceling a
+// request ends its wait while the shared signature continues. A status
 // change reaches Relying Parties within CacheFor, unless the issuer
 // calls Invalidate when it makes one, plus however long they cache the
 // token themselves (TTL); while signing a new token fails, the form's
