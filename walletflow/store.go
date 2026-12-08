@@ -77,18 +77,15 @@ type StoredCredential struct {
 	// when it can't be refreshed, only received again.
 	GrantID string
 
-	// CopiesCorrelated is whether the issuer gave two of its copies the
-	// same jti, sub, status list or mdoc identifier list entry, disclosure
-	// digest (an SD-JWT VC's _sd or array element digest, an mdoc's
-	// valueDigests entry) or validity timestamp to the second (an
-	// SD-JWT VC's iat, nbf or
-	// exp, an mdoc's validityInfo; one rounded to a UTC day, as
-	// sdjwtvc.RoundedExp and mdoc.RoundedValidity do, is shared with
-	// every credential the issuer issued that day, so it doesn't
-	// count): Verifiers shown different
-	// copies can link them all the same, so a copy another Verifier has
-	// seen of any of them makes a presentation linkable (Linkable). False
-	// for a credential stored before this was kept.
+	// CopiesCorrelated records whether two copies share a jti, sub, status
+	// list or mdoc identifier list entry, disclosure digest, or precise validity
+	// timestamp (SD-JWT VC iat, nbf or exp, or mdoc validityInfo). It also
+	// detects a repeated mdoc item random, visible to Verifiers that receive
+	// the corresponding elements. Timestamps rounded to a UTC day are common
+	// to credentials issued that day and do not count.
+	//
+	// The wallet records this assessment when it receives or refreshes the
+	// copies. Refresh or receive an older batch again to apply newer checks.
 	CopiesCorrelated bool
 }
 

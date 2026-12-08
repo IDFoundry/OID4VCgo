@@ -319,10 +319,10 @@ func (p *Presentation) Verifier() Verifier {
 	return v
 }
 
-// Linkable reports whether presenting the credential id names to this
-// Verifier now, under Config.CopyPolicy, would hand it a copy another
-// Verifier has seen, so the two could link the holder: every copy has
-// been presented elsewhere. False for a credential not held.
+// Linkable reports whether the copy Config.CopyPolicy selects for this
+// Verifier has been seen by another Verifier or is correlated with a copy
+// seen by another Verifier (StoredCredential.CopiesCorrelated). It returns
+// false for a credential the wallet does not hold.
 func (p *Presentation) Linkable(id string) bool {
 	c, ok := p.byID[id]
 	return ok && p.w.linkable(c, p.verifier())
