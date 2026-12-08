@@ -200,8 +200,7 @@ func run(dir string, port, offersPort int) error {
 	}
 	files["tls-ca.pem"] = []byte(tlsCAPEM)
 
-	_, issuerKeyPEM, issuerCertPEM, issuerCAPEM, err := conformancecert.GenerateSignerAndCert(
-		"oid4vcgo-eudi-interop-issuer", "oid4vcgo-eudi-interop-issuer-ca")
+	issuerKeyPEM, issuerCertPEM, issuerCAPEM, err := credentialSigner()
 	if err != nil {
 		return fmt.Errorf("credential issuer: %w", err)
 	}
@@ -306,6 +305,37 @@ func run(dir string, port, offersPort int) error {
 		}
 	}
 	return nil
+}
+
+// credentialSigner makes the issuer's credential signing key and its
+// certificate under a CA of its own, which names localhost, the host of
+// the issuer (issuerURL) whose credentials it signs: a Verifier that
+// binds an SD-JWT VC's iss to its x5c leaf (walt.id's x509-trust policy)
+// finds it there.
+func credentialSigner() (keyPEM, certPEM, caPEM string, err error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return "", "", "", err
+	}
+	if keyPEM, err = conformancecert.ECKeyPEM(key); err != nil {
+		return "", "", "", err
+	}
+	ca, caKey, caPEM, _, err := conformancecert.GenerateCA("oid4vcgo-eudi-interop-issuer-ca")
+	if err != nil {
+		return "", "", "", err
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(2),
+		Subject:      pkix.Name{CommonName: "oid4vcgo-eudi-interop-issuer"},
+		DNSNames:     []string{"localhost"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(10 * 365 * 24 * time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca, &key.PublicKey, caKey)
+	if err != nil {
+		return "", "", "", err
+	}
+	return keyPEM, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), caPEM, nil
 }
 
 // tlsListener makes the issuer's TLS certificate, a leaf for localhost
