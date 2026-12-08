@@ -30,7 +30,8 @@ type Verifier struct {
 	// Certificate is that certificate.
 	Certificate *x509.Certificate
 	// ResponseURI is where the answer would be sent; none for a DC API
-	// request, whose answer goes back through the platform.
+	// request, whose answer goes back through the platform. Use DisplayURL
+	// to show the destination to the holder.
 	ResponseURI string
 	// Origin, for a DC API request, is the calling page's or app's
 	// origin as the platform reported it: what identifies the Verifier
@@ -109,7 +110,8 @@ type Presented struct {
 	// the two Verifiers could link these presentations.
 	Linkable []string
 	// RedirectURI, when the Verifier returned one, is where the wallet
-	// must now send the browser (OpenID4VP 1.0 §8.2).
+	// must now send the browser (OpenID4VP 1.0 §8.2). Use DisplayURL for
+	// a confirmation label.
 	RedirectURI string
 	// DCAPIResponse, for a DC API request, is the response's data to
 	// hand back to the platform: {"response": <the encrypted response>}

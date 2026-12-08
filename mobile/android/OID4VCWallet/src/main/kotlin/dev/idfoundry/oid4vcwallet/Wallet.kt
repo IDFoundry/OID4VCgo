@@ -1618,7 +1618,10 @@ public class Presentation internal constructor(private val handle: MobilePresent
          * of an unsigned request, which has no [clientID] or [name].
          */
         val origin: String? = null,
-    )
+    ) {
+        /** The response destination as a consent label. */
+        public val displayResponseURI: String get() = OID4VC.displayURL(responseURI)
+    }
 
     /**
      * A Verifier's registration with a registrar: who it is and what it
@@ -1641,6 +1644,9 @@ public class Presentation internal constructor(private val handle: MobilePresent
         /** When the registration expires. */
         @Serializable(InstantSerializer::class) val expires: Instant? = null,
     ) {
+        /** The privacy policy link's label. */
+        public val displayPrivacyPolicy: String? get() = privacyPolicy?.let(OID4VC::displayURL)
+
         /** Whether a registration verified. */
         @Serializable
         public enum class Status {
@@ -1747,7 +1753,10 @@ public class Presentation internal constructor(private val handle: MobilePresent
          * nothing was sent.
          */
         @SerialName("dcapi_response") val dcapiResponse: String? = null,
-    )
+    ) {
+        /** The destination label for a redirect prompt. */
+        public val displayRedirectURI: String? get() = redirectURI?.let(OID4VC::displayURL)
+    }
 
     @Serializable
     private data class All(

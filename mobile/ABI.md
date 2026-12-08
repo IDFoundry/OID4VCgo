@@ -1180,6 +1180,11 @@ and added `Deferred` and `AbandonDeferred`.
 
 ## Presentation
 
+For consent prompts and link labels, pass `response_uri`, a verified
+registration's `privacy_policy`, or the verifier's `redirect_uri` to
+`DisplayURL`. This also applies to the one-shot refusal redirect.
+Open the original URL when the holder chooses to follow a link.
+
 Steps: `Verifier` and `Queries`; choose a selection (or start from
 `DefaultSelection`); `Preview` it; then `Respond` or `Decline`, once.
 
@@ -1737,6 +1742,7 @@ ProximityReader was added within ABI version 12, and later within it
 
 | Function | |
 |---|---|
+| `DisplayURL(raw)` | ASCII label for an absolute wallet URL, with user information omitted and nonprinting and non-ASCII bytes percent-encoded. An empty or unparseable URL returns an empty label. |
 | `ParseRequestLink(link)` | `{"client_id", "request_uri", "request_uri_method"}` |
 | `CheckKeyStore(store)` | `{"checked": [purposes]}` |
 | `CheckKeyAgreement(store, ka)` | `{"key_agreement"}`: `supported`, or `unsupported` for a holder key that can't agree keys |

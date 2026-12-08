@@ -37,6 +37,7 @@ const (
 type Registration struct {
 	Status RegistrationStatus
 	// Registration is what the registrar attests (Status verified).
+	// Use DisplayURL for the PrivacyPolicy link's label.
 	registration.Registration
 	// Unregistered is, for each Credential Query ID, the claims the
 	// request asks for beyond what this Verifier is registered for — a

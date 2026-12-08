@@ -177,7 +177,7 @@ type RequestRefusedError struct {
 	// receiving the error (same-device), "" for none and for one the
 	// wallet doesn't follow (Config.VerifierRedirectSchemes). The holder
 	// has done no more than open the link: ask them before opening one
-	// that isn't https.
+	// that isn't https. Use DisplayURL for its confirmation label.
 	RedirectURI string
 
 	// DCAPIResponse is a DC API request's error response. It's only

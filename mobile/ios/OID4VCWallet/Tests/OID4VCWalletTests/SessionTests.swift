@@ -60,6 +60,11 @@ final class TestEnv: Sendable {
 }
 
 final class SessionTests: XCTestCase {
+    func testURLLabelPreservesDestination() {
+        let raw = "https://wallet.example/a%2Fb?q=café"
+        XCTAssertEqual(OID4VC.displayURL(raw), "https://wallet.example/a%2Fb?q=caf%C3%A9")
+    }
+
     /// A key store as the platform allows here: Secure Enclave keys on the
     /// Simulator, software keys on macOS; in memory either way.
     func keyStore() -> KeychainKeyStore {

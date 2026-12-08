@@ -865,6 +865,7 @@ fun VerifierHeader(verifier: Presentation.Verifier) {
         TextButton({ details = !details }) { Text(if (details) "Hide details" else "Details") }
         if (details) {
             verifier.origin?.let { Labeled("Origin", it) }
+            if (verifier.displayResponseURI.isNotEmpty()) Labeled("Response destination", verifier.displayResponseURI)
             if (verifier.clientID.isNotEmpty()) Labeled("Client ID", verifier.clientID)
         }
         HorizontalDivider()
@@ -882,6 +883,7 @@ private fun RegistrationRows(r: Presentation.Registration) {
             }
             r.name?.let { Labeled("Registered as", it) }
             r.purpose?.let { Labeled("Purpose", it) }
+            r.displayPrivacyPolicy?.takeIf { it.isNotEmpty() }?.let { Labeled("Privacy policy", it) }
             if (r.claims.isNotEmpty()) Labeled("Registered to ask for", r.claims.joinToString(", ") { Claims.path(it) })
         }
         Presentation.Registration.Status.INVALID ->

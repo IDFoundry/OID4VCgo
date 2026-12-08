@@ -1339,6 +1339,8 @@ public final class Presentation: @unchecked Sendable {
         public let name: String
         /// Where the response is sent.
         public let responseURI: String
+        /// The response destination as a consent label.
+        public var displayResponseURI: String { OID4VC.displayURL(responseURI) }
         /// The Verifier's registration, from its request, checked against
         /// `WalletConfiguration.verifiers.registrarRoots`.
         public let registration: Registration
@@ -1366,6 +1368,8 @@ public final class Presentation: @unchecked Sendable {
         public let purpose: String?
         /// Its privacy policy.
         public let privacyPolicy: URL?
+        /// The privacy policy link's label.
+        public var displayPrivacyPolicy: String? { privacyPolicy.map { OID4VC.displayURL($0.absoluteString) } }
         /// The registrar that registered it.
         public let registrar: String?
         /// The claims paths it's registered to request.
@@ -1470,6 +1474,8 @@ public final class Presentation: @unchecked Sendable {
         public let queryIDs: [String]
         /// Where to send the browser, when the Verifier asks.
         public let redirectURI: URL?
+        /// The destination label for a redirect prompt.
+        public var displayRedirectURI: String? { redirectURI.map { OID4VC.displayURL($0.absoluteString) } }
         enum CodingKeys: String, CodingKey { case queryIDs = "query_ids", redirectURI = "redirect_uri" }
     }
 

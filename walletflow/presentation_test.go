@@ -51,6 +51,8 @@ func TestPresentation_SDJWT(t *testing.T) {
 	}
 	if got := p.Verifier(); got.Name != v.Name || got.ClientID == "" || got.ResponseURI == "" {
 		t.Errorf("Verifier = %+v", got)
+	} else if label := walletflow.DisplayURL(got.ResponseURI); label != got.ResponseURI {
+		t.Errorf("response destination label = %q, want %q", label, got.ResponseURI)
 	}
 	queries := p.Queries()
 	if len(queries) != 1 || queries[0].ID != "pid" || queries[0].Multiple || len(queries[0].Credentials) != 1 || queries[0].Credentials[0].ID != held[0].ID {

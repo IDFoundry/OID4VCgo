@@ -137,6 +137,9 @@ public struct WalletError: Error, Equatable, CustomStringConvertible, LocalizedE
     /// ``message`` or ``description``. From OID4VCWallet 0.41.0.
     public internal(set) var refusalRedirect: URL?
 
+    /// The destination label for a refusal redirect prompt.
+    public var displayRefusalRedirect: String? { refusalRedirect.map { OID4VC.displayURL($0.absoluteString) } }
+
     /// Whether a certificate revocation check caused this: a certificate
     /// in a chain checked under `revocation.roles` is on its CA's revocation
     /// list — a credential's issuer on receipt, a Verifier's or reader's
@@ -254,6 +257,9 @@ public struct RequestLink: Decodable, Equatable, Sendable {
 /// OID4VCgo's mobile API. Every call runs off the caller's thread: Go
 /// calls block, and must never run on the main thread.
 public enum OID4VC {
+    /// An ASCII label for a wallet URL. Use the original URL to open a link.
+    public static func displayURL(_ raw: String) -> String { MobileDisplayURL(raw) }
+
     /// The ABI version of the Go side this package was built against.
     public static let abiVersion = Int(MobileABIVersion)
 
