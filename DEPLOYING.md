@@ -525,6 +525,32 @@ go everyFewMinutes(func() { db.Sweep(ctx, time.Now()) }) // on every instance
 
 ## Verifier
 
+For a planned request-signing certificate renewal, register the new
+certificate's client ID with any registrar that supplies `verifier_info`.
+Configure the renewed Verifier as active. Supply the previous Verifier
+and an absolute UTC deadline in `TransactionsConfig.PreviousRequestSigners`
+on every replica serving pending redirect transactions. Keep its original signing key,
+certificate chain, algorithm and registration available through the overlap.
+The deadline is exclusive and at most two transaction lifetimes ahead at
+startup. Renew before the earliest certificate in the previous chain expires.
+Switch request creation, request-object fetches and response traffic to
+the prepared replicas together. During a rolling switch, configure both
+identities on every serving replica before starting new requests with the
+renewed identity.
+Remove the previous entry and retire its key after the overlap.
+
+Production verifiers check the leaf and intermediates at construction.
+For advance notice, call `Verifier.CheckSigningCertificate` with the end
+of your renewal lead time, for example `time.Now().Add(7 * 24 * time.Hour)`.
+
+New requests use the active identity. With the default scope, a saved
+transaction identifies its original signer through its owner. With an
+explicit scope, it identifies the signer through its saved signed Request
+Object. Keep the scope and endpoint URLs stable across replicas and restarts.
+Drain legacy explicit-scope records that lack a signed Request Object on
+the original replica before enabling overlap. For a compromised key, remove
+it from every replica immediately and have holders restart affected requests.
+
 - [ ] **Scope local accounts to a verified credential issuer.** For SD-JWT VCs,
   assign each issuer URI to its CA keys with `X5CIssuerKeyResolver.IssuersByCA`.
   Compute each map key with `verifier.IssuerCAKeyID(ca.Raw)` from your own CA
