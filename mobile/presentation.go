@@ -13,6 +13,10 @@ import (
 	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
+// DisplayURL returns a wallet URL's ASCII label for consent and redirect
+// prompts. Pass the original value when opening a link.
+func DisplayURL(raw string) string { return walletflow.DisplayURL(raw) }
+
 // Presentation answers one OpenID4VP Authorization Request
 // (walletflow.Presentation): show Verifier and Queries, choose a
 // selection (or start from DefaultSelection), Preview it, then Respond

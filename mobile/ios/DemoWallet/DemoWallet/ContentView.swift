@@ -962,6 +962,9 @@ struct VerifierHeader: View {
         .padding(.vertical, 4)
         RegistrationRows(registration: verifier.registration)
         DisclosureGroup("Details") {
+            if !verifier.displayResponseURI.isEmpty {
+                LabeledContent("Response destination") { Text(verbatim: verifier.displayResponseURI) }
+            }
             LabeledContent("Client ID") {
                 Text(verifier.clientID).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
             }
@@ -1119,7 +1122,9 @@ struct RegistrationRows: View {
             if !registration.claims.isEmpty {
                 LabeledContent("Registered to ask for", value: registration.claims.map(RequestView.path).joined(separator: ", "))
             }
-            if let policy = registration.privacyPolicy { Link("Privacy policy", destination: policy) }
+            if let policy = registration.privacyPolicy, let label = registration.displayPrivacyPolicy, !label.isEmpty {
+                LabeledContent("Privacy policy") { Link(destination: policy) { Text(verbatim: label) } }
+            }
         case .invalid:
             Label("Its registration couldn't be verified", systemImage: "exclamationmark.triangle.fill")
                 .font(.subheadline).foregroundStyle(.orange)

@@ -52,6 +52,9 @@ public class WalletException internal constructor(
     public var refusalRedirect: String? = null
         internal set
 
+    /** The destination label for a refusal redirect prompt. */
+    public val displayRefusalRedirect: String? get() = refusalRedirect?.let(OID4VC::displayURL)
+
     /**
      * An error code, as the Go side names it.
      *
@@ -297,6 +300,9 @@ public data class RequestLink(
  * calls block, and must never run on the main thread.
  */
 public object OID4VC {
+    /** An ASCII label for a wallet URL. Use the original URL to open a link. */
+    public fun displayURL(raw: String): String = Mobile.displayURL(raw)
+
     /** The ABI version of the Go side this library was built against. */
     public val abiVersion: Int = Mobile.ABIVersion.toInt()
 

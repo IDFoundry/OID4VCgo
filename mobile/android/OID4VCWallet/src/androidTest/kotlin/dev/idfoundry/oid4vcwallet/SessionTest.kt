@@ -64,6 +64,12 @@ class TestEnv(val env: MobileTestEnv) : AutoCloseable {
  */
 @RunWith(AndroidJUnit4::class)
 class SessionTest {
+    @Test
+    fun urlLabelPreservesDestination() {
+        val raw = "https://wallet.example/a%2Fb?q=café"
+        assertEquals("https://wallet.example/a%2Fb?q=caf%C3%A9", OID4VC.displayURL(raw))
+    }
+
     private val prefix = "org.idfoundry.oid4vcgo.session.${System.nanoTime()}."
     private val envs = mutableListOf<TestEnv>()
 

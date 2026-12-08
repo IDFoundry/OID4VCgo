@@ -52,7 +52,7 @@ func TestRegistration(t *testing.T) {
 
 	checked := wallet(true)
 	if r := start(checked, registered, "given_name"); r.Status != walletflow.RegistrationVerified || r.Name != "Registered walletflowtest verifier" ||
-		r.Purpose != "Testing" || len(r.Unregistered) != 0 {
+		r.Purpose != "Testing" || walletflow.DisplayURL(r.PrivacyPolicy) != "https://verifier.walletflowtest.example/privacy" || len(r.Unregistered) != 0 {
 		t.Errorf("within the registration: %+v", r)
 	}
 	r := start(checked, registered, "given_name", "family_name")
