@@ -513,14 +513,16 @@ Refuse to run on the test build, which carries an in-process issuer and
 Verifier: check ``OID4VC/isTestBuild`` at launch.
 
 Swift Package Manager checks `Mobile.xcframework.zip` against the checksum
-in the release’s `Package.swift`. Check the release’s `SHA256SUMS` and verify
-the framework’s signing workflow.
+in the release’s `Package.swift`. Check the release’s `SHA256SUMS`, and
+verify the framework’s signature with its Sigstore bundle,
+`Mobile.xcframework.zip.sigstore.json`, from the same release: it must
+come from OID4VCgo’s release pipeline on `main`.
 
 ```sh
-gh attestation verify Mobile.xcframework.zip \
-  --repo IDFoundry/OID4VCgo \
-  --signer-workflow IDFoundry/OID4VCgo/.github/workflows/wallet-swift-release.yml \
-  --source-ref refs/heads/main --deny-self-hosted-runners
+cosign verify-blob Mobile.xcframework.zip \
+  --bundle Mobile.xcframework.zip.sigstore.json \
+  --certificate-identity https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main \
+  --certificate-oidc-issuer https://gitlab.com
 ```
 
 ### A document provider extension

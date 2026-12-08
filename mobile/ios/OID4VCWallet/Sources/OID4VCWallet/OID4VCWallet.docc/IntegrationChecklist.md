@@ -17,13 +17,13 @@ name; don't use the `Mobile` framework's generated types, and don't
 reimplement a protocol or the Bluetooth transport the package already
 carries. In person, the package engages by QR code only: don't add NFC
 around it. The
-[demo wallet](https://github.com/IDFoundry/OID4VCgo/tree/main/mobile/ios/DemoWallet)
+[demo wallet](https://gitlab.com/idfoundry/oid4vcgo/-/tree/main/mobile/ios/DemoWallet)
 is a complete, working app on this package to compare against.
 
 ### 1. Every app
 
 - The package comes from
-  `https://github.com/IDFoundry/OID4VCgo-wallet-swift`, at a released
+  `https://gitlab.com/idfoundry/oid4vcgo-wallet-swift`, at a released
   version, with the articles of that version. *Check:* the app builds;
   SwiftPM verifies the `Mobile` framework's checksum.
 - The app refuses to run on a test build: ``OID4VC/isTestBuild`` is

@@ -1,7 +1,6 @@
 #!/bin/sh
-# Lays out a release of the OID4VCWallet Swift package for
-# github.com/IDFoundry/OID4VCgo-wallet-swift, which SwiftPM fetches it
-# from: builds the release XCFramework (never the mobiletest build),
+# Lays out a release of the OID4VCWallet Swift package for its package
+# repository, which SwiftPM fetches it from: builds the release XCFramework (never the mobiletest build),
 # zips it as the release asset, and writes the package's sources, its
 # README and a Package.swift naming that asset by URL and checksum.
 # Before writing the URL manifest, it builds the package against the
@@ -15,16 +14,51 @@
 # release is tagged with; PACKAGE_DIR is a checkout of the package
 # repository; Mobile.xcframework.zip is written to ASSET_DIR.
 # SKIP_FRAMEWORK_BUILD=1 reuses an existing build/release framework.
+#
+# OID4VC_WALLET_HOST says where the release is published, which sets the
+# links the package carries: github (the default:
+# github.com/IDFoundry/OID4VCgo-wallet-swift, its framework a release
+# asset, its documentation on GitHub Pages) or gitlab
+# (gitlab.com/idfoundry/oid4vcgo-wallet-swift, its framework in the
+# project's generic package registry, its documentation on GitLab Pages).
+# OID4VC_WALLET_SWIFT_REPO (owner/name) and, for gitlab,
+# OID4VC_WALLET_SWIFT_PROJECT_ID override the repository.
 set -eu
 [ $# -eq 3 ] || { echo "usage: $0 VERSION PACKAGE_DIR ASSET_DIR" >&2; exit 2; }
 VERSION="$1"
 PKG="$(cd "$2" && pwd)"
 mkdir -p "$3"
 ASSETS="$(cd "$3" && pwd)"
-REPO="${OID4VC_WALLET_SWIFT_REPO:-IDFoundry/OID4VCgo-wallet-swift}"
-# Where wallet-swift-release publishes the documentation (GitHub Pages).
-DOCS="https://$(echo "${REPO%%/*}" | tr '[:upper:]' '[:lower:]').github.io/${REPO#*/}/$VERSION/documentation/oid4vcwallet/"
 echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { echo "not a version: $VERSION" >&2; exit 2; }
+case "${OID4VC_WALLET_HOST:-github}" in
+github)
+    REPO="${OID4VC_WALLET_SWIFT_REPO:-IDFoundry/OID4VCgo-wallet-swift}"
+    SOURCE=https://github.com/IDFoundry/OID4VCgo
+    TREE="$SOURCE/tree/main"
+    BLOB="$SOURCE/blob/main"
+    SECURITY="$SOURCE/security/policy"
+    PACKAGE="https://github.com/$REPO"
+    RELEASES="$PACKAGE/releases"
+    BINARY="https://github.com/$REPO/releases/download/$VERSION/Mobile.xcframework.zip"
+    DOCS="https://$(echo "${REPO%%/*}" | tr '[:upper:]' '[:lower:]').github.io/${REPO#*/}/$VERSION/documentation/oid4vcwallet/"
+    VERIFY="run \`gh attestation verify Mobile.xcframework.zip --repo IDFoundry/OID4VCgo --signer-workflow IDFoundry/OID4VCgo/.github/workflows/wallet-swift-release.yml --source-ref refs/heads/main --deny-self-hosted-runners\`."
+    ;;
+gitlab)
+    REPO="${OID4VC_WALLET_SWIFT_REPO:-idfoundry/oid4vcgo-wallet-swift}"
+    PROJECT_ID="${OID4VC_WALLET_SWIFT_PROJECT_ID:-90042292}"
+    SOURCE=https://gitlab.com/idfoundry/oid4vcgo
+    TREE="$SOURCE/-/tree/main"
+    BLOB="$SOURCE/-/blob/main"
+    SECURITY="$BLOB/SECURITY.md"
+    PACKAGE="https://gitlab.com/$REPO"
+    RELEASES="$PACKAGE/-/releases"
+    BINARY="https://gitlab.com/api/v4/projects/$PROJECT_ID/packages/generic/OID4VCWallet/$VERSION/Mobile.xcframework.zip"
+    DOCS="https://${REPO%%/*}.gitlab.io/${REPO#*/}/$VERSION/documentation/oid4vcwallet/"
+    VERIFY="download its Sigstore bundle, \`Mobile.xcframework.zip.sigstore.json\`, from the release and run \`cosign verify-blob --bundle Mobile.xcframework.zip.sigstore.json --certificate-identity https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main --certificate-oidc-issuer https://gitlab.com Mobile.xcframework.zip\`."
+    ;;
+*) echo "OID4VC_WALLET_HOST is github or gitlab, not $OID4VC_WALLET_HOST" >&2; exit 2 ;;
+esac
+NAME="${REPO#*/}"
 cd "$(dirname "$0")"
 HERE="$PWD"
 
@@ -62,6 +96,7 @@ CHECKSUM="$(swift package compute-checksum "$ZIP")"
 rm -rf "$PKG/Sources"
 mkdir -p "$PKG/Sources"
 cp -R OID4VCWallet/Sources/OID4VCWallet "$PKG/Sources/OID4VCWallet"
+cp ../../LICENSE "$PKG/LICENSE"
 
 manifest() { # $1: the binary target's source; $2: any further targets
     cat <<MANIFEST
@@ -95,17 +130,22 @@ manifest '.binaryTarget(name: "Mobile", path: "Mobile.xcframework")' '
 (cd "$CHECK" && swift build -q)
 (cd "$CHECK" && xcodebuild build -scheme OID4VCWallet -destination 'generic/platform=iOS Simulator' -quiet)
 
-manifest ".binaryTarget(name: \"Mobile\", url: \"https://github.com/$REPO/releases/download/$VERSION/Mobile.xcframework.zip\", checksum: \"$CHECKSUM\")" > "$PKG/Package.swift"
+manifest ".binaryTarget(name: \"Mobile\", url: \"$BINARY\", checksum: \"$CHECKSUM\")" > "$PKG/Package.swift"
+readme() {
+    sed -e "s/@VERSION@/$VERSION/g" -e "s|@DOCS@|$DOCS|g" -e "s|@NAME@|$NAME|g" -e "s|@PACKAGE@|$PACKAGE|g" \
+        -e "s|@RELEASES@|$RELEASES|g" -e "s|@SOURCE@|$SOURCE|g" -e "s|@TREE@|$TREE|g" -e "s|@BLOB@|$BLOB|g" \
+        -e "s|@SECURITY@|$SECURITY|g" -e "s|@VERIFY@|$VERIFY|g"
+}
 {
-    sed -e "s/@VERSION@/$VERSION/" -e "s|@DOCS@|$DOCS|" <<'README'
-# OID4VCgo-wallet-swift
+    readme <<'README'
+# @NAME@
 
-`OID4VCWallet`: the Swift package of [OID4VCgo](https://github.com/IDFoundry/OID4VCgo)'s
+`OID4VCWallet`: the Swift package of [OID4VCgo](@SOURCE@)'s
 mobile wallet, for iOS 15+ and macOS 13+. It receives credentials over
 OpenID4VCI 1.0 and presents them over OpenID4VP 1.0, under HAIP 1.0, with
 SD-JWT VC and ISO mdoc credentials. The OID4VCgo 0.12.0 Go wallet
 harnesses are OpenID Certified for those roles over links at development assurance.
-[Certification scope](https://github.com/IDFoundry/OID4VCgo/blob/main/conformance/README.md#oidf-certification)
+[Certification scope](@BLOB@/conformance/README.md#oidf-certification)
 
 The Swift wallet also presents an mdoc to Safari's Digital Credentials API
 (`org-iso-mdoc`, from an iOS document provider extension), and in person
@@ -132,7 +172,7 @@ storage and the UI:
 ## Install
 
 ```swift
-.package(url: "https://github.com/IDFoundry/OID4VCgo-wallet-swift", from: "@VERSION@")
+.package(url: "@PACKAGE@", from: "@VERSION@")
 ```
 
 Then, in your app's Info.plist and capabilities:
@@ -144,15 +184,14 @@ Then, in your app's Info.plist and capabilities:
 - The App Attest capability, for `HttpWalletProvider`.
 - `NSBluetoothAlwaysUsageDescription`, for in-person presentation.
 
-To verify the downloaded framework, run
-`gh attestation verify Mobile.xcframework.zip --repo IDFoundry/OID4VCgo --signer-workflow IDFoundry/OID4VCgo/.github/workflows/wallet-swift-release.yml --source-ref refs/heads/main --deny-self-hosted-runners`.
+To verify the downloaded framework, @VERIFY@
 
 ## Use
 
 ```swift
 README
     cat ReadmeExample.swift
-    sed -e "s/@VERSION@/$VERSION/" -e "s|@DOCS@|$DOCS|" <<'README'
+    readme <<'README'
 ```
 
 Errors are `WalletError`s. Each has:
@@ -180,13 +219,13 @@ Kotlin library of the same version comes from the same commit.
   for each task, and the API reference.
 - [The integration checklist](@DOCS@integrationchecklist): every step
   and rule in order, each with how to check it.
-- What's new: each [release](https://github.com/IDFoundry/OID4VCgo-wallet-swift/releases)'s notes.
-- [OID4VCgo's `mobile/`](https://github.com/IDFoundry/OID4VCgo/tree/main/mobile):
+- What's new: each [release](@RELEASES@)'s notes.
+- [OID4VCgo's `mobile/`](@TREE@/mobile):
   what each platform supports, in-person presentation, the Go side and
-  its [ABI](https://github.com/IDFoundry/OID4VCgo/blob/main/mobile/ABI.md).
-- [`mobile/MOBILE.md`](https://github.com/IDFoundry/OID4VCgo/blob/main/mobile/MOBILE.md):
+  its [ABI](@BLOB@/mobile/ABI.md).
+- [`mobile/MOBILE.md`](@BLOB@/mobile/MOBILE.md):
   the design.
-- [The demo wallet app](https://github.com/IDFoundry/OID4VCgo/tree/main/mobile/ios/DemoWallet):
+- [The demo wallet app](@TREE@/mobile/ios/DemoWallet):
   a complete app on this package, including the document provider.
 
 ## For coding assistants
@@ -204,11 +243,11 @@ the documentation you read to the package version you depend on.
 
 This repository is generated: OID4VCgo's `wallet-swift-release`
 workflow publishes every release here from
-[`mobile/ios`](https://github.com/IDFoundry/OID4VCgo/tree/main/mobile/ios),
+[`mobile/ios`](@TREE@/mobile/ios),
 README included. Issues and pull requests belong in
-[OID4VCgo](https://github.com/IDFoundry/OID4VCgo).
+[OID4VCgo](@SOURCE@).
 
-Report vulnerabilities privately through the [OID4VCgo security policy](https://github.com/IDFoundry/OID4VCgo/security/policy).
+Report vulnerabilities privately through the [OID4VCgo security policy](@SECURITY@).
 
 ## License
 

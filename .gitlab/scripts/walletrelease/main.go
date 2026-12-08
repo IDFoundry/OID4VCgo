@@ -1,0 +1,487 @@
+// Command walletrelease makes the GitLab API calls of a wallet library
+// release (the wallet-swift-release jobs): checking the version, finding
+// the commit the previous release was built from, uploading the release
+// files to the package repository's generic package registry, creating
+// the release, and checking what was published.
+//
+// Reads go to the public package repository without a token. Writes
+// (publish) use WALLET_TOKEN, the package repository's project access
+// token, which only the publishing job sees.
+//
+// Usage (from the repository root):
+//
+//	go run ./.gitlab/scripts/walletrelease previous-commit
+//	go run ./.gitlab/scripts/walletrelease check-new -version 1.2.3
+//	go run ./.gitlab/scripts/walletrelease latest-commit -version 1.2.3
+//	go run ./.gitlab/scripts/walletrelease publish -version 1.2.3 -ref SHA -notes FILE -assets DIR
+//	go run ./.gitlab/scripts/walletrelease check-published -version 1.2.3 -assets DIR
+//
+// -project (the package repository, group/name) and -package (the
+// generic package's name) apply to each.
+//
+// The previous release is the package repository's latest. Until it has
+// one (the releases before were made on GitHub), WALLET_PREVIOUS names
+// it: VERSION@COMMIT, the latest GitHub release and the OID4VCgo commit
+// its notes name, or "none" for a package never released before. A new
+// version must be greater than the previous one.
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+var (
+	versionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$`)
+	// The commit a release was built from, as its notes name it: OID4VCgo
+	// on GitLab, or on GitHub for the releases made there.
+	commitPattern = regexp.MustCompile(`(?:gitlab\.com/idfoundry/oid4vcgo/-/commit/|github\.com/IDFoundry/OID4VCgo/commit/)([0-9a-f]{40})`)
+	shaPattern    = regexp.MustCompile(`^[0-9a-f]{40}$`)
+)
+
+type config struct {
+	apiBase  string // GitLab API v4
+	project  string // group/name
+	pkg      string
+	previous string // WALLET_PREVIOUS
+	token    string
+	client   *http.Client
+}
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "usage: walletrelease previous-commit|check-new|latest-commit|publish|check-published [flags]")
+		os.Exit(2)
+	}
+	cmd := os.Args[1]
+	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+	c := config{
+		apiBase:  envOr("CI_API_V4_URL", "https://gitlab.com/api/v4"),
+		token:    os.Getenv("WALLET_TOKEN"),
+		previous: os.Getenv("WALLET_PREVIOUS"),
+		client:   &http.Client{Timeout: 5 * time.Minute},
+	}
+	fs.StringVar(&c.project, "project", "idfoundry/oid4vcgo-wallet-swift", "the package repository")
+	fs.StringVar(&c.pkg, "package", "OID4VCWallet", "the generic package's name")
+	version := fs.String("version", "", "the release's version: 1.2.3, no v")
+	ref := fs.String("ref", "", "publish: the package repository commit to tag")
+	notes := fs.String("notes", "", "publish: the release notes (Markdown file)")
+	assets := fs.String("assets", "", "publish, check-published: the directory of release files")
+	_ = fs.Parse(os.Args[2:])
+
+	needVersion := cmd != "previous-commit"
+	if needVersion && !versionPattern.MatchString(*version) {
+		fail(fmt.Errorf("not a version: %q", *version))
+	}
+	var err error
+	switch cmd {
+	case "previous-commit":
+		var sha string
+		sha, err = c.previousCommit()
+		if err == nil {
+			fmt.Println(sha)
+		}
+	case "check-new":
+		err = c.checkNew(*version)
+	case "latest-commit":
+		var sha string
+		sha, err = c.latestCommit(*version)
+		if err == nil {
+			fmt.Println(sha)
+		}
+	case "publish":
+		err = c.publish(*version, *ref, *notes, *assets)
+	case "check-published":
+		err = c.checkPublished(*version, *assets)
+	default:
+		err = fmt.Errorf("unknown command %q", cmd)
+	}
+	if err != nil {
+		fail(err)
+	}
+}
+
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, "walletrelease:", err)
+	os.Exit(1)
+}
+
+func envOr(name, def string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return def
+}
+
+type release struct {
+	TagName     string `json:"tag_name"`
+	Description string `json:"description"`
+}
+
+func (c config) projectURL(rest string) string {
+	return c.apiBase + "/projects/" + url.PathEscape(c.project) + rest
+}
+
+// fileURL is where a release file is in the generic package registry.
+func (c config) fileURL(version, name string) string {
+	return c.projectURL("/packages/generic/" + url.PathEscape(c.pkg) + "/" + url.PathEscape(version) + "/" + url.PathEscape(name))
+}
+
+// get returns the status and body of a GET, with the token only when
+// asked for (reads of the public repository go without).
+func (c config) do(method, u string, body io.Reader, contentType string, auth bool) (int, []byte, error) {
+	req, err := http.NewRequest(method, u, body)
+	if err != nil {
+		return 0, nil, err
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	if auth {
+		if c.token == "" {
+			return 0, nil, errors.New("WALLET_TOKEN is not set")
+		}
+		req.Header.Set("PRIVATE-TOKEN", c.token)
+	}
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	return resp.StatusCode, b, err
+}
+
+// exists reports whether a GET finds u (200) or not (404).
+func (c config) exists(u string) (bool, error) {
+	status, body, err := c.do(http.MethodGet, u, nil, "", false)
+	if err != nil {
+		return false, err
+	}
+	switch status {
+	case http.StatusOK:
+		return true, nil
+	case http.StatusNotFound:
+		return false, nil
+	}
+	return false, fmt.Errorf("GET %s: %d %s", u, status, truncate(body))
+}
+
+func (c config) latestGitLabRelease() (*release, error) {
+	u := c.projectURL("/releases?per_page=1&order_by=released_at&sort=desc")
+	status, body, err := c.do(http.MethodGet, u, nil, "", false)
+	if err != nil {
+		return nil, err
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("GET %s: %d %s", u, status, truncate(body))
+	}
+	var rs []release
+	if err := json.Unmarshal(body, &rs); err != nil {
+		return nil, fmt.Errorf("releases: %w", err)
+	}
+	if len(rs) == 0 {
+		return nil, nil
+	}
+	return &rs[0], nil
+}
+
+// previousRelease is the latest release's version and the commit it was
+// built from: the package repository's latest release, or before there
+// is one, WALLET_PREVIOUS. Both "" for a package never released.
+func (c config) previousRelease() (version, commit string, err error) {
+	r, err := c.latestGitLabRelease()
+	if err != nil {
+		return "", "", err
+	}
+	if r != nil {
+		sha := commitFromNotes(r.Description)
+		if sha == "" {
+			return "", "", fmt.Errorf("release %s's notes name no commit", r.TagName)
+		}
+		return r.TagName, sha, nil
+	}
+	switch v, sha, _ := strings.Cut(c.previous, "@"); {
+	case c.previous == "none":
+		return "", "", nil
+	case versionPattern.MatchString(v) && shaPattern.MatchString(sha):
+		return v, sha, nil
+	}
+	return "", "", fmt.Errorf("%s has no release yet: set WALLET_PREVIOUS to the latest earlier release, VERSION@COMMIT (or none), not %q", c.project, c.previous)
+}
+
+func (c config) previousCommit() (string, error) {
+	_, sha, err := c.previousRelease()
+	return sha, err
+}
+
+func commitFromNotes(notes string) string {
+	m := commitPattern.FindStringSubmatch(notes)
+	if m == nil {
+		return ""
+	}
+	return m[1]
+}
+
+// checkNew fails if the version is already released, or tagged, or isn't
+// greater than the previous release's.
+func (c config) checkNew(version string) error {
+	for _, u := range []string{
+		c.projectURL("/releases/" + url.PathEscape(version)),
+		c.projectURL("/repository/tags/" + url.PathEscape(version)),
+	} {
+		found, err := c.exists(u)
+		if err != nil {
+			return err
+		}
+		if found {
+			return fmt.Errorf("%s already has %s", c.project, version)
+		}
+	}
+	prev, _, err := c.previousRelease()
+	if err != nil {
+		return err
+	}
+	if prev != "" && compareVersions(version, prev) <= 0 {
+		return fmt.Errorf("%s isn't greater than the previous release, %s", version, prev)
+	}
+	return nil
+}
+
+// compareVersions orders two versions versionPattern accepts: by major,
+// minor and patch, then a release above its pre-releases, which compare
+// as strings.
+func compareVersions(a, b string) int {
+	ca, pa, _ := strings.Cut(a, "-")
+	cb, pb, _ := strings.Cut(b, "-")
+	na, nb := strings.Split(ca, "."), strings.Split(cb, ".")
+	for i := range 3 {
+		if d := compareNumbers(na[i], nb[i]); d != 0 {
+			return d
+		}
+	}
+	switch {
+	case pa == pb:
+		return 0
+	case pa == "":
+		return 1
+	case pb == "":
+		return -1
+	}
+	return strings.Compare(pa, pb)
+}
+
+func compareNumbers(a, b string) int {
+	a, b = strings.TrimLeft(a, "0"), strings.TrimLeft(b, "0")
+	if len(a) != len(b) {
+		if len(a) < len(b) {
+			return -1
+		}
+		return 1
+	}
+	return strings.Compare(a, b)
+}
+
+// latestCommit checks the version is the package repository's latest
+// release and returns the commit it was built from.
+func (c config) latestCommit(version string) (string, error) {
+	r, err := c.latestGitLabRelease()
+	if err != nil {
+		return "", err
+	}
+	if r == nil {
+		return "", fmt.Errorf("%s has no release", c.project)
+	}
+	if r.TagName != version {
+		return "", fmt.Errorf("%s's latest release is %s, not %s", c.project, r.TagName, version)
+	}
+	sha := commitFromNotes(r.Description)
+	if sha == "" {
+		return "", fmt.Errorf("release %s's notes name no commit", version)
+	}
+	return sha, nil
+}
+
+// releaseFiles lists the directory's files, sorted.
+func releaseFiles(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			names = append(names, e.Name())
+		}
+	}
+	if len(names) == 0 {
+		return nil, fmt.Errorf("no files in %s", dir)
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+func fileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// publishedSHA256 is the SHA-256 of the registry's copy of a file, ""
+// when there's none.
+func (c config) publishedSHA256(version, name string) (string, error) {
+	u := c.fileURL(version, name)
+	status, body, err := c.do(http.MethodGet, u, nil, "", false)
+	if err != nil {
+		return "", err
+	}
+	switch status {
+	case http.StatusNotFound:
+		return "", nil
+	case http.StatusOK:
+		sum := sha256.Sum256(body)
+		return hex.EncodeToString(sum[:]), nil
+	}
+	return "", fmt.Errorf("GET %s: %d %s", u, status, truncate(body))
+}
+
+// publish uploads each file in the assets directory to the generic
+// package registry (skipping one already there with the same content,
+// so a failed run can be rerun; the registry refuses to replace a
+// file) and creates the release, tagging ref, with a link to each.
+func (c config) publish(version, ref, notesPath, dir string) error {
+	if !shaPattern.MatchString(ref) {
+		return fmt.Errorf("-ref must be a commit SHA, not %q", ref)
+	}
+	notes, err := os.ReadFile(notesPath)
+	if err != nil {
+		return err
+	}
+	names, err := releaseFiles(dir)
+	if err != nil {
+		return err
+	}
+	type link struct {
+		Name     string `json:"name"`
+		URL      string `json:"url"`
+		LinkType string `json:"link_type"`
+	}
+	var links []link
+	for _, name := range names {
+		path := filepath.Join(dir, name)
+		want, err := fileSHA256(path)
+		if err != nil {
+			return err
+		}
+		have, err := c.publishedSHA256(version, name)
+		if err != nil {
+			return err
+		}
+		switch have {
+		case want:
+			fmt.Printf("%s is already published\n", name)
+		case "":
+			if err := c.upload(version, name, path); err != nil {
+				return err
+			}
+			fmt.Printf("uploaded %s\n", name)
+		default:
+			return fmt.Errorf("%s %s is already published with other content", version, name)
+		}
+		linkType := "other"
+		if strings.HasSuffix(name, ".zip") {
+			linkType = "package"
+		}
+		links = append(links, link{Name: name, URL: c.fileURL(version, name), LinkType: linkType})
+	}
+	payload, err := json.Marshal(map[string]any{
+		"tag_name":    version,
+		"ref":         ref,
+		"name":        c.pkg + " " + version,
+		"description": string(notes),
+		"assets":      map[string]any{"links": links},
+	})
+	if err != nil {
+		return err
+	}
+	u := c.projectURL("/releases")
+	status, body, err := c.do(http.MethodPost, u, bytes.NewReader(payload), "application/json", true)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusCreated {
+		return fmt.Errorf("POST %s: %d %s", u, status, truncate(body))
+	}
+	fmt.Printf("released %s %s at %s\n", c.project, version, ref)
+	return nil
+}
+
+func (c config) upload(version, name, path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	u := c.fileURL(version, name)
+	status, body, err := c.do(http.MethodPut, u, f, "application/octet-stream", true)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusCreated && status != http.StatusOK {
+		return fmt.Errorf("PUT %s: %d %s", u, status, truncate(body))
+	}
+	return nil
+}
+
+// checkPublished downloads each file, as anyone would, and compares it
+// with the one built.
+func (c config) checkPublished(version, dir string) error {
+	names, err := releaseFiles(dir)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		want, err := fileSHA256(filepath.Join(dir, name))
+		if err != nil {
+			return err
+		}
+		have, err := c.publishedSHA256(version, name)
+		if err != nil {
+			return err
+		}
+		if have != want {
+			return fmt.Errorf("published %s is %q, built %q", name, have, want)
+		}
+		fmt.Printf("%s: OK\n", name)
+	}
+	return nil
+}
+
+func truncate(b []byte) string {
+	const n = 500
+	if len(b) > n {
+		return string(b[:n]) + "…"
+	}
+	return string(b)
+}

@@ -34,4 +34,17 @@ bash "$script" apply publish
 [[ ! -e publish/old ]]
 cmp build/binary publish/binary
 [[ $(git -C build write-tree) == "$(git -C publish write-tree)" ]]
+# A new, empty package repository: no HEAD on either side.
+git init -q -b main empty-build
+git clone -q empty-build empty-publish 2>/dev/null
+echo first > empty-build/first
+rm -rf wallet-release && mkdir -p assets wallet-release
+printf 'wallet' > assets/wallet.zip
+(cd assets && shasum -a 256 wallet.zip > SHA256SUMS)
+echo notes > whats-new.md
+echo summary > summary.txt
+bash "$script" stage empty-build
+[[ $(cat wallet-release/package-base) == none ]]
+bash "$script" apply empty-publish
+cmp empty-build/first empty-publish/first
 echo "Wallet package transfer checks passed"

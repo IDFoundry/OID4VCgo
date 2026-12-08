@@ -6,7 +6,7 @@ API, and in person over Bluetooth.
 
 ## Overview
 
-OID4VCWallet is the wallet side of [OID4VCgo](https://github.com/IDFoundry/OID4VCgo),
+OID4VCWallet is the wallet side of [OID4VCgo](https://gitlab.com/idfoundry/oid4vcgo),
 for iOS 15 and macOS 13 and later. It handles SD-JWT VC and ISO mdoc
 credentials:
 
@@ -29,7 +29,7 @@ owns the UI: every session stops where the holder needs to decide.
 
 The OpenID Foundation certification covers the OID4VCgo 0.12.0 Go wallet harnesses
 for OpenID4VCI and OpenID4VP over links under HAIP at development assurance.
-The native wallet has separate platform tests. [Certification scope and tested roles](https://github.com/IDFoundry/OID4VCgo/blob/main/conformance/README.md#oidf-certification)
+The native wallet has separate platform tests. [Certification scope and tested roles](https://gitlab.com/idfoundry/oid4vcgo/-/blob/main/conformance/README.md#oidf-certification)
 
 Start with <doc:GettingStarted>, then the article for each task;
 <doc:IntegrationChecklist> lists every step in order.

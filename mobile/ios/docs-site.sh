@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lays out the OID4VCWallet documentation for GitHub Pages, from a DocC
+# Lays out the OID4VCWallet documentation for GitLab or GitHub Pages, from a DocC
 # archive (check-docs.sh's DOCC_OUTPUT):
 #
 #   ./docs-site.sh VERSION ARCHIVE OUT_DIR
@@ -7,8 +7,8 @@
 # OUT_DIR gets VERSION/ and latest/, each the whole site transformed for
 # static hosting under its own path, an index.html at the root sending
 # readers to latest/, and a .nojekyll so Pages serves DocC's files as
-# they are. The release workflow copies the two directories onto the
-# package repository's gh-pages branch, keeping earlier versions. REPO
+# they are. The release copies the two directories onto the package
+# repository's Pages branch, keeping earlier versions. REPO
 # (owner/name, OID4VC_WALLET_SWIFT_REPO) sets the hosting base path, the
 # repository's name.
 set -eu

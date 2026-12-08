@@ -94,9 +94,10 @@ package layout and design rationale as it's built out.
 - The gomobile API is versioned: [`mobile/ABI.md`](mobile/ABI.md)
   documents every call and JSON shape, and an incompatible change bumps
   `ABIVersion` in `mobile/mobile.go`.
-- The Swift and Kotlin libraries are released by hand, by the
-  `wallet-swift-release` and `wallet-kotlin-release` workflows, into
-  their own publish-only repositories, independently of the library releases.
+- The Swift and Kotlin libraries are released by hand, by GitLab's
+  `wallet-swift-release-*` jobs and GitHub's `wallet-kotlin-release`
+  workflow, into their own publish-only repositories, independently of
+  the library releases (mobile/README.md).
   Both release from the same commit with the same version. The scripts
   they run (`mobile/ios/package-swift-release.sh`,
   `mobile/android/package-kotlin-release.sh`) write those repositories'
