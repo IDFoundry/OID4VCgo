@@ -389,7 +389,9 @@ final class OID4VCWalletTests: XCTestCase {
         var offCurve = point
         offCurve[64] ^= 1
         XCTAssertFalse(KeychainKeyStore.isUncompressedP256Point(offCurve))
-        XCTAssertFalse(KeychainKeyStore.isUncompressedP256Point(P256.KeyAgreement.PrivateKey().publicKey.compressedRepresentation))
+        // SEC 1 compressed form of the same point, also available on iOS 15.
+        let compressed = Data([0x02 | (point[64] & 1)]) + point[1...32]
+        XCTAssertFalse(KeychainKeyStore.isUncompressedP256Point(compressed))
         XCTAssertFalse(KeychainKeyStore.isUncompressedP256Point(Data([4]) + Data(repeating: 0, count: 64)))
     }
 

@@ -386,6 +386,15 @@ jobs:
           OID4VC_TEST_FRAMEWORK: "1"
         run: swift test
 
+      - name: check wallet record protection on iOS
+        working-directory: mobile/ios/OID4VCWallet
+        env:
+          OID4VC_TEST_FRAMEWORK: "1"
+        run: |
+          device=$(xcrun simctl list devices available --json | jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcodebuild test -scheme OID4VCWallet -destination "id=$device" -parallel-testing-enabled NO \
+            -only-testing:OID4VCWalletTests/FileCredentialStoreTests -quiet
+
       # The demo wallet app links the shipping build, without TestEnv.
       - name: build the XCFramework (release build)
         run: mobile/build-xcframework.sh
