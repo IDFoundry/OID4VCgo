@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"go.idfoundry.dev/oid4vcgo/internal/b64url"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
@@ -59,6 +60,10 @@ type JWK struct {
 func Marshal(pub crypto.PublicKey) (JWK, error) {
 	switch k := pub.(type) {
 	case *ecdsa.PublicKey:
+		// Bytes cannot encode an incomplete public point.
+		if k == nil || k.X == nil || k.Y == nil { //nolint:staticcheck // SA1019: Bytes dereferences both coordinates.
+			return JWK{}, fmt.Errorf("jwk: incomplete EC public key")
+		}
 		crv, ok := curveName(k.Curve)
 		if !ok {
 			return JWK{}, fmt.Errorf("jwk: unsupported EC curve (only P-256, P-384 and P-521 are supported)")
@@ -172,11 +177,17 @@ func (k JWK) PublicKey() (crypto.PublicKey, error) {
 // been disclosed (OID4VCI 1.0 Appendix F.4, RFC 9449 §4.3, RFC 7800
 // §3.2).
 func ParsePublicKey(raw []byte) (crypto.PublicKey, error) {
-	var k JWK
-	if err := strictjson.Unmarshal(raw, &k); err != nil {
+	var key struct {
+		JWK
+		Private json.RawMessage `json:"d"`
+	}
+	if err := strictjson.Unmarshal(raw, &key); err != nil {
 		return nil, fmt.Errorf("jwk: unmarshal: %w", err)
 	}
-	return k.PublicOnly()
+	if key.Private != nil {
+		return nil, fmt.Errorf("jwk: a public key was expected, but the JWK carries a private key member")
+	}
+	return key.PublicKey()
 }
 
 // PublicOnly is PublicKey for a JWK that must be public: one carrying a
