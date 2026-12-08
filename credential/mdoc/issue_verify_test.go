@@ -235,6 +235,8 @@ func TestIssueRejectsMalformedIdentifierList(t *testing.T) {
 	}{
 		"no id":             {IdentifierListRef{URI: uri}, "IdentifierList.ID is required"},
 		"no uri":            {IdentifierListRef{ID: []byte{0xcc}}, "IdentifierList.URI is required"},
+		"http uri":          {IdentifierListRef{ID: []byte{0xcc}, URI: "http://example.com/list"}, "isn't an https URL"},
+		"hostless uri":      {IdentifierListRef{ID: []byte{0xcc}, URI: "https:///list"}, "isn't an https URL"},
 		"not a certificate": {IdentifierListRef{ID: []byte{0xcc}, URI: uri, Certificate: []byte{0xaa, 0xbb}}, "isn't a DER X.509 certificate"},
 	} {
 		claims := f.claims

@@ -455,6 +455,13 @@ func (s *SDJWTSigner) validate(assurance AssuranceLevel) error {
 	if !jose.IsSupported(s.Alg) {
 		return fmt.Errorf("sdjwt_signer.alg %q is not supported", s.Alg)
 	}
+	keyAlg, err := jose.AlgForKey(s.Signer.Public())
+	if err != nil {
+		return fmt.Errorf("sdjwt_signer.signer: %w", err)
+	}
+	if keyAlg != s.Alg {
+		return fmt.Errorf("sdjwt_signer.alg %q doesn't match the signer's key, which signs with %q", s.Alg, keyAlg)
+	}
 	if err := s.Decoys.validate("sdjwt_signer.decoys", sdjwtvc.MaxDecoys); err != nil {
 		return err
 	}
