@@ -1187,10 +1187,22 @@ func checkIssuable(c CredentialConfiguration, deps Dependencies) error {
 	if err != nil {
 		return err
 	}
-	if leaf != nil && !now.IsZero() && (now.Before(leaf.NotBefore) || now.After(leaf.NotAfter)) {
-		return fmt.Errorf("the signer's certificate isn't valid now (%s to %s)", leaf.NotBefore.Format(time.RFC3339), leaf.NotAfter.Format(time.RFC3339))
+	if leaf == nil || now.IsZero() {
+		return nil
 	}
-	return nil
+	if c.Format == sdjwtvc.CredentialFormat {
+		return deps.SDJWTSigner.checkCertificateTime(now)
+	}
+	return certchain.SigningValidity(leaf, nil).Check(now)
+}
+
+// checkCertificateTime checks the chain carried in x5c. Development
+// configurations can issue an SD-JWT VC without a certificate header.
+func (s *SDJWTSigner) checkCertificateTime(now time.Time) error {
+	if s.IssuerCertificate == nil {
+		return nil
+	}
+	return certchain.SigningValidity(s.IssuerCertificate, s.IssuerIntermediates).Check(now)
 }
 
 // checkBindingMethods refuses a configuration binding no key, or by a

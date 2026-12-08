@@ -470,6 +470,9 @@ func (iss *Issuer) requestCredential(ctx context.Context, auth AuthorizedRequest
 		return oid4vci.CredentialResponse{}, err
 	}
 
+	if err := iss.checkCredentialSigner(cc); err != nil {
+		return oid4vci.CredentialResponse{}, err
+	}
 	proofType, keys, err := iss.requestProofKeys(ctx, auth, req, cc)
 	if err != nil {
 		return oid4vci.CredentialResponse{}, err
@@ -766,6 +769,16 @@ func checkDistinctKeys(keys []resolvedKey) error {
 	return nil
 }
 
+// checkCredentialSigner checks the SD-JWT VC signing chain before consuming
+// a proof nonce or beginning deferred issuance. The signer is checked again
+// after deployment callbacks, immediately before signing each credential.
+func (iss *Issuer) checkCredentialSigner(cc CredentialConfiguration) error {
+	if cc.Format == sdjwtvc.CredentialFormat {
+		return iss.deps.SDJWTSigner.checkCertificateTime(iss.deps.Clock.Now())
+	}
+	return nil
+}
+
 // issueBatch issues one Credential per key, each from its own copy of
 // req's claims as req.PerCredential left it, refusing a batch in which
 // two would carry the same status reference.
@@ -927,6 +940,9 @@ func (iss *Issuer) issueSDJWT(claims sdjwtvc.Claims, key resolvedKey, typeMetada
 	var nestedDecoys func() (int, error)
 	if nested := iss.deps.SDJWTSigner.NestedDecoys; nested != nil {
 		nestedDecoys = func() (int, error) { return nested.count(iss.deps.Random) }
+	}
+	if err := iss.deps.SDJWTSigner.checkCertificateTime(iss.deps.Clock.Now()); err != nil {
+		return "", err
 	}
 	sdjwt, _, err := sdjwtvc.Issue(iss.deps.SDJWTSigner.Signer, iss.deps.SDJWTSigner.Alg, claims, sdjwtvc.IssueOptions{
 		Decoys:              decoys,

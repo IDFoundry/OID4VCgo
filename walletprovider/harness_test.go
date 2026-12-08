@@ -191,8 +191,10 @@ func signerChain(t *testing.T) (*ecdsa.PrivateKey, []*x509.Certificate) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Status-list and retention tests advance this provider across several periods.
 	leaf, key := testcert.Issue(t, &x509.Certificate{
-		Subject: pkix.Name{CommonName: "Wallet Provider"}, KeyUsage: x509.KeyUsageDigitalSignature, URIs: []*url.URL{id},
+		NotAfter: time.Now().Add(walletprovider.DefaultInstanceKeyRetention),
+		Subject:  pkix.Name{CommonName: "Wallet Provider"}, KeyUsage: x509.KeyUsageDigitalSignature, URIs: []*url.URL{id},
 	}, ca, caKey)
 	return key, []*x509.Certificate{leaf}
 }

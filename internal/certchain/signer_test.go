@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 // BothPolicies passes only what both pass, and a nil one passes all.
@@ -64,5 +65,26 @@ func TestCheckPresentedChain_RepeatedSubject(t *testing.T) {
 	}
 	if _, err := SignerChainDERs(leafKey, []*x509.Certificate{leaf, newWithOld}); err != nil {
 		t.Errorf("the chain without the old CA, as DERs: %v", err)
+	}
+}
+
+func TestSigningValidityIncludesBothBoundaries(t *testing.T) {
+	start := time.Unix(1000, 0)
+	end := start.Add(time.Hour)
+	leaf := &x509.Certificate{NotBefore: start, NotAfter: end.Add(time.Hour)}
+	mid := &x509.Certificate{NotBefore: start.Add(-time.Hour), NotAfter: end}
+	period := SigningValidity(leaf, []*x509.Certificate{mid})
+	for _, tc := range []struct {
+		at    time.Time
+		valid bool
+	}{
+		{start.Add(-time.Nanosecond), false},
+		{start, true},
+		{end, true},
+		{end.Add(time.Nanosecond), false},
+	} {
+		if err := period.Check(tc.at); (err == nil) != tc.valid {
+			t.Errorf("at %v: %v, want valid=%t", tc.at, err, tc.valid)
+		}
 	}
 }

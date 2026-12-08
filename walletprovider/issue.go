@@ -13,6 +13,14 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 )
 
+// checkAttestationSigner uses the validity period of the x5c retained at New.
+func (p *Provider) checkAttestationSigner(now time.Time) error {
+	if err := p.signerValidity.Check(now); err != nil {
+		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	return nil
+}
+
 // WalletAttestationRequest asks for a Wallet Attestation. The HTTP
 // layer has already checked the request was signed with the instance's
 // registration key (VerifyRequest).
@@ -82,6 +90,9 @@ func (p *Provider) WalletAttestation(ctx context.Context, req WalletAttestationR
 		return "", err
 	}
 	now := p.now()
+	if err := p.checkAttestationSigner(now); err != nil {
+		return "", err
+	}
 	if ik, err = p.inCurrentPeriod(ctx, ik, now); err != nil {
 		return "", err
 	}
@@ -95,6 +106,9 @@ func (p *Provider) WalletAttestation(ctx context.Context, req WalletAttestationR
 		cur.recordAttestationExpiry(now, expires)
 		cur.WalletAttestations++
 	}); err != nil {
+		return "", err
+	}
+	if err := p.checkAttestationSigner(p.now()); err != nil {
 		return "", err
 	}
 	jwt, err := attestation.IssueWalletAttestation(p.deps.Signer, p.alg, p.header, attestation.WalletAttestationClaims{
@@ -165,6 +179,9 @@ func (p *Provider) recordInstanceKey(ctx context.Context, in Instance, key marsh
 		Thumbprint: key.thumbprint, Key: key.json, InstanceID: in.ID,
 		SecurityLevel: attested.SecurityLevel, Binding: attested.Binding,
 		EvidenceFacts: slices.Clone(ev.Facts), CreatedAt: p.now(),
+	}
+	if err := p.checkAttestationSigner(ik.CreatedAt); err != nil {
+		return InstanceKey{}, err
 	}
 	if err := p.checkInstanceKey(in, ik); err != nil {
 		return InstanceKey{}, err
@@ -268,6 +285,9 @@ func (p *Provider) recordUse(ctx context.Context, in Instance, counter *uint64, 
 	}
 	return p.update(ctx, in.ID, func(cur *Instance) error {
 		if err := stateError(cur.State); err != nil {
+			return err
+		}
+		if err := p.checkAttestationSigner(p.now()); err != nil {
 			return err
 		}
 		if counter != nil {
@@ -378,6 +398,9 @@ func (p *Provider) KeyAttestation(ctx context.Context, req KeyAttestationRequest
 	// instance is updated, before the attestation is issued, and only
 	// while it's still active, its counter stored first.
 	now := p.now()
+	if err := p.checkAttestationSigner(now); err != nil {
+		return KeyAttestationResult{}, err
+	}
 	if ik, err = p.inCurrentPeriod(ctx, ik, now); err != nil {
 		return KeyAttestationResult{}, err
 	}
@@ -398,6 +421,9 @@ func (p *Provider) KeyAttestation(ctx context.Context, req KeyAttestationRequest
 		result.AttestedKeys = append(result.AttestedKeys, k.Key)
 	}
 	exp := result.ExpiresAt.Unix()
+	if err := p.checkAttestationSigner(p.now()); err != nil {
+		return KeyAttestationResult{}, err
+	}
 	result.JWT, err = attestation.Issue(p.deps.Signer, p.alg, p.header, attestation.Claims{
 		Issuer: p.cfg.Identifier, IssuedAt: now.Unix(), ExpiresAt: &exp,
 		AttestedKeys: jwks, KeyStorage: keyStorage, UserAuthentication: userAuth,
@@ -566,6 +592,9 @@ func (p *Provider) activeInstance(ctx context.Context, id string, instanceKey cr
 		}
 	}
 	if err := p.verdict(ctx, in, policyErr, recheckErr, "the instance's registration evidence", ErrRegistrationExpired); err != nil {
+		return Instance{}, err
+	}
+	if err := p.checkAttestationSigner(p.now()); err != nil {
 		return Instance{}, err
 	}
 	return in, nil

@@ -205,6 +205,13 @@ configuration](https://go.dev/doc/security/fips140)
 | Android evidence | Configure the permitted Android apps and signing certificate digests. Configure a current revocation `StatusSource` and the platform policy's `RequireVerifiedBoot` as appropriate. | Production checks the verifier at startup and logs optional revocation, custom roots or providers, and relaxed software or boot settings. Each accepted verification or stored-evidence recheck without a current list produces a warning. |
 | Apple evidence | Configure the permitted apps and use production App Attest credentials. | Production checks the permitted apps at startup and refuses `AllowDevelopment`. |
 
+Renew the SD-JWT VC issuer and Wallet Provider signing chains before the
+first certificate in each chain expires. Configure the renewed chain on
+each replica. For SD-JWT VCs the issuer checks its chain before consuming
+a proof nonce and again when signing, including deferred credentials. A pending
+deferred transaction can be retried after renewal. The Wallet Provider
+returns HTTP 503 while its chain is outside its validity period.
+
 The Swift and Kotlin libraries use the Wallet configuration exposed by the
 mobile façade. The evidence verifier checks in the table run on the Wallet
 Provider serving those apps. A persistent status cache using a record

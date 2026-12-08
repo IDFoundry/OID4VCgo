@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // SignerChainDERs checks chain starts with signer's certificate and is
@@ -32,6 +33,34 @@ func SignerChainDERs(signer crypto.Signer, chain []*x509.Certificate) ([][]byte,
 		ders[i] = c.Raw
 	}
 	return ders, nil
+}
+
+// ValidityPeriod is the inclusive validity interval shared by a signing
+// certificate and its presented intermediates (RFC 5280 §4.1.2.5).
+type ValidityPeriod struct {
+	notBefore, notAfter time.Time
+}
+
+// SigningValidity returns the intersection of a checked chain's validity periods.
+func SigningValidity(leaf *x509.Certificate, intermediates []*x509.Certificate) ValidityPeriod {
+	period := ValidityPeriod{notBefore: leaf.NotBefore, notAfter: leaf.NotAfter}
+	for _, cert := range intermediates {
+		if cert.NotBefore.After(period.notBefore) {
+			period.notBefore = cert.NotBefore
+		}
+		if cert.NotAfter.Before(period.notAfter) {
+			period.notAfter = cert.NotAfter
+		}
+	}
+	return period
+}
+
+// Check reports whether the signing chain can be used at the given time.
+func (p ValidityPeriod) Check(at time.Time) error {
+	if at.Before(p.notBefore) || at.After(p.notAfter) {
+		return fmt.Errorf("the signing certificate chain isn't valid now (%s to %s)", p.notBefore.Format(time.RFC3339), p.notAfter.Format(time.RFC3339))
+	}
+	return nil
 }
 
 // SignerKeyIsEdDSA reports whether a JWT signer's key, pub, signs
