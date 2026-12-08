@@ -1,0 +1,4 @@
+CREATE TABLE oid4vc_seal_budgets (
+    id TEXT PRIMARY KEY NOT NULL,
+    reserved BIGINT NOT NULL CHECK (reserved BETWEEN 1 AND 4294967296)
+);

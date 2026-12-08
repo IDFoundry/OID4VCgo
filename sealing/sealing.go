@@ -78,8 +78,10 @@ type Store interface {
 // store), with a random nonce for each seal. Random nonces allow about
 // 2^32 seals per key, so rotate the key before then. Changing the key
 // makes the records sealed under the previous one unreadable; to rotate
-// it, open with both until those records expire, with a Sealer of your
-// own or go.idfoundry.dev/fapigo/sqlstore's RotatingSealer, which
+// it, keep both keys readable until retained records are rekeyed or
+// expire. DB.RekeyRecords in go.idfoundry.dev/oid4vcgo/sqlstore handles
+// its long-lived records. Use a Sealer of your own or FAPIgo's
+// go.idfoundry.dev/fapigo/sqlstore RotatingSealer, which
 // seals with the first sealer it's given and opens with any of them.
 // Under a rolling deploy, give every instance RotatingSealer(old, new)
 // before any gets RotatingSealer(new, old), so none is handed a record

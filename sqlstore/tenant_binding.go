@@ -105,34 +105,45 @@ func (d *DB) CheckRecordIDs(ctx context.Context, visit func(table, id string) er
 	if d.sealContext == "" {
 		return nil, errors.New("sqlstore: check records: the DB has no SealContext")
 	}
+	counts := make(map[string]int64, len(sealedTables))
+	err := d.readSnapshot(ctx, func(q querier) error {
+		schema, err := d.bindingSchema(ctx, q)
+		if err != nil {
+			return err
+		}
+		if _, err := d.readMarker(ctx, q, schema); err != nil {
+			return err
+		}
+		for _, table := range sealedTables {
+			n, err := d.checkTableRecords(ctx, q, schema, table, visit)
+			if err != nil {
+				return fmt.Errorf("sqlstore: check records in %s: %w", table, err)
+			}
+			counts[table] = n
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return counts, nil
+}
+
+// readSnapshot keeps the marker and the rows it authorizes in one read view.
+func (d *DB) readSnapshot(ctx context.Context, read func(querier) error) error {
 	opts := &sql.TxOptions{ReadOnly: true}
 	if d.dialect == Postgres {
 		opts.Isolation = sql.LevelRepeatableRead
 	}
 	tx, err := d.db.BeginTx(ctx, opts)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	schema, err := d.bindingSchema(ctx, tx)
-	if err != nil {
-		return nil, err
+	if err := read(tx); err != nil {
+		return err
 	}
-	if _, err := d.readMarker(ctx, tx, schema); err != nil {
-		return nil, err
-	}
-	counts := make(map[string]int64, len(sealedTables))
-	for _, table := range sealedTables {
-		n, err := d.checkTableRecords(ctx, tx, schema, table, visit)
-		if err != nil {
-			return nil, fmt.Errorf("sqlstore: check records in %s: %w", table, err)
-		}
-		counts[table] = n
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-	return counts, nil
+	return tx.Commit()
 }
 
 func (d *DB) checkTableRecords(ctx context.Context, q querier, schema, table string, visit func(table, id string) error) (int64, error) {

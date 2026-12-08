@@ -10,6 +10,9 @@ package sqlstore
 // use a schema and backend role per tenant behind a pooler. On SQLite,
 // use a file per tenant.
 type queries struct {
+	// oid4vc_seal_budgets: durable allocations per physical sealing key.
+	sealBudgetReserve, sealBudgetGet string
+
 	// oid4vc_issuer_nonces: issuer.NonceStore.
 	nonceInsert, nonceSpend, nonceConsumeOwned, nonceSweep string
 

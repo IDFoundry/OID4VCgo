@@ -103,9 +103,8 @@ func (d *DB) bindTable(ctx context.Context, table string) (int64, error) {
 	}
 }
 
-// unboundRecord is a record BindRecords is sealing: its key, and the
-// record column as read.
-type unboundRecord struct {
+// sealedRow holds the key and the original bytes used by a maintenance CAS.
+type sealedRow struct {
 	id     string
 	stored []byte
 }
@@ -117,7 +116,7 @@ type unboundRecord struct {
 func (d *DB) bindPass(ctx context.Context, table string) (bound, missed int64, err error) {
 	var after sql.NullString
 	for {
-		var recs []unboundRecord
+		var recs []sealedRow
 		var n int64
 		err := d.write(ctx, func(q querier) error {
 			schema, err := d.bindingSchema(ctx, q)
@@ -128,7 +127,7 @@ func (d *DB) bindPass(ctx context.Context, table string) (bound, missed int64, e
 				return err
 			}
 			unbound, update := d.bindStatements(schema, table)
-			if recs, err = unboundRecords(ctx, q, unbound, after); err != nil {
+			if recs, err = readSealedRows(ctx, q, unbound, after, []byte{recordSealed}); err != nil {
 				return err
 			}
 			n, err = d.sealInContext(ctx, q, table, update, recs)
@@ -156,24 +155,27 @@ func (d *DB) bindPass(ctx context.Context, table string) (bound, missed int64, e
 func (d *DB) bindStatements(schema, table string) (unbound, update string) {
 	name, batch := tableName(schema, table), strconv.Itoa(bindBatchSize)
 	if d.dialect == SQLite {
-		return "SELECT id, CAST(record AS BLOB) FROM " + name + " WHERE (?1 IS NULL OR id > ?1) AND substr(CAST(record AS BLOB), 1, 1) = ?2 ORDER BY id LIMIT " + batch,
-			"UPDATE " + name + " SET record = ? WHERE id = ? AND CAST(record AS BLOB) = ?"
+		return "SELECT id, CAST(record AS BLOB) FROM " + name + " WHERE (?1 IS NULL OR id > ?1) AND substr(CAST(record AS BLOB), 1, 1) = ?2 ORDER BY id LIMIT " + batch, d.recordCAS(name)
 	}
-	return "SELECT id, record FROM " + name + " WHERE ($1::text IS NULL OR id > $1) AND substr(record, 1, 1) = $2 ORDER BY id LIMIT " + batch,
-		"UPDATE " + name + " SET record = $1 WHERE id = $2 AND record = $3"
+	return "SELECT id, record FROM " + name + " WHERE ($1::text IS NULL OR id > $1) AND substr(record, 1, 1) = $2 ORDER BY id LIMIT " + batch, d.recordCAS(name)
 }
 
-// unboundRecords runs unbound on q: the records sealed without a
-// SealContext in key order, starting at the first row when after is null.
-func unboundRecords(ctx context.Context, q querier, unbound string, after sql.NullString) ([]unboundRecord, error) {
-	rows, err := q.QueryContext(ctx, unbound, after, []byte{recordSealed})
+func (d *DB) recordCAS(name string) string {
+	if d.dialect == SQLite {
+		return "UPDATE " + name + " SET record = ? WHERE id = ? AND CAST(record AS BLOB) = ?"
+	}
+	return "UPDATE " + name + " SET record = $1 WHERE id = $2 AND record = $3"
+}
+
+func readSealedRows(ctx context.Context, q querier, query string, args ...any) ([]sealedRow, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var recs []unboundRecord
+	var recs []sealedRow
 	for rows.Next() {
-		var r unboundRecord
+		var r sealedRow
 		if err := rows.Scan(&r.id, &r.stored); err != nil {
 			return nil, err
 		}
@@ -185,7 +187,7 @@ func unboundRecords(ctx context.Context, q querier, unbound string, after sql.Nu
 // sealInContext seals each of recs, table's records sealed without a
 // SealContext, in the DB's, storing it with update only if it hasn't
 // changed since it was read, and returns how many it stored.
-func (d *DB) sealInContext(ctx context.Context, q querier, table, update string, recs []unboundRecord) (int64, error) {
+func (d *DB) sealInContext(ctx context.Context, q querier, table, update string, recs []sealedRow) (int64, error) {
 	var total int64
 	for _, r := range recs {
 		plain, err := sealing.OpenContext(ctx, d.sealer, r.stored[1:], recordAD("", table, r.id))

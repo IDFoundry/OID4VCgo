@@ -17,6 +17,8 @@ func tableName(schema, table string) string {
 func newPostgresQueries(schema string) queries {
 	table := func(name string) string { return tableName(schema, name) }
 	return queries{ //nolint:gosec // G101: fields such as keyGet contain statements.
+		sealBudgetReserve:        "INSERT INTO " + table("seal_budgets") + " AS budget (id, reserved) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET reserved = budget.reserved + excluded.reserved WHERE budget.reserved <= $3",
+		sealBudgetGet:            "SELECT reserved FROM " + table("seal_budgets") + " WHERE id = $1",
 		nonceInsert:              "INSERT INTO " + table("issuer_nonces") + " (id, owner, sweep_after, record) VALUES ($1, $2, $3, $4)",
 		nonceSpend:               "INSERT INTO " + table("issuer_nonces") + " (id, owner, sweep_after, record) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING",
 		nonceConsumeOwned:        "DELETE FROM " + table("issuer_nonces") + " WHERE id = $1 AND owner = $2 RETURNING record",

@@ -4,6 +4,8 @@ package sqlstore
 // starts with BEGIN IMMEDIATE, taking the database's write lock up
 // front, so a SELECT in it needs no FOR UPDATE.
 var sqliteQueries = queries{ //nolint:gosec // G101: field names such as keyGet are statements, not credentials
+	sealBudgetReserve:        "INSERT INTO oid4vc_seal_budgets AS budget (id, reserved) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET reserved = budget.reserved + excluded.reserved WHERE budget.reserved <= ?",
+	sealBudgetGet:            "SELECT reserved FROM oid4vc_seal_budgets WHERE id = ?",
 	nonceInsert:              "INSERT INTO oid4vc_issuer_nonces (id, owner, sweep_after, record) VALUES (?, ?, ?, ?)",
 	nonceSpend:               "INSERT INTO oid4vc_issuer_nonces (id, owner, sweep_after, record) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
 	nonceConsumeOwned:        "DELETE FROM oid4vc_issuer_nonces WHERE id = ? AND owner = ? RETURNING record",
