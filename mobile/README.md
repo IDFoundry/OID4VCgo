@@ -251,48 +251,78 @@ are; each release's notes say when a rebuild is needed.
 ## Publishing the Swift package
 
 Integrators add the package from
-[OID4VCgo-wallet-swift](https://github.com/IDFoundry/OID4VCgo-wallet-swift),
+[oid4vcgo-wallet-swift](https://gitlab.com/idfoundry/oid4vcgo-wallet-swift),
 which SwiftPM can fetch:
 
 ```swift
-.package(url: "https://github.com/IDFoundry/OID4VCgo-wallet-swift", from: "<version>")
+.package(url: "https://gitlab.com/idfoundry/oid4vcgo-wallet-swift", from: "<version>")
 ```
 
-To publish a version, run the `wallet-swift-release` workflow, with the
-version (`1.2.3`, versioned apart from the Go module). The workflow runs
-only from `main` and publishes `main`'s head. It runs
-`ios/package-swift-release.sh`, which:
+Releases up to 0.48.0 were published to
+[OID4VCgo-wallet-swift on GitHub](https://github.com/IDFoundry/OID4VCgo-wallet-swift)
+by the `wallet-swift-release` workflow.
+
+To publish a version, run the GitLab pipeline on `main` with the
+version (`1.2.3`, versioned apart from the Go module):
+
+```sh
+glab ci run -b main --variables SCHEDULE:wallet-swift-release --variables WALLET_SWIFT_VERSION:1.2.3
+```
+
+Each version must be greater than the previous release's. Until the
+package repository has a release of its own, name the last GitHub one,
+whose notes give the commit it was built from:
+`--variables WALLET_PREVIOUS:0.48.0@<commit>`.
+
+`wallet-swift-release-build` runs on a hosted macOS runner, without
+credentials. It runs `mobile-ios`'s checks on the release commit, then
+`ios/package-swift-release.sh` (with `OID4VC_WALLET_HOST=gitlab`), which:
 1. builds the release framework and zips it as the release asset
-2. copies `ios/OID4VCWallet/Sources` across
+2. copies `ios/OID4VCWallet/Sources` and the `LICENSE` across
 3. builds the package against the zipped framework, for macOS and the
    iOS Simulator, with `ios/ReadmeExample.swift` as a target of its own
-4. writes a `Package.swift` naming the asset by URL and checksum, and
-   the README, whose example is `ios/ReadmeExample.swift`: edit the
-   README there, not in the package repository
+4. writes a `Package.swift` naming the asset, in the package
+   repository's generic package registry, by URL and checksum, and the
+   README, whose example is `ios/ReadmeExample.swift`: edit the README
+   there, not in the package repository
 
-The workflow then commits the result there and creates the tagged
-release, carrying the framework, its `SHA256SUMS` and a build
-provenance attestation, and checks that the published framework is the
-one it built. It needs the `WALLET_SWIFT_TOKEN` secret: a fine-grained
-token with Contents read and write on OID4VCgo-wallet-swift only, which
-only the publishing steps see. CI runs the same script on every change,
-without publishing.
+`wallet-swift-release-publish` waits for approval in the
+`mobile-release` environment, whose `WALLET_SWIFT_TOKEN` (the package
+repository's project access token) only it sees. It checks the staged
+files against the build, signs the framework with Sigstore (keyless, as
+this pipeline on `main`) and verifies the signature, and commits the
+package to the package repository. It uploads the framework, its
+`SHA256SUMS` and the Sigstore bundle to the generic package registry,
+which refuses to replace a published file, creates the tagged release
+linking them, and checks that the published files are the ones it
+built. CI runs the same script on every change, without publishing.
 
 The package's documentation is a DocC catalog,
 `ios/OID4VCWallet/Sources/OID4VCWallet/OID4VCWallet.docc`, so it ships
 with the sources. `ios/check-docs.sh` builds it, failing on any DocC
 warning, and compiles each article's `swift` code blocks against the
-package; CI runs it. The release workflow then publishes the
-documentation to the package repository's `gh-pages` branch, under the
-version and `latest/` (`ios/docs-site.sh` lays it out), and the
-generated README links the version's. GitHub Pages serves it once the
-package repository's settings (Pages) deploy from that branch.
-If publishing the documentation fails after the release is made, run
-the workflow again from `main` with the same version and
-`documentation_only`: it builds and publishes only the latest
-release's documentation, from the commit that release was built from.
+package; CI runs it. The publish job then pushes the documentation to
+the package repository's `pages` branch, under `public/`, the version
+and `latest/` (`ios/docs-site.sh` lays it out), with
+`ios/pages-ci.yml` as that branch's pipeline, which deploys it to
+[GitLab Pages](https://idfoundry.gitlab.io/oid4vcgo-wallet-swift/). The
+generated README links the version's. If publishing the documentation
+fails after the release is made, run the pipeline again with the same
+version and `--variables WALLET_SWIFT_DOCS_ONLY:1`: it builds and
+publishes only the latest release's documentation, from the commit that
+release was built from. `--variables WALLET_SWIFT_DRY_RUN:1` rehearses a
+release: it signs, and pushes the package and the documentation to
+throwaway branches it deletes, but uploads and releases nothing.
 
-Both workflows release from `main`. Before packaging a binary, they require
+In GitLab, `mobile-release` is a protected environment that only the
+maintainer deploys to, with their approval, and `WALLET_SWIFT_TOKEN` is
+a hidden, protected variable scoped to it. The package repository's
+`main` and `pages` branches, and its tags, take pushes from that
+token's bot user alone. The GitLab release checks `mobile-ios` only:
+the Android emulator jobs still run on GitHub.
+
+On GitHub, the Kotlin library's workflow (and the Swift package's
+before) releases from `main`. Before packaging a binary, it requires
 successful `mobile-ios`, `mobile-android` and `mobile-android-api26` jobs
 from CI on the release commit or its merged PR with the same tested Git tree.
 Rerun CI on that commit if the required evidence is missing or a job failed.

@@ -69,7 +69,9 @@ validate(cache_mode(scorecard, analysis) == "none", "scorecard", "disable cache 
 
   docs = [file]
   if platform == "swift"
-    docs += ["mobile/ios/package-swift-release.sh", *Dir.glob("mobile/ios/**/*.docc/GoingToProduction.md")]
+    # The Swift package's own documentation names its GitLab release's
+    # check, below.
+    docs += ["mobile/ios/package-swift-release.sh"]
   else
     docs += ["mobile/android/package-kotlin-release.sh", "mobile/android/docs/GettingStarted.md"]
   end
@@ -81,6 +83,32 @@ validate(cache_mode(scorecard, analysis) == "none", "scorecard", "disable cache 
       validate(cmd.include?("--signer-workflow #{signer}") && cmd.include?("--source-ref refs/heads/main") &&
                cmd.include?("--deny-self-hosted-runners"), doc, "consumer verification must pin the signer and source")
     end
+  end
+end
+# The Swift package's GitLab release: the build job has no token, the
+# publish job is the protected environment's, and each consumer check
+# pins the signer the publish job verifies.
+gitlab = YAML.safe_load_file(".gitlab-ci.yml", aliases: true, permitted_classes: [], permitted_symbols: [])
+build, publish = gitlab.fetch_values("wallet-swift-release-build", "wallet-swift-release-publish")
+validate(build["environment"].nil? && !build.to_s.include?("WALLET_SWIFT_TOKEN") && build["cache"] == [], ".gitlab-ci.yml",
+         "wallet-swift-release-build must run without the token or a shared cache")
+validate(publish.dig("environment", "name") == "mobile-release" && publish["needs"] == ["wallet-swift-release-build"],
+         ".gitlab-ci.yml", "wallet-swift-release-publish must be the protected environment's and depend on the build")
+signer = publish.dig("variables", "SIGNER_IDENTITY")
+validate(signer == "https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main", ".gitlab-ci.yml",
+         "the Swift release's signer must be this file's pipelines on main")
+script = publish.fetch("script").join("\n")
+sign = script.index("cosign sign-blob")
+check = script.index("cosign verify-blob")
+release = script.index("walletrelease publish")
+validate(sign && check && release && sign < check && check < release, ".gitlab-ci.yml",
+         "verify the Swift framework's signature before publication")
+["mobile/ios/package-swift-release.sh", *Dir.glob("mobile/ios/**/*.docc/GoingToProduction.md")].each do |doc|
+  commands = File.read(doc).gsub(/\\\s*\n\s*/, " ").scan(/cosign verify-blob [^\n`]+/)
+  validate(!commands.empty?, doc, "missing consumer verification command")
+  commands.each do |cmd|
+    validate(cmd.include?("--certificate-identity #{signer}") && cmd.include?("--certificate-oidc-issuer https://gitlab.com"),
+             doc, "consumer verification must pin the signer")
   end
 end
 puts "Wallet release workflow policy passed"
