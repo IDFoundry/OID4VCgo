@@ -5,6 +5,8 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,48 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 	"go.idfoundry.dev/oid4vcgo/issuer"
 )
+
+func TestMetadataSigningChainRenewal(t *testing.T) {
+	clock := &mutableClock{now: time.Now().Truncate(time.Second)}
+	deps := validDependencies(t)
+	deps.Clock = clock
+	iss := newTestIssuer(t, validConfig(t), deps)
+	root, rootKey := testcert.CA(t, "root")
+	mid, midKey := testcert.Issue(t, &x509.Certificate{
+		Subject: pkix.Name{CommonName: "metadata CA"}, IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign, NotAfter: clock.now.Add(time.Minute),
+	}, root, rootKey)
+	leaf, key := testcert.Leaf(t, "metadata", mid, midKey)
+	s := issuer.MetadataSigner{Signer: key, Alg: oid4vci.ES256, Certificate: leaf, Intermediates: []*x509.Certificate{mid}}
+	h, err := issuer.NewMetadataHandler(iss, &s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(h http.Handler, want int) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Accept", "application/jwt")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("signed metadata at %s: HTTP %d, want %d", clock.now, w.Code, want)
+		}
+	}
+	clock.now = mid.NotAfter
+	check(h, http.StatusOK)
+	clock.now = clock.now.Add(time.Nanosecond)
+	check(h, http.StatusInternalServerError)
+	if _, err := issuer.NewMetadataHandler(iss, &s); err == nil {
+		t.Fatal("new metadata handler accepted an expired intermediate")
+	}
+	s.Certificate, s.Signer = testcert.Leaf(t, "renewed metadata", root, rootKey)
+	s.Intermediates = nil
+	h, err = issuer.NewMetadataHandler(iss, &s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(h, http.StatusOK)
+}
 
 func TestSDJWTSigningChainRenewal(t *testing.T) {
 	ctx := context.Background()

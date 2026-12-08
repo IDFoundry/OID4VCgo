@@ -40,9 +40,8 @@ import (
 // status list's versions; an identifier list has none, so its replicas
 // need synchronised clocks for Invalidate to take effect at once.
 //
-// A token is stored with its signer (StoredToken.Signer: the SHA-256 of
-// its chain's leaf certificate), which a store keeps and returns as it
-// was put, and a replica serves only a token its own signer signed.
+// A store preserves the signing identity (StoredToken.Signer) alongside
+// a token. A replica serves only tokens with its own signing identity.
 // After a key or certificate changes, then, a replica signs its own
 // token rather than serve one the old signer signed — which a relying
 // party would refuse once the old signer is revoked. While replicas
@@ -79,10 +78,11 @@ type TokenStore interface {
 //
 //   - Bytes []byte: the signed token, as served.
 //   - Version int64: the list's version it was signed from.
-//   - SignedAt, Exp time.Time: when it was signed (its iat) and when it
-//     expires (its exp), kept to the millisecond.
-//   - Signer []byte: who signed it, the SHA-256 of its chain's leaf
-//     certificate (as the Publisher puts it; a store keeps it as is).
+//   - SignedAt, Exp time.Time: when it was signed and the exclusive end
+//     of its usable life, kept to the millisecond. The status list
+//     publisher also bounds this by the signing chain's validity.
+//   - Signer []byte: the publisher's opaque signing identity. For status
+//     lists this is SHA-256 over the presented DER certificates in order.
 //
 // A TokenStore returns each field as Put stored it.
 type StoredToken = listhttp.Stored

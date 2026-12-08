@@ -42,6 +42,8 @@ type Token struct {
 type Served struct {
 	*Token
 	Now time.Time
+	// CacheUntil optionally limits HTTP caching to the signer's validity.
+	CacheUntil time.Time
 }
 
 // Cache holds the token a Publisher serves. Its zero value is empty;
@@ -194,6 +196,9 @@ func Write(w http.ResponseWriter, r *http.Request, served Served, contentType st
 		// ahead of this one's clock: it's no younger than new.
 		age := max(served.Now.Sub(served.SignedAt), 0)
 		maxAge := max(min(ttl-age, served.Exp.Sub(served.Now)), 0).Round(time.Second)
+		if !served.CacheUntil.IsZero() {
+			maxAge = min(maxAge, max(served.CacheUntil.Sub(served.Now), 0).Truncate(time.Second))
+		}
 		h.Set("Cache-Control", "public, max-age="+strconv.FormatInt(int64(maxAge/time.Second), 10))
 	}
 	if matches(r.Header.Values("If-None-Match"), tag) {

@@ -209,8 +209,13 @@ Renew the SD-JWT VC issuer and Wallet Provider signing chains before the
 first certificate in each chain expires. Configure the renewed chain on
 each replica. For SD-JWT VCs the issuer checks its chain before consuming
 a proof nonce and again when signing, including deferred credentials. A pending
-deferred transaction can be retried after renewal. The Wallet Provider
-returns HTTP 503 while its chain is outside its validity period.
+deferred transaction can be retried after renewal. Wallet Provider
+attestation endpoints return HTTP 503 while the chain is outside its
+validity period. Signed issuer metadata and JWT and CWT status lists also
+check the signing chain before serving a cached response. Install the
+renewed metadata handler or list publisher on each replica. Replicas
+sharing status lists identify the token by the entire presented chain,
+so renewing an intermediate refreshes the token even with the same leaf.
 
 The Swift and Kotlin libraries use the Wallet configuration exposed by the
 mobile façade. The evidence verifier checks in the table run on the Wallet
