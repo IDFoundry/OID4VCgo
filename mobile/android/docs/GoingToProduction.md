@@ -283,6 +283,8 @@ Rather than fetching CRLs yourself, name the distribution points in
 `revocation.distributionPoints`, each with the certificate of the CA
 whose list it serves, or set `revocation.distributionPointsFromRoots` to fetch the points
 your roots' self-signed CAs (IACAs, say) name for their own lists.
+An app-managed import accepts up to 1 MiB of DER per list, 8 MiB of DER in total and 12 MiB of PEM. Limit the download before buffering it.
+
 `Wallet.refreshCRLs` then fetches each one, keeps every list its CA
 signed that is current and not older than the one held, and returns a
 `CRLRefreshResult`: each point's outcome, every list now held as `crls`,

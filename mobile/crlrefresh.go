@@ -449,6 +449,13 @@ func (s *crlSet) merge(list *x509.RevocationList) (bool, error) {
 	if next = append(next, list); len(next) > maxCRLs {
 		return false, fmt.Errorf("more than %d CRLs", maxCRLs)
 	}
+	total := 0
+	for _, l := range next {
+		total += len(l.Raw)
+	}
+	if len(list.Raw) > maxCRLDER || total > maxCRLSetDER {
+		return false, errors.New("refreshed CRL exceeds the per-list or aggregate byte limit")
+	}
 	s.lists.Store(&next)
 	return true, nil
 }

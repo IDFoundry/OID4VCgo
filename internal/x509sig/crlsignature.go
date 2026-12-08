@@ -1,12 +1,10 @@
-package certrevocation
+package x509sig
 
 import (
 	"bytes"
 	"crypto/x509"
 	"encoding/asn1"
 	"errors"
-
-	"go.idfoundry.dev/oid4vcgo/internal/x509sig"
 )
 
 // signedListParts are the parts of a DER CertificateList (RFC 5280
@@ -85,35 +83,28 @@ func derElement(b []byte, tag int) (asn1.RawValue, []byte, error) {
 	return v, rest, nil
 }
 
-// signedByOneOf is whether one of issuers, by its name and key, signed
-// the CertificateList der, checked over der's raw tbsCertList without
-// parsing the list. It refuses what splitSignedList can't split.
-//
-// It is what a fetched list must pass before x509.ParseRevocationList
-// parses it, so a list from anyone else costs no more than this, not a
-// parse in proportion to its size. A list it passes is then checked in
-// full, its signature by RevocationList.CheckSignatureFrom again, as
-// every other list is: this check only orders that work, it doesn't
-// replace any of it.
-func signedByOneOf(der []byte, issuers []*x509.Certificate) (bool, error) {
+// CRLSigner checks the raw tbsCertList signature before the revoked entries
+// are parsed. named reports whether any configured CA has the issuer name,
+// including when none of those CAs signed the list.
+func CRLSigner(der []byte, issuers []*x509.Certificate) (signer *x509.Certificate, named bool, err error) {
 	parts, err := splitSignedList(der)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
-	algorithm := x509.UnknownSignatureAlgorithm
-	mapped := false
+	var algorithm x509.SignatureAlgorithm
 	for _, issuer := range issuers {
 		if !bytes.Equal(issuer.RawSubject, parts.issuer) {
 			continue
 		}
-		if !mapped {
-			algorithm, mapped = signatureAlgorithmOf(parts.algorithm), true
+		if !named {
+			named = true
+			algorithm = signatureAlgorithmOf(parts.algorithm)
 		}
-		if x509sig.CRLSignature(issuer, algorithm, parts.tbs, parts.signature) == nil {
-			return true, nil
+		if CRLSignature(issuer, algorithm, parts.tbs, parts.signature) == nil {
+			return issuer, true, nil
 		}
 	}
-	return false, nil
+	return nil, named, nil
 }
 
 // The fixed parts of the CertificateList signatureAlgorithmOf parses:

@@ -343,9 +343,6 @@ func (r *ProximityReader) configureRevocation(cfg proximityReaderConfig) error {
 	if err != nil {
 		return err
 	}
-	if r.crls, err = newCRLSet(cfg.CRLs, cfg.CRLIssuers); err != nil {
-		return err
-	}
 	roots := []string{cfg.CRLIssuers}
 	if named[revocationIssuer] || named[revocationStatus] {
 		roots = append(roots, cfg.IssuerRoots)
@@ -357,7 +354,7 @@ func (r *ProximityReader) configureRevocation(cfg proximityReaderConfig) error {
 	if err != nil {
 		return err
 	}
-	if err := r.crls.configureRefresh(crlRefreshConfig{
+	if r.crls, err = newCRLSet(cfg.CRLs, cfg.CRLIssuers, crlRefreshConfig{
 		points: cfg.CRLDistributionPoints, fromRoots: cfg.CRLDistributionPointsFromRoots,
 		roots: roots, requireHTTPS: cfg.CRLRequireHTTPS, development: cfg.Development,
 		http: client,

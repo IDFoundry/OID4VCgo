@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -59,16 +60,18 @@ type crlSet struct {
 
 // newCRLSet is a crlSet holding the CRLs of crls, a configuration's
 // "crls" PEM, with the CA certificates of issuers, its "crl_issuers".
-func newCRLSet(crls, issuers string) (*crlSet, error) {
-	s := &crlSet{}
+func newCRLSet(crls, issuers string, cfg crlRefreshConfig) (*crlSet, error) {
+	cas, err := parseCRLIssuers(issuers)
+	if err != nil {
+		return nil, newError(CodeInvalidInput, fmt.Errorf("crl_issuers: %w", err))
+	}
+	s := &crlSet{issuers: cas, known: slices.Clone(cas)}
+	if err := s.configureRefresh(cfg); err != nil {
+		return nil, err
+	}
 	if err := s.set(crls); err != nil {
 		return nil, newError(CodeInvalidInput, fmt.Errorf("crls: %w", err))
 	}
-	var err error
-	if s.issuers, err = parseCRLIssuers(issuers); err != nil {
-		return nil, newError(CodeInvalidInput, fmt.Errorf("crl_issuers: %w", err))
-	}
-	s.known = s.issuers
 	return s, nil
 }
 
@@ -85,7 +88,7 @@ func newCRLSet(crls, issuers string) (*crlSet, error) {
 // CA's, met only on a chain) is checked against its CA's key when a
 // certificate is, but can't be verified here.
 func (s *crlSet) set(pemText string) error {
-	lists, err := parseCRLs(pemText)
+	lists, err := parseCRLs(pemText, s.known)
 	if err != nil {
 		return err
 	}
@@ -210,34 +213,57 @@ func (s *crlSet) checker() certrevocation.CRLs {
 
 // maxCRLs bounds how many lists one PEM text may hold: each is checked
 // on every certificate chain a role verifies.
-const maxCRLs = 64
+const (
+	maxCRLs      = 64
+	maxCRLDER    = certrevocation.DefaultCRLMaxBytes
+	maxCRLSetDER = 8 << 20
+	maxCRLSetPEM = 12 << 20 // includes base64, line breaks and PEM boundaries
+)
 
-// parseCRLs parses pemText's "X509 CRL" blocks. Anything else — another
-// block type, text outside the blocks, a list that doesn't parse — is
-// refused, so a certificate pasted in place of a CRL isn't silently
-// dropped. Empty text is no lists.
-func parseCRLs(pemText string) ([]*x509.RevocationList, error) {
+// parseCRLs authenticates a known issuer before decoding its CRL entries.
+// A bounded list from an intermediate first encountered in a credential
+// chain is verified by the revocation checker when that chain is evaluated.
+func parseCRLs(text string, known []*x509.Certificate) ([]*x509.RevocationList, error) {
+	const begin, end = "-----BEGIN X509 CRL-----", "-----END X509 CRL-----"
+	if len(text) > maxCRLSetPEM {
+		return nil, fmt.Errorf("CRL PEM exceeds %d bytes", maxCRLSetPEM)
+	}
 	var lists []*x509.RevocationList
-	rest := []byte(pemText)
-	for {
-		var block *pem.Block
-		block, rest = pem.Decode(rest)
-		if block == nil {
-			break
+	total := 0
+	for rest := strings.TrimSpace(text); rest != ""; {
+		if len(lists) == maxCRLs {
+			return nil, fmt.Errorf("more than %d CRLs", maxCRLs)
 		}
-		if block.Type != "X509 CRL" {
-			return nil, fmt.Errorf("PEM block %d is %q, not an X509 CRL", len(lists), block.Type)
+		if !strings.HasPrefix(rest, begin) {
+			return nil, errors.New("expected a PEM X509 CRL block")
+		}
+		// Bound the encoded block before PEM allocates its decoded bytes.
+		i := strings.Index(rest[:min(len(rest), 2*maxCRLDER)], end)
+		if i < 0 {
+			return nil, errors.New("incomplete or oversized PEM X509 CRL block")
+		}
+		n := i + len(end)
+		block, trailing := pem.Decode([]byte(rest[:n]))
+		if block == nil || block.Type != "X509 CRL" || len(trailing) != 0 || strings.Contains(rest[len(begin):i], begin) {
+			return nil, errors.New("invalid PEM X509 CRL block")
+		}
+		total += len(block.Bytes)
+		if len(block.Bytes) > maxCRLDER || total > maxCRLSetDER {
+			return nil, fmt.Errorf("CRL %d exceeds the per-list or aggregate byte limit", len(lists))
+		}
+		signer, named, err := x509sig.CRLSigner(block.Bytes, known)
+		if err != nil {
+			return nil, fmt.Errorf("CRL %d: %w", len(lists), err)
+		}
+		if named && signer == nil {
+			return nil, fmt.Errorf("CRL %d: %w", len(lists), errCRLNotSigned)
 		}
 		list, err := x509.ParseRevocationList(block.Bytes)
 		if err != nil {
 			return nil, fmt.Errorf("CRL %d: %w", len(lists), err)
 		}
-		if lists = append(lists, list); len(lists) > maxCRLs {
-			return nil, fmt.Errorf("more than %d CRLs", maxCRLs)
-		}
-	}
-	if len(bytes.TrimSpace(rest)) > 0 {
-		return nil, errors.New("text that isn't a PEM X509 CRL block")
+		lists = append(lists, list)
+		rest = strings.TrimSpace(rest[n:])
 	}
 	return lists, nil
 }
