@@ -112,17 +112,13 @@ var (
 	// Client's RefusedError with that code and status matches it.
 	ErrRateLimited = errors.New("walletprovider: too many requests from the instance")
 
-	// ErrUnavailable: an EvidenceVerifier, EvidenceRechecker or
-	// InstanceKeyRechecker couldn't decide for now, for want of
-	// something it needs and may get later — a revocation list it
-	// couldn't fetch (androidkey.ErrStatusUnavailable) — and wrapped it
-	// in its error. It's neither an acceptance nor a refusal: the
-	// provider fails the request, leaves the instance as it is, and
-	// Handler answers HTTP 503 server_error with a Retry-After, for the
-	// wallet to try again later rather than take the evidence as
-	// rejected: by default 30 seconds, or, when an error in the chain has
-	// a RetryAfter() time.Duration method returning a positive duration,
-	// as androidkey.StatusSource's failures do, that.
+	// ErrUnavailable means an operation can be retried. The attestation
+	// signing chain may need renewal. An EvidenceVerifier, EvidenceRechecker
+	// or InstanceKeyRechecker can also wrap this error when it needs a
+	// resource such as a revocation list (androidkey.ErrStatusUnavailable).
+	// Handler answers HTTP 503 server_error with Retry-After. The default
+	// is 30 seconds. An error with a RetryAfter() time.Duration method can
+	// supply a positive duration, as androidkey.StatusSource's failures do.
 	ErrUnavailable = errors.New("walletprovider: can't decide for now")
 )
 

@@ -239,6 +239,9 @@ func (iss *Issuer) issueDeferredCredential(ctx context.Context, transactionID st
 	if !ok || len(record.BindingKeys) == 0 {
 		return record.ClientID, fmt.Errorf("issuer: issue deferred credential: the transaction wasn't created by a deferred Credential Request")
 	}
+	if err := iss.checkCredentialSigner(cc); err != nil {
+		return record.ClientID, err
+	}
 	keys, err := deferredBindingKeys(record)
 	if err != nil {
 		return record.ClientID, err

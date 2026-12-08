@@ -35,11 +35,14 @@ type evidenceFixture struct {
 
 func newEvidenceFixture(t *testing.T, cfg ServiceConfig) *evidenceFixture {
 	t.Helper()
-	p, err := New(testIssuer)
+	f := &evidenceFixture{t: t, now: time.Now()}
+	if cfg.Now != nil {
+		f.now = cfg.Now()
+	}
+	p, err := newAt(testIssuer, f.now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &evidenceFixture{t: t, now: time.Now()}
 	cfg.ClientID = "wallet-1"
 	cfg.Now = func() time.Time { return f.now }
 	cfg.Logf = func(format string, args ...any) {
@@ -276,10 +279,13 @@ func TestEvidence_RealGoogleChain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := newEvidenceFixture(t, ServiceConfig{RequireHardwareKeyAttestation: true})
-	// Its intermediates are valid until 2028; it was made over "abc",
-	// which the provider is taken to have issued.
-	f.now = time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	// Use a date in the device chain's validity period for both evidence
+	// verification and the provider's signing certificates. The recorded
+	// attestation was made over the challenge "abc".
+	f := newEvidenceFixture(t, ServiceConfig{
+		RequireHardwareKeyAttestation: true,
+		Now:                           func() time.Time { return time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC) },
+	})
 	f.s.ev.outstanding["abc"] = challenge{purpose: PurposeInstance, expires: f.now.Add(time.Minute)}
 	if code, body := f.walletAttestation(leaf.PublicKey.(*ecdsa.PublicKey), chain); code != http.StatusOK {
 		t.Fatalf("a real Google TEE chain: %d %s", code, body)

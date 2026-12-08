@@ -434,12 +434,13 @@ type Dependencies struct {
 // Provider is a Wallet Provider. Create one with New; it is safe for
 // concurrent use.
 type Provider struct {
-	cfg       Config
-	deps      Dependencies
-	alg       oid4vci.JOSEAlg
-	header    attestation.Header
-	verifiers map[string]EvidenceVerifier
-	lists     statusLists
+	cfg            Config
+	deps           Dependencies
+	alg            oid4vci.JOSEAlg
+	header         attestation.Header
+	signerValidity certchain.ValidityPeriod
+	verifiers      map[string]EvidenceVerifier
+	lists          statusLists
 }
 
 // New returns a Provider, refusing configuration that is incomplete or
@@ -721,11 +722,9 @@ func (p *Provider) checkSigner() error {
 	if err := certchain.CheckIssuerName(leaf, p.cfg.Identifier); err != nil {
 		return fmt.Errorf("the signing certificate (Chain[0]) doesn't name Config.Identifier as a URI subject alternative name: %w", err)
 	}
-	now := p.now()
-	for i, c := range p.deps.Chain {
-		if now.Before(c.NotBefore) || now.After(c.NotAfter) {
-			return fmt.Errorf("the certificate Chain[%d] isn't valid now (%v to %v)", i, c.NotBefore, c.NotAfter)
-		}
+	p.signerValidity = certchain.SigningValidity(leaf, p.deps.Chain[1:])
+	if err := p.signerValidity.Check(p.now()); err != nil {
+		return err
 	}
 	if p.alg, err = keyAlg(p.deps.Signer.Public()); err != nil {
 		return fmt.Errorf("the signing key (Signer): %w", err)
