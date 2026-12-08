@@ -6,9 +6,12 @@
 # (sqlstore's PostgreSQL) starts it with `docker run` and reaches it on
 # 127.0.0.1.
 #
-# Not here yet (still on GitHub Actions): the iOS and Android jobs (they
-# need macOS, and an emulator with KVM), the wallet release workflows
-# and Scorecard. Releases run here: see the release job.
+# mobile-ios runs on GitLab's hosted macOS runners instead.
+#
+# Not here yet (still on GitHub Actions): the Android jobs (they need an
+# emulator with KVM, which GitLab's hosted Linux runners don't expose),
+# the wallet release workflows and Scorecard. Releases run here: see the
+# release job.
 #
 # Differences from the GitHub workflows:
 #
@@ -299,6 +302,85 @@ mobile:
     - go test -race ./...
     - go test -race -tags mobiletest ./...
     - !reference [.golangci-lint, script]
+
+# Builds the XCFramework with gomobile and runs the Swift package's
+# tests against its macOS slice: issuance and presentation end to end
+# against an in-process test issuer and Verifier, Go calling back into
+# the Swift key store, credential store and Wallet Provider, errors and
+# cancellation across the boundary. Then the package and the demo app
+# built for iOS, the documentation, and the package laid out as the
+# Swift release publishes it. On GitLab's hosted macOS runners (Apple
+# M1, a fresh VM each job); their Go is installed here, checked
+# against go.dev's SHA-256.
+mobile-ios:
+  stage: test
+  extends: [.mr]
+  tags: [saas-macos-medium-m1]
+  image: macos-26-xcode-26
+  timeout: 45m
+  variables:
+    # mobile/go.mod's go directive, and go.dev's SHA-256 of its
+    # darwin-arm64 archive; raise them together.
+    GO_VERSION: "1.26.11"
+    GO_SHA256: e3a42e67a7a8acf450ebada2b074c7ca863000ca514907b7185b45e8f5cdff57
+    GOMODCACHE: $CI_PROJECT_DIR/.cache/go/mod
+    GOCACHE: $CI_PROJECT_DIR/.cache/go/build
+  cache:
+    key:
+      prefix: mobile-ios-go
+      files: [mobile/go.sum]
+    paths: [.cache/go/mod]
+  before_script:
+    - curl -fsSLo "$CI_BUILDS_DIR/go.tgz" "https://go.dev/dl/go$GO_VERSION.darwin-arm64.tar.gz"
+    - echo "$GO_SHA256  $CI_BUILDS_DIR/go.tgz" | shasum -a 256 -c -
+    - rm -rf "$HOME/sdk/go" && mkdir -p "$HOME/sdk" && tar -C "$HOME/sdk" -xzf "$CI_BUILDS_DIR/go.tgz" && rm "$CI_BUILDS_DIR/go.tgz"
+    - export PATH="$HOME/sdk/go/bin:$PATH"
+    - go version
+    # The headless runner's login keychain is locked, which fails the
+    # Keychain key store's tests (errSecInteractionNotAllowed): they get
+    # a throwaway unlocked keychain, the user's default.
+    - security create-keychain -p "" ci.keychain-db
+    - security set-keychain-settings ci.keychain-db
+    - security unlock-keychain -p "" ci.keychain-db
+    - security list-keychains -d user -s ci.keychain-db
+    - security default-keychain -d user -s ci.keychain-db
+  script:
+    # macOS's /bin/sh and /bin/bash are bash 3.2, which misparses some
+    # scripts bash 5 takes: a here-document inside $(...) whose text
+    # holds an odd number of apostrophes, say. The iOS scripts run
+    # under them. A file without #!/bin/sh is a bash script or library.
+    - |
+      failed=0
+      for f in $(git ls-files '*.sh'); do
+        case "$(head -n 1 "$f")" in
+        '#!/bin/sh'* | '#!/usr/bin/env sh'*) /bin/sh -n "$f" || failed=1 ;;
+        *) /bin/bash -n "$f" || failed=1 ;;
+        esac
+      done
+      [ "$failed" = 0 ]
+    - mobile/build-xcframework.sh -tags mobiletest
+    - (cd mobile/ios/OID4VCWallet && OID4VC_TEST_FRAMEWORK=1 swift test)
+    # Wallet record protection, on iOS.
+    - |
+      device=$(xcrun simctl list devices available --json | jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+      cd mobile/ios/OID4VCWallet
+      OID4VC_TEST_FRAMEWORK=1 xcodebuild test -scheme OID4VCWallet -destination "id=$device" -parallel-testing-enabled NO \
+        -only-testing:OID4VCWalletTests/FileCredentialStoreTests -quiet
+    # The demo wallet app links the shipping build, without TestEnv.
+    - mobile/build-xcframework.sh
+    # Built for iOS, the package is checked against its own minimum,
+    # iOS 15: swift test checks only macOS 13, and the demo app targets
+    # later iOS.
+    - (cd mobile/ios/OID4VCWallet && xcodebuild build -scheme OID4VCWallet -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet)
+    - (cd mobile/ios/DemoWallet && xcodebuild build -project DemoWallet.xcodeproj -scheme DemoWallet -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet)
+    # The package's DocC documentation, failing on any DocC warning,
+    # with its articles' examples compiled against the package, and laid
+    # out for Pages as the release publishes it.
+    - DOCC_OUTPUT="$CI_PROJECT_DIR/.cache/OID4VCWallet.doccarchive" mobile/ios/check-docs.sh
+    - mobile/ios/docs-site.sh 0.0.0-ci "$CI_PROJECT_DIR/.cache/OID4VCWallet.doccarchive" "$CI_PROJECT_DIR/.cache/docs"
+    # The package as the Swift release publishes it, built against the
+    # zipped release framework.
+    - mkdir -p .cache/pkg && SKIP_FRAMEWORK_BUILD=1 mobile/ios/package-swift-release.sh 0.0.0-ci "$CI_PROJECT_DIR/.cache/pkg" "$CI_PROJECT_DIR/.cache/assets"
 
 # govulncheck, under each module's own go.mod Go version (.min-go). Runs
 # on merge requests and branch pushes, and nightly (SCHEDULE=nightly),
