@@ -337,6 +337,15 @@ func (p *Publisher) cacheSigner() []byte {
 	return h.Sum(nil)
 }
 
+// CheckSigningCertificate checks the leaf and intermediates of this list's
+// signer at the given instant. A readiness probe can supply a future time.
+func (p *Publisher) CheckSigningCertificate(at time.Time) error {
+	if err := p.signingValidity().Check(at); err != nil {
+		return fmt.Errorf("statuslist: signer for %q: %w", p.URI, err)
+	}
+	return nil
+}
+
 func (p *Publisher) signingValidity() certchain.ValidityPeriod {
 	if len(p.Chain) == 0 {
 		return certchain.ValidityPeriod{}

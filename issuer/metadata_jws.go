@@ -146,7 +146,21 @@ const DefaultMetadataLifetime = 24 * time.Hour
 // The signed copy is made once and reused for signer.Refresh (dated by
 // the Issuer's clock), so a client can't make the server sign at will.
 // Only GET and HEAD are answered; responses carry Vary: Accept.
+// Use [Issuer.MetadataHandler] to monitor the served signing chain.
 func NewMetadataHandler(iss *Issuer, signer *MetadataSigner) (http.Handler, error) {
+	return iss.MetadataHandler(signer)
+}
+
+// MetadataEndpoint serves Credential Issuer Metadata and can check the
+// signing chain used by this handler at a future renewal deadline.
+type MetadataEndpoint interface {
+	http.Handler
+	CheckSigningCertificate(at time.Time) error
+}
+
+// MetadataHandler builds the HTTP handler described by [NewMetadataHandler].
+// Its readiness check uses the same signing chain as its cached responses.
+func (iss *Issuer) MetadataHandler(signer *MetadataSigner) (MetadataEndpoint, error) {
 	h := &metadataHandler{iss: iss}
 	if signer == nil {
 		return h, nil
@@ -187,6 +201,13 @@ type metadataHandler struct {
 	mu       sync.Mutex
 	jws      string
 	signedAt time.Time
+}
+
+func (h *metadataHandler) CheckSigningCertificate(at time.Time) error {
+	if h.signer == nil {
+		return nil // JSON-only metadata.
+	}
+	return prefixError("issuer: metadata signer: ", h.validity.Check(at))
 }
 
 // signed is the signed metadata, signed again once Refresh has passed.
