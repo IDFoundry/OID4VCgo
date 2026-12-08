@@ -147,21 +147,19 @@ func (c *Cache) GetShared(ctx context.Context, sh Shared, clock func() time.Time
 	if sh.Fresh <= 0 {
 		return c.Get(ctx, 0, clock, sign)
 	}
-	return c.get(ctx, min(sh.Check, sh.Fresh), clock, func(ctx context.Context, now time.Time, prev *Token) (*Token, error) {
-		return c.produceShared(ctx, sh, now.Truncate(time.Millisecond), prev, sign)
+	return c.get(ctx, min(sh.Check, sh.Fresh), clock, func(ctx context.Context, now time.Time, prev *Token, generation uint64) (*Token, error) {
+		return c.produceShared(ctx, sh, now.Truncate(time.Millisecond), prev, sign, generation)
 	})
 }
 
-// produceShared is GetShared's produceFunc, at now: what a Store keeps
-// of a time is milliseconds.
-func (c *Cache) produceShared(ctx context.Context, sh Shared, now time.Time, prev *Token, sign SignFunc) (*Token, error) {
+// produceShared checks the store and signs locally when required. The store
+// keeps times to the millisecond. Invalidate forces a local signature.
+func (c *Cache) produceShared(ctx context.Context, sh Shared, now time.Time, prev *Token, sign SignFunc, generation uint64) (*Token, error) {
 	c.mu.Lock()
-	forced := c.forced
-	c.forced = false
+	forced := generation > c.signedGeneration
 	c.mu.Unlock()
 	head, err := sh.Store.Head(ctx)
 	if err != nil {
-		c.reforce(forced)
 		return nil, fmt.Errorf("listhttp: reading the stored token: %w", err)
 	}
 	mine := head.Stored && bytes.Equal(head.Token.Signer, sh.Signer)
@@ -170,7 +168,6 @@ func (c *Cache) produceShared(ctx context.Context, sh Shared, now time.Time, pre
 	}
 	claimed, err := sh.Store.Claim(ctx, sh.Holder, now, now.Add(SignTimeout+LeaseSlack))
 	if err != nil {
-		c.reforce(forced)
 		return nil, fmt.Errorf("listhttp: taking the lease on signing the token: %w", err)
 	}
 	if !claimed && !forced && mine && waitable(head, now, sh.Fresh) {
@@ -181,9 +178,13 @@ func (c *Cache) produceShared(ctx context.Context, sh Shared, now time.Time, pre
 	// bumps the version again, and the token is signed anew.
 	token, err := signToken(ctx, now, sign)
 	if err != nil {
-		c.reforce(forced)
 		return nil, err
 	}
+	// A signature that finishes after a newer invalidation can only satisfy
+	// the generation for which it started.
+	c.mu.Lock()
+	c.signedGeneration = max(c.signedGeneration, generation)
+	c.mu.Unlock()
 	token.version = head.Version
 	if err := sh.Store.Put(ctx, sh.Holder, Stored{Bytes: token.Bytes, Version: token.version, SignedAt: token.SignedAt, Exp: token.Exp, Signer: sh.Signer}); err != nil {
 		// Served here all the same; the others sign their own once
@@ -191,16 +192,6 @@ func (c *Cache) produceShared(ctx context.Context, sh Shared, now time.Time, pre
 		return token, fmt.Errorf("listhttp: storing the token: %w", err)
 	}
 	return token, nil
-}
-
-// reforce restores Invalidate's request to sign when a produceShared
-// that took it failed.
-func (c *Cache) reforce(forced bool) {
-	if forced {
-		c.mu.Lock()
-		c.forced = true
-		c.mu.Unlock()
-	}
 }
 
 // current reports whether head's token is one to serve at now: signed

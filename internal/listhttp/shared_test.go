@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -175,6 +176,45 @@ func TestGetShared_InvalidateForcesSigning(t *testing.T) {
 	if err != nil || string(served.Bytes) != "signed-1" {
 		t.Fatalf("after Invalidate: %q, %v; want a token signed here", served.Bytes, err)
 	}
+}
+
+func TestGetShared_InvalidationAfterCallerLeaves(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newSharedFixture(t)
+		f.storeToken("previous", f.now)
+		f.cache.Invalidate()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		release := make(chan struct{})
+		finish := sync.OnceFunc(func() { close(release) })
+		defer finish()
+		sh := Shared{Store: f.store, Holder: "me", Fresh: time.Minute, Check: time.Second}
+		var firstErr error
+		go func() {
+			_, firstErr = f.cache.GetShared(ctx, sh, func() time.Time { return f.now }, func(context.Context, time.Time) ([]byte, time.Time, error) {
+				<-release
+				return nil, time.Time{}, errors.New("old signature failed")
+			})
+		}()
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+		if !errors.Is(firstErr, context.Canceled) {
+			t.Fatalf("first caller: %v", firstErr)
+		}
+		f.cache.Invalidate()
+		fresh, err := f.get(time.Minute)
+		if err != nil || fresh.Token == nil || string(fresh.Bytes) != "signed-1" {
+			t.Fatalf("after invalidation: token %v, error %v", fresh.Token, err)
+		}
+		finish()
+		synctest.Wait()
+		f.now = f.now.Add(sh.Check)
+		again, err := f.get(time.Minute)
+		if err != nil || again.Token != fresh.Token || f.signs != 1 {
+			t.Fatalf("after the earlier build failed: token %p, error %v, signatures %d", again.Token, err, f.signs)
+		}
+	})
 }
 
 // A stored token that can't be read, is gone, or has expired since

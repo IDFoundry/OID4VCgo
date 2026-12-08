@@ -114,11 +114,8 @@ func TestPublisher_Caches(t *testing.T) {
 	get := func(wantMaxAge string) func() {
 		return func() {
 			t.Helper()
-			// A request already cancelled: the signature mustn't end with it.
-			ctx, cancel := context.WithCancel(context.Background())
-			cancel()
 			rec := httptest.NewRecorder()
-			p.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/l", nil).WithContext(ctx))
+			p.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/l", nil))
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status %d", rec.Code)
 			}
