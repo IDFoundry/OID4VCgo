@@ -8,7 +8,10 @@ import (
 
 // ExtensionOID is the object identifier of the Android Key Attestation
 // certificate extension, whose value is a KeyDescription.
-var ExtensionOID = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 11129, 2, 1, 17}
+// Changing this value does not configure verification.
+var ExtensionOID = slices.Clone(keyDescriptionOID)
+
+var keyDescriptionOID = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 11129, 2, 1, 17}
 
 // KnownAttestationVersions are the attestation schema versions this
 // package was written against: 1 to 4 for Keymaster 2.0, 3.0, 4.0 and

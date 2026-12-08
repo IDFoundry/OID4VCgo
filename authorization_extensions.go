@@ -26,12 +26,18 @@ import "go.idfoundry.dev/fapigo/extension"
 // pending issuance (the passport-vdc example's unguessable transaction
 // ID), and it decides whose Credential is issued, so it's kept out of
 // log lines and error messages.
-var IssuerStateExtension = extension.Definition[string]{
-	Name:           "issuer_state",
-	Cardinality:    extension.Single,
-	AllowedSources: extension.SourcePlainParameter | extension.SourceRequestObject,
-	MaxBytes:       2048,
-	Sensitivity:    extension.Sensitive,
+// Use IssuerStateParameter when a fresh definition is needed.
+var IssuerStateExtension = IssuerStateParameter()
+
+// IssuerStateParameter returns the definition used by the wallet and HAIP server.
+func IssuerStateParameter() extension.Definition[string] {
+	return extension.Definition[string]{
+		Name:           "issuer_state",
+		Cardinality:    extension.Single,
+		AllowedSources: extension.SourcePlainParameter | extension.SourceRequestObject,
+		MaxBytes:       2048,
+		Sensitivity:    extension.Sensitive,
+	}
 }
 
 // ResourceExtension declares the resource authorization parameter (RFC

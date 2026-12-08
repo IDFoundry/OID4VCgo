@@ -33,7 +33,7 @@ const RecommendedClientAttestationAlgorithm = fapi.ES256
 //   - IgnoreUnregisteredPARScopes limits an issuance request to the client's
 //     registered scopes (OID4VCI 1.0 §5.1.2). An explicit scope request with
 //     no permitted values fails.
-//   - Extensions registering oid4vci.IssuerStateExtension: without it,
+//   - Extensions registering oid4vci.IssuerStateParameter(): without it,
 //     the issuer_state an issuer-initiated flow's Credential Offer
 //     carries (OID4VCI 1.0 §4.1.1) is dropped at PAR.
 //   - Limits.MaxClientAttestationPoPAge set to MaxDPoPProofAge (60
@@ -102,7 +102,7 @@ const RecommendedClientAttestationAlgorithm = fapi.ES256
 // definition caps one object at oid4vci.MaxAuthorizationDetailClaims
 // claims, and compares objects in time linear in their size.
 func RecommendedAuthorizationServerConfig() (server.Config, error) {
-	extensions, err := extension.NewRegistry(oid4vci.IssuerStateExtension)
+	extensions, err := extension.NewRegistry(oid4vci.IssuerStateParameter())
 	if err != nil {
 		return server.Config{}, fmt.Errorf("haip: authorization server extensions: %w", err)
 	}

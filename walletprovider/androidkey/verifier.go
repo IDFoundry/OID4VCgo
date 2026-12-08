@@ -358,7 +358,7 @@ func keyDescriptionOf(certs []*x509.Certificate) (*KeyDescription, error) {
 	var ext []byte
 	for i, c := range certs {
 		for _, e := range c.Extensions {
-			if !e.Id.Equal(ExtensionOID) {
+			if !e.Id.Equal(keyDescriptionOID) {
 				continue
 			}
 			if i != 0 {

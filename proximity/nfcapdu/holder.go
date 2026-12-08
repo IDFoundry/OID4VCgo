@@ -106,7 +106,7 @@ func (h *Holder) Process(apdu []byte) Step {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if c, ok := ParseCommand(apdu); ok && c.isSelectByName() {
-		h.dataSelected = h.data != nil && bytes.Equal(c.Data, DataApplication)
+		h.dataSelected = h.data != nil && bytes.Equal(c.Data, dataApplication)
 	}
 	if h.dataSelected {
 		return h.data.process(apdu)
@@ -220,7 +220,7 @@ func (d *dataHolder) process(apdu []byte) Step {
 		// ISO/IEC 18013-5 (second edition) §11.2 Table 8 selects with
 		// P2 0x0C and no Le; some readers ask with P2 0. Either way the
 		// answer carries no data (Table 9).
-		if !c.isSelectByName() || !bytes.Equal(c.Data, DataApplication) {
+		if !c.isSelectByName() || !bytes.Equal(c.Data, dataApplication) {
 			return Step{Response: response(swFileNotFound, nil)}
 		}
 		if len(d.chain) != 0 || d.pending || d.outgoing != nil {

@@ -8,22 +8,21 @@ import (
 	"slices"
 )
 
-// The ISO/IEC 18013-5 Annex B extended key usages the default leaf
-// policies tell roles apart by.
-var (
-	// MDLDocumentSignerEKU is an mDL document signer's (Annex B.1.4:
-	// id-mdl-kp-mdlDS, 1.0.18013.5.1.2).
-	MDLDocumentSignerEKU = asn1.ObjectIdentifier{1, 0, 18013, 5, 1, 2}
-	// ReaderAuthenticationEKU is an mdoc reader authentication
-	// certificate's EKU (OID 1.0.18013.5.1.6, ISO/IEC 18013-5:2021 Annex B.1.7).
-	ReaderAuthenticationEKU = asn1.ObjectIdentifier{1, 0, 18013, 5, 1, 6}
-)
+// MDLDocumentSignerEKU returns an independent copy of the document signer
+// identifier from ISO/IEC 18013-5:2021 Annex B.1.4.
+func MDLDocumentSignerEKU() asn1.ObjectIdentifier { return asn1.ObjectIdentifier{1, 0, 18013, 5, 1, 2} }
+
+// ReaderAuthenticationEKU returns an independent copy of the reader
+// identifier from ISO/IEC 18013-5:2021 Annex B.1.7.
+func ReaderAuthenticationEKU() asn1.ObjectIdentifier {
+	return asn1.ObjectIdentifier{1, 0, 18013, 5, 1, 6}
+}
 
 // isoRoleNames name the certificates the ISO/IEC 18013-5 extended key
 // usages above mark, for errors.
 var isoRoleNames = map[string]string{
-	MDLDocumentSignerEKU.String():    "an mDL document signer certificate",
-	ReaderAuthenticationEKU.String(): "an mdoc reader authentication certificate",
+	MDLDocumentSignerEKU().String():    "an mDL document signer certificate",
+	ReaderAuthenticationEKU().String(): "an mdoc reader authentication certificate",
 }
 
 // otherRoleEKUs are the extended key usages (RFC 5280 §4.2.1.12, and
@@ -62,7 +61,7 @@ func CheckSigningLeaf(name string, leaf *x509.Certificate) error {
 // its SD-JWT VCs with its document signer's certificate.
 var SDJWTIssuerRole = LeafRole{
 	Name:         "the issuer certificate",
-	OtherISOEKUs: []asn1.ObjectIdentifier{ReaderAuthenticationEKU},
+	OtherISOEKUs: []asn1.ObjectIdentifier{ReaderAuthenticationEKU()},
 }
 
 // LeafRole is a signing role's default leaf policy, which the

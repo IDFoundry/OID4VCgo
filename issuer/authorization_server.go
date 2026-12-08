@@ -46,12 +46,12 @@ import (
 // anywhere — so skipping registration no longer produces a loud
 // rejection at PAR time, it silently drops issuer_state instead,
 // which is a worse failure mode to discover later, not a better one to
-// skip. Use oid4vci.IssuerStateExtension, exported specifically so
+// skip. Use oid4vci.IssuerStateParameter(), exported specifically so
 // both sides of this handshake share one canonical
 // extension.Definition[string] value rather than risking two
 // independently-declared copies drifting apart:
 //
-//	extensions, err := extension.NewRegistry(oid4vci.IssuerStateExtension /* , any others this deployment needs */)
+//	extensions, err := extension.NewRegistry(oid4vci.IssuerStateParameter() /* , any others this deployment needs */)
 //	cfg := server.Config{ /* ... */ Extensions: extensions}
 //
 // haip.RecommendedAuthorizationServerConfig returns a server.Config
@@ -71,7 +71,7 @@ import (
 // extension values in Extensions, whether the Wallet sent them as
 // plain PAR parameters or inside a signed request object:
 //
-//	state, ok := extension.Get(action.Interaction.Extensions, oid4vci.IssuerStateExtension)
+//	state, ok := extension.Get(action.Interaction.Extensions, oid4vci.IssuerStateParameter())
 //
 // That's where a Credential Issuer correlates the authorization back to
 // the Credential Offer that started it — to show the resource owner

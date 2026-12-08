@@ -36,7 +36,10 @@ const (
 
 // NonceExtensionOID is the credential certificate's extension carrying
 // the attestation's nonce.
-var NonceExtensionOID = asn1.ObjectIdentifier{1, 2, 840, 113635, 100, 8, 2}
+// Changing this value does not configure verification.
+var NonceExtensionOID = slices.Clone(nonceExtensionOID)
+
+var nonceExtensionOID = asn1.ObjectIdentifier{1, 2, 840, 113635, 100, 8, 2}
 
 // Environment is the App Attest environment an attestation is from.
 type Environment string
@@ -380,7 +383,7 @@ func appleChainKey(pub any) bool {
 func checkNonce(cred *x509.Certificate, authData, clientDataHash []byte) error {
 	var ext []byte
 	for _, e := range cred.Extensions {
-		if e.Id.Equal(NonceExtensionOID) {
+		if e.Id.Equal(nonceExtensionOID) {
 			if ext != nil {
 				return fail(ErrMalformed, "the credential certificate has two nonce extensions")
 			}

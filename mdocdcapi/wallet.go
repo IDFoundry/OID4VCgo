@@ -24,6 +24,7 @@ import (
 
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/readerauth"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
@@ -288,7 +289,7 @@ type ReaderTrust struct {
 
 // ReaderAuthenticationEKU is the extended key usage of an mdoc reader
 // authentication certificate (OID 1.0.18013.5.1.6, ISO/IEC 18013-5:2021 Annex B.1.7).
-var ReaderAuthenticationEKU = readerauth.EKU
+var ReaderAuthenticationEKU = certchain.ReaderAuthenticationEKU()
 
 // RequireReaderAuthenticationEKU is a ReaderTrust.LeafPolicy refusing a
 // reader certificate without ReaderAuthenticationEKU.

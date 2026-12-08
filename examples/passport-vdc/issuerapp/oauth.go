@@ -41,7 +41,7 @@ func (a *App) interactionFromCookie(r *http.Request) (pendingInteraction, error)
 	if err != nil {
 		return pendingInteraction{}, err
 	}
-	txID, ok := extension.Get(in.Extensions, oid4vci.IssuerStateExtension)
+	txID, ok := extension.Get(in.Extensions, oid4vci.IssuerStateParameter())
 	if !ok {
 		return pendingInteraction{}, interactioncookie.ErrNoInteraction
 	}
@@ -138,7 +138,7 @@ func (a *App) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	case server.InteractionRequired:
 		// The Wallet echoed the offer's issuer_state — the transaction
 		// ID — in its pushed request.
-		txID, ok := extension.Get(action.Interaction.Extensions, oid4vci.IssuerStateExtension)
+		txID, ok := extension.Get(action.Interaction.Extensions, oid4vci.IssuerStateParameter())
 		if !ok {
 			a.writeHTMLError(w, http.StatusBadRequest, "this authorization request isn't linked to a verified passport — start from a credential offer")
 			return

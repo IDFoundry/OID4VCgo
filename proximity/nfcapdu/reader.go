@@ -151,7 +151,7 @@ func (t *type4Reader) read(hr []byte) ([]byte, error) {
 	if t.chunk < 15 {
 		return nil, errors.New("nfcapdu: NFC transceive limit too small")
 	}
-	if _, err := t.command(concat([]byte{0, insSelect, 4, 0, lo(len(NDEFApplication))}, NDEFApplication, []byte{0}), 0); err != nil {
+	if _, err := t.command(concat([]byte{0, insSelect, 4, 0, lo(len(ndefApplication))}, ndefApplication, []byte{0}), 0); err != nil {
 		return nil, err
 	}
 	if err := t.selectFile(fileCC); err != nil {
@@ -378,7 +378,7 @@ func uint16At(b []byte, i int) int { return int(b[i])<<8 | int(b[i+1]) }
 // application, as ISO/IEC 18013-5 (second edition) §11.2 Table 8 has
 // it: P2 0x0C and no Le.
 func SelectDataApplication() []byte {
-	return concat([]byte{0, insSelect, 4, 0x0c, lo(len(DataApplication))}, DataApplication)
+	return concat([]byte{0, insSelect, 4, 0x0c, lo(len(dataApplication))}, dataApplication)
 }
 
 // CheckDataApplicationSelected checks the response to

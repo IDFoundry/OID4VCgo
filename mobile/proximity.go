@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/displaytext"
 	"go.idfoundry.dev/oid4vcgo/proximity"
 	"go.idfoundry.dev/oid4vcgo/walletflow"
@@ -244,7 +245,7 @@ func certificateOf(c *x509.Certificate) certificateJSON {
 	}
 	for _, eku := range c.UnknownExtKeyUsage {
 		name := eku.String()
-		if eku.Equal(proximity.ReaderAuthenticationEKU) {
+		if eku.Equal(certchain.ReaderAuthenticationEKU()) {
 			name = "mdoc reader authentication (" + name + ")"
 		}
 		out.ExtendedKeyUsages = append(out.ExtendedKeyUsages, name)

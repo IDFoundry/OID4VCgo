@@ -30,7 +30,8 @@ var issuingAuthorityNameSpaces = []string{MDLNameSpace, ISO23220NameSpace, EUDIP
 // MDLDocumentSignerEKU is the extended key usage of an mDL document
 // signer certificate (ISO/IEC 18013-5 Annex B.1.4: id-mdl-kp-mdlDS,
 // 1.0.18013.5.1.2).
-var MDLDocumentSignerEKU = certchain.MDLDocumentSignerEKU
+// Changing this value does not configure certificate verification.
+var MDLDocumentSignerEKU = certchain.MDLDocumentSignerEKU()
 
 // documentSignerName is the document signer certificate as errors name
 // it.
@@ -60,10 +61,11 @@ func DefaultDocumentSignerPolicy(leaf *x509.Certificate, chains [][]*x509.Certif
 	if err := certchain.CheckSigningLeaf(documentSignerName, leaf); err != nil {
 		return fmt.Errorf("mdoc: %w", err)
 	}
-	if !slices.ContainsFunc(leaf.UnknownExtKeyUsage, MDLDocumentSignerEKU.Equal) {
-		return fmt.Errorf("mdoc: %s's extended key usage doesn't include %s (ISO/IEC 18013-5 Annex B.1.4); mdoc.LenientDocumentSignerPolicy accepts a document signer certificate without the extension", documentSignerName, MDLDocumentSignerEKU)
+	eku := certchain.MDLDocumentSignerEKU()
+	if !slices.ContainsFunc(leaf.UnknownExtKeyUsage, eku.Equal) {
+		return fmt.Errorf("mdoc: %s's extended key usage doesn't include %s (ISO/IEC 18013-5 Annex B.1.4); mdoc.LenientDocumentSignerPolicy accepts a document signer certificate without the extension", documentSignerName, eku)
 	}
-	if err := certchain.EKUInIntermediates(chains, MDLDocumentSignerEKU); err != nil {
+	if err := certchain.EKUInIntermediates(chains, eku); err != nil {
 		return fmt.Errorf("mdoc: %w", err)
 	}
 	return nil
