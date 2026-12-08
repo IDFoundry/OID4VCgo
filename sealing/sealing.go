@@ -23,7 +23,8 @@ import (
 // it belongs to. A KMS adapter supplies additionalData as authenticated
 // additional data or as the service's encryption context. Run
 // go.idfoundry.dev/oid4vcgo/sealing/sealingtest.TestSealerContract
-// with a test key to verify an adapter's behavior.
+// with a test key to verify an adapter's behavior. For a rotating adapter,
+// run sealingtest.TestSealerRotation with two independent test keys.
 // It protects only what it seals: whatever a store
 // keeps beside it stays as the store keeps it.
 type Sealer interface {
