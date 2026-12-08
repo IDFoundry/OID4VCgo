@@ -302,6 +302,15 @@ mobile:
     - go test -race ./...
     - go test -race -tags mobiletest ./...
     - !reference [.golangci-lint, script]
+    # Each root package directory the mobile module links must be in
+    # mobile-ios's rules:changes, or a change to it wouldn't run that job.
+    - |
+      missing=0
+      for d in $(go list -deps -tags mobiletest ./... | sed -n 's#^go.idfoundry.dev/oid4vcgo/##p' | cut -d/ -f1 | sort -u); do
+        case "$d" in mobile | internal) continue ;; esac
+        grep -qx "          - $d/\*\*/\*" ../.gitlab-ci.yml || { echo "mobile-ios's rules:changes lacks $d/**/*"; missing=1; }
+      done
+      [ "$missing" = 0 ]
 
 # Builds the XCFramework with gomobile and runs the Swift package's
 # tests against its macOS slice: issuance and presentation end to end
@@ -314,7 +323,41 @@ mobile:
 # against go.dev's SHA-256.
 mobile-ios:
   stage: test
-  extends: [.mr]
+  # Only when something the iOS build reads changed: mobile/, the root
+  # module's packages it links (`go list -deps` from mobile/, which the
+  # mobile job checks against this list), any shell script (all are
+  # parsed under macOS's shells here) or this file. A web pipeline
+  # without SCHEDULE, or a new branch, runs it regardless.
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
+      when: never
+    - changes:
+        paths:
+          - .gitlab-ci.yml
+          - "**/*.sh"
+          - mobile/**/*
+          - go.mod
+          - go.sum
+          - "*.go"
+          - internal/**/*
+          - attestation/**/*
+          - certrevocation/**/*
+          - credential/**/*
+          - dcql/**/*
+          - haip/**/*
+          - identifierlist/**/*
+          - issuer/**/*
+          - mdocdcapi/**/*
+          - oid4vpmdoc/**/*
+          - proximity/**/*
+          - registration/**/*
+          - sealing/**/*
+          - statuslist/**/*
+          - storage/**/*
+          - verifier/**/*
+          - wallet/**/*
+          - walletflow/**/*
+          - walletprovider/**/*
   tags: [saas-macos-medium-m1]
   image: macos-26-xcode-26
   timeout: 45m
