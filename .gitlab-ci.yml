@@ -433,7 +433,7 @@ mobile-ios:
     # The package's DocC documentation, failing on any DocC warning,
     # with its articles' examples compiled against the package, and laid
     # out for Pages as the release publishes it.
-    - DOCC_OUTPUT="$CI_PROJECT_DIR/.cache/OID4VCWallet.doccarchive" mobile/ios/check-docs.sh
+    - mkdir -p .cache && DOCC_OUTPUT="$CI_PROJECT_DIR/.cache/OID4VCWallet.doccarchive" mobile/ios/check-docs.sh
     - mobile/ios/docs-site.sh 0.0.0-ci "$CI_PROJECT_DIR/.cache/OID4VCWallet.doccarchive" "$CI_PROJECT_DIR/.cache/docs"
     # The package as the Swift release publishes it, built against the
     # zipped release framework.
