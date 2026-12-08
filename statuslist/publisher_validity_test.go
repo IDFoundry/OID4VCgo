@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 	"go.idfoundry.dev/oid4vcgo/statuslist/statuslisttest"
@@ -20,6 +21,49 @@ import (
 type observedListSigner struct {
 	crypto.Signer
 	calls int
+}
+
+func TestPublisherCertificateBoundExpiryAcrossReplicas(t *testing.T) {
+	root, rootKey := testcert.CA(t, "root")
+	leaf, key := testcert.Leaf(t, "list", root, rootKey)
+	now := leaf.NotAfter.Add(-15 * time.Second)
+	store := statuslisttest.NewMemoryTokenStore()
+	newPublisher := func(bounded bool) *statuslist.Publisher {
+		return &statuslist.Publisher{
+			URI: sharedListURI, Chain: []*x509.Certificate{leaf}, Signer: key,
+			Statuses: func(context.Context) ([]uint8, error) { return []uint8{0}, nil },
+			Now:      func() time.Time { return now }, Tokens: store, TTL: time.Minute,
+			Lifetime: time.Hour, BoundExpiryToCertificate: bounded,
+		}
+	}
+	serve := func(p *statuslist.Publisher, want int) []byte {
+		t.Helper()
+		w := httptest.NewRecorder()
+		p.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+		if w.Code != want {
+			t.Fatalf("HTTP %d, want %d", w.Code, want)
+		}
+		return w.Body.Bytes()
+	}
+	for _, bounded := range []bool{false, true, true} {
+		token := serve(newPublisher(bounded), http.StatusOK)
+		claims, err := statuslist.VerifyToken(string(token), key.Public(), oid4vci.ES256, statuslist.VerifyOptions{Now: func() time.Time { return now }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantExp, wantTTL := now.Add(time.Hour).Unix(), int64(60)
+		if bounded {
+			wantExp, wantTTL = leaf.NotAfter.Unix(), 15
+		}
+		if claims.Exp == nil || *claims.Exp != wantExp || claims.TTL == nil || *claims.TTL != wantTTL {
+			t.Fatalf("bounded=%v claims %+v, want exp=%d ttl=%d", bounded, claims, wantExp, wantTTL)
+		}
+	}
+	now = leaf.NotAfter
+	serve(newPublisher(true), http.StatusInternalServerError)
+	if _, err := newPublisher(true).Token(t.Context(), true); err == nil {
+		t.Fatal("signed a CWT with no remaining lifetime")
+	}
 }
 
 func (s *observedListSigner) Sign(random io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {

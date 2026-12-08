@@ -3,15 +3,54 @@ package walletprovider_test
 import (
 	"context"
 	"crypto"
+	"crypto/ecdsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
 
+	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
+
+type delayedAttestationSigner struct {
+	crypto.Signer
+	afterSign func()
+}
+
+func (s delayedAttestationSigner) Sign(r io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
+	sig, err := s.Signer.Sign(r, digest, opts)
+	s.afterSign()
+	return sig, err
+}
+
+func TestAttestationExpiresWhileSigning(t *testing.T) {
+	h := newHarness(t, nil)
+	in, _ := h.register(kindStrongBox)
+	key := h.newInstanceKey(in.ID, kindStrongBox)
+	deps := h.deps
+	deps.Signer = delayedAttestationSigner{Signer: deps.Signer, afterSign: func() {
+		h.clock.advance(walletprovider.DefaultWalletAttestationTTL + time.Second)
+	}}
+	p, err := walletprovider.New(h.cfg, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := p.WalletAttestation(t.Context(), walletprovider.WalletAttestationRequest{
+		InstanceID: in.ID, InstanceKey: &key.PublicKey, ClientID: clientID,
+	})
+	if raw != "" || !errors.Is(err, walletprovider.ErrUnavailable) {
+		t.Fatalf("attestation after slow signature = %q, %v", raw, err)
+	}
+}
 
 func TestAttestationSigningChainRenewal(t *testing.T) {
 	ctx := context.Background()
@@ -29,9 +68,49 @@ func TestAttestationSigningChainRenewal(t *testing.T) {
 	})
 	in, _ := h.register(kindStrongBox)
 	instanceKey := h.newInstanceKey(in.ID, kindStrongBox)
-	h.clock.advance(intermediate.NotAfter.Sub(h.clock.now()))
-	if _, err := h.walletAttestation(in.ID, &instanceKey.PublicKey, ""); err != nil {
-		t.Fatalf("wallet attestation at NotAfter: %v", err)
+	if !h.p.SignerNotAfter().Equal(intermediate.NotAfter) || h.p.CheckSigningCertificate(intermediate.NotAfter) != nil ||
+		h.p.CheckSigningCertificate(intermediate.NotAfter.Add(time.Nanosecond)) == nil {
+		t.Fatal("provider readiness did not follow the intermediate's inclusive expiry")
+	}
+	h.clock.advance(intermediate.NotAfter.Add(-10 * time.Second).Sub(h.clock.now()))
+	wallet, err := h.walletAttestation(in.ID, &instanceKey.PublicKey, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ka, err := h.keyAttestation(in.ID, &instanceKey.PublicKey, []*ecdsa.PrivateKey{newKey(t)}, kindStrongBox)
+	if err != nil || !ka.ExpiresAt.Equal(intermediate.NotAfter) {
+		t.Fatalf("key attestation expiry = %v, %v", ka.ExpiresAt, err)
+	}
+	for _, raw := range []string{wallet, ka.JWT} {
+		_, payload, err := jose.Verify(oid4vci.ES256, &h.signer.PublicKey, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var claims struct{ Exp int64 }
+		if err := json.Unmarshal(payload, &claims); err != nil || claims.Exp != intermediate.NotAfter.Unix() {
+			t.Fatalf("signed attestation exp = %d, %v", claims.Exp, err)
+		}
+	}
+	ref := h.instanceKey(&instanceKey.PublicKey).Status
+	for _, form := range []string{statuslist.TokenMediaType, statuslist.CWTTokenMediaType} {
+		code, token := h.getStatusList(strings.TrimPrefix(ref.URI, statusBase), form)
+		if code != http.StatusOK {
+			t.Fatalf("publishing %s: HTTP %d", form, code)
+		}
+		opts := statuslist.VerifyOptions{Now: h.clock.now}
+		var claims statuslist.TokenClaims
+		if form == statuslist.TokenMediaType {
+			claims, err = statuslist.VerifyToken(string(token), &h.signer.PublicKey, oid4vci.ES256, opts)
+		} else {
+			claims, err = statuslist.VerifyTokenCWT(token, &h.signer.PublicKey, oid4vci.COSEES256, opts)
+		}
+		if err != nil || claims.Exp == nil || *claims.Exp != intermediate.NotAfter.Unix() || claims.TTL == nil || *claims.TTL != 10 {
+			t.Fatalf("bounded %s status-list exp or ttl: %+v, %v", form, claims, err)
+		}
+	}
+	h.clock.advance(10 * time.Second)
+	if _, err := h.walletAttestation(in.ID, &instanceKey.PublicKey, ""); !errors.Is(err, walletprovider.ErrUnavailable) {
+		t.Fatalf("attestation with zero remaining lifetime: %v", err)
 	}
 	h.clock.advance(time.Nanosecond)
 	nextKey, holder := newKey(t), newKey(t)
@@ -64,6 +143,9 @@ func TestAttestationSigningChainRenewal(t *testing.T) {
 	renewed, err := walletprovider.New(h.cfg, h.deps)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if err := renewed.CheckSigningCertificate(h.clock.now().Add(time.Minute)); err != nil {
+		t.Fatalf("readiness after renewal: %v", err)
 	}
 	if jwt, err := renewed.WalletAttestation(ctx, walletReq); err != nil || jwt == "" {
 		t.Fatalf("retry with original wallet challenge after renewal: %v", err)

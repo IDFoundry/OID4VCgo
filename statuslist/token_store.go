@@ -82,7 +82,7 @@ type TokenStore interface {
 //     of its usable life, kept to the millisecond. The status list
 //     publisher also bounds this by the signing chain's validity.
 //   - Signer []byte: the publisher's opaque signing identity. For status
-//     lists this is SHA-256 over the presented DER certificates in order.
+//     lists it binds the presented chain and the signed expiry policy.
 //
 // A TokenStore returns each field as Put stored it.
 type StoredToken = listhttp.Stored
