@@ -79,12 +79,14 @@ why() {  # $1 file
   local file="$1"
   jq -c '{stage, error} | with_entries(select(.value != null))' "$file" 2>/dev/null | cut -c1-300 || head -c 300 "$file"
 }
+# Its VC policies are signature and x509-trust, trusting issuers under
+# the run's CA (run.sh's trust_policies).
 session() {  # $1 signed or plain, $2 the DCQL query: the session's id and link
   local mode="$1" query="$2" signed=true
   if [[ "$mode" = plain ]]; then signed=false; fi
   curl -sS --max-time 30 -X POST -H "$JSON" \
-    --data "$(jq -cn --argjson q "$query" --argjson s "$signed" \
-      '{flow_type: "cross_device", core_flow: {signed_request: $s, encrypted_response: $s, dcql_query: $q}}')" \
+    --data "$(jq -cn --argjson q "$query" --argjson s "$signed" --argjson p "$(trust_policies ca.pem)" \
+      '{flow_type: "cross_device", core_flow: {signed_request: $s, encrypted_response: $s, dcql_query: $q, policies: $p}}')" \
     "http://127.0.0.1:$VERIFIER2_HTTP/verification-session/create" | jq -r '"\(.sessionId) \(.bootstrapAuthorizationRequestUrl)"'
 }
 session_status() {  # $1 the session's id
@@ -122,10 +124,12 @@ for case in "pid eudiPidSdJwt $PID_QUERY" "mdl isoMdl $MDL_QUERY"; do
   read -r name profile query <<< "$case"
   read -r id link <<< "$(session signed "$query")"
   wallet "production-present-$name" -issuer-ca ca.pem -verifier-ca ca.pem -offer "$(issuer2_offer "$profile")" -request "$link"
-  status="$(session_status "$id")"
-  if jq -e '.stage == "done"' "production-present-$name.json" >/dev/null && [[ "$status" = SUCCESSFUL ]]; then
-    ok "$name: presented at production assurance to a signed x509_hash request, encrypted; Verifier2 accepted it"
-  else bad "$name: wallet $(why "production-present-$name.json"), Verifier2 $status"; fi
+  curl -sS --max-time 30 "http://127.0.0.1:$VERIFIER2_HTTP/verification-session/$id/info" > "production-present-$name-info.json"
+  trust="$(jq -c '[.policy_results.vc_policies[]? | select(.policy.policy == "x509-trust") | {success, issuer_binding: .result.issuer_binding}]' "production-present-$name-info.json" 2>/dev/null)"
+  if jq -e '.stage == "done"' "production-present-$name.json" >/dev/null && jq -e '.status == "SUCCESSFUL"' "production-present-$name-info.json" >/dev/null \
+      && [[ "$trust" == '[{"success":true,'* ]]; then
+    ok "$name: presented at production assurance to a signed x509_hash request, encrypted; Verifier2 accepted it, its x509-trust policy trusting the issuer ($trust)"
+  else bad "$name: wallet $(why "production-present-$name.json"), Verifier2 $(jq -r '.status' "production-present-$name-info.json" 2>/dev/null), x509-trust $trust"; fi
 done
 # refused_request checks the wallet received the PID, then refused the
 # request, for $2.
