@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
 
@@ -146,9 +147,10 @@ type Dependencies struct {
 // repo's own JOSE primitives rather than FAPIgo (see the package doc
 // comment for why).
 type Verifier struct {
-	cfg      Config
-	deps     Dependencies
-	clientID string
+	cfg            Config
+	deps           Dependencies
+	clientID       string
+	signerValidity certchain.ValidityPeriod
 }
 
 // New validates cfg and deps, computes this Verifier's own
@@ -165,7 +167,27 @@ func New(cfg Config, deps Dependencies) (*Verifier, error) {
 	if err := checkCarriedRegistrations(cfg.VerifierInfo, clientID); err != nil {
 		return nil, fmt.Errorf("verifier: config: %w", err)
 	}
-	return &Verifier{cfg: cfg, deps: deps, clientID: clientID}, nil
+	cfg.ClientCertificateChain = slices.Clone(cfg.ClientCertificateChain)
+	v := &Verifier{
+		cfg: cfg, deps: deps, clientID: clientID,
+		signerValidity: certchain.SigningValidity(cfg.ClientCertificate, cfg.ClientCertificateChain),
+	}
+	if cfg.Assurance == AssuranceProduction {
+		if err := v.CheckSigningCertificate(time.Now()); err != nil {
+			return nil, err
+		}
+	}
+	return v, nil
+}
+
+// CheckSigningCertificate reports whether the request-signing leaf and
+// presented intermediates are valid at the given instant. A readiness
+// probe can pass a future time to allow for certificate renewal.
+func (v *Verifier) CheckSigningCertificate(at time.Time) error {
+	if err := v.signerValidity.Check(at); err != nil {
+		return fmt.Errorf("verifier: request signing: %w", err)
+	}
+	return nil
 }
 
 // validate is New's check of cfg on its own.

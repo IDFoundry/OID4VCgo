@@ -252,6 +252,11 @@ var (
 
 // TransactionsConfig configures Transactions.
 type TransactionsConfig struct {
+	// PreviousRequestSigners lets pending redirect requests finish during
+	// certificate renewal. New requests always use the current Verifier.
+	// Each entry explicitly identifies an earlier signer of this deployment.
+	PreviousRequestSigners []PreviousRequestSigner
+
 	// RequestURIBase is the URL request objects are served under; a
 	// request's request_uri is RequestURIBase + "/" + its ID. REQUIRED
 	// for Begin; a Digital Credentials API request (BeginDCAPI) has no
@@ -424,6 +429,7 @@ type TransactionsConfig struct {
 	// AssuranceDevelopment; under AssuranceProduction, and with an
 	// explicit Scope, none does. Begin and BeginDCAPI refuse a store
 	// that doesn't keep a transaction's Owner.
+	// During signer overlap, ownerless records cannot identify their issuer.
 	Scope string
 
 	// ForgetResultOnRead releases each request's result once: the
@@ -462,9 +468,10 @@ type TransactionsConfig struct {
 // lower-level BuildAuthorizationRequest, ParseDirectPostJWTResponse and
 // VerifyResponse directly for anything else.
 type Transactions struct {
-	v     *Verifier
-	store TransactionStore
-	cfg   TransactionsConfig
+	v        *Verifier
+	store    TransactionStore
+	cfg      TransactionsConfig
+	previous []previousSigner
 
 	// owner is what this Transactions' transactions record as their
 	// Owner; derived is whether it's the derived scope, which also
@@ -522,6 +529,9 @@ func NewTransactions(v *Verifier, store TransactionStore, cfg TransactionsConfig
 	}
 	t := &Transactions{v: v, store: store, cfg: cfg}
 	t.owner, t.derived = ownerScope(v, cfg)
+	if err := t.configurePreviousSigners(cfg.PreviousRequestSigners); err != nil {
+		return nil, err
+	}
 	return t, nil
 }
 
@@ -537,17 +547,6 @@ func ownerScope(v *Verifier, cfg TransactionsConfig) (owner string, derived bool
 		_, _ = fmt.Fprintf(h, "%d:%s", len(part), part) // a hash.Hash never fails to write
 	}
 	return "derived:" + base64.RawURLEncoding.EncodeToString(h.Sum(nil)), true
-}
-
-// owns reports whether tx is this Transactions' to read. One without
-// an Owner, saved before scopes were recorded, is the derived scope's,
-// except under AssuranceProduction: there, a store that lost the Owner
-// mustn't make every derived scope's transactions each other's.
-func (t *Transactions) owns(tx Transaction) bool {
-	if tx.Owner == "" {
-		return t.derived && t.v.cfg.Assurance != AssuranceProduction
-	}
-	return subtle.ConstantTimeCompare([]byte(tx.Owner), []byte(t.owner)) == 1
 }
 
 // create saves the new transaction tx, and reads it back to refuse a
@@ -706,7 +705,7 @@ func (t *Transactions) readable(tx Transaction, id string) error {
 	if tx.Result == nil && (tx.Status == TransactionDone || tx.Status == TransactionAwaitingRedirect) {
 		return &serverFault{fmt.Errorf("verifier: transactions: store: completed transaction %q has no result", id)}
 	}
-	if !t.owns(tx) {
+	if t.transactionVerifier(tx) == nil {
 		return ErrTransactionUnknown
 	}
 	return nil
@@ -929,7 +928,7 @@ func (t *Transactions) RequestObject(ctx context.Context, id string) (string, er
 	if tx.RequestObject != "" {
 		return tx.RequestObject, nil
 	}
-	return t.signRequestObject(tx, authorizationRequest{})
+	return t.signRequestObject(tx, RequestURIPost{})
 }
 
 // servable is the request id, whose Request Object is served at its
@@ -993,30 +992,38 @@ func (t *Transactions) RequestObjectPost(ctx context.Context, id string, post Re
 	if err != nil {
 		return "", err
 	}
-	fetch := authorizationRequest{walletNonce: post.WalletNonce}
-	if post.WalletMetadata != nil {
-		if fetch.fit, err = t.v.fitWalletMetadata(post.WalletMetadata, tx.Query); err != nil {
-			return "", err
-		}
-	}
-	return t.signRequestObject(tx, fetch)
+	return t.signRequestObject(tx, post)
 }
 
 // signRequestObject signs tx's Request Object for one fetch of its
 // request_uri: tx's query, state, nonce and response encryption key,
 // with fetch's wallet_nonce and client_metadata fit, if any.
-func (t *Transactions) signRequestObject(tx Transaction, fetch authorizationRequest) (string, error) {
+func (t *Transactions) signRequestObject(tx Transaction, post RequestURIPost) (string, error) {
 	if tx.ResponseDecryptionKey == nil {
 		return "", &serverFault{fmt.Errorf("verifier: transactions: request %s has no response decryption key", tx.ID)}
 	}
+	v := t.transactionVerifier(tx)
+	if v == nil {
+		return "", ErrTransactionUnknown
+	}
+	fetch := authorizationRequest{walletNonce: post.WalletNonce}
+	if post.WalletMetadata != nil {
+		fit, err := v.fitWalletMetadata(post.WalletMetadata, tx.Query)
+		if err != nil {
+			return "", err
+		}
+		fetch.fit = fit
+	}
 	fetch.query, fetch.state, fetch.nonce, fetch.encKey = tx.Query, tx.State, tx.Nonce, tx.ResponseDecryptionKey
 	fetch.times = requestObjectTimes{issuedAt: t.now(), expiresAt: tx.ExpiresAt}
-	object, kid, err := t.v.signAuthorizationRequest(fetch)
+	object, kid, err := v.signAuthorizationRequest(fetch)
 	switch {
 	case err != nil:
 		return "", &serverFault{fmt.Errorf("verifier: transactions: %w", err)}
 	case kid != tx.KeyID:
 		return "", &serverFault{fmt.Errorf("verifier: transactions: request %s's response decryption key isn't the one its KeyID names", tx.ID)}
+	case v != t.v && t.transactionVerifier(tx) == nil:
+		return "", ErrTransactionUnknown
 	}
 	return object, nil
 }
@@ -1177,7 +1184,15 @@ func (t *Transactions) verifyParsed(ctx context.Context, tx Transaction, parsed 
 		req.Origin, req.ExpectedOrigins = tx.Origin, []string{tx.Origin}
 	}
 	req.statusByTransactions = true
-	result, err := t.v.VerifyResponse(ctx, req)
+	original := t.transactionVerifier(tx)
+	if original == nil {
+		return VerifyResponseResult{}, ErrTransactionUnknown
+	}
+	// Keep the current verification policies. Only the identity used for
+	// holder binding and the mdoc handover belongs to the original request.
+	v := *t.v
+	v.clientID = original.clientID
+	result, err := v.VerifyResponse(ctx, req)
 	if err != nil {
 		return VerifyResponseResult{}, err
 	}
