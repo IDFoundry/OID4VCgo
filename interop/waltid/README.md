@@ -18,13 +18,15 @@ Issuer2, Verifier2 and Wallet2, run locally from their published images
 | | The wallet trusts an unrelated issuer CA | the wallet refuses the credential |
 | | The run's CA revokes Issuer2's signers (its CRL names them) | the wallet refuses the credential: `issuer certificate: certchain: revocation: … certrevocation: certificate is revoked` |
 | | The run's CA publishes no current CRL (its distribution point serves one past its `nextUpdate`) | the wallet refuses the credential: `… certrevocation: no current CRL from the certificate's issuer` |
-| OID4VCgo's wallet → Verifier2 | SD-JWT VC PID, signed `x509_hash` request, response encrypted (`direct_post.jwt`) | Verifier2 accepts it |
-| | mDL, the same | Verifier2 accepts it |
+| OID4VCgo's wallet → Verifier2 | SD-JWT VC PID, signed `x509_hash` request, response encrypted (`direct_post.jwt`); the session's VC policies `signature` and `x509-trust`, its root the run's CA | Verifier2 accepts it, `x509-trust` passing (the issuer bound by its certificate's DNS name) |
+| | mDL, the same | Verifier2 accepts it, `x509-trust` passing (the document signer bound as the issuer by its subject) |
 | | SD-JWT VC PID, relayed: the response encrypted to a key of the wallet transport's own, then again to Verifier2's, unchanged | Verifier2 accepts it |
 | | That, the Key Binding JWT's `nonce` another | Verifier2 refuses it (VP policy `nonce-check`) |
 | | That, the Key Binding JWT's `aud` another `x509_hash` | Verifier2 refuses it (VP policy `audience-check`) |
 | | That, a disclosure's value changed (its digest no longer the Issuer's) | Verifier2 refuses it (`Invalid disclosures`), as `503 temporarily_unavailable` (finding 7) |
-| | That, the Issuer-signed JWT signed again under a self-signed certificate | a note, not a case: Verifier2 accepts it (finding 3); the run fails if that changes |
+| | That, the Issuer-signed JWT signed again under a self-signed certificate | Verifier2 refuses it, by `x509-trust` alone (`signature` passing): `400 invalid_request`, the session `FAILED` |
+| | The same, to a session with Verifier2's default policies (no `x509-trust`) | a note, not a case: Verifier2 accepts it (finding 3); the run fails if that changes |
+| | The relayed PID, unchanged, to a session whose `x509-trust` root is an unrelated CA | Verifier2 refuses it, by `x509-trust` alone (`does not chain to a configured trust root`) |
 | | The request unsigned, naming its `x509_hash` client | the wallet refuses |
 | | The wallet trusts an unrelated Verifier CA | the wallet refuses |
 | | The run's CA revokes Verifier2's Access Certificate | the wallet refuses the request: `untrusted verifier: wallet: verifier certificate: certchain: revocation: … certrevocation: certificate is revoked` |
@@ -34,7 +36,7 @@ Issuer2, Verifier2 and Wallet2, run locally from their published images
 | | SD-JWT VC PID, the issuer's `dpop-nonces` profile | issued: the Token and Credential Endpoints each ask for a DPoP nonce, and Wallet2 retries with it |
 | | SD-JWT VC PID, its `deferred` profile | deferred (202), then issued from the Deferred Credential Endpoint when Wallet2 resumes the handle |
 | | SD-JWT VC PID, its `key-attestation` profile | a note, not a case: Wallet2 stops before its Credential Request (see "What isn't covered") |
-| OID4VCgo's issuer → OID4VCgo's wallet → Verifier2 | SD-JWT VC PID and mdoc PID, the issuer's production setup, the wallet attested by OID4VCgo's Wallet Provider; the session's VC policies `signature` and `credential-status` (IETF, VALID) | Verifier2 fetches the issuer's Token Status List, its `credential-status` policy passes, and it accepts the PID; the provider attested the wallet, and the issuer fetched the provider's status list |
+| OID4VCgo's issuer → OID4VCgo's wallet → Verifier2 | SD-JWT VC PID and mdoc PID, the issuer's production setup, the wallet attested by OID4VCgo's Wallet Provider; the session's VC policies `signature`, `x509-trust` (the issuer's CA for the SD-JWT VC, its IACA for the mdoc) and `credential-status` (IETF, VALID) | Verifier2 fetches the issuer's Token Status List, its `credential-status` policy passes, and it accepts the PID; the provider attested the wallet, and the issuer fetched the provider's status list |
 | | Each, revoked by the issuer (its `POST /status`) after it was issued, before the wallet presents it | Verifier2 refuses it, by `credential-status` (`Status validation failed: expected one of [0], but got 1`), the session `FAILED` |
 | Wallet2 → OID4VCgo's verifier | That SD-JWT VC PID, `x509_hash`, `direct_post.jwt`, `request_uri_method` none, `get` and `post` (the default engine) | verified |
 | | The same, through `verifier.Transactions` under production assurance | verified, released to the browser that began the request |
@@ -49,7 +51,8 @@ untrusted chain or an unsigned request object, and Wallet2 reports
 `X509TrustAnchorMismatch` for an untrusted verifier. For Verifier2,
 the run checks the wallet-facing HTTP status and OAuth error as well
 as the failed session's report. The nonce and audience cases must each
-identify their own policy as the sole failure. The disclosure case
+identify their own policy as the sole failure, and the issuer trust
+cases `x509-trust` as the one failed VC policy. The disclosure case
 must identify an unreachable disclosure. Verifier2 1.3.0 gives the
 wallet a generic description and keeps those details in the report.
 Wallet2 reports only the
@@ -238,12 +241,14 @@ upstream.
    signed again with a fresh key under a self-signed certificate (the
    session `SUCCESSFUL`, the response answered 200). Its other
    policies (`allowed-issuer`, an ETSI trust list, a VICAL) don't take
-   X.509 roots at 1.2.1, so the run tests Verifier2's handling of OID4VCgo's
-   wallet's presentation, not its issuer trust; the self-signed case is
-   a note, and fails the run if Verifier2 starts refusing it. 1.3.0
-   adds an opt-in `x509-trust` policy that checks the signing chain
-   against caller-supplied roots; the run doesn't use it yet, and the
-   default policies still accept the self-signed case.
+   X.509 roots at 1.2.1. 1.3.0 adds an opt-in `x509-trust` policy that
+   checks the signing chain against caller-supplied roots and binds an
+   https `iss` to a URI or DNS name in the signing certificate; the run
+   sets it on every session, so it tests Verifier2's issuer trust, and
+   the self-signed and unrelated-root cases are controls. The default
+   policies still accept the self-signed case: from a session without
+   `x509-trust` that stays a note, and fails the run if Verifier2 starts
+   refusing it.
 
 Observations, not deviations:
 
@@ -333,7 +338,7 @@ process, on its loopback.
 |---|---|
 | SD-JWT VC PID, mdoc PID, mDL from Issuer2 | issued, and pass walletflow's checks |
 | An unrelated issuer CA; the CA revokes Issuer2's signers; it publishes no current CRL | walletflow refuses the credential: `is invalid: wallet: verify issued credential: issuer certificate: …` with the development run's reasons |
-| PID and mDL to a signed `x509_hash` request, the response encrypted | Verifier2 accepts it (`SUCCESSFUL`) |
+| PID and mDL to a signed `x509_hash` request, the response encrypted, the session's VC policies `signature` and `x509-trust` (the run's CA) | Verifier2 accepts it (`SUCCESSFUL`), `x509-trust` passing |
 | The request unsigned | refused: `fetch request_uri: fapihttp: response has an unexpected content type: got "application/json", …` |
 | An unrelated Verifier CA; the CA revokes Verifier2's Access Certificate | refused: `parse authorization request: untrusted verifier: wallet: verifier certificate: …` |
 

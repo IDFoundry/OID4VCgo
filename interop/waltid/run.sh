@@ -7,7 +7,9 @@
 #                                  pre-authorized code, each checked as
 #                                  OID4VCgo's wallet does
 #   our wallet → Verifier2         a signed x509_hash request, the response
-#                                  encrypted (direct_post.jwt)
+#                                  encrypted (direct_post.jwt); Verifier2
+#                                  trusting the issuer by its x509-trust
+#                                  policy
 #   Wallet2 ← our issuer           cmd/conformance-issuer (HAIP): a Wallet
 #                                  Attestation from a stand-in Wallet
 #                                  Provider, DPoP, both formats; then
@@ -24,7 +26,7 @@
 #     Verifier2                    wallet attested by OID4VCgo's Wallet
 #                                  Provider (interop/walletprovider);
 #                                  Verifier2 checks the credentials'
-#                                  status
+#                                  issuer and status
 #
 # then controls that one side or the other must refuse. See README.md.
 #
