@@ -89,8 +89,8 @@ type IdentifierListRef struct {
 	Certificate []byte `cbor:"certificate,omitempty"`
 }
 
-// validate requires an identifier and a URI. When a certificate is
-// supplied, it must parse as DER-encoded X.509 (ISO/IEC 18013-5
+// validate requires an identifier and an HTTPS URI the reader can fetch.
+// A supplied certificate must parse as DER-encoded X.509 (ISO/IEC 18013-5
 // 2nd-ed CD §12.3.6.2 and §12.3.6.4).
 func (r *IdentifierListRef) validate() error {
 	if len(r.ID) == 0 {
@@ -98,6 +98,9 @@ func (r *IdentifierListRef) validate() error {
 	}
 	if r.URI == "" {
 		return fmt.Errorf("mdoc: Claims.IdentifierList.URI is required")
+	}
+	if !isHTTPSURL(r.URI) {
+		return fmt.Errorf("mdoc: Claims.IdentifierList.URI %q isn't an https URL", r.URI)
 	}
 	return validateListCertificate("IdentifierList", r.Certificate)
 }

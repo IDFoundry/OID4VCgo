@@ -2,6 +2,7 @@ package issuer_test
 
 import (
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"strings"
@@ -116,6 +117,26 @@ func validDependencies(t testing.TB) issuer.Dependencies {
 func TestNewAcceptsValidConfig(t *testing.T) {
 	if _, err := issuer.New(validConfig(t), validDependencies(t)); err != nil {
 		t.Fatalf("New: %v", err)
+	}
+}
+
+func TestNewChecksSDJWTSigningAlgorithmAgainstKey(t *testing.T) {
+	cfg := validConfig(t)
+	cc := cfg.CredentialConfigurationsSupported[testSDJWTConfigID]
+	cc.CredentialSigningAlgValuesSupported = []string{"EdDSA"}
+	cfg.CredentialConfigurationsSupported[testSDJWTConfigID] = cc
+	deps := validDependencies(t)
+	deps.SDJWTSigner.Alg = jose.EdDSA
+	if _, err := issuer.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "sdjwt_signer.alg") {
+		t.Fatalf("P-256 signer with EdDSA: %v", err)
+	}
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps.SDJWTSigner = &issuer.SDJWTSigner{Signer: key, Alg: jose.EdDSA}
+	if _, err := issuer.New(cfg, deps); err != nil {
+		t.Fatalf("Ed25519 signer with EdDSA: %v", err)
 	}
 }
 
