@@ -2,9 +2,12 @@ package walletflow
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
+
+	"go.idfoundry.dev/oid4vcgo"
 )
 
 // blockingDeferredStore pauses the first ListDeferred, once it has read
@@ -107,5 +110,129 @@ func TestDeferredAbandon_KeepsHolderKeysInUse(t *testing.T) {
 	}
 	if _, err := keys.Key(ctx, unused.ID()); err == nil {
 		t.Error("the unused holder key was kept")
+	}
+}
+
+func TestDeferredReservations(t *testing.T) {
+	ctx := t.Context()
+	store := NewMemoryDeferredStore()
+	w := &Wallet{cfg: Config{MaxPendingDeferred: 1}, deps: Dependencies{Deferred: store}, deferredRequests: make(map[*Issuance]string)}
+	first, second := &Issuance{}, &Issuance{}
+	if err := w.checkPendingDeferred(ctx, "issuer-a", first); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() { result <- w.checkPendingDeferred(ctx, "issuer-b", second) }()
+	if err := <-result; !errors.Is(err, ErrTooManyDeferred) {
+		t.Fatalf("overlapping request = %v", err)
+	}
+	w.releaseDeferredRequest(first)
+	if err := w.checkPendingDeferred(ctx, "issuer-b", second); err != nil {
+		t.Fatal(err)
+	}
+	w.releaseDeferredRequest(second)
+}
+
+type unavailableDeferredDelete struct {
+	*MemoryDeferredStore
+	failure error
+}
+
+func (s *unavailableDeferredDelete) DeleteDeferred(ctx context.Context, id string) error {
+	if s.failure != nil {
+		return s.failure
+	}
+	return s.MemoryDeferredStore.DeleteDeferred(ctx, id)
+}
+
+func TestDeferredCapacityAfterDeleteRetry(t *testing.T) {
+	ctx := t.Context()
+	store := &unavailableDeferredDelete{MemoryDeferredStore: NewMemoryDeferredStore(), failure: errors.New("store unavailable")}
+	keys := NewMemoryKeyStore()
+	key, err := keys.NewKey(ctx, KeyPurposeHolder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &Wallet{cfg: Config{MaxPendingDeferredPerIssuer: 1}, deps: Dependencies{Deferred: store, Keys: keys, Credentials: NewMemoryCredentialStore(), Grants: NewMemoryGrantStore()}, deferred: map[string]*Deferred{}}
+	record := PendingDeferred{ID: "previous-session", CredentialIssuer: "issuer", HolderKeyIDs: []string{key.ID()}, AccessTokenExpiresAt: time.Unix(10, 0)}
+	if err := store.PutDeferred(ctx, record); err != nil {
+		t.Fatal(err)
+	}
+	other := PendingDeferred{ID: "other-session", CredentialIssuer: "other", HolderKeyIDs: []string{key.ID()}}
+	if err := store.PutDeferred(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := w.Deferred(ctx)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("resume: %v %v", rows, err)
+	}
+	find := func(rows []*Deferred) *Deferred {
+		for _, d := range rows {
+			if d.ID() == record.ID {
+				return d
+			}
+		}
+		t.Fatal("retained record missing")
+		return nil
+	}
+	d := find(rows)
+	if err := d.Abandon(ctx); !errors.Is(err, store.failure) {
+		t.Fatalf("delete failure: %v", err)
+	}
+	if err := w.checkPendingDeferred(ctx, "issuer", nil); !errors.Is(err, ErrTooManyDeferred) {
+		t.Fatalf("retained quota: %v", err)
+	}
+	rows, err = w.Deferred(ctx)
+	if err != nil || find(rows) != d {
+		t.Fatalf("retry handle: %v", err)
+	}
+	if _, err := keys.Key(ctx, key.ID()); err != nil {
+		t.Fatal(err)
+	}
+	store.failure = nil
+	if err := d.Abandon(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.checkPendingDeferred(ctx, "issuer", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := keys.Key(ctx, key.ID()); err != nil {
+		t.Fatal("key still held by another deferred credential:", err)
+	}
+}
+
+type publishingDeferredStore struct {
+	*MemoryDeferredStore
+	saved, finish chan struct{}
+}
+
+func (s *publishingDeferredStore) PutDeferred(ctx context.Context, p PendingDeferred) error {
+	if err := s.MemoryDeferredStore.PutDeferred(ctx, p); err != nil {
+		return err
+	}
+	close(s.saved)
+	<-s.finish
+	return nil
+}
+
+func TestConcurrentDeferredListingReturnsIssuedHandle(t *testing.T) {
+	ctx := t.Context()
+	store := &publishingDeferredStore{NewMemoryDeferredStore(), make(chan struct{}), make(chan struct{})}
+	w := &Wallet{deps: Dependencies{Deferred: store}, deferred: map[string]*Deferred{}}
+	session := &Issuance{w: w}
+	done := make(chan *Deferred, 1)
+	go func() {
+		d, err := session.keepDeferred(ctx, PendingDeferred{ID: "saved", CredentialIssuer: "issuer"}, oid4vci.Metadata{}, nil, nil, nil)
+		if err != nil {
+			t.Error(err)
+		}
+		done <- d
+	}()
+	<-store.saved
+	rows, err := w.Deferred(ctx)
+	close(store.finish)
+	d := <-done
+	if err != nil || len(rows) != 1 || rows[0] != d {
+		t.Fatal("listing and issuance did not share the pending handle", err)
 	}
 }

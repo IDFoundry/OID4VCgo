@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -134,7 +135,7 @@ type PreAuthorizedCodeTokenResult struct {
 	// 9449 §5 for a properly sender-constrained token.
 	TokenType string
 
-	// ExpiresIn is set only when the Token Response actually carried
+	// ExpiresIn is set only when the Token Response carried a positive
 	// expires_in (RFC 6749 §5.1 marks it RECOMMENDED, not REQUIRED).
 	ExpiresIn    time.Duration
 	HasExpiresIn bool
@@ -411,8 +412,15 @@ func decodeTokenResponse(body []byte) (PreAuthorizedCodeTokenResult, error) {
 		AuthorizationDetails: wire.AuthorizationDetails, RefreshToken: fapi.NewSecret(wire.RefreshToken),
 	}
 	if wire.ExpiresIn != nil {
-		result.ExpiresIn = time.Duration(*wire.ExpiresIn) * time.Second
-		result.HasExpiresIn = true
+		seconds := *wire.ExpiresIn
+		if seconds < 0 {
+			return PreAuthorizedCodeTokenResult{}, errors.New("wallet: negative expires_in in token response")
+		}
+		if seconds > 0 {
+			const maxSeconds = int64(math.MaxInt64) / int64(time.Second)
+			result.ExpiresIn = time.Duration(min(seconds, maxSeconds)) * time.Second
+			result.HasExpiresIn = true
+		}
 	}
 	return result, nil
 }

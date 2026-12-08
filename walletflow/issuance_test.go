@@ -420,7 +420,7 @@ func (f fixture) cappedWallet(t *testing.T, deferred walletflow.DeferredStore, p
 // Zero means DefaultMaxPendingDeferredPerIssuer and
 // DefaultMaxPendingDeferred. Nothing is lost: once the pending ones are
 // gone, the refresh is taken. A pending one whose access token has
-// expired, which the issuer will never issue, doesn't count.
+// expired counts until it leaves the store.
 func TestStartIssuance_TooManyDeferred(t *testing.T) {
 	const other = "https://other-issuer.example"
 	for name, c := range map[string]struct {
@@ -431,16 +431,16 @@ func TestStartIssuance_TooManyDeferred(t *testing.T) {
 		tokenExpiry time.Duration
 		refused     bool
 	}{
-		"under the bound per issuer":        {perIssuer: 2, fromIssuer: 1},
-		"at the bound per issuer":           {perIssuer: 2, fromIssuer: 2, refused: true},
-		"another issuer at its bound":       {perIssuer: 2, fromOther: 2},
-		"at the bound in all":               {total: 3, fromIssuer: 1, fromOther: 2, refused: true},
-		"under the default per issuer":      {fromIssuer: walletflow.DefaultMaxPendingDeferredPerIssuer - 1},
-		"at the default per issuer":         {fromIssuer: walletflow.DefaultMaxPendingDeferredPerIssuer, refused: true},
-		"at the default in all":             {fromOther: walletflow.DefaultMaxPendingDeferred, refused: true},
-		"tokens still valid count":          {perIssuer: 2, fromIssuer: 2, tokenExpiry: time.Hour, refused: true},
-		"expired tokens don't count":        {perIssuer: 2, fromIssuer: 2, tokenExpiry: -time.Second},
-		"expired tokens don't count in all": {total: 3, fromIssuer: 1, fromOther: 2, tokenExpiry: -time.Second},
+		"under the bound per issuer":   {perIssuer: 2, fromIssuer: 1},
+		"at the bound per issuer":      {perIssuer: 2, fromIssuer: 2, refused: true},
+		"another issuer at its bound":  {perIssuer: 2, fromOther: 2},
+		"at the bound in all":          {total: 3, fromIssuer: 1, fromOther: 2, refused: true},
+		"under the default per issuer": {fromIssuer: walletflow.DefaultMaxPendingDeferredPerIssuer - 1},
+		"at the default per issuer":    {fromIssuer: walletflow.DefaultMaxPendingDeferredPerIssuer, refused: true},
+		"at the default in all":        {fromOther: walletflow.DefaultMaxPendingDeferred, refused: true},
+		"tokens still valid count":     {perIssuer: 2, fromIssuer: 2, tokenExpiry: time.Hour, refused: true},
+		"expired tokens count":         {perIssuer: 2, fromIssuer: 2, tokenExpiry: -time.Second, refused: true},
+		"expired tokens count in all":  {total: 3, fromIssuer: 1, fromOther: 2, tokenExpiry: -time.Second, refused: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t, walletflowtest.Options{})

@@ -299,7 +299,7 @@ func (w *Wallet) RefreshCredential(ctx context.Context, id string) (StoredCreden
 		return StoredCredential{}, nil, fmt.Errorf("walletflow: refresh credential: it came without a refresh token: %w", ErrReissueRequired)
 	}
 	// The refresh may be deferred too.
-	if err := w.checkPendingDeferred(ctx, old.CredentialIssuer); err != nil {
+	if err := w.checkPendingDeferred(ctx, old.CredentialIssuer, nil); err != nil {
 		return StoredCredential{}, nil, fmt.Errorf("walletflow: refresh credential: %w", err)
 	}
 	// One refresh with a grant at a time: an Authorization Server that

@@ -207,8 +207,8 @@ suspend fun waitFor(deferred: DeferredCredential, wallet: Wallet): CredentialSum
 }
 ```
 
-`Wallet.abandonDeferred` gives one up, deleting its keys: once its
-access token has expired, say (`DeferredCredential.accessTokenExpiresAt`).
+`Wallet.abandonDeferred` releases a deferred record and its unused keys.
+Poll to check whether the issuer accepts the token after its reported expiry (`DeferredCredential.accessTokenExpiresAt`).
 
 ## Look after held credentials
 
