@@ -56,6 +56,10 @@ type Provider struct {
 // fresh key and the key's certificate, naming issuer. The CA's private
 // key is discarded; nothing else is ever signed under it.
 func New(issuer string) (*Provider, error) {
+	return newAt(issuer, time.Now())
+}
+
+func newAt(issuer string, now time.Time) (*Provider, error) {
 	issuerURI, err := url.Parse(issuer)
 	if err != nil || !issuerURI.IsAbs() {
 		return nil, fmt.Errorf("walletprovider: issuer %q isn't an absolute URI", issuer)
@@ -64,7 +68,6 @@ func New(issuer string) (*Provider, error) {
 	if err != nil {
 		return nil, fmt.Errorf("walletprovider: generate CA key: %w", err)
 	}
-	now := time.Now()
 	caCert, err := democert.Create(&x509.Certificate{
 		Subject:   pkix.Name{CommonName: "passport-vdc demo Wallet Provider CA", Organization: []string{"IDFoundry demo"}},
 		NotBefore: now.Add(-time.Hour), NotAfter: now.AddDate(10, 0, 0),
