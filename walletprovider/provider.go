@@ -224,6 +224,7 @@ type Config struct {
 	// StatusListLifetime and StatusListTTL are the served Status List
 	// Token's lifetime (exp) and the time a Relying Party may cache it
 	// (ttl, Cache-Control): statuslist.Publisher's Lifetime and TTL.
+	// Both are capped by the remaining life of the signing chain.
 	// Zero means DefaultStatusListLifetime and DefaultStatusListTTL. A
 	// revocation reaches issuers within the TTL, plus their own cache
 	// bounds.
@@ -252,7 +253,8 @@ type Config struct {
 	InstanceRetention time.Duration
 
 	// WalletAttestationTTL and KeyAttestationTTL are the attestations'
-	// lifetimes, at most MaxAttestationTTL; zero means
+	// maximum lifetimes. The earliest expiry in Chain also bounds exp.
+	// Each is at most MaxAttestationTTL. Zero means
 	// DefaultWalletAttestationTTL and DefaultKeyAttestationTTL.
 	WalletAttestationTTL time.Duration
 	KeyAttestationTTL    time.Duration
@@ -477,6 +479,9 @@ func NewContext(ctx context.Context, cfg Config, deps Dependencies) (*Provider, 
 			return nil, err
 		}
 	}
+	// Keep the chain used by future list publishers together with the
+	// attestation header and validity period captured below.
+	deps.Chain = slices.Clone(deps.Chain)
 	p := &Provider{cfg: cfg, deps: deps, verifiers: make(map[string]EvidenceVerifier, len(deps.Evidence))}
 	for i, v := range deps.Evidence {
 		kind := v.Kind()
@@ -734,6 +739,19 @@ func (p *Provider) checkSigner() error {
 		x5c[i] = base64.StdEncoding.EncodeToString(der)
 	}
 	p.header = attestation.Header{X5C: x5c}
+	return nil
+}
+
+// SignerNotAfter is the earliest expiry of the certificates presented
+// on this provider's attestations and status lists.
+func (p *Provider) SignerNotAfter() time.Time { return p.signerValidity.NotAfter() }
+
+// CheckSigningCertificate checks that the provider's leaf and intermediates
+// are valid at the given instant. Supply a future time for advance notice.
+func (p *Provider) CheckSigningCertificate(at time.Time) error {
+	if err := p.signerValidity.Check(at); err != nil {
+		return fmt.Errorf("walletprovider: signing certificate: %w", err)
+	}
 	return nil
 }
 

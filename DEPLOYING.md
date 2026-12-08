@@ -778,6 +778,18 @@ txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{
 
 ## Wallet Provider
 
+Monitor `Provider.SignerNotAfter()` for the first expiry in the attestation
+and status-list signing chain. Call `Provider.CheckSigningCertificate(at)`
+with the end of the deployment's renewal lead time. Renew the chain and
+replace the Provider on each replica before that deadline.
+
+Wallet and Key Attestations and the provider's JWT and CWT status lists
+carry an `exp` bounded by that certificate expiry. Near renewal, the
+actual lifetime can be shorter than the configured lifetime. Use the Key
+Attestation response's `expires_at` or the signed token's `exp` to schedule
+refresh. At the expiry instant, new attestations and lists require a
+renewed signer.
+
 - [ ] **Share durable status storage.** Every replica and administrative job
   uses the same persistent indices and status-list period. Migrate sqlstore
   and verify the period already in use before starting the first updated

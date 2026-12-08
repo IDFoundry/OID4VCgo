@@ -81,6 +81,11 @@ type Publisher struct {
 	// means one hour.
 	Lifetime time.Duration
 
+	// BoundExpiryToCertificate limits the signed exp to the earliest
+	// NotAfter in Chain. The signed ttl also fits within that lifetime.
+	// Wallet Providers enable this for their lists.
+	BoundExpiryToCertificate bool
+
 	// TTL, if positive, is how long a Relying Party may cache a token:
 	// its ttl claim, and the bound on the response's Cache-Control
 	// max-age, which counts down the ttl left on the token served. It
@@ -122,11 +127,10 @@ type Publisher struct {
 	// sign their own: a replica that holds the lease but can't sign
 	// keeps nobody serving its stale token. Invalidate has this replica sign
 	// the next token itself. A stored token is served only by a replica
-	// with the same presented certificates in Chain: after a key or
-	// certificate changes, a replica signs its own rather than serve the
-	// old signer's, and while replicas with different signers serve the
-	// list, as during a rollout, the token stored changes hands about
-	// once per TokensCheck. Ignored when CacheFor is negative.
+	// with the same presented certificates in Chain and the same
+	// BoundExpiryToCertificate setting. A replica signs a new token
+	// after either changes. During a rollout the stored token can change
+	// hands about once per TokensCheck. Ignored when CacheFor is negative.
 	Tokens TokenStore
 
 	// TokensCheck is how often a replica asks Tokens for a newer token:
@@ -309,18 +313,23 @@ func (p *Publisher) shared(form Form) listhttp.Shared {
 	}
 	return listhttp.Shared{
 		Store: listhttp.StoreOf[Form](p.Tokens, p.URI, form), Holder: p.holder.Name(),
-		Fresh: p.cacheWindow(), Check: check, Signer: signerOf(p.Chain),
+		Fresh: p.cacheWindow(), Check: check, Signer: p.cacheSigner(),
 	}
 }
 
-// signerOf identifies the exact chain stored with the token. A renewed
-// intermediate can use the same key and still expire on a different date.
-func signerOf(chain []*x509.Certificate) []byte {
-	if len(chain) == 0 {
+// cacheSigner binds shared tokens to the presented chain and its expiry
+// policy, including when replicas are upgraded one at a time.
+func (p *Publisher) cacheSigner() []byte {
+	if len(p.Chain) == 0 {
 		return nil
 	}
 	h := sha256.New()
-	for _, cert := range chain {
+	if p.BoundExpiryToCertificate {
+		// A DER certificate begins with a SEQUENCE, so this prefix also
+		// distinguishes existing shared records with the same chain.
+		_, _ = h.Write([]byte("certificate-bound-exp\x00"))
+	}
+	for _, cert := range p.Chain {
 		// The DER encodings are self-delimiting. A single certificate
 		// retains the identifier used by earlier replicas.
 		_, _ = h.Write(cert.Raw)
@@ -387,6 +396,12 @@ func (p *Publisher) token(ctx context.Context, cwt bool, now time.Time) ([]byte,
 		return nil, time.Time{}, fmt.Errorf("statuslist: Publisher.MaxTokenBytes: %w", err)
 	}
 	exp := now.Add(p.lifetime()).Unix()
+	if p.BoundExpiryToCertificate {
+		exp = min(exp, validity.NotAfter().Unix())
+		if exp <= now.Unix() {
+			return nil, time.Time{}, errors.New("statuslist: no token lifetime remains before signing certificate expiry")
+		}
+	}
 	token, err := p.sign(ctx, cwt, now, exp)
 	if err != nil {
 		return nil, time.Time{}, err
@@ -394,8 +409,12 @@ func (p *Publisher) token(ctx context.Context, cwt bool, now time.Time) ([]byte,
 	if len(token) > limit {
 		return nil, time.Time{}, fmt.Errorf("statuslist: the token is %d bytes, over the %d a Relying Party reads (Publisher.MaxTokenBytes)", len(token), limit)
 	}
-	if err := validity.Check(p.now()); err != nil {
+	finished := p.now()
+	if err := validity.Check(finished); err != nil {
 		return nil, time.Time{}, err
+	}
+	if p.BoundExpiryToCertificate && finished.Unix() >= exp {
+		return nil, time.Time{}, errors.New("statuslist: token expired during signing")
 	}
 	// The cache uses an exclusive end and X.509 includes NotAfter.
 	cacheEnd := time.Unix(exp, 0)
@@ -450,14 +469,21 @@ func (p *Publisher) sign(ctx context.Context, cwt bool, now time.Time, exp int64
 	claims := TokenClaims{Sub: p.URI, Iat: now.Unix(), Exp: &exp, StatusList: sl}
 	if p.TTL > 0 {
 		ttl := int64(p.TTL.Seconds())
+		if p.BoundExpiryToCertificate {
+			ttl = min(ttl, exp-claims.Iat)
+		}
 		claims.TTL = &ttl
 	}
 	alg, err := cose.AlgForKey(p.Signer.Public())
 	if err != nil {
 		return nil, fmt.Errorf("statuslist: Publisher.Signer: %w", err)
 	}
+	at := p.now()
+	if p.BoundExpiryToCertificate && at.Unix() >= exp {
+		return nil, errors.New("statuslist: token expired before signing")
+	}
 	if cwt {
-		return issueTokenCWTX5ChainAt(p.Signer, alg, claims, p.Chain, p.now())
+		return issueTokenCWTX5ChainAt(p.Signer, alg, claims, p.Chain, at)
 	}
 	var joseAlg jose.Alg
 	switch alg {
@@ -468,6 +494,6 @@ func (p *Publisher) sign(ctx context.Context, cwt bool, now time.Time, exp int64
 	default:
 		return nil, errors.New("statuslist: Publisher.Signer's key signs CWT tokens only (ES384 or ES512), not JWTs")
 	}
-	token, err := issueTokenX5CAt(p.Signer, joseAlg, claims, p.Chain, p.now())
+	token, err := issueTokenX5CAt(p.Signer, joseAlg, claims, p.Chain, at)
 	return []byte(token), err
 }

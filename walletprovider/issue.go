@@ -18,6 +18,26 @@ func (p *Provider) checkAttestationSigner(now time.Time) error {
 	if err := p.signerValidity.Check(now); err != nil {
 		return fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
+	// X.509 includes NotAfter, but an attestation must have an exp
+	// strictly after its iat and after the time it is returned.
+	if now.Unix() >= p.SignerNotAfter().Unix() {
+		return fmt.Errorf("%w: no attestation lifetime remains before signing certificate expiry", ErrUnavailable)
+	}
+	return nil
+}
+
+func (p *Provider) attestationExpiry(now time.Time, ttl time.Duration) time.Time {
+	return time.Unix(min(now.Add(ttl).Unix(), p.SignerNotAfter().Unix()), 0).UTC()
+}
+
+func (p *Provider) checkAttestationExpiry(exp time.Time) error {
+	now := p.now()
+	if err := p.checkAttestationSigner(now); err != nil {
+		return err
+	}
+	if !now.Before(exp) {
+		return fmt.Errorf("%w: attestation expired during issuance", ErrUnavailable)
+	}
 	return nil
 }
 
@@ -49,8 +69,9 @@ type WalletAttestationRequest struct {
 // OID4VCI 1.0 Appendix E) for an active instance whose registration
 // evidence the Policy still accepts: sub is the client ID, cnf the
 // instance key, status the instance key's status list entry, and
-// wallet_name and wallet_link are Config's. It expires after
-// Config.WalletAttestationTTL, and carries Chain as x5c.
+// wallet_name and wallet_link are Config's. Its expiry is the earlier of
+// Config.WalletAttestationTTL from issuance and the expiry of Chain, which
+// it carries as x5c.
 //
 // The first time the instance asks for one for an instance key, it
 // consumes the challenge and verifies the evidence for the key, as
@@ -101,14 +122,14 @@ func (p *Provider) WalletAttestation(ctx context.Context, req WalletAttestationR
 	// the state before they set the statuses of the instance's keys, so
 	// either this request sees the new state and gets nothing, or they
 	// find the key's record and set its statuses too.
-	expires := now.Add(p.cfg.WalletAttestationTTL)
+	expires := p.attestationExpiry(now, p.cfg.WalletAttestationTTL)
 	if err := p.recordUse(ctx, in, nil, func(cur *Instance) {
 		cur.recordAttestationExpiry(now, expires)
 		cur.WalletAttestations++
 	}); err != nil {
 		return "", err
 	}
-	if err := p.checkAttestationSigner(p.now()); err != nil {
+	if err := p.checkAttestationExpiry(expires); err != nil {
 		return "", err
 	}
 	jwt, err := attestation.IssueWalletAttestation(p.deps.Signer, p.alg, p.header, attestation.WalletAttestationClaims{
@@ -120,6 +141,9 @@ func (p *Provider) WalletAttestation(ctx context.Context, req WalletAttestationR
 	})
 	if err != nil {
 		return "", fmt.Errorf("walletprovider: %w", err)
+	}
+	if err := p.checkAttestationExpiry(expires); err != nil {
+		return "", err
 	}
 	return jwt, nil
 }
@@ -363,8 +387,8 @@ type KeyAttestationResult struct {
 // user_authentication come from Policy.KeyStorage alone. status is the
 // instance key's status list entry, on the current period's lists as a
 // Wallet Attestation's is, so suspending or revoking the instance
-// withdraws its Key Attestations too. It expires after
-// Config.KeyAttestationTTL.
+// withdraws its Key Attestations too. Its expiry is the earlier of
+// Config.KeyAttestationTTL from issuance and the signing chain's expiry.
 func (p *Provider) KeyAttestation(ctx context.Context, req KeyAttestationRequest) (KeyAttestationResult, error) {
 	if err := p.checkKeys(req.Keys); err != nil {
 		return KeyAttestationResult{}, err
@@ -404,7 +428,7 @@ func (p *Provider) KeyAttestation(ctx context.Context, req KeyAttestationRequest
 	if ik, err = p.inCurrentPeriod(ctx, ik, now); err != nil {
 		return KeyAttestationResult{}, err
 	}
-	expires := now.Add(p.cfg.KeyAttestationTTL)
+	expires := p.attestationExpiry(now, p.cfg.KeyAttestationTTL)
 	if err := p.recordUse(ctx, in, counter, func(cur *Instance) {
 		cur.recordAttestationExpiry(now, expires)
 		cur.KeyAttestations++
@@ -421,7 +445,7 @@ func (p *Provider) KeyAttestation(ctx context.Context, req KeyAttestationRequest
 		result.AttestedKeys = append(result.AttestedKeys, k.Key)
 	}
 	exp := result.ExpiresAt.Unix()
-	if err := p.checkAttestationSigner(p.now()); err != nil {
+	if err := p.checkAttestationExpiry(expires); err != nil {
 		return KeyAttestationResult{}, err
 	}
 	result.JWT, err = attestation.Issue(p.deps.Signer, p.alg, p.header, attestation.Claims{
@@ -431,6 +455,9 @@ func (p *Provider) KeyAttestation(ctx context.Context, req KeyAttestationRequest
 	})
 	if err != nil {
 		return KeyAttestationResult{}, fmt.Errorf("walletprovider: %w", err)
+	}
+	if err := p.checkAttestationExpiry(expires); err != nil {
+		return KeyAttestationResult{}, err
 	}
 	return result, nil
 }
