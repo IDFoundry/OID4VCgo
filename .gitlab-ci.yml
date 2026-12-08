@@ -487,6 +487,9 @@ mobile-ios:
 wallet-swift-release-build:
   stage: test
   extends: [.macos-go, .wallet-swift-release]
+  # A dry run builds on any branch; the publish job runs on main only.
+  rules:
+    - if: $SCHEDULE == "wallet-swift-release" && $CI_PIPELINE_SOURCE != "schedule" && ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $WALLET_SWIFT_DRY_RUN == "1")
   timeout: 90m
   # Fresh Go caches, and the whole history: the notes list the commits
   # since the previous release's.
