@@ -66,6 +66,8 @@ type NotificationRecord struct {
 type NotificationStore interface {
 	// Issue persists a freshly generated notification_id — see
 	// IssueNotificationID. Store every record field, including Reference.
+	// The production issuer reads back the client, subject and expiry when
+	// first supplied. Preserve the expiry instant across storage formats.
 	Issue(ctx context.Context, notificationID string, record NotificationRecord) error
 
 	// Get retrieves the record identified by notificationID. It

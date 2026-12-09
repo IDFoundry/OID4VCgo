@@ -191,7 +191,7 @@ func (iss *Issuer) storePreAuthorizedCode(ctx context.Context, code, txCode stri
 	if err := store.Issue(ctx, key, record); err != nil {
 		return "", err
 	}
-	err = iss.checkOwnerKept(&iss.preAuthorizedOwner, store, func() (string, error) {
+	err = iss.checkOwnerKept(&iss.preAuthorizedOwner, store, readOwner, func() (string, error) {
 		// Consume with an accept that refuses reads the record and
 		// leaves the code as it was, no attempt counted.
 		var owner string

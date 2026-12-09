@@ -172,6 +172,9 @@ type DeferredTransactionRecord struct {
 // keyed by their own opaque transaction_id. Under AssuranceProduction
 // it must declare itself Durable, with AtomicConsume covering both
 // Invalidate and Update.
+// The production issuer reads back the client, subject and expiry when
+// first supplied on a new transaction. Preserve the expiry instant across
+// storage formats.
 type DeferredTransactionStore interface {
 	// Get retrieves the record identified by transactionID. It returns
 	// an error wrapping ErrDeferredTransactionUnknown if transactionID
