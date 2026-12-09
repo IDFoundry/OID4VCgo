@@ -164,7 +164,7 @@ func Encrypt(recipientPub *ecdsa.PublicKey, enc Enc, payload []byte, opts Encryp
 	if err != nil {
 		return "", err
 	}
-	sealed := gcm.Seal(nil, nil, plaintext, []byte(encHeader))
+	sealed := gcm.Seal(nil, nil, plaintext, []byte(encHeader)) //nolint:gosec // G407: NewGCMWithRandomNonce's Seal takes a nil nonce and draws a random one
 	iv := sealed[:gcmIVSize]
 	ciphertext, tag := sealed[gcmIVSize:len(sealed)-gcmTagSize], sealed[len(sealed)-gcmTagSize:]
 

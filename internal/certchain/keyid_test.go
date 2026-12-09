@@ -11,8 +11,15 @@ import (
 )
 
 func TestDerivedIdentifiersForP256(t *testing.T) {
-	curve := elliptic.P256()
-	der, err := x509.MarshalPKIXPublicKey(&ecdsa.PublicKey{Curve: curve, X: curve.Params().Gx, Y: curve.Params().Gy})
+	// The P-256 base point, as an uncompressed point.
+	params := elliptic.P256().Params()
+	point := append([]byte{4}, params.Gx.FillBytes(make([]byte, 32))...)
+	point = append(point, params.Gy.FillBytes(make([]byte, 32))...)
+	pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), point)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKIXPublicKey(pub)
 	if err != nil {
 		t.Fatal(err)
 	}
