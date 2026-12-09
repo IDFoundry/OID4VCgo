@@ -6,11 +6,15 @@
 # (sqlstore's PostgreSQL) starts it with `docker run` and reaches it on
 # 127.0.0.1.
 #
-# mobile-ios runs on GitLab's hosted macOS runners instead.
+# mobile-ios runs on GitLab's hosted macOS runners instead, and the
+# Android jobs on the group's own Apple-silicon Mac (tag
+# idfoundry-macos, a shell executor), whose emulator has the Hypervisor
+# framework's acceleration: GitLab's hosted Linux runners have no KVM,
+# and without acceleration an emulator takes minutes to boot and a run
+# of the tests the better part of an hour.
 #
-# Not here yet (still on GitHub Actions): the Android jobs (they need an
-# emulator with KVM, which GitLab's hosted Linux runners don't expose),
-# the Kotlin library's release workflow and Scorecard. Releases run
+# Not here yet (still on GitHub Actions): the Kotlin library's release
+# workflow and Scorecard. Releases run
 # here: see the release job, and wallet-swift-release-build and -publish
 # for the Swift package.
 #
@@ -18,6 +22,9 @@
 #
 # - The runner is arm64, which can't execute 386 or 32-bit arm code, so
 #   test-32-bit vets both rather than running the 386 tests.
+# - The Android emulators are arm64 (the Mac's), not x86_64 and 32-bit
+#   x86: an Apple-silicon Mac runs no 32-bit code, so the 32-bit Go
+#   library isn't run on Android here.
 # - Coverage goes to GitLab itself (the `coverage:` regex on the test job)
 #   as well as SonarCloud (the report stage).
 #
@@ -308,12 +315,13 @@ mobile:
     - go test -race -tags mobiletest ./...
     - !reference [.golangci-lint, script]
     # Each root package directory the mobile module links must be in
-    # mobile-ios's rules:changes, or a change to it wouldn't run that job.
+    # .mobile-rules's changes, or a change to it wouldn't run the iOS
+    # and Android jobs.
     - |
       missing=0
       for d in $(go list -deps -tags mobiletest ./... | sed -n 's#^go.idfoundry.dev/oid4vcgo/##p' | cut -d/ -f1 | sort -u); do
         case "$d" in mobile | internal) continue ;; esac
-        grep -qx "          - $d/\*\*/\*" ../.gitlab-ci.yml || { echo "mobile-ios's rules:changes lacks $d/**/*"; missing=1; }
+        grep -qx "          - $d/\*\*/\*" ../.gitlab-ci.yml || { echo ".mobile-rules's changes lacks $d/**/*"; missing=1; }
       done
       [ "$missing" = 0 ]
 
@@ -363,13 +371,13 @@ mobile:
 # Swift release publishes it. On GitLab's hosted macOS runners (Apple
 # M1, a fresh VM each job); their Go is installed here, checked
 # against go.dev's SHA-256.
-mobile-ios:
-  stage: test
-  # Only when something the iOS build reads changed: mobile/, the root
-  # module's packages it links (`go list -deps` from mobile/, which the
-  # mobile job checks against this list), any shell script (all are
-  # parsed under macOS's shells here) or this file. A web pipeline
-  # without SCHEDULE, or a new branch, runs it regardless.
+# The iOS and Android jobs run only when something their builds read
+# changed: mobile/, the root module's packages it links (`go list -deps`
+# from mobile/, which the mobile job checks against this list), any
+# shell script (all are parsed under macOS's shells in mobile-ios) or
+# this file. A web pipeline without SCHEDULE, or a new branch, runs
+# them regardless.
+.mobile-rules:
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
       when: never
@@ -400,6 +408,10 @@ mobile-ios:
           - wallet/**/*
           - walletflow/**/*
           - walletprovider/**/*
+
+mobile-ios:
+  stage: test
+  rules: !reference [.mobile-rules, rules]
   extends: [.macos-go]
   timeout: 45m
   script:
@@ -438,6 +450,159 @@ mobile-ios:
     # The package as the Swift release publishes it, built against the
     # zipped release framework.
     - mkdir -p .cache/pkg && SKIP_FRAMEWORK_BUILD=1 mobile/ios/package-swift-release.sh 0.0.0-ci "$CI_PROJECT_DIR/.cache/pkg" "$CI_PROJECT_DIR/.cache/assets"
+
+# The Android jobs' runner: the group's own Apple-silicon Mac, a shell
+# executor, whose emulator runs arm64 images with the Hypervisor
+# framework's acceleration. Go, the JDKs (21 runs Gradle; 17 is the
+# build's toolchain) and the Android command-line tools come from their
+# publishers, checked against these SHA-256s (Google's repository lists
+# SHA-1s: the command-line tools' is
+# 5b48dd166df0f8c1fd468a2420f1b763df069a9c); sdkmanager installs the
+# rest. All of it, the AVDs and the Go and Gradle caches stay in the
+# build directory's .cache, kept between jobs, apart from the Mac's own
+# user's SDK and emulators.
+.android-mac:
+  tags: [idfoundry-macos]
+  hooks:
+    # Go's module cache is read-only, which the runner's own cleanup
+    # can't remove.
+    pre_get_sources_script:
+      - chmod -R u+w "$CI_PROJECT_DIR/.cache" 2>/dev/null || true
+  variables:
+    GIT_CLEAN_FLAGS: -ffdx -e .cache/
+    GOFLAGS: -modcacherw
+    # mobile/go.mod's go directive, and go.dev's SHA-256 of its
+    # darwin-arm64 archive; raise them with .macos-go's.
+    GO_VERSION: "1.26.11"
+    GO_SHA256: e3a42e67a7a8acf450ebada2b074c7ca863000ca514907b7185b45e8f5cdff57
+    JDK21_URL: https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz
+    JDK21_SHA256: 48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14
+    JDK17_URL: https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_mac_hotspot_17.0.21.1_2.tar.gz
+    JDK17_SHA256: 2a88ccb044a8fb00957be93245da6357c11b55717511509d147cbcc5d93b2109
+    CMDLINE_TOOLS_URL: https://dl.google.com/android/repository/commandlinetools-mac_arm64-17093898_latest.zip
+    CMDLINE_TOOLS_SHA256: ad8b5eb52d4c3138caa7cc23533d6ac2fb2768276c4c2ccf903965e89a39bb9a
+    NDK_VERSION: "30.0.16248370"
+    TOOLS: $CI_PROJECT_DIR/.cache/tools
+    GOMODCACHE: $CI_PROJECT_DIR/.cache/go/mod
+    GOCACHE: $CI_PROJECT_DIR/.cache/go/build
+    GRADLE_USER_HOME: $CI_PROJECT_DIR/.cache/gradle
+    ANDROID_HOME: $CI_PROJECT_DIR/.cache/android-sdk
+    ANDROID_USER_HOME: $CI_PROJECT_DIR/.cache/android-user
+    ANDROID_EMULATOR_HOME: $CI_PROJECT_DIR/.cache/android-user
+    ANDROID_AVD_HOME: $CI_PROJECT_DIR/.cache/avd
+  before_script:
+    # Each tool is installed again only when its checksum changes.
+    - |
+      install_tool() { # name URL SHA-256 strip
+        if [ "$(cat "$TOOLS/$1.sha256" 2>/dev/null)" = "$3" ]; then return; fi
+        rm -rf "$TOOLS/$1" "$TOOLS/$1.sha256" && mkdir -p "$TOOLS/$1"
+        curl -fsSLo "$TOOLS/$1.download" "$2"
+        echo "$3  $TOOLS/$1.download" | shasum -a 256 -c - >/dev/null
+        case "$2" in
+        *.zip) unzip -q "$TOOLS/$1.download" -d "$TOOLS/$1.unzip" && mv "$TOOLS/$1.unzip"/*/* "$TOOLS/$1" && rm -rf "$TOOLS/$1.unzip" ;;
+        *) tar -xzf "$TOOLS/$1.download" -C "$TOOLS/$1" --strip-components="$4" ;;
+        esac
+        rm "$TOOLS/$1.download" && echo "$3" > "$TOOLS/$1.sha256"
+      }
+      mkdir -p "$TOOLS" "$ANDROID_HOME/cmdline-tools" "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME" "$GRADLE_USER_HOME"
+      install_tool go "https://go.dev/dl/go$GO_VERSION.darwin-arm64.tar.gz" "$GO_SHA256" 1
+      install_tool jdk21 "$JDK21_URL" "$JDK21_SHA256" 3
+      install_tool jdk17 "$JDK17_URL" "$JDK17_SHA256" 3
+      install_tool cmdline-tools "$CMDLINE_TOOLS_URL" "$CMDLINE_TOOLS_SHA256"
+      rm -rf "$ANDROID_HOME/cmdline-tools/latest" && cp -R "$TOOLS/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+    - export JAVA_HOME="$TOOLS/jdk21" PATH="$TOOLS/jdk21/bin:$TOOLS/go/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+    # The build's Java 17 toolchain, and no other.
+    - printf 'org.gradle.java.installations.paths=%s\norg.gradle.java.installations.auto-detect=false\norg.gradle.java.installations.auto-download=false\n' "$TOOLS/jdk17" > "$GRADLE_USER_HOME/gradle.properties"
+    - '{ yes || true; } | sdkmanager "platform-tools" "emulator" "platforms;android-37.0" "ndk;$NDK_VERSION" >/dev/null'
+    - go version && java -version 2>&1 | head -1 && emulator -version | head -1
+  after_script:
+    - export PATH="$CI_PROJECT_DIR/.cache/android-sdk/platform-tools:$PATH"
+    - .gitlab/scripts/android-emulator.sh stop
+  artifacts:
+    when: on_failure
+    expire_in: 1 week
+    paths:
+      - emulator.log
+      - mobile/android/OID4VCWallet/build/outputs/androidTest-results/
+      - mobile/android/OID4VCWallet/build/reports/
+
+# The instrumented tests' outcome: each failure, and a failure when none
+# ran (Gradle passes when it reaches no device).
+.android-test-results:
+  script:
+    - |
+      r=mobile/android/OID4VCWallet/build/outputs/androidTest-results/connected/debug
+      grep -hs -B1 -A1 '<failure' "$r"/*.xml | cut -c1-400 || true
+      grep -qs '<testsuite [^>]*tests="[1-9]' "$r"/*.xml || { echo "no instrumented tests ran"; exit 1; }
+
+# The Kotlin library's instrumented tests on an API 36 emulator, then
+# what an app ships: the release AAR (without TestEnv) and library, the
+# host tests, Android lint, the demo wallet app, the Dokka reference and
+# the library laid out as its release publishes it.
+mobile-android:
+  stage: test
+  rules: !reference [.mobile-rules, rules]
+  extends: [.android-mac]
+  timeout: 45m
+  variables:
+    ANDROID_SERIAL: emulator-5560
+  script:
+    # The committed gradle-wrapper.jar must be the one Gradle published
+    # for the wrapper's version, before anything runs it.
+    - |
+      v=$(sed -n 's|^distributionUrl=.*/gradle-\(.*\)-bin\.zip$|\1|p' mobile/android/gradle/wrapper/gradle-wrapper.properties)
+      want=$(curl -fsSL "https://services.gradle.org/distributions/gradle-$v-wrapper.jar.sha256")
+      echo "$want  mobile/android/gradle/wrapper/gradle-wrapper.jar" | shasum -a 256 -c -
+    # The emulator boots while the AAR builds.
+    - .gitlab/scripts/android-emulator.sh start 36
+    - mobile/build-aar.sh -tags mobiletest
+    - .gitlab/scripts/android-emulator.sh wait
+    # A PIN, and the emulator unlocked with it: holder keys need a
+    # secure lock screen, and every key needs the device unlocked.
+    - (cd mobile/android && ./unlock-emulator.sh)
+    - status=0; (cd mobile/android && ./gradlew --console=plain :OID4VCWallet:connectedDebugAndroidTest -Poid4vc.testFramework=true) || status=$?
+    - !reference [.android-test-results, script]
+    - '[ "$status" = 0 ]'
+    - .gitlab/scripts/android-emulator.sh stop
+    # What an app ships: the release build, without TestEnv.
+    - mobile/build-aar.sh
+    # Android lint fails on its errors: an API above minSdk 26 called
+    # unguarded, or a wrong constant.
+    - |
+      cd mobile/android
+      ./gradlew --console=plain :OID4VCWallet:assembleRelease :OID4VCWallet:testDebugUnitTest :OID4VCWallet:lintDebug :DemoWallet:assembleDebug :DemoWallet:testDebugUnitTest :DemoWalletUITests:assembleDebug
+      unzip -p OID4VCWallet/build/outputs/aar/OID4VCWallet-release.aar libs/classes.jar > "$CI_PROJECT_DIR/.cache/go.jar"
+      if unzip -l "$CI_PROJECT_DIR/.cache/go.jar" | grep -q TestEnv; then echo "the release library carries TestEnv"; exit 1; fi
+      cd "$CI_PROJECT_DIR"
+    # The library's Dokka API reference, failing on any Dokka warning,
+    # and laid out for Pages as its release publishes it.
+    - rm -rf .cache/dokka .cache/docs .cache/kotlin-pkg .cache/kotlin-assets
+    - DOKKA_OUTPUT="$CI_PROJECT_DIR/.cache/dokka" mobile/android/check-docs.sh
+    - mobile/android/docs-site.sh 0.0.0-ci "$CI_PROJECT_DIR/.cache/dokka" "$CI_PROJECT_DIR/.cache/docs"
+    # The library as its release publishes it, and an app built on its
+    # AAR as the README says.
+    - mkdir -p .cache/kotlin-pkg && SKIP_AAR_BUILD=1 mobile/android/package-kotlin-release.sh 0.0.0-ci "$CI_PROJECT_DIR/.cache/kotlin-pkg" "$CI_PROJECT_DIR/.cache/kotlin-assets"
+
+# The library's floor, minSdk 26: its instrumented tests on an API 26
+# emulator, where API 28 and 30 calls must be guarded (lint catches
+# most, this the rest). Holder keys there can't require the holder
+# (that needs API 30), so no lock screen is needed; the unlock is best
+# effort, since API 26 may lack locksettings.
+mobile-android-api26:
+  stage: test
+  rules: !reference [.mobile-rules, rules]
+  extends: [.android-mac]
+  timeout: 30m
+  variables:
+    ANDROID_SERIAL: emulator-5570
+  script:
+    - .gitlab/scripts/android-emulator.sh start 26
+    - mobile/build-aar.sh -tags mobiletest
+    - .gitlab/scripts/android-emulator.sh wait
+    - (cd mobile/android && ./unlock-emulator.sh) || true
+    - status=0; (cd mobile/android && ./gradlew --console=plain :OID4VCWallet:connectedDebugAndroidTest -Poid4vc.testFramework=true) || status=$?
+    - !reference [.android-test-results, script]
+    - '[ "$status" = 0 ]'
 
 # Publishes a release of the OID4VCWallet Swift package to
 # gitlab.com/idfoundry/oid4vcgo-wallet-swift, the repository SwiftPM
