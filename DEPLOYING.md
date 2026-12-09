@@ -501,6 +501,14 @@ Use each detail's `Type` to select its profile before reading its fields.
   the replicas' clocks synchronised, or one whose clock runs ahead can
   hold a revocation `Invalidate` was called for back by up to
   `CacheFor` plus the skew.
+  For a slow or unavailable signer, `statuslist.Publisher.MaxStale` and
+  `identifierlist.Publisher.MaxStale` allow the previous signed list to
+  cover one refresh. Set the grace period to fit the acceptable delay
+  for publishing a status change. Its upper bound is the effective
+  `CacheFor` plus `MaxStale` from the original signing time on every
+  replica. Invalidation, an observed newer list version, token expiry
+  or signing-certificate expiry ends reuse. Give the KMS client its
+  own timeout and monitor failed refreshes with `OnError`.
 - [ ] **Key Attestations bound to their Wallet Provider by anchor:**
   where `X5CAttestationVerifier.Roots` certify several Wallet
   Providers, as a shared trust list does, set
