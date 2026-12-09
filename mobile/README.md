@@ -185,7 +185,7 @@ and trust policy.
 ## Publishing the Kotlin library
 
 App developers take `oid4vcwallet-<version>.aar` from a release of
-[OID4VCgo-wallet-kotlin](https://github.com/IDFoundry/OID4VCgo-wallet-kotlin),
+[oid4vcgo-wallet-kotlin](https://gitlab.com/idfoundry/oid4vcgo-wallet-kotlin),
 into their app module's `libs/`, with the libraries it uses (its POM's
 dependencies), at the versions that repository's README lists:
 
@@ -204,23 +204,47 @@ dependencies {
 }
 ```
 
-To publish a version, run the `wallet-kotlin-release` workflow, with
-the version: the Swift package's. The workflow runs only from `main`
-and publishes `main`'s head, so a Kotlin release goes with a Swift
-release from the same commit. It runs `android/package-kotlin-release.sh`, which:
+Releases up to 0.48.0 were published to
+[OID4VCgo-wallet-kotlin on GitHub](https://github.com/IDFoundry/OID4VCgo-wallet-kotlin)
+by the `wallet-kotlin-release` workflow.
+
+To publish a version, run the GitLab pipeline on `main` with the
+version, the Swift package's, so a Kotlin release goes with a Swift
+release from the same commit:
+
+```sh
+glab ci run -b main --variables SCHEDULE:wallet-kotlin-release --variables WALLET_KOTLIN_VERSION:1.2.3
+```
+
+Each version must be greater than the previous release's. Until the
+package repository has a release of its own, name the last GitHub one,
+whose notes give the commit it was built from:
+`--variables WALLET_PREVIOUS:0.48.0@<commit>`.
+
+`wallet-kotlin-release-check` and `-check-api26` run `mobile-android`'s
+and `mobile-android-api26`'s checks on the release commit.
+`wallet-kotlin-release-build` runs on a fresh hosted Linux runner, with
+fresh caches and without credentials. It runs
+`android/package-kotlin-release.sh` (with `OID4VC_WALLET_HOST=gitlab`),
+which:
 1. builds the release AAR, and the library's AAR and sources jar
 2. builds an app on the AAR as the README says: the file, and the
    libraries the library's POM names
-3. mirrors the sources into the package repository, and writes its
-   README with those libraries
+3. mirrors the sources, the guides and the `LICENSE` into the package
+   repository, and writes its README with those libraries: edit the
+   README in the script, not in the package repository
 
-The workflow then commits the result there and creates the tagged
-release, carrying the AAR, the sources jar, their `SHA256SUMS` and a
-build provenance attestation, and checks that the published files are
-the ones it built. It needs the `WALLET_KOTLIN_TOKEN` secret: a
-fine-grained token with Contents read and write on
-OID4VCgo-wallet-kotlin only, which only the publishing steps see. CI
-runs the same script on every change, without publishing.
+`wallet-kotlin-release-publish` runs once all three pass, and waits for
+approval in the `mobile-release` environment, whose
+`WALLET_KOTLIN_TOKEN` (the package repository's project access token)
+only it sees. It checks the staged files against the build, signs the
+AAR and the sources jar with Sigstore (keyless, as this pipeline on
+`main`) and verifies the signatures, and commits the files to the
+package repository. It uploads the AAR, the sources jar, their
+`SHA256SUMS` and their Sigstore bundles to the generic package
+registry, creates the tagged release linking them, and checks that the
+published files are the ones it built. CI runs the same script on every
+change, without publishing.
 
 The library's API reference is built with Dokka
 (`./gradlew :OID4VCWallet:dokkaGenerate`, into
@@ -230,11 +254,13 @@ The library's API reference is built with Dokka
 `docs/`. `android/check-docs.sh` builds the reference, failing on any
 Dokka warning (an undocumented public declaration included), and
 compiles each guide's `kotlin` code blocks against the library; CI runs
-it. The release workflow publishes the reference to the package
-repository's `gh-pages` branch, under the version and `latest/`
-(`android/docs-site.sh` lays it out), and the README links the
-version's. GitHub Pages serves it once the package repository's
-settings (Pages) deploy from that branch.
+it. The publish job pushes the reference to the package repository's
+`pages` branch, under `public/`, the version and `latest/`
+(`android/docs-site.sh` lays it out), with `pages-ci.yml` as that
+branch's pipeline, which deploys it to
+[GitLab Pages](https://idfoundry.gitlab.io/oid4vcgo-wallet-kotlin/). The
+README links the version's. `WALLET_KOTLIN_DOCS_ONLY:1` and
+`WALLET_KOTLIN_DRY_RUN:1` work as the Swift package's do (below).
 
 The library is compiled for Kotlin 2.2 (language and API version, and
 its standard library), so an app on AGP 9's own Kotlin can use it.
@@ -304,7 +330,7 @@ warning, and compiles each article's `swift` code blocks against the
 package; CI runs it. The publish job then pushes the documentation to
 the package repository's `pages` branch, under `public/`, the version
 and `latest/` (`ios/docs-site.sh` lays it out), with
-`ios/pages-ci.yml` as that branch's pipeline, which deploys it to
+`pages-ci.yml` as that branch's pipeline, which deploys it to
 [GitLab Pages](https://idfoundry.gitlab.io/oid4vcgo-wallet-swift/). The
 generated README links the version's. If publishing the documentation
 fails after the release is made, run the pipeline again with the same
@@ -315,14 +341,14 @@ release: it signs, and pushes the package and the documentation to
 throwaway branches it deletes, but uploads and releases nothing.
 
 In GitLab, `mobile-release` is a protected environment that only the
-maintainer deploys to, with their approval, and `WALLET_SWIFT_TOKEN` is
-a hidden, protected variable scoped to it. The package repository's
-`main` and `pages` branches, and its tags, take pushes from that
-token's bot user alone. The GitLab release runs `mobile-ios`'s checks
+maintainer deploys to, with their approval, and `WALLET_SWIFT_TOKEN` and
+`WALLET_KOTLIN_TOKEN` are hidden, protected variables scoped to it.
+Each package repository's `main` and `pages` branches, and its tags,
+take pushes from its token's bot user alone. The GitLab release runs `mobile-ios`'s checks
 on the release commit itself.
 
-On GitHub, the Kotlin library's workflow (and the Swift package's
-before) releases from `main`. Before packaging a binary, it requires
+On GitHub, the Kotlin library's and the Swift package's workflows
+released from `main`, up to 0.48.0. Before packaging a binary, it requires
 successful `mobile-ios`, `mobile-android` and `mobile-android-api26` jobs
 from CI on the release commit or its merged PR with the same tested Git tree.
 Rerun CI on that commit if the required evidence is missing or a job failed.

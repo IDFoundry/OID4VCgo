@@ -1,15 +1,16 @@
 #!/bin/sh
-# Lays out the OID4VCWallet Kotlin library's API reference for GitHub
-# Pages, from Dokka's HTML site (check-docs.sh's DOKKA_OUTPUT):
+# Lays out the OID4VCWallet Kotlin library's API reference for its
+# package repository's Pages, from Dokka's HTML site (check-docs.sh's
+# DOKKA_OUTPUT):
 #
 #   ./docs-site.sh VERSION SITE OUT_DIR
 #
 # OUT_DIR gets VERSION/ and latest/, each a copy of the site (Dokka's
 # links are relative, so it needs no base path), an index.html at the
 # root sending readers to latest/, and a .nojekyll so Pages serves the
-# files as they are. The release workflow copies the two directories
-# onto the package repository's gh-pages branch, keeping earlier
-# versions.
+# files as they are (GitHub's; GitLab's ignores it). The release copies
+# the two directories onto the package repository's Pages branch,
+# keeping earlier versions.
 set -eu
 [ $# -eq 3 ] || { echo "usage: $0 VERSION SITE OUT_DIR" >&2; exit 2; }
 VERSION="$1"

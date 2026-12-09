@@ -11,15 +11,17 @@ stores for the first two; the Wallet Provider is your backend.
 ## Add the library
 
 Download `oid4vcwallet-<version>.aar` from a
-[release](https://github.com/IDFoundry/OID4VCgo-wallet-kotlin/releases)
-into your app module's `libs/`. Check the release’s `SHA256SUMS`. Set
-`VERSION` to the downloaded release and verify its signing workflow.
+[release](https://gitlab.com/idfoundry/oid4vcgo-wallet-kotlin/-/releases)
+into your app module's `libs/`, with its Sigstore bundle,
+`oid4vcwallet-<version>.aar.sigstore.json`. Check the release’s
+`SHA256SUMS`. Set `VERSION` to the downloaded release and verify its
+signature: OID4VCgo's release pipeline on `main` signed it.
 
 ```sh
-gh attestation verify "oid4vcwallet-$VERSION.aar" \
-  --repo IDFoundry/OID4VCgo \
-  --signer-workflow IDFoundry/OID4VCgo/.github/workflows/wallet-kotlin-release.yml \
-  --source-ref refs/heads/main --deny-self-hosted-runners
+cosign verify-blob --bundle "oid4vcwallet-$VERSION.aar.sigstore.json" \
+  --certificate-identity https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main \
+  --certificate-oidc-issuer https://gitlab.com \
+  "oid4vcwallet-$VERSION.aar"
 ```
 
 Add the AAR with the libraries and versions listed in the release README.
@@ -97,7 +99,7 @@ this device's secure hardware, made by your app.
 With a backend built on OID4VCgo's `walletprovider` package, the wallet
 needs no provider code of your own: `HttpWalletProvider` speaks its
 protocol
-([WALLET_PROVIDER.md](https://github.com/IDFoundry/OID4VCgo/blob/main/mobile/WALLET_PROVIDER.md)),
+([WALLET_PROVIDER.md](https://gitlab.com/idfoundry/oid4vcgo/-/blob/main/mobile/WALLET_PROVIDER.md)),
 registering the installation once, with a registration key of its own,
 and sending each instance and holder key's attestation chain. Give it
 the URL the protocol is mounted at and a registry for its registration;
@@ -254,4 +256,4 @@ has, so it can refuse to run on the test build.
 - [Integration checklist](IntegrationChecklist.md): every step and rule in
   one list, for a developer or a coding assistant to follow and check
 
-Every class and function is in [the API reference](https://idfoundry.github.io/OID4VCgo-wallet-kotlin/latest/).
+Every class and function is in [the API reference](https://idfoundry.gitlab.io/oid4vcgo-wallet-kotlin/latest/).

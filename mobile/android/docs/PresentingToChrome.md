@@ -5,7 +5,7 @@ as a Credential Manager provider.
 
 > **Status:** this has run end to end in Chrome on the Android emulator
 > (API 37, with Google Play), not yet on a device: watch OID4VCgo's
-> [MOBILE.md](https://github.com/IDFoundry/OID4VCgo/blob/main/mobile/MOBILE.md)
+> [MOBILE.md](https://gitlab.com/idfoundry/oid4vcgo/-/blob/main/mobile/MOBILE.md)
 > for that run. `DigitalCredentials.request` takes a request only from
 > Credential Manager (a caller signed with the platform's key, or one of
 > its `credentialManagerApps`), and a browser's origin only from the

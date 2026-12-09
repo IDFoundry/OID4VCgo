@@ -4,14 +4,14 @@ Every step and rule for integrating `OID4VCWallet`, in order, each with
 how to check it. It's written to be followed literally: by a developer,
 or by a coding assistant asked to integrate the library. The guides
 explain the why; this list doesn't repeat them. When an item and a
-guide disagree, the guide and [the API reference](https://idfoundry.github.io/OID4VCgo-wallet-kotlin/latest/)
+guide disagree, the guide and [the API reference](https://idfoundry.gitlab.io/oid4vcgo-wallet-kotlin/latest/)
 are right: report the difference.
 
 For a coding assistant: read [Getting started](GettingStarted.md) and
 the guide for each feature you add before writing code. Use only the
 public API those name; don't call anything under `gomobile`, and don't
 reimplement a protocol the library already carries. The
-[demo wallet](https://github.com/IDFoundry/OID4VCgo/tree/main/mobile/android/DemoWallet)
+[demo wallet](https://gitlab.com/idfoundry/oid4vcgo/-/tree/main/mobile/android/DemoWallet)
 is a complete, working app on this library to compare against.
 
 ## 1. Every app

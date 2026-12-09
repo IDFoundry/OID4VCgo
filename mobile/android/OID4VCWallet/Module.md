@@ -5,7 +5,7 @@ over OpenID4VCI and OpenID4VP under HAIP, to Chrome's Digital
 Credentials API through Credential Manager, and in person over
 Bluetooth, engaged by a QR code or an NFC tap.
 
-OID4VCWallet is the wallet side of [OID4VCgo](https://github.com/IDFoundry/OID4VCgo),
+OID4VCWallet is the wallet side of [OID4VCgo](https://gitlab.com/idfoundry/oid4vcgo),
 for Android 8.0 (API 26) and later. It handles SD-JWT VC and ISO mdoc
 credentials:
 
@@ -36,15 +36,15 @@ in-person ones over Bluetooth [ProximityException][dev.idfoundry.oid4vcwallet.Pr
 
 The OpenID Foundation certification covers the OID4VCgo 0.12.0 Go wallet harnesses
 for OpenID4VCI and OpenID4VP over links under HAIP at development assurance.
-The native wallet has separate platform tests. [Certification scope and tested roles](https://github.com/IDFoundry/OID4VCgo/blob/main/conformance/README.md#oidf-certification)
+The native wallet has separate platform tests. [Certification scope and tested roles](https://gitlab.com/idfoundry/oid4vcgo/-/blob/main/conformance/README.md#oidf-certification)
 
-Start with [the guides](https://github.com/IDFoundry/OID4VCgo-wallet-kotlin/tree/main/docs): getting started, receiving
+Start with [the guides](https://gitlab.com/idfoundry/oid4vcgo-wallet-kotlin/-/tree/main/docs): getting started, receiving
 credentials, presenting from a link, to Chrome and in person, handling
 errors, going to production, and an integration checklist.
 
-See also [OID4VCgo's mobile README](https://github.com/IDFoundry/OID4VCgo/tree/main/mobile),
+See also [OID4VCgo's mobile README](https://gitlab.com/idfoundry/oid4vcgo/-/tree/main/mobile),
 for what each platform supports and the in-person guide, and
-[the demo wallet app](https://github.com/IDFoundry/OID4VCgo/tree/main/mobile/android/DemoWallet),
+[the demo wallet app](https://gitlab.com/idfoundry/oid4vcgo/-/tree/main/mobile/android/DemoWallet),
 a complete app on this library.
 
 # Package dev.idfoundry.oid4vcwallet
