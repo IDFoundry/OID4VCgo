@@ -184,10 +184,32 @@ and trust policy.
 
 ## Publishing the Kotlin library
 
-App developers take `oid4vcwallet-<version>.aar` from a release of
-[oid4vcgo-wallet-kotlin](https://gitlab.com/idfoundry/oid4vcgo-wallet-kotlin),
-into their app module's `libs/`, with the libraries it uses (its POM's
-dependencies), at the versions that repository's README lists:
+App developers add `dev.idfoundry:oid4vcwallet` from the Maven registry
+of [oid4vcgo-wallet-kotlin](https://gitlab.com/idfoundry/oid4vcgo-wallet-kotlin),
+which has the releases after 0.49.0; its POM brings the libraries it
+uses:
+
+```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven("https://gitlab.com/api/v4/groups/idfoundry/-/packages/maven") {
+            content { includeGroup("dev.idfoundry") }
+        }
+    }
+}
+
+// app/build.gradle.kts
+dependencies {
+    implementation("dev.idfoundry:oid4vcwallet:<version>")
+}
+```
+
+Or they take `oid4vcwallet-<version>.aar` from a release (every release
+has it) into their app module's `libs/`, with the libraries it uses, at
+the versions that repository's README lists:
 
 ```kotlin
 dependencies {
@@ -226,7 +248,10 @@ fresh caches and without credentials. It runs
 which:
 1. builds the release AAR, and the library's AAR and sources jar
 2. builds an app on the AAR as the README says: the file, and the
-   libraries the library's POM names
+   libraries the library's POM names; and the same app on the Maven
+   package (the AAR, the sources jar, the POM and the Gradle module
+   metadata, which the build job keeps for the publish job), from a
+   local Maven repository
 3. mirrors the sources, the guides and the `LICENSE` into the package
    repository, and writes its README with those libraries: edit the
    README in the script, not in the package repository
@@ -237,7 +262,10 @@ approval in the `mobile-release` environment, whose
 only it sees. It checks the staged files against the build, signs the
 AAR and the sources jar with Sigstore (keyless, as this pipeline on
 `main`) and verifies the signatures, and commits the files to the
-package repository. It uploads the AAR, the sources jar, their
+package repository. It checks the Maven package carries the signed AAR
+and sources jar, uploads it to the package repository's Maven registry
+(which refuses to replace a file), and downloads it back, as an app's
+build does, from the group's Maven endpoint. Then it uploads the AAR, the sources jar, their
 `SHA256SUMS` and their Sigstore bundles to the generic package
 registry, creates the tagged release linking them, and checks that the
 published files are the ones it built. CI runs the same script on every

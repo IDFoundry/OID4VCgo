@@ -12,16 +12,18 @@
 #
 # VERSION is the release's (1.2.3, no "v"): the Swift package's, from the
 # same commit. PACKAGE_DIR is a checkout of the package repository.
-# SKIP_AAR_BUILD=1 reuses an existing build/release AAR.
+# SKIP_AAR_BUILD=1 reuses an existing build/release AAR. MAVEN_DIR, when
+# set, receives the Maven package's files (the AAR, its sources jar, POM
+# and Gradle module metadata) for the publish job to upload.
 #
 # OID4VC_WALLET_HOST says where the release is published, which sets the
 # links the package carries: github (the default:
 # github.com/IDFoundry/OID4VCgo-wallet-kotlin, its files release assets
 # with build provenance, its API reference on GitHub Pages) or gitlab
 # (gitlab.com/idfoundry/oid4vcgo-wallet-kotlin, its files in the
-# project's generic package registry with Sigstore bundles, its API
-# reference on GitLab Pages). OID4VC_WALLET_KOTLIN_REPO (owner/name)
-# overrides the repository.
+# project's generic package registry with Sigstore bundles, the library
+# in its Maven registry too, its API reference on GitLab Pages).
+# OID4VC_WALLET_KOTLIN_REPO (owner/name) overrides the repository.
 set -eu
 [ $# -eq 3 ] || { echo "usage: $0 VERSION PACKAGE_DIR ASSET_DIR" >&2; exit 2; }
 VERSION="$1"
@@ -33,6 +35,7 @@ case "${OID4VC_WALLET_HOST:-github}" in
 github)
 	REPO="${OID4VC_WALLET_KOTLIN_REPO:-IDFoundry/OID4VCgo-wallet-kotlin}"
 	SOURCE=https://github.com/IDFoundry/OID4VCgo
+	MAVEN_REPO=
 	TREE="$SOURCE/tree/main"
 	BLOB="$SOURCE/blob/main"
 	SECURITY="$SOURCE/security/policy"
@@ -52,6 +55,8 @@ gitlab)
 	RELEASES="https://gitlab.com/$REPO/-/releases"
 	RELEASE="$RELEASES/$VERSION"
 	DOCS="https://${REPO%%/*}.gitlab.io/${REPO#*/}/$VERSION/"
+	# The group's Maven endpoint, which serves its projects' packages.
+	MAVEN_REPO="https://gitlab.com/api/v4/groups/${REPO%%/*}/-/packages/maven"
 	VERIFY="its signature with its Sigstore bundle,
 \`oid4vcwallet-$VERSION.aar.sigstore.json\`, from the release:
 \`cosign verify-blob --bundle oid4vcwallet-$VERSION.aar.sigstore.json --certificate-identity https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main --certificate-oidc-issuer https://gitlab.com oid4vcwallet-$VERSION.aar\`."
@@ -135,9 +140,48 @@ fun abi(): Int = OID4VC.abiVersion
 EOF
 cp local.properties "$APP/" 2>/dev/null || true
 (cd "$APP" && ./gradlew -q --console=plain :app:assembleDebug)
-for abi in arm64-v8a armeabi-v7a x86_64 x86; do
-	unzip -l "$APP/app/build/outputs/apk/debug/app-debug.apk" | grep -q "lib/$abi/libgojni.so" || { echo "the app has no Go library for $abi" >&2; exit 1; }
-done
+check_apk() {
+	for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+		unzip -l "$APP/app/build/outputs/apk/debug/app-debug.apk" | grep -q "lib/$abi/libgojni.so" || { echo "the app has no Go library for $abi ($1)" >&2; exit 1; }
+	done
+}
+check_apk "the AAR file"
+
+# The same app on the Maven package, as the README says when there's a
+# Maven registry: the POM and module metadata bring the libraries.
+if [ -n "$MAVEN_REPO" ]; then
+	MODULE="$OUT/oid4vcwallet-$VERSION.module"
+	[ -f "$MODULE" ] || { echo "Gradle wrote no $MODULE" >&2; exit 1; }
+	rm -rf "$APP/app/libs" "$APP/app/build"
+	cat > "$APP/settings.gradle.kts" <<EOF
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven(uri("$WORK/maven")) { content { includeGroup("dev.idfoundry") } }
+    }
+}
+include(":app")
+EOF
+	cat > "$APP/app/build.gradle.kts" <<EOF
+plugins { id("com.android.application") }
+android {
+    namespace = "dev.idfoundry.consumer"
+    compileSdk = 37
+    defaultConfig { applicationId = "dev.idfoundry.consumer"; minSdk = 26; targetSdk = 37 }
+}
+dependencies {
+    implementation("dev.idfoundry:oid4vcwallet:$VERSION")
+}
+EOF
+	(cd "$APP" && ./gradlew -q --console=plain :app:assembleDebug)
+	check_apk "the Maven package"
+	if [ -n "${MAVEN_DIR:-}" ]; then
+		mkdir -p "$MAVEN_DIR"
+		cp "$LIBRARY" "$SOURCES" "$OUT/oid4vcwallet-$VERSION.pom" "$MODULE" "$MAVEN_DIR/"
+	fi
+fi
 
 cp "$LIBRARY" "$SOURCES" "$ASSETS/"
 
@@ -148,6 +192,52 @@ cp -R OID4VCWallet/src/main/kotlin OID4VCWallet/src/main/AndroidManifest.xml OID
 rm -rf "$PKG/docs"
 cp -R docs "$PKG/docs"
 cp ../../LICENSE "$PKG/LICENSE"
+
+# The README's install steps, which depend on the Maven registry.
+if [ -n "$MAVEN_REPO" ]; then
+	cat > "$WORK/install.md" <<EOF
+Add this repository's Maven registry, for \`dev.idfoundry\` only, and the
+library, \`dev.idfoundry:oid4vcwallet\`; its POM brings the libraries it
+uses, and Android Studio finds its sources jar:
+
+\`\`\`kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven("$MAVEN_REPO") {
+            content { includeGroup("dev.idfoundry") }
+        }
+    }
+}
+\`\`\`
+
+\`\`\`kotlin
+// app/build.gradle.kts
+dependencies {
+    implementation("dev.idfoundry:oid4vcwallet:$VERSION")
+}
+\`\`\`
+
+The registry's AAR is [the release]($RELEASE)'s, and any module can
+depend on it. To check it, or to use the file instead, download
+\`oid4vcwallet-$VERSION.aar\` from the release (and
+\`oid4vcwallet-$VERSION-sources.jar\`) into your app module's \`libs/\`,
+and add it with the libraries it uses:
+EOF
+	PLACEMENT="An AAR file goes in an app module: an Android library can't depend on a
+local AAR. The library holds"
+else
+	cat > "$WORK/install.md" <<EOF
+Download \`oid4vcwallet-$VERSION.aar\` from [the release]($RELEASE)
+(and \`oid4vcwallet-$VERSION-sources.jar\`, to browse its sources in
+Android Studio) into your app module's \`libs/\`, and add it with the
+libraries it uses:
+EOF
+	PLACEMENT="The AAR goes in an app module: an Android library can't depend on a
+local AAR. It holds"
+fi
 
 cat > "$PKG/README.md" <<EOF
 # ${REPO#*/}
@@ -191,10 +281,7 @@ library. Your app owns the keys, the storage and the UI:
 
 ## Install
 
-Download \`oid4vcwallet-$VERSION.aar\` from [the release]($RELEASE)
-(and \`oid4vcwallet-$VERSION-sources.jar\`, to browse its sources in
-Android Studio) into your app module's \`libs/\`, and add it with the
-libraries it uses:
+$(cat "$WORK/install.md")
 
 \`\`\`kotlin
 // app/build.gradle.kts
@@ -215,8 +302,7 @@ a session. Answering an NFC tap as the holder needs your own
 library's \`@xml/oid4vc_nfc_aids\`; the library adds the \`NFC\` permission.
 [Presenting in person](docs/PresentingInPerson.md) has both.
 
-The AAR goes in an app module: an Android library can't depend on a
-local AAR. It holds the Go library for every Android ABI (arm64-v8a,
+$PLACEMENT the Go library for every Android ABI (arm64-v8a,
 armeabi-v7a, x86_64, x86; about 4 MB each, compressed), and an app can
 hold only one gomobile library. An app shipping 64-bit only filters the
 32-bit ones out: \`ndk { abiFilters += listOf("arm64-v8a", "x86_64") }\`.
