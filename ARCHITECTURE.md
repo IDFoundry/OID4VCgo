@@ -202,12 +202,11 @@ changes whether *every* bullet below is `(done)`.
   encryption leaves them empty, as OID4VCI's examples do. Decompression
   is capped (`maxInflatedSize`), and the Verifier refuses a compressed
   response outright, since anyone who sees a Request Object can encrypt
-  to its response key. Cross-checked bidirectionally against Python's
-  `jwcrypto` (Go-encrypted JWEs decrypt correctly there, and vice versa)
-  for every `Enc` value and the `zip` path, not just Go-only round-trip
-  tests, since ECDH-ES's Concat KDF is exactly the kind of
-  precisely-specified-but-easy-to-get-subtly-wrong construction a
-  same-language round-trip test can't catch a shared bug in. Wired into
+  to its response key. The offline Go tests decrypt six compact JWEs from
+  Python's `jwcrypto`, covering each AES-GCM key size with and without
+  raw DEFLATE and with distinct agreement party identifiers. The
+  [fixtures and generator](internal/jwe/testdata) accompany the published
+  OpenID4VP response and RFC 7518 Appendix C key derivation tests. Wired into
   both `issuer` (`DecryptRequestBody`/`EncryptResponseBody`,
   `Config.RequestEncryption`/`Config.ResponseEncryption`) and `wallet`
   (`CredentialRequest.RequestEncryption`/`.ResponseEncryption` and
