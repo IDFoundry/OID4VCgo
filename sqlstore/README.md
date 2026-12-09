@@ -301,22 +301,22 @@ and requires the root at `go.idfoundry.dev/oid4vcgo` (v0.99.0 or later).
 Releases up to v0.23.0 were published at `github.com/idfoundry/oid4vcgo/sqlstore`.
 [Module path change](../UPGRADING.md#new-module-paths-oid4vcgo-and-fapigo)
 
-To install the v0.99.0 root and v0.24.0 SQL releases together, run
+To install the v0.100.0 root and v0.25.0 SQL releases together, run
 
 ```sh
-go get go.idfoundry.dev/oid4vcgo@v0.99.0 go.idfoundry.dev/oid4vcgo/sqlstore@v0.24.0
+go get go.idfoundry.dev/oid4vcgo@v0.100.0 go.idfoundry.dev/oid4vcgo/sqlstore@v0.25.0
 ```
 
 Installing sqlstore alone in a new Go module selects the minimum root version
-listed for v0.24.0 below. Like v0.23.0's, that root includes the Wallet
-Provider retirement fixes and supports FAPIgo v0.90.0 signer handles.
-[Signer upgrade steps](../UPGRADING.md#production-credential-endpoints-and-fapigo-signers)
+listed for v0.25.0 below. That root includes the two-key sealing contract
+used during record rekeying. [Rotating sealing keys](#rotating-sealing-keys)
 
 ```sh
-go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.24.0
+go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.25.0
 ```
 
-Run OID4VCgo migrations through 0017. Deployments that also store FAPIgo
+Run OID4VCgo migrations through 0018, which adds the shared sealing budget
+table for PostgreSQL and SQLite. Deployments that also store FAPIgo
 client registrations in SQL must apply FAPIgo migration 0006 and bind
 existing clients to their verified issuer before serving traffic with
 `ClientIssuer`. [Authorization Server upgrade steps](../UPGRADING.md#authorization-servers-and-wallets-after-v0950)
@@ -328,6 +328,7 @@ v0.21.0, select root v0.95.0 or later explicitly for that fix.
 
 | sqlstore | Released with | Requires oid4vcgo | Migrations |
 |---|---|---|---|
+| v0.25.0 | v0.100.0 | v0.99.1-0.20261208105708-ef613c4d75b4 | 0001–0018 |
 | v0.24.0 | — (sqlstore alone) | v0.99.0 | 0001–0017 |
 | v0.23.0 | v0.98.0 | v0.97.1-0.20261204103625-6751dd715ccf | 0001–0017 |
 | v0.22.0 | v0.96.0 | v0.95.1-0.20261202145908-9f95f3d15190 | 0001–0017 |

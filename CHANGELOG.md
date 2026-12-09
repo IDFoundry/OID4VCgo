@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.100.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.99.0...v0.100.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* **issuer:** CreateCredentialOffer rejects issuer_state values whose JSON encoding exceeds 2,048 bytes. Store larger records at the issuer and send a short opaque reference.
+
+
+### Features
+
+* expose strict public JWK parsing and encryption key construction ([38e2258](https://gitlab.com/idfoundry/oid4vcgo/-/commit/38e22583c7526d79b34eaa7792dbf8e7b70694b6))
+* **sealing:** add a two-key rotation contract for store adapters ([aab13d7](https://gitlab.com/idfoundry/oid4vcgo/-/commit/aab13d782868592e8cf77a5f852d8f95aaee0656))
+* **verifier:** retain request-signing identities during certificate renewal ([ad868db](https://gitlab.com/idfoundry/oid4vcgo/-/commit/ad868dbf9b2cf71b25f111ec6ecd426c0ce74aa5))
+* **issuer:** check signer readiness and certificate-bound credential expiry ([26fa179](https://gitlab.com/idfoundry/oid4vcgo/-/commit/26fa1794ea46c0a11d4efbe26060dc70448b31a1))
+
+
+### Bug Fixes
+
+* **walletflow:** bound retained deferred credentials across requests ([73b27be](https://gitlab.com/idfoundry/oid4vcgo/-/commit/73b27bedf34936ab220cc5b1388a95e2c6a092ce))
+* **walletflow:** publish one handle per retained deferred credential ([3f13be3](https://gitlab.com/idfoundry/oid4vcgo/-/commit/3f13be3353f2d622e577e5ef62245af52bda54b5))
+* **mobile:** bound and authenticate imported revocation lists ([5f0ec34](https://gitlab.com/idfoundry/oid4vcgo/-/commit/5f0ec348b913019958074f6bba81f04d41855014))
+* **walletflow:** snapshot trust configuration at construction ([4707cc2](https://gitlab.com/idfoundry/oid4vcgo/-/commit/4707cc2abd9368a93d14859a2e74d7a77156198c))
+* isolate protocol identifiers from exported variables ([d912667](https://gitlab.com/idfoundry/oid4vcgo/-/commit/d912667b1a44c538a681f1acf9e1356b14f84ce2))
+* **walletflow:** provide consent labels for wallet URLs ([4328c42](https://gitlab.com/idfoundry/oid4vcgo/-/commit/4328c42c5508a28e69849478ddb3d00c9e07d038))
+* **issuer:** enforce the issuer state limit when creating offers ([02cd708](https://gitlab.com/idfoundry/oid4vcgo/-/commit/02cd708f72330c5593377e2ce3c7a48744d4ddd3))
+* **sqlstore:** require the root sealer rotation contract ([0868c39](https://gitlab.com/idfoundry/oid4vcgo/-/commit/0868c39321f7f570a46aed7e02547e3de17d043d))
+* **release:** require HTTPS when downloading git-cliff ([00a7a12](https://gitlab.com/idfoundry/oid4vcgo/-/commit/00a7a12370f143d066623330d4a082b1fc10777a))
+* recheck signing certificate validity during issuance ([156a9fc](https://gitlab.com/idfoundry/oid4vcgo/-/commit/156a9fc1bf33157f49d183d117ca694f120476e3))
+* **walletflow:** flag mdoc copies that share item randomness ([8aadc53](https://gitlab.com/idfoundry/oid4vcgo/-/commit/8aadc53215988d293272b71736f7330785513ca5))
+* **statuslist:** let requests cancel their wait for a shared signature ([32821cc](https://gitlab.com/idfoundry/oid4vcgo/-/commit/32821cc76def3ac3b2750bf8ff71d8c7a3a5e12d))
+* validate SD-JWT signer keys and mdoc identifier list URLs ([209e69c](https://gitlab.com/idfoundry/oid4vcgo/-/commit/209e69c0f87eb8879f7d52b5b4ef1b1dabbd0185))
+* enforce signing certificate validity for metadata and status lists ([1c010eb](https://gitlab.com/idfoundry/oid4vcgo/-/commit/1c010ebe7b0b96f35e9b1702fab09398cac7272e))
+* **walletprovider:** bound attestation and status-list lifetimes to the signing chain ([beb6ff6](https://gitlab.com/idfoundry/oid4vcgo/-/commit/beb6ff6f54c6a90fa162b7150d43e5c6d76fd9fb))
+* **release:** calculate component versions from unreleased commits ([04e5a61](https://gitlab.com/idfoundry/oid4vcgo/-/commit/04e5a61e1c91b1ebb764f0239c574841cda0628c))
+* **issuer:** Set `MetadataSigner.MaxStale` to serve a still-valid signature during a short signer outage. The default requires a fresh signature at `Refresh`. Set `MetadataSigner.OnError` to receive the cause of each failed refresh. ([0397a03](https://gitlab.com/idfoundry/oid4vcgo/-/commit/0397a03be6c7cf4c7625c02685d814f26487e417))
+
 ## [0.99.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.98.0...v0.99.0) (2026-12-06)
 
 
