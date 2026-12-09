@@ -2,7 +2,9 @@
 // release (the wallet-swift-release jobs): checking the version, finding
 // the commit the previous release was built from, uploading the release
 // files to the package repository's generic package registry, creating
-// the release, and checking what was published.
+// the release, and checking what was published. For the Kotlin library
+// it also publishes the Maven package (the AAR, its sources jar, POM and
+// Gradle module metadata) to the package repository's Maven registry.
 //
 // Reads go to the public package repository without a token. Writes
 // (publish) use WALLET_TOKEN, the package repository's project access
@@ -15,9 +17,11 @@
 //	go run ./.gitlab/scripts/walletrelease latest-commit -version 1.2.3
 //	go run ./.gitlab/scripts/walletrelease publish -version 1.2.3 -ref SHA -notes FILE -assets DIR
 //	go run ./.gitlab/scripts/walletrelease check-published -version 1.2.3 -assets DIR
+//	go run ./.gitlab/scripts/walletrelease maven -version 1.2.3 -assets DIR
 //
 // -project (the package repository, group/name) and -package (the
-// generic package's name) apply to each.
+// generic package's name) apply to each; -maven-group and
+// -maven-artifact name the Maven package.
 //
 // The previous release is the package repository's latest. Until it has
 // one (the releases before were made on GitHub), WALLET_PREVIOUS names
@@ -64,7 +68,7 @@ type config struct {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: walletrelease previous-commit|check-new|latest-commit|publish|check-published [flags]")
+		fmt.Fprintln(os.Stderr, "usage: walletrelease previous-commit|check-new|latest-commit|publish|check-published|maven [flags]")
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
@@ -80,7 +84,9 @@ func main() {
 	version := fs.String("version", "", "the release's version: 1.2.3, no v")
 	ref := fs.String("ref", "", "publish: the package repository commit to tag")
 	notes := fs.String("notes", "", "publish: the release notes (Markdown file)")
-	assets := fs.String("assets", "", "publish, check-published: the directory of release files")
+	assets := fs.String("assets", "", "publish, check-published, maven: the directory of release files")
+	mavenGroup := fs.String("maven-group", "dev.idfoundry", "maven: the package's group ID")
+	mavenArtifact := fs.String("maven-artifact", "oid4vcwallet", "maven: the package's artifact ID")
 	_ = fs.Parse(os.Args[2:])
 
 	needVersion := cmd != "previous-commit"
@@ -107,6 +113,8 @@ func main() {
 		err = c.publish(*version, *ref, *notes, *assets)
 	case "check-published":
 		err = c.checkPublished(*version, *assets)
+	case "maven":
+		err = c.publishMaven(*version, *mavenGroup, *mavenArtifact, *assets)
 	default:
 		err = fmt.Errorf("unknown command %q", cmd)
 	}
@@ -351,7 +359,12 @@ func fileSHA256(path string) (string, error) {
 // publishedSHA256 is the SHA-256 of the registry's copy of a file, ""
 // when there's none.
 func (c config) publishedSHA256(version, name string) (string, error) {
-	u := c.fileURL(version, name)
+	return c.sha256At(c.fileURL(version, name))
+}
+
+// sha256At is the SHA-256 of what an anonymous GET of u returns, ""
+// when it finds nothing.
+func (c config) sha256At(u string) (string, error) {
 	status, body, err := c.do(http.MethodGet, u, nil, "", false)
 	if err != nil {
 		return "", err
@@ -438,12 +451,15 @@ func (c config) publish(version, ref, notesPath, dir string) error {
 }
 
 func (c config) upload(version, name, path string) error {
+	return c.put(c.fileURL(version, name), path)
+}
+
+func (c config) put(u, path string) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	u := c.fileURL(version, name)
 	status, body, err := c.do(http.MethodPut, u, f, "application/octet-stream", true)
 	if err != nil {
 		return err
@@ -474,6 +490,72 @@ func (c config) checkPublished(version, dir string) error {
 			return fmt.Errorf("published %s is %q, built %q", name, have, want)
 		}
 		fmt.Printf("%s: OK\n", name)
+	}
+	return nil
+}
+
+// mavenPath is a Maven package version's directory in a Maven
+// repository: dev/idfoundry/oid4vcwallet/1.2.3.
+func mavenPath(group, artifact, version string) string {
+	var parts []string
+	for _, p := range strings.Split(group, ".") {
+		parts = append(parts, url.PathEscape(p))
+	}
+	return strings.Join(append(parts, url.PathEscape(artifact), url.PathEscape(version)), "/")
+}
+
+// publishMaven uploads each file in the directory to the package
+// repository's Maven registry, as version of group:artifact (skipping
+// one already there with the same content, so a failed run can be
+// rerun; the registry refuses to replace a file), then downloads each,
+// as an app's build would, from the group's Maven endpoint, which apps
+// name as their repository, and compares it with the one built.
+func (c config) publishMaven(version, group, artifact, dir string) error {
+	names, err := releaseFiles(dir)
+	if err != nil {
+		return err
+	}
+	namespace, _, ok := strings.Cut(c.project, "/")
+	if !ok {
+		return fmt.Errorf("-project must be group/name, not %q", c.project)
+	}
+	path := mavenPath(group, artifact, version)
+	upload := c.projectURL("/packages/maven/" + path + "/")
+	download := c.apiBase + "/groups/" + url.PathEscape(namespace) + "/-/packages/maven/" + path + "/"
+	for _, name := range names {
+		want, err := fileSHA256(filepath.Join(dir, name))
+		if err != nil {
+			return err
+		}
+		have, err := c.sha256At(upload + url.PathEscape(name))
+		if err != nil {
+			return err
+		}
+		switch have {
+		case want:
+			fmt.Printf("%s is already in the Maven registry\n", name)
+		case "":
+			if err := c.put(upload+url.PathEscape(name), filepath.Join(dir, name)); err != nil {
+				return err
+			}
+			fmt.Printf("uploaded %s to the Maven registry\n", name)
+		default:
+			return fmt.Errorf("%s %s is already in the Maven registry with other content", version, name)
+		}
+	}
+	for _, name := range names {
+		want, err := fileSHA256(filepath.Join(dir, name))
+		if err != nil {
+			return err
+		}
+		have, err := c.sha256At(download + url.PathEscape(name))
+		if err != nil {
+			return err
+		}
+		if have != want {
+			return fmt.Errorf("the Maven registry's %s is %q, built %q", name, have, want)
+		}
+		fmt.Printf("%s in the Maven registry: OK\n", name)
 	}
 	return nil
 }

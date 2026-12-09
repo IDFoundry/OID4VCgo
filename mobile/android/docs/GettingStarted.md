@@ -10,9 +10,34 @@ stores for the first two; the Wallet Provider is your backend.
 
 ## Add the library
 
-Download `oid4vcwallet-<version>.aar` from a
-[release](https://gitlab.com/idfoundry/oid4vcgo-wallet-kotlin/-/releases)
-into your app module's `libs/`, with its Sigstore bundle,
+Add the Maven registry of
+[oid4vcgo-wallet-kotlin](https://gitlab.com/idfoundry/oid4vcgo-wallet-kotlin),
+for `dev.idfoundry` only, and the library; its POM brings the libraries
+it uses.
+
+```
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven("https://gitlab.com/api/v4/groups/idfoundry/-/packages/maven") {
+            content { includeGroup("dev.idfoundry") }
+        }
+    }
+}
+
+// app/build.gradle.kts
+dependencies {
+    implementation("dev.idfoundry:oid4vcwallet:<version>")
+}
+```
+
+The registry's AAR is the
+[release](https://gitlab.com/idfoundry/oid4vcgo-wallet-kotlin/-/releases)'s.
+To check it, or to use the file instead, download
+`oid4vcwallet-<version>.aar` from the release into your app module's
+`libs/`, with its Sigstore bundle,
 `oid4vcwallet-<version>.aar.sigstore.json`. Check the release’s
 `SHA256SUMS`. Set `VERSION` to the downloaded release and verify its
 signature: OID4VCgo's release pipeline on `main` signed it.
@@ -24,7 +49,8 @@ cosign verify-blob --bundle "oid4vcwallet-$VERSION.aar.sigstore.json" \
   "oid4vcwallet-$VERSION.aar"
 ```
 
-Add the AAR with the libraries and versions listed in the release README.
+To use the file, add it with the libraries and versions listed in the
+release README.
 
 ```
 dependencies {
@@ -41,8 +67,8 @@ dependencies {
 }
 ```
 
-The AAR goes in an app module, and holds the Go library for every
-Android ABI: arm64-v8a, armeabi-v7a, x86_64 and x86 (the emulator), each
+A downloaded AAR goes in an app module. The library holds the Go library
+for every Android ABI: arm64-v8a, armeabi-v7a, x86_64 and x86 (the emulator), each
 linked for 16 KB memory pages. It needs Android 8.0 (API 26); holder keys that
 ask for the holder's fingerprint or screen lock each time need Android
 11 (API 30).

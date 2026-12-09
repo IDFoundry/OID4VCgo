@@ -83,7 +83,8 @@ end
 # The GitLab releases: the build job has no token or shared cache, the
 # publish job is the protected environment's and depends on the build
 # (the Kotlin one on the release commit's Android checks too), and each
-# consumer check pins the signer the publish job verifies.
+# consumer check pins the signer the publish job verifies. The Kotlin
+# Maven package is the signed files'.
 gitlab = YAML.safe_load_file(".gitlab-ci.yml", aliases: true, permitted_classes: [], permitted_symbols: [])
 {
   "swift" => {token: "WALLET_SWIFT_TOKEN", needs: [], signed: "Swift framework",
@@ -111,6 +112,14 @@ gitlab = YAML.safe_load_file(".gitlab-ci.yml", aliases: true, permitted_classes:
   release = script.index("walletrelease publish")
   validate(sign && check && release && sign < check && check < release, ".gitlab-ci.yml",
            "verify the #{want[:signed]}'s signature before publication")
+  if platform == "kotlin"
+    # The Maven package carries the signed files, so it's uploaded only
+    # after they're checked, and before the release.
+    maven = script.index("walletrelease maven")
+    same = script.index('cmp "$B/maven/$f" "$B/assets/$f"')
+    validate(maven && same && check < same && same < maven && maven < release, ".gitlab-ci.yml",
+             "compare the Maven package with the signed files before uploading it, and upload it before the release")
+  end
   want[:docs].each do |doc|
     commands = File.read(doc).gsub(/\\\s*\n\s*/, " ").scan(/cosign verify-blob [^\n`]+/)
     validate(!commands.empty?, doc, "missing consumer verification command")

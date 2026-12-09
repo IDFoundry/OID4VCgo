@@ -51,12 +51,14 @@ func TestCompareVersions(t *testing.T) {
 	}
 }
 
-// fakeGitLab serves the package repository's releases, tags and generic
-// packages.
+// fakeGitLab serves the package repository's releases, tags, generic
+// packages and Maven packages (uploaded to the project, read through its
+// group too).
 type fakeGitLab struct {
 	mu       sync.Mutex
 	releases []map[string]any
 	files    map[string][]byte
+	maven    map[string][]byte
 }
 
 func (f *fakeGitLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -69,6 +71,21 @@ func (f *fakeGitLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case strings.HasPrefix(p, "/api/projects/g%2Fp/packages/maven/"):
+		name := strings.TrimPrefix(p, "/api/projects/g%2Fp/packages/maven/")
+		if r.Method == http.MethodPut {
+			if _, ok := f.maven[name]; ok {
+				http.Error(w, "duplicate", http.StatusBadRequest)
+				return
+			}
+			b, _ := io.ReadAll(r.Body)
+			f.maven[name] = b
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		f.serveMaven(w, r, name)
+	case strings.HasPrefix(p, "/api/groups/g/-/packages/maven/") && !write:
+		f.serveMaven(w, r, strings.TrimPrefix(p, "/api/groups/g/-/packages/maven/"))
 	case strings.HasPrefix(p, "/api/projects/g%2Fp/packages/generic/Pkg/"):
 		name := strings.TrimPrefix(p, "/api/projects/g%2Fp/packages/generic/Pkg/")
 		if r.Method == http.MethodPut {
@@ -106,6 +123,15 @@ func (f *fakeGitLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, "unexpected "+r.Method+" "+p, http.StatusTeapot)
 	}
+}
+
+func (f *fakeGitLab) serveMaven(w http.ResponseWriter, r *http.Request, name string) {
+	b, ok := f.maven[name]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	_, _ = w.Write(b)
 }
 
 func testConfig(t *testing.T, f *fakeGitLab) config {
@@ -193,5 +219,49 @@ func TestReleaseFlow(t *testing.T) {
 	}
 	if err := c.checkPublished("1.0.0", dir); err == nil {
 		t.Fatal("checkPublished accepted a different file")
+	}
+}
+
+func TestMavenFlow(t *testing.T) {
+	f := &fakeGitLab{maven: map[string][]byte{}}
+	c := testConfig(t, f)
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"oid4vcwallet-1.0.0.aar":         "aar",
+		"oid4vcwallet-1.0.0-sources.jar": "sources",
+		"oid4vcwallet-1.0.0.pom":         "pom",
+		"oid4vcwallet-1.0.0.module":      "module",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	unauth := c
+	unauth.token = ""
+	if err := unauth.publishMaven("1.0.0", "dev.idfoundry", "oid4vcwallet", dir); err == nil {
+		t.Fatal("published to the Maven registry without a token")
+	}
+	// A rerun after a file was uploaded skips it.
+	if err := c.put(c.projectURL("/packages/maven/dev/idfoundry/oid4vcwallet/1.0.0/oid4vcwallet-1.0.0.pom"),
+		filepath.Join(dir, "oid4vcwallet-1.0.0.pom")); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.publishMaven("1.0.0", "dev.idfoundry", "oid4vcwallet", dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(f.maven["dev/idfoundry/oid4vcwallet/1.0.0/oid4vcwallet-1.0.0.aar"]); got != "aar" {
+		t.Fatalf("the registry's AAR is %q", got)
+	}
+	if err := c.publishMaven("1.0.0", "dev.idfoundry", "oid4vcwallet", dir); err != nil {
+		t.Fatalf("rerun: %v", err)
+	}
+
+	// A file already published with other content is refused.
+	if err := os.WriteFile(filepath.Join(dir, "oid4vcwallet-1.0.0.aar"), []byte("other"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.publishMaven("1.0.0", "dev.idfoundry", "oid4vcwallet", dir); err == nil || !strings.Contains(err.Error(), "other content") {
+		t.Fatalf("publishMaven over other content: %v", err)
 	}
 }

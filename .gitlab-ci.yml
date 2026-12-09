@@ -866,8 +866,9 @@ wallet-swift-release-publish:
 # mobile-android-api26's checks on the release commit, on the Mac.
 # wallet-kotlin-release-build, on a fresh hosted Linux runner with fresh
 # caches and no token, runs mobile/android/package-kotlin-release.sh:
-# it builds the release AAR and the library's AAR and sources jar, an
-# app on the AAR as the README says, and lays out the repository
+# it builds the release AAR and the library's AAR and sources jar, and
+# its Maven package, an app on the AAR file and one on the Maven
+# package, as the README says, and lays out the repository
 # (against an anonymous clone of it). It builds the Dokka API
 # reference, and writes the notes, what's new since the previous
 # release (mobile/release-notes.sh), whose notes name the commit it was
@@ -881,9 +882,11 @@ wallet-swift-release-publish:
 # the staged files against the build, signs the AAR and the sources jar
 # with Sigstore (keyless, this pipeline's GitLab identity) and verifies
 # the signatures, commits the repository's files to its main, uploads
-# both files, their SHA256SUMS and their Sigstore bundles to its generic
-# package registry, creates the release, tagged with the version and
-# linking them, and checks what anyone downloads is what was built.
+# the Maven package (the same AAR and sources jar, with the POM and
+# module metadata) to its Maven registry, uploads both files, their
+# SHA256SUMS and their Sigstore bundles to its generic package
+# registry, creates the release, tagged with the version and linking
+# them, and checks what anyone downloads is what was built.
 # Last, it publishes the API reference to the repository's pages
 # branch, under the version and latest/, keeping earlier versions; that
 # branch's pipeline deploys it to GitLab Pages.
@@ -986,7 +989,8 @@ wallet-kotlin-release-build:
         # starts empty.
         git clone -q --branch main "https://gitlab.com/$WALLET_PROJECT.git" wallet-kotlin 2>/dev/null \
           || { rm -rf wallet-kotlin; git init -q -b main wallet-kotlin; }
-        OID4VC_WALLET_HOST=gitlab mobile/android/package-kotlin-release.sh "$V" wallet-kotlin "$RUNNER_TEMP/assets" | tee "$RUNNER_TEMP/summary.txt"
+        OID4VC_WALLET_HOST=gitlab MAVEN_DIR="$RUNNER_TEMP/wallet-release/maven" \
+          mobile/android/package-kotlin-release.sh "$V" wallet-kotlin "$RUNNER_TEMP/assets" | tee "$RUNNER_TEMP/summary.txt"
         (cd "$RUNNER_TEMP/assets" && sha256sum "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar" | tee SHA256SUMS)
         # What's new since the previous release, before anything is
         # published, so a failure here publishes nothing.
@@ -1089,6 +1093,8 @@ wallet-kotlin-release-publish:
           fi
           ./cosign verify-blob --bundle "$B/assets/$f.sigstore.json" \
             --certificate-identity "$SIGNER_IDENTITY" --certificate-oidc-issuer https://gitlab.com "$B/assets/$f"
+          # The Maven package carries the same, signed file.
+          cmp "$B/maven/$f" "$B/assets/$f"
         done
 
         if [ "$DRY" = 1 ]; then
@@ -1103,10 +1109,15 @@ wallet-kotlin-release-publish:
           fi
         else
           [ "$committed" = 0 ] || git -C wallet-kotlin "${auth[@]}" push -q origin HEAD:main
+          # Before the release, so a failure here leaves the version
+          # unreleased, for a rerun.
+          go run ./.gitlab/scripts/walletrelease maven -project "$WALLET_PROJECT" -version "$V" -assets "$B/maven"
           {
             echo "Built from [idfoundry/oid4vcgo@${SOURCE_SHA:0:7}](https://gitlab.com/idfoundry/oid4vcgo/-/commit/$SOURCE_SHA)."
             echo
             tail -1 "$B/summary.txt"
+            echo
+            echo "Also in the Maven registry: \`dev.idfoundry:oid4vcwallet:$V\`, the same files (the README says how to add it)."
             echo
             echo "Check a download with \`sha256sum -c SHA256SUMS\`, and its signature with its Sigstore bundle:"
             echo "\`cosign verify-blob oid4vcwallet-$V.aar --bundle oid4vcwallet-$V.aar.sigstore.json --certificate-identity $SIGNER_IDENTITY --certificate-oidc-issuer https://gitlab.com\`."
