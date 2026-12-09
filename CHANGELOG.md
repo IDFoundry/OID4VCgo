@@ -33,6 +33,8 @@
 * validate SD-JWT signer keys and mdoc identifier list URLs ([209e69c](https://gitlab.com/idfoundry/oid4vcgo/-/commit/209e69c0f87eb8879f7d52b5b4ef1b1dabbd0185))
 * enforce signing certificate validity for metadata and status lists ([1c010eb](https://gitlab.com/idfoundry/oid4vcgo/-/commit/1c010ebe7b0b96f35e9b1702fab09398cac7272e))
 * **walletprovider:** bound attestation and status-list lifetimes to the signing chain ([beb6ff6](https://gitlab.com/idfoundry/oid4vcgo/-/commit/beb6ff6f54c6a90fa162b7150d43e5c6d76fd9fb))
+* **release:** calculate component versions from unreleased commits ([04e5a61](https://gitlab.com/idfoundry/oid4vcgo/-/commit/04e5a61e1c91b1ebb764f0239c574841cda0628c))
+* **issuer:** keep signed metadata available during bounded signer outages ([0397a03](https://gitlab.com/idfoundry/oid4vcgo/-/commit/0397a03be6c7cf4c7625c02685d814f26487e417))
 
 ## [0.99.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.98.0...v0.99.0) (2026-12-06)
 
