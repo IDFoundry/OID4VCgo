@@ -1082,7 +1082,8 @@ class HttpWalletProviderTest {
     // The HTTP transport, against a socket server answering one request
     // per connection with [answer], recording what it was sent. From byte
     // [trickleFrom] of the answer on, it sends one byte at a time, each
-    // within a 500 ms read timeout of the last, until the client leaves.
+    // well within a 500 ms read timeout of the last (a loaded machine
+    // still keeps each gap under it), until the client leaves.
     private class SocketServer(
         val socket: ServerSocket = ServerSocket(0, 8, InetAddress.getLoopbackAddress()),
         private val trickleFrom: Int = Int.MAX_VALUE,
@@ -1110,7 +1111,7 @@ class HttpWalletProviderTest {
             out.write(bytes, 0, minOf(trickleFrom, bytes.size))
             out.flush()
             for (i in trickleFrom until bytes.size) {
-                Thread.sleep(400)
+                Thread.sleep(200)
                 if (socket.isClosed || runCatching { out.write(bytes[i].toInt()); out.flush() }.isFailure) return
             }
         }

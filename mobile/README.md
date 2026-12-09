@@ -318,8 +318,8 @@ In GitLab, `mobile-release` is a protected environment that only the
 maintainer deploys to, with their approval, and `WALLET_SWIFT_TOKEN` is
 a hidden, protected variable scoped to it. The package repository's
 `main` and `pages` branches, and its tags, take pushes from that
-token's bot user alone. The GitLab release checks `mobile-ios` only:
-the Android emulator jobs still run on GitHub.
+token's bot user alone. The GitLab release runs `mobile-ios`'s checks
+on the release commit itself.
 
 On GitHub, the Kotlin library's workflow (and the Swift package's
 before) releases from `main`. Before packaging a binary, it requires
