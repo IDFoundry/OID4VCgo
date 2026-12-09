@@ -3,12 +3,14 @@ package identifierlist
 import (
 	"context"
 	"crypto"
+	"crypto/sha256"
 	"crypto/x509"
 	"errors"
 	"fmt"
 	"net/http"
 	"time"
 
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/listhttp"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
@@ -60,8 +62,8 @@ type Publisher struct {
 	// CacheFor is how long ServeHTTP serves a token before signing a
 	// new one. Zero means TTL when TTL is set, and 30 seconds
 	// otherwise; negative means sign a new token for every request. It
-	// is capped at half of Lifetime, so a served token is valid for at
-	// least half its lifetime.
+	// is capped at half of Lifetime so a refresh normally starts while
+	// at least half the lifetime remains.
 	CacheFor time.Duration
 
 	// Typ is the tokens' COSE typ header, as IssueOptions.Typ.
@@ -72,11 +74,20 @@ type Publisher struct {
 	// largest a Checker reads by default.
 	MaxTokenBytes int
 
+	// MaxStale permits serving a signed list while a single refresh runs
+	// or fails, for this long after its effective CacheFor. The deadline
+	// counts from signing, including on other replicas. Token and signing
+	// certificate expiry, Invalidate and a known newer list version end
+	// reuse sooner. Zero preserves waiting for refresh and falling back on
+	// error until expiry. A negative CacheFor disables reuse.
+	MaxStale time.Duration
+
 	// OnError, if set, is called with the request and the error when
 	// ServeHTTP can't sign a token: when it answers 500, and when it
 	// answers with the cached token instead, still within its exp,
 	// because signing a new one failed. The response doesn't carry the
-	// error.
+	// error. A background failure is reported with a detached copy of the
+	// request that used the cached token.
 	OnError func(r *http.Request, err error)
 
 	// Tokens, if set, shares the tokens between the replicas serving
@@ -89,7 +100,8 @@ type Publisher struct {
 	// keep the replicas' clocks synchronised); while another
 	// replica holds the lease to sign it, CacheFor and 35 seconds. As there, a
 	// stored token is served only by a replica with the same leaf
-	// certificate in Chain.
+	// certificate in Chain. With MaxStale enabled, replicas also match the
+	// intermediates and apply their configured grace period to a leased token.
 	Tokens statuslist.TokenStore
 
 	// TokensCheck is how often a replica asks Tokens for a newer token.
@@ -140,6 +152,8 @@ func (p *Publisher) validate() (cose.Alg, error) {
 	switch {
 	case p.URI == "" || p.Signer == nil || len(p.Chain) == 0 || p.Identifiers == nil:
 		return 0, errors.New("identifierlist: Publisher.URI, Signer, Chain and Identifiers are required")
+	case p.MaxStale < 0:
+		return 0, errors.New("identifierlist: Publisher.MaxStale must be nonnegative")
 	case p.Lifetime > 0 && p.Lifetime < time.Second:
 		return 0, fmt.Errorf("identifierlist: Publisher.Lifetime is %s, under the one second a token's exp can express", p.Lifetime)
 	case p.TTL > 0 && p.TTL < time.Second:
@@ -162,20 +176,41 @@ func (p *Publisher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	refresh := listhttp.RequestRefresh(r, p.cacheWindow(), p.MaxStale, p.OnError)
 	var served listhttp.Served
 	var signErr error
-	if p.Tokens != nil {
-		check := p.TokensCheck
-		if check <= 0 {
-			check = statuslist.DefaultTokensCheck
+	bounded := p.MaxStale > 0 && refresh.Fresh > 0
+	var validity certchain.ValidityPeriod
+	if bounded && len(p.Chain) > 0 {
+		validity = certchain.SigningValidity(p.Chain[0], p.Chain[1:])
+	}
+	if bounded {
+		signErr = validity.Check(p.now())
+	}
+	if signErr == nil {
+		if p.Tokens != nil {
+			check := p.TokensCheck
+			if check <= 0 {
+				check = statuslist.DefaultTokensCheck
+			}
+			served, signErr = p.cached.GetShared(r.Context(), listhttp.Shared{
+				Store:  listhttp.StoreOf[statuslist.Form](p.Tokens, p.URI, statuslist.FormCWT),
+				Holder: p.holder.Name(), Refresh: refresh, Check: check,
+				Signer: p.signer(),
+			}, p.now, p.sign)
+		} else {
+			served, signErr = p.cached.Get(r.Context(), refresh, p.now, p.sign)
 		}
-		served, signErr = p.cached.GetShared(r.Context(), listhttp.Shared{
-			Store:  listhttp.StoreOf[statuslist.Form](p.Tokens, p.URI, statuslist.FormCWT),
-			Holder: p.holder.Name(), Fresh: p.cacheWindow(), Check: check,
-			Signer: p.signer(),
-		}, p.now, p.sign)
-	} else {
-		served, signErr = p.cached.Get(r.Context(), p.cacheWindow(), p.now, p.sign)
+	}
+	if bounded && served.Token != nil {
+		served.Now = p.now()
+		if err := validity.Check(served.Now); err != nil {
+			served, signErr = listhttp.Served{}, err
+		} else if !served.ValidAt(served.Now) {
+			served, signErr = listhttp.Served{}, errors.New("identifierlist: token expired before serving")
+		} else {
+			served.LimitCache(validity.NotAfter())
+		}
 	}
 	if signErr != nil && p.OnError != nil {
 		p.OnError(r, signErr)
@@ -196,10 +231,19 @@ func (p *Publisher) Invalidate() {
 }
 
 // signer names this Publisher's signer to Tokens: its leaf
-// certificate's SHA-256.
+// certificate's SHA-256, or its full chain for bounded reuse.
 func (p *Publisher) signer() []byte {
-	if len(p.Chain) == 0 {
+	if len(p.Chain) == 0 || p.Chain[0] == nil {
 		return nil
+	}
+	if p.MaxStale > 0 && p.cacheWindow() > 0 {
+		// A different intermediate can expire earlier even with the same leaf.
+		h := sha256.New()
+		_, _ = h.Write([]byte("bounded-identifier-list\x00"))
+		for _, cert := range p.Chain {
+			_, _ = h.Write(cert.Raw)
+		}
+		return h.Sum(nil)
 	}
 	return listhttp.SignerOf(p.Chain[0].Raw)
 }

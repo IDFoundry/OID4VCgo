@@ -114,9 +114,8 @@ type Shared struct {
 	// Holder names this replica to Store's lease.
 	Holder string
 
-	// Fresh is how long a token is served before one is signed anew,
-	// by whichever replica takes the lease.
-	Fresh time.Duration
+	// Refresh controls how long replicas serve a signed token.
+	Refresh Refresh
 
 	// Check is how often this replica asks Store whether there's a
 	// newer token: at most Fresh.
@@ -130,10 +129,10 @@ type Shared struct {
 // GetShared is Get, for a list served by several replicas that share
 // one token at a time through sh.Store. At most every sh.Check, it
 // reads the Store: a token signed from the list's current version, in
-// the last sh.Fresh, is served as it is; otherwise this replica takes
+// the last sh.Refresh.Fresh, is served as it is; otherwise this replica takes
 // the Store's lease, signs one and stores it for the others. While
 // another replica holds the lease, the stored token is served for as
-// long as waitable allows — within sh.Fresh of its signing when the
+// long as waitable allows — within sh.Refresh.Fresh of its signing when the
 // list has changed since, otherwise one lease longer — and signed here
 // once that's passed, when there's none, or when another signer signed
 // it (sh.Signer): a lease's holder that can't sign doesn't keep the
@@ -141,20 +140,23 @@ type Shared struct {
 // rolled out, each sign their own and the Store keeps the newer, so
 // the token changes hands about once per sh.Check until they agree.
 // A call after Invalidate
-// signs here, whatever the Store holds. With sh.Fresh not positive,
+// signs here, whatever the Store holds. With sh.Refresh.Fresh not positive,
 // it's Get with a token per call.
 func (c *Cache) GetShared(ctx context.Context, sh Shared, clock func() time.Time, sign SignFunc) (Served, error) {
-	if sh.Fresh <= 0 {
-		return c.Get(ctx, 0, clock, sign)
+	if sh.Refresh.Fresh <= 0 {
+		return c.Get(ctx, sh.Refresh, clock, sign)
 	}
-	return c.get(ctx, min(sh.Check, sh.Fresh), clock, func(ctx context.Context, now time.Time, prev *Token, generation uint64) (*Token, error) {
-		return c.produceShared(ctx, sh, now.Truncate(time.Millisecond), prev, sign, generation)
+	if sh.Check <= 0 && sh.Refresh.MaxStale > 0 {
+		sh.Check = sh.Refresh.Fresh
+	}
+	return c.get(ctx, sh.Refresh, min(sh.Check, sh.Refresh.Fresh), clock, func(ctx context.Context, now time.Time, prev *Token, generation uint64, b *build) (*Token, error) {
+		return c.produceShared(ctx, sh, now.Truncate(time.Millisecond), prev, sign, generation, b)
 	})
 }
 
 // produceShared checks the store and signs locally when required. The store
 // keeps times to the millisecond. Invalidate forces a local signature.
-func (c *Cache) produceShared(ctx context.Context, sh Shared, now time.Time, prev *Token, sign SignFunc, generation uint64) (*Token, error) {
+func (c *Cache) produceShared(ctx context.Context, sh Shared, now time.Time, prev *Token, sign SignFunc, generation uint64, b *build) (*Token, error) {
 	c.mu.Lock()
 	forced := generation > c.signedGeneration
 	c.mu.Unlock()
@@ -163,16 +165,48 @@ func (c *Cache) produceShared(ctx context.Context, sh Shared, now time.Time, pre
 		return nil, fmt.Errorf("listhttp: reading the stored token: %w", err)
 	}
 	mine := head.Stored && bytes.Equal(head.Token.Signer, sh.Signer)
-	if !forced && mine && current(head, now, sh.Fresh) {
+	bounded := sh.Refresh.MaxStale > 0
+	if bounded {
+		c.mu.Lock()
+		current := c.generation == generation && c.observeVersion(head.Version)
+		c.mu.Unlock()
+		if !current {
+			return nil, errors.New("listhttp: list version changed during refresh")
+		}
+	}
+	if !forced && mine && current(head, now, sh.Refresh.Fresh) {
 		return stored(ctx, sh.Store, head, now, prev, sh.Signer)
+	}
+	var candidate *Token
+	if bounded && !forced && mine && head.Token.Version >= head.Version && sh.Refresh.withinGrace(head.Token.SignedAt, head.Token.Exp, now) {
+		candidate, err = stored(ctx, sh.Store, head, now, prev, sh.Signer)
+		if err != nil {
+			return nil, err
+		}
+		c.mu.Lock()
+		current := c.generation == generation && candidate.version >= head.Version && c.observeVersion(candidate.version)
+		c.mu.Unlock()
+		if current && sh.Refresh.allows(candidate, now) {
+			b.store, b.checkedAt, b.check = sh.Store, now, min(sh.Refresh.Fresh, sh.Check)
+			b.offer(candidate)
+		} else {
+			candidate = nil
+		}
 	}
 	claimed, err := sh.Store.Claim(ctx, sh.Holder, now, now.Add(SignTimeout+LeaseSlack))
 	if err != nil {
 		return nil, fmt.Errorf("listhttp: taking the lease on signing the token: %w", err)
 	}
-	if !claimed && !forced && mine && waitable(head, now, sh.Fresh) {
-		// Another replica is signing: its token comes in a later check.
-		return stored(ctx, sh.Store, head, now, prev, sh.Signer)
+	if !claimed {
+		if bounded {
+			if candidate == nil {
+				return nil, errors.New("listhttp: another replica is refreshing the list")
+			}
+			return candidate, nil
+		}
+		if !forced && mine && waitable(head, now, sh.Refresh.Fresh) {
+			return stored(ctx, sh.Store, head, now, prev, sh.Signer)
+		}
 	}
 	// The version read before the statuses are: a status set after it
 	// bumps the version again, and the token is signed anew.

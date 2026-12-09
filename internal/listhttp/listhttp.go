@@ -42,8 +42,9 @@ type Token struct {
 type Served struct {
 	*Token
 	Now time.Time
-	// CacheUntil optionally limits HTTP caching to the signer's validity.
-	CacheUntil time.Time
+	// CacheUntil optionally limits HTTP caching by signer validity or freshness.
+	CacheUntil   time.Time
+	boundedUntil time.Time
 }
 
 // Cache holds the token a Publisher serves. Its zero value is empty;
@@ -55,6 +56,9 @@ type Cache struct {
 	building         *build
 	generation       uint64 // advances on Invalidate
 	signedGeneration uint64 // latest generation signed by GetShared
+	knownVersion     int64  // highest shared list version observed with bounded reuse
+	failedAt         time.Time
+	lastErr          error
 }
 
 // build is a signature under way: done is closed once token or err is
@@ -63,75 +67,134 @@ type build struct {
 	done  chan struct{}
 	token *Token
 	err   error
+
+	// ready closes only when a previously signed token can be served
+	// during this refresh. For a shared list the store is checked first.
+	ready     chan struct{}
+	candidate *Token
+	report    func(error) // protected by the cache lock
+
+	// A shared candidate must continue to track list changes while signing.
+	store     Store
+	checkedAt time.Time
+	check     time.Duration
 }
 
-// Get returns the cached token, signing a new one once it's older than
-// window, and for every call when window isn't positive. Concurrent
-// calls with a positive window share one signature, bounded by SignTimeout.
-// Each caller can stop waiting for it by canceling ctx. When signing fails
-// and the cached token is still valid, Get returns that token with the error.
-func (c *Cache) Get(ctx context.Context, window time.Duration, clock func() time.Time, sign SignFunc) (Served, error) {
-	return c.get(ctx, window, clock, func(ctx context.Context, now time.Time, _ *Token, _ uint64) (*Token, error) {
+func (b *build) offer(t *Token) {
+	b.candidate = t
+	close(b.ready)
+}
+
+// Get serves a local list according to refresh. Concurrent requests can
+// cancel their own wait while one signature continues.
+func (c *Cache) Get(ctx context.Context, refresh Refresh, clock func() time.Time, sign SignFunc) (Served, error) {
+	return c.get(ctx, refresh, refresh.Fresh, clock, func(ctx context.Context, now time.Time, prev *Token, _ uint64, b *build) (*Token, error) {
+		if refresh.allows(prev, now) {
+			b.offer(prev)
+		}
 		return signToken(ctx, now, sign)
 	})
 }
 
-// produceFunc makes the next token for the generation that requested it.
-// A token returned with an error is served, and the error reported.
-type produceFunc func(ctx context.Context, now time.Time, prev *Token, generation uint64) (*Token, error)
+type produceFunc func(ctx context.Context, now time.Time, prev *Token, generation uint64, b *build) (*Token, error)
 
-// get is Get, with produce making each new token, at most once every
-// window.
-func (c *Cache) get(ctx context.Context, window time.Duration, clock func() time.Time, produce produceFunc) (Served, error) {
-	if err := ctx.Err(); window > 0 && err != nil {
+func (c *Cache) get(ctx context.Context, refresh Refresh, check time.Duration, clock func() time.Time, produce produceFunc) (Served, error) {
+	if refresh.MaxStale < 0 {
+		return Served{}, errors.New("listhttp: MaxStale must be nonnegative")
+	}
+	if err := ctx.Err(); check > 0 && err != nil {
 		return Served{}, err
 	}
 	c.mu.Lock()
 	generation := c.generation
-	if window <= 0 {
-		// Nothing shared: a token per call.
+	if check <= 0 {
 		c.mu.Unlock()
 		signCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), SignTimeout)
 		defer cancel()
 		now := clock()
-		token, err := produce(signCtx, now, nil, generation)
+		token, err := produce(signCtx, now, nil, generation, nil)
 		return Served{Token: token, Now: now}, err
 	}
 	now := clock()
-	if t := c.token; t != nil && now.Before(t.Exp) && now.Sub(c.checkedAt) < window && !now.Before(c.checkedAt) {
+	if c.fresh(refresh, now, check) {
+		served := refresh.served(c.token, now)
 		c.mu.Unlock()
-		return Served{Token: t, Now: now}, nil
+		return served, nil
+	}
+	if c.lastErr != nil && c.canServe(refresh, c.token, now) && !now.Before(c.failedAt) && now.Sub(c.failedAt) < min(check, 5*time.Second) {
+		served, err := refresh.served(c.token, now), c.lastErr
+		c.mu.Unlock()
+		return served, err
 	}
 	b := c.building
 	if b == nil {
 		b = &build{done: make(chan struct{})}
+		if refresh.MaxStale > 0 {
+			b.ready = make(chan struct{})
+		}
 		c.building = b
-		go c.run(context.WithoutCancel(ctx), b, now, c.token, generation, produce)
+		go c.run(context.WithoutCancel(ctx), b, now, c.token, generation, produce, clock)
 	}
 	c.mu.Unlock()
-	select {
-	case <-ctx.Done():
-		return Served{}, ctx.Err()
-	case <-b.done:
+	if refresh.MaxStale > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, SignTimeout)
+		defer cancel()
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	now = clock()
-	if b.token != nil {
-		if !now.Before(b.token.Exp) {
-			return Served{}, errors.New("listhttp: signed token expired before serving")
+	ready := b.ready
+	for {
+		select {
+		case <-ctx.Done():
+			return Served{}, ctx.Err()
+		case <-ready:
+			ready = nil
+			if served, err := c.offerDuringRefresh(ctx, b, refresh, clock); served.Token != nil || err != nil {
+				return served, err
+			}
+		case <-b.done:
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			return c.completed(b, refresh, generation, clock())
 		}
-		return Served{Token: b.token, Now: now}, b.err
 	}
-	if t := c.token; t != nil && !now.Before(c.checkedAt) && now.Before(t.Exp) {
-		return Served{Token: t, Now: now}, b.err
+}
+
+// All three checks run under the cache lock.
+func (c *Cache) fresh(p Refresh, now time.Time, check time.Duration) bool {
+	if !c.canServe(p, c.token, now) || now.Before(c.checkedAt) || now.Sub(c.checkedAt) >= check {
+		return false
+	}
+	// A replica reusing a token under another's lease checks again at the
+	// normal store interval. A newly signed token triggers work at Fresh.
+	due := c.token.SignedAt.Add(p.Fresh)
+	return p.MaxStale <= 0 || now.Before(due) || !c.checkedAt.Before(due) && c.lastErr == nil
+}
+
+func (c *Cache) canServe(p Refresh, t *Token, now time.Time) bool {
+	if t == nil || !now.Before(t.Exp) {
+		return false
+	}
+	return p.MaxStale <= 0 || t.version >= c.knownVersion && p.allows(t, now)
+}
+
+func (c *Cache) completed(b *build, p Refresh, generation uint64, now time.Time) (Served, error) {
+	if p.MaxStale > 0 && generation != c.generation {
+		return Served{}, errors.New("listhttp: list invalidated during refresh")
+	}
+	if b.token != nil {
+		if !c.canServe(p, b.token, now) {
+			return Served{}, errors.New("listhttp: signed token is no longer current")
+		}
+		return p.served(b.token, now), b.err
+	}
+	if !now.Before(c.checkedAt) && c.canServe(p, c.token, now) {
+		return p.served(c.token, now), b.err
 	}
 	return Served{}, b.err
 }
 
-// run makes b's token, caches it unless Invalidate dropped b, and
-// closes b.done, even if produce panics.
-func (c *Cache) run(ctx context.Context, b *build, now time.Time, prev *Token, generation uint64, produce produceFunc) {
+// run caches the result only for the generation that requested it.
+func (c *Cache) run(ctx context.Context, b *build, now time.Time, prev *Token, generation uint64, produce produceFunc, clock func() time.Time) {
 	signCtx, cancel := context.WithTimeout(ctx, SignTimeout)
 	defer cancel()
 	defer func() {
@@ -139,16 +202,29 @@ func (c *Cache) run(ctx context.Context, b *build, now time.Time, prev *Token, g
 			b.err = errors.New("listhttp: signing the token panicked")
 		}
 		c.mu.Lock()
-		defer c.mu.Unlock()
 		if c.building == b {
 			c.building = nil
-			if b.token != nil {
+			if b.token != nil && (b.ready == nil || c.observeVersion(b.token.version)) {
 				c.token, c.checkedAt = b.token, now
 			}
+			if b.ready != nil {
+				c.lastErr = b.err
+				if b.err != nil {
+					c.failedAt = clock()
+					if b.token == nil && b.candidate != nil && b.candidate.version >= c.knownVersion {
+						c.token, c.checkedAt = b.candidate, now
+					}
+				}
+			}
 		}
+		report := b.report
 		close(b.done)
+		c.mu.Unlock()
+		if report != nil && b.err != nil {
+			report(b.err)
+		}
 	}()
-	b.token, b.err = produce(signCtx, now, prev, generation)
+	b.token, b.err = produce(signCtx, now, prev, generation, b)
 }
 
 func signToken(ctx context.Context, now time.Time, sign SignFunc) (*Token, error) {
@@ -166,6 +242,7 @@ func (c *Cache) Invalidate() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.token, c.building = nil, nil
+	c.lastErr = nil
 	c.generation++
 }
 
@@ -200,6 +277,9 @@ func Write(w http.ResponseWriter, r *http.Request, served Served, contentType st
 			maxAge = min(maxAge, max(served.CacheUntil.Sub(served.Now), 0).Truncate(time.Second))
 		}
 		h.Set("Cache-Control", "public, max-age="+strconv.FormatInt(int64(maxAge/time.Second), 10))
+	}
+	if ttl <= 0 && !served.boundedUntil.IsZero() {
+		h.Set("Cache-Control", "no-cache")
 	}
 	if matches(r.Header.Values("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)

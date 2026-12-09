@@ -328,3 +328,31 @@ func TestPublisher_TokensFailingHolder(t *testing.T) {
 	}
 	t.Fatal("b served the token from before the revocation for 50 minutes")
 }
+
+func TestPublisherBoundedReuseAfterReplicaChangesList(t *testing.T) {
+	rs := newReplicas(t, 2)
+	var offline atomic.Bool
+	for _, p := range rs.pubs {
+		p.MaxStale = time.Minute
+	}
+	rs.pubs[1].Statuses = func(context.Context) ([]uint8, error) {
+		if offline.Load() {
+			return nil, errors.New("temporarily unavailable")
+		}
+		return []uint8{1, 1}, nil
+	}
+	first := rs.ok(0)
+	if rs.ok(1) != first {
+		t.Fatal("replicas did not adopt the same signature")
+	}
+	rs.store.Bump(sharedListURI)
+	rs.now = rs.now.Add(statuslist.DefaultTokensCheck)
+	offline.Store(true)
+	if w := rs.get(1); w.Code != http.StatusInternalServerError {
+		t.Fatalf("newer list without a signature: %d", w.Code)
+	}
+	offline.Store(false)
+	if rs.ok(1) == first {
+		t.Fatal("replica returned the previous list after recovery")
+	}
+}

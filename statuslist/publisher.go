@@ -39,7 +39,8 @@ import (
 // change reaches Relying Parties within CacheFor, unless the issuer
 // calls Invalidate when it makes one, plus however long they cache the
 // token themselves (TTL); while signing a new token fails, the form's
-// cached one is served until its exp, and OnError told. A response
+// cached one is served until its exp by default. MaxStale configures
+// bounded reuse during refresh or failure, and OnError reports errors. A response
 // carries a strong ETag, and a request whose If-None-Match names it is
 // answered 304 Not Modified. A Publisher must not be copied after
 // first use; use it by pointer.
@@ -103,15 +104,24 @@ type Publisher struct {
 	// CacheFor is how long ServeHTTP serves a token before signing a
 	// new one. Zero means TTL when TTL is set, and 30 seconds
 	// otherwise; negative means sign a new token for every request. It
-	// is capped at half of Lifetime, so a served token is always valid
-	// for at least half its lifetime.
+	// is capped at half of Lifetime so a refresh normally starts while
+	// at least half the lifetime remains.
 	CacheFor time.Duration
+
+	// MaxStale permits serving a signed list while a single refresh runs
+	// or fails, for this long after its effective CacheFor. The deadline
+	// counts from signing, including on other replicas. Token and signing
+	// certificate expiry, Invalidate and a known newer list version end
+	// reuse sooner. Zero preserves waiting for refresh and falling back on
+	// error until expiry. A negative CacheFor disables reuse.
+	MaxStale time.Duration
 
 	// OnError, if set, is called with the request and the error when
 	// ServeHTTP can't sign a token: when it answers 500, and when it
 	// answers with the form's cached token instead, still within its
 	// exp, because signing a new one failed. The response doesn't carry
-	// the error.
+	// the error. A background failure is reported with a detached copy of the
+	// request that used the cached token.
 	OnError func(r *http.Request, err error)
 
 	// Tokens, if set, shares the tokens between the replicas serving
@@ -130,7 +140,9 @@ type Publisher struct {
 	// with the same presented certificates in Chain and the same
 	// BoundExpiryToCertificate setting. A replica signs a new token
 	// after either changes. During a rollout the stored token can change
-	// hands about once per TokensCheck. Ignored when CacheFor is negative.
+	// hands about once per TokensCheck. MaxStale applies its own limit
+	// to leased tokens and requires the current list version. Ignored when
+	// CacheFor is negative.
 	Tokens TokenStore
 
 	// TokensCheck is how often a replica asks Tokens for a newer token:
@@ -176,24 +188,25 @@ func (p *Publisher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	sign := func(ctx context.Context, now time.Time) ([]byte, time.Time, error) {
 		return p.token(ctx, cwt, now)
 	}
+	refresh := listhttp.RequestRefresh(r, p.cacheWindow(), p.MaxStale, p.OnError)
 	var served listhttp.Served
 	validity := p.signingValidity()
 	err := validity.Check(p.now())
 	if err == nil {
 		if p.Tokens != nil {
-			served, err = p.cached[form].GetShared(r.Context(), p.shared(form), p.now, sign)
+			served, err = p.cached[form].GetShared(r.Context(), p.shared(form, refresh), p.now, sign)
 		} else {
-			served, err = p.cached[form].Get(r.Context(), p.cacheWindow(), p.now, sign)
+			served, err = p.cached[form].Get(r.Context(), refresh, p.now, sign)
 		}
 	}
 	if served.Token != nil {
 		served.Now = p.now()
 		if timeErr := validity.Check(served.Now); timeErr != nil {
 			served, err = listhttp.Served{}, timeErr
-		} else if !served.Now.Before(served.Exp) {
+		} else if !served.ValidAt(served.Now) {
 			served, err = listhttp.Served{}, errors.New("statuslist: token expired before serving")
 		} else {
-			served.CacheUntil = validity.NotAfter()
+			served.LimitCache(validity.NotAfter())
 		}
 	}
 	if err != nil && p.OnError != nil {
@@ -306,14 +319,14 @@ func (p *Publisher) Invalidate() {
 }
 
 // shared is how ServeHTTP shares form's tokens through Tokens.
-func (p *Publisher) shared(form Form) listhttp.Shared {
+func (p *Publisher) shared(form Form, refresh listhttp.Refresh) listhttp.Shared {
 	check := p.TokensCheck
 	if check <= 0 {
 		check = DefaultTokensCheck
 	}
 	return listhttp.Shared{
 		Store: listhttp.StoreOf[Form](p.Tokens, p.URI, form), Holder: p.holder.Name(),
-		Fresh: p.cacheWindow(), Check: check, Signer: p.cacheSigner(),
+		Refresh: refresh, Check: check, Signer: p.cacheSigner(),
 	}
 }
 
@@ -436,6 +449,8 @@ func (p *Publisher) token(ctx context.Context, cwt bool, now time.Time) ([]byte,
 // validate checks p's settings.
 func (p *Publisher) validate() error {
 	switch {
+	case p.MaxStale < 0:
+		return errors.New("statuslist: Publisher.MaxStale must be nonnegative")
 	case p.DefaultForm != FormJWT && p.DefaultForm != FormCWT:
 		return fmt.Errorf("statuslist: Publisher.DefaultForm is %v, not FormJWT or FormCWT", p.DefaultForm)
 	case p.Lifetime > 0 && p.Lifetime < time.Second:

@@ -41,7 +41,7 @@ func TestCache_SharesOneSignature(t *testing.T) {
 		results := make([]Served, len(ctxs))
 		errs := make([]error, len(ctxs))
 		get := func(i int) {
-			results[i], errs[i] = c.Get(ctxs[i], time.Minute, time.Now, sign)
+			results[i], errs[i] = c.Get(ctxs[i], Refresh{Fresh: time.Minute}, time.Now, sign)
 		}
 		go get(0)
 		synctest.Wait()
@@ -82,39 +82,39 @@ func TestCache_ServesStaleOnError(t *testing.T) {
 		}
 		return []byte(now.String()), now.Add(time.Hour), nil
 	}
-	first, err := c.Get(context.Background(), time.Minute, clock, sign)
+	first, err := c.Get(context.Background(), Refresh{Fresh: time.Minute}, clock, sign)
 	if err != nil {
 		t.Fatal(err)
 	}
 	dbDown := errors.New("db down")
 	failWith = dbDown
 	now = now.Add(30 * time.Minute)
-	if served, err := c.Get(context.Background(), time.Minute, clock, sign); !errors.Is(err, dbDown) || served.Token != first.Token {
+	if served, err := c.Get(context.Background(), Refresh{Fresh: time.Minute}, clock, sign); !errors.Is(err, dbDown) || served.Token != first.Token {
 		t.Errorf("unexpired: %v, %v; want the cached token and the error", served.Token, err)
 	}
 	now = now.Add(30 * time.Minute)
-	if served, err := c.Get(context.Background(), time.Minute, clock, sign); !errors.Is(err, dbDown) || served.Token != nil {
+	if served, err := c.Get(context.Background(), Refresh{Fresh: time.Minute}, clock, sign); !errors.Is(err, dbDown) || served.Token != nil {
 		t.Errorf("expired: %v, %v; want no token and the error", served.Token, err)
 	}
 
 	failWith = nil
 	now = now.Add(time.Minute)
-	if _, err := c.Get(context.Background(), time.Minute, clock, sign); err != nil {
+	if _, err := c.Get(context.Background(), Refresh{Fresh: time.Minute}, clock, sign); err != nil {
 		t.Fatal(err)
 	}
 	c.Invalidate()
 	failWith = dbDown
-	if served, err := c.Get(context.Background(), time.Minute, clock, sign); !errors.Is(err, dbDown) || served.Token != nil {
+	if served, err := c.Get(context.Background(), Refresh{Fresh: time.Minute}, clock, sign); !errors.Is(err, dbDown) || served.Token != nil {
 		t.Errorf("invalidated: %v, %v; want no token and the error", served.Token, err)
 	}
 
-	if served, err := c.Get(context.Background(), time.Minute, clock, func(context.Context, time.Time) ([]byte, time.Time, error) {
+	if served, err := c.Get(context.Background(), Refresh{Fresh: time.Minute}, clock, func(context.Context, time.Time) ([]byte, time.Time, error) {
 		panic("boom")
 	}); err == nil || served.Token != nil {
 		t.Fatalf("panicking signer: token %v, error %v", served.Token, err)
 	}
 	failWith = nil
-	if served, err := c.Get(context.Background(), time.Minute, clock, sign); err != nil || served.Token == nil {
+	if served, err := c.Get(context.Background(), Refresh{Fresh: time.Minute}, clock, sign); err != nil || served.Token == nil {
 		t.Errorf("after a panic: %v, %v; want a new token", served.Token, err)
 	}
 }
@@ -134,7 +134,7 @@ func TestCache_InvalidateDuringSigning(t *testing.T) {
 		return []byte("token"), now.Add(time.Hour), nil
 	}
 	for range 2 {
-		if _, err := c.Get(context.Background(), time.Minute, clock, sign); err != nil {
+		if _, err := c.Get(context.Background(), Refresh{Fresh: time.Minute}, clock, sign); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -150,17 +150,17 @@ func TestCache_ChecksExpiryWhenServing(t *testing.T) {
 	sign := func(_ context.Context, at time.Time) ([]byte, time.Time, error) {
 		return []byte("token"), at.Add(time.Minute), nil
 	}
-	first, err := c.Get(t.Context(), time.Hour, clock, sign)
+	first, err := c.Get(t.Context(), Refresh{Fresh: time.Hour}, clock, sign)
 	if err != nil {
 		t.Fatal(err)
 	}
 	now = first.Exp
-	second, err := c.Get(t.Context(), time.Hour, clock, sign)
+	second, err := c.Get(t.Context(), Refresh{Fresh: time.Hour}, clock, sign)
 	if err != nil || second.Token == nil || second.Token == first.Token {
 		t.Fatalf("at expiry within the cache window: token %p, error %v", second.Token, err)
 	}
 	c.Invalidate()
-	served, err := c.Get(t.Context(), time.Hour, clock, func(ctx context.Context, at time.Time) ([]byte, time.Time, error) {
+	served, err := c.Get(t.Context(), Refresh{Fresh: time.Hour}, clock, func(ctx context.Context, at time.Time) ([]byte, time.Time, error) {
 		now = at.Add(time.Minute)
 		return sign(ctx, at)
 	})
@@ -291,4 +291,29 @@ func TestCurrent(t *testing.T) {
 			t.Errorf("%s: current = %v, want %v", c.name, got, c.want)
 		}
 	}
+}
+
+func TestBoundedColdRequestTimesOutWhileSignatureContinues(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var c Cache
+		release := make(chan struct{})
+		finish := sync.OnceFunc(func() { close(release) })
+		defer finish()
+		sign := func(_ context.Context, now time.Time) ([]byte, time.Time, error) {
+			<-release
+			return []byte("token"), now.Add(time.Hour), nil
+		}
+		p := Refresh{Fresh: time.Minute, MaxStale: time.Second}
+		at := time.Now()
+		s, err := c.Get(t.Context(), p, time.Now, sign)
+		if s.Token != nil || !errors.Is(err, context.DeadlineExceeded) || time.Since(at) != SignTimeout {
+			t.Fatalf("cold request: %v, %v after %s", s.Token, err, time.Since(at))
+		}
+		finish()
+		synctest.Wait()
+		s, err = c.Get(t.Context(), p, time.Now, sign)
+		if err != nil || s.Token == nil || !s.SignedAt.Equal(at) {
+			t.Fatalf("completed shared signature: %v, %v", s.Token, err)
+		}
+	})
 }

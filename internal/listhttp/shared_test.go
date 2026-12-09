@@ -89,7 +89,7 @@ func newSharedFixture(t *testing.T) *sharedFixture {
 }
 
 func (f *sharedFixture) get(fresh time.Duration) (Served, error) {
-	sh := Shared{Store: f.store, Holder: "me", Fresh: fresh, Check: time.Second, Signer: f.signer}
+	sh := Shared{Store: f.store, Holder: "me", Refresh: Refresh{Fresh: fresh}, Check: time.Second, Signer: f.signer}
 	return f.cache.GetShared(context.Background(), sh, func() time.Time { return f.now }, func(_ context.Context, now time.Time) ([]byte, time.Time, error) {
 		if f.signErr != nil {
 			return nil, time.Time{}, f.signErr
@@ -188,7 +188,7 @@ func TestGetShared_InvalidationAfterCallerLeaves(t *testing.T) {
 		release := make(chan struct{})
 		finish := sync.OnceFunc(func() { close(release) })
 		defer finish()
-		sh := Shared{Store: f.store, Holder: "me", Fresh: time.Minute, Check: time.Second}
+		sh := Shared{Store: f.store, Holder: "me", Refresh: Refresh{Fresh: time.Minute}, Check: time.Second}
 		var firstErr error
 		go func() {
 			_, firstErr = f.cache.GetShared(ctx, sh, func() time.Time { return f.now }, func(context.Context, time.Time) ([]byte, time.Time, error) {
@@ -357,4 +357,94 @@ func TestGetShared_LeasedWaitIsBounded(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBoundedSharedRefreshTracksVersionsDuringSigning(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var c Cache
+		store := &fakeStore{version: 1}
+		start := time.Now()
+		store.token = &Stored{Bytes: []byte("first"), Version: 1, SignedAt: start, Exp: start.Add(time.Minute)}
+		sh := Shared{Store: store, Holder: "replica", Refresh: Refresh{Fresh: 10 * time.Second, MaxStale: 8 * time.Second}, Check: time.Second}
+		release := make(chan struct{})
+		finish := sync.OnceFunc(func() { close(release) })
+		defer finish()
+		sign := func(_ context.Context, at time.Time) ([]byte, time.Time, error) {
+			<-release
+			return []byte("refreshed"), at.Add(time.Minute), nil
+		}
+		get := func() (Served, error) { return c.GetShared(t.Context(), sh, time.Now, sign) }
+		time.Sleep(9 * time.Second)
+		if s, err := get(); err != nil || s.Token == nil || string(s.Bytes) != "first" {
+			t.Fatalf("adopt shared token: %v, %v", s.Token, err)
+		}
+		time.Sleep(time.Second)
+		if s, err := get(); err != nil || s.Token == nil || string(s.Bytes) != "first" || !s.CacheUntil.Equal(start.Add(18*time.Second)) {
+			t.Fatalf("during refresh: %v, %v", s, err)
+		}
+		time.Sleep(time.Second)
+		store.mu.Lock()
+		store.version++
+		store.mu.Unlock()
+		result := make(chan Served, 1)
+		go func() { s, _ := get(); result <- s }()
+		synctest.Wait()
+		select {
+		case s := <-result:
+			if s.Token != nil {
+				t.Fatalf("served version %d after observing the next version", s.version)
+			}
+		default:
+			finish()
+			if s := <-result; s.Token != nil {
+				t.Fatalf("completed an obsolete signature: version %d", s.version)
+			}
+		}
+		finish()
+		synctest.Wait()
+		if s, err := get(); err != nil || s.Token == nil || s.version != 2 {
+			t.Fatalf("new version: %v, %v", s.Token, err)
+		}
+	})
+}
+
+func TestBoundedSharedLeaseUsesSigningTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		store := &fakeStore{leased: true, token: &Stored{Bytes: []byte("shared"), SignedAt: start, Exp: start.Add(time.Hour)}}
+		sh := Shared{Store: store, Holder: "other", Refresh: Refresh{Fresh: 10 * time.Second, MaxStale: 3 * time.Second}, Check: time.Second}
+		sign := func(context.Context, time.Time) ([]byte, time.Time, error) {
+			return nil, time.Time{}, errors.New("unexpected local signature")
+		}
+		var c Cache
+		time.Sleep(12 * time.Second)
+		s, err := c.GetShared(t.Context(), sh, time.Now, sign)
+		if err != nil || s.Token == nil || !s.CacheUntil.Equal(start.Add(13*time.Second)) {
+			t.Fatalf("stored candidate: %v, %v", s, err)
+		}
+		time.Sleep(time.Second)
+		s, err = c.GetShared(t.Context(), sh, time.Now, sign)
+		if s.Token != nil || err == nil || err.Error() == "unexpected local signature" {
+			t.Fatalf("lease at grace deadline: %v, %v", s.Token, err)
+		}
+	})
+}
+
+func TestBoundedRefreshStopsAtSignedExpiry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var c Cache
+		p := Refresh{Fresh: time.Second, MaxStale: time.Minute}
+		validThrough := time.Now().Add(3 * time.Second)
+		s, err := c.Get(t.Context(), p, time.Now, func(context.Context, time.Time) ([]byte, time.Time, error) { return []byte("short"), validThrough, nil })
+		if err != nil || !s.CacheUntil.Equal(validThrough) {
+			t.Fatalf("signed expiry: %v, %v", s, err)
+		}
+		time.Sleep(3 * time.Second)
+		s, err = c.Get(t.Context(), p, time.Now, func(context.Context, time.Time) ([]byte, time.Time, error) {
+			return nil, time.Time{}, errors.New("unavailable")
+		})
+		if err == nil || s.Token != nil {
+			t.Fatalf("expired fallback: %v, %v", s.Token, err)
+		}
+	})
 }
