@@ -2,6 +2,7 @@
 
 ## [0.25.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.24.0...sqlstore/v0.25.0) (2026-12-09)
 
+Apply migration 0018 when upgrading PostgreSQL or SQLite. It creates the table that shares each sealing key's usage budget across instances.
 
 ### Features
 
