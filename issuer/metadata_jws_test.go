@@ -250,6 +250,7 @@ func TestNewMetadataHandler_RefusesMisconfiguredSigner(t *testing.T) {
 		"an unsupported alg":        {Signer: key, Alg: "HS256", Certificate: cert},
 		"no certificate":            {Signer: key, Alg: jose.ES256},
 		"Lifetime not over Refresh": {Signer: key, Alg: jose.ES256, Certificate: cert, Refresh: time.Hour, Lifetime: time.Hour},
+		"negative MaxStale":         {Signer: key, Alg: jose.ES256, Certificate: cert, MaxStale: -time.Second},
 	} {
 		if _, err := issuer.NewMetadataHandler(iss, s); err == nil {
 			t.Errorf("%s: accepted", name)

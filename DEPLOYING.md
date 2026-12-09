@@ -286,6 +286,14 @@ Use each detail's `Type` to select its profile before reading its fields.
   `credential_issuer` to equal `https://id.example/tenant/`, including
   the trailing slash. An identifier with no path uses the bare well-known
   route. [OpenID4VCI §12.2.2](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#section-12.2.2)
+  If the metadata signer uses a remote service, set its network timeout.
+  `issuer.MetadataSigner.MaxStale` allows an existing signature to cover
+  a short outage. Choose `Refresh` and `MaxStale` together so their sum
+  fits the metadata age your wallets accept. Expired JWTs and expired
+  signing chains always require renewal. Set `OnError` to report failed
+  refreshes even while the endpoint can still serve the cached signature.
+  The handler retries on demand after five seconds, or after `Refresh`
+  when that interval is shorter.
 - [ ] **Publish Authorization Server metadata.** Serve its `Metadata.WriteJSON`
   response at the RFC 8414 URL. Insert `/.well-known/oauth-authorization-server`
   between the host and the AS identifier's path after removing a trailing

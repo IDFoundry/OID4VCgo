@@ -119,6 +119,20 @@ type MetadataSigner struct {
 	// use it for a while. Zero means DefaultMetadataLifetime, or twice
 	// Refresh if that is longer.
 	Lifetime time.Duration
+
+	// MaxStale allows a previously signed copy to be served for this much
+	// longer than Refresh while a new signature is pending or has failed.
+	// Zero requires a fresh signature at Refresh. The upper age bound uses the
+	// JWT's whole-second iat. Its exp and the validity of every presented
+	// certificate always apply.
+	MaxStale time.Duration
+
+	// OnError receives each failed background refresh once, including when
+	// a cached copy can still be served. It receives a bodyless copy of the
+	// request that started the refresh, with its context values and without
+	// its cancellation. It runs on the refresh goroutine outside the cache
+	// lock and should return promptly. Constructor errors are returned directly.
+	OnError func(*http.Request, error)
 }
 
 // DefaultMetadataRefresh is MetadataSigner.Refresh's default.
@@ -179,17 +193,23 @@ func (iss *Issuer) MetadataHandler(signer *MetadataSigner) (MetadataEndpoint, er
 	if s.Refresh <= 0 {
 		s.Refresh = DefaultMetadataRefresh
 	}
-	switch {
-	case s.Lifetime == 0:
+	if s.Lifetime == 0 {
 		s.Lifetime = max(DefaultMetadataLifetime, 2*s.Refresh)
-	case s.Lifetime <= s.Refresh:
+	}
+	if s.Lifetime <= s.Refresh {
 		return nil, fmt.Errorf("issuer: metadata handler: Lifetime %s must be longer than Refresh %s, or Wallets are served expired metadata", s.Lifetime, s.Refresh)
+	}
+	if s.MaxStale < 0 {
+		return nil, fmt.Errorf("issuer: metadata handler: MaxStale must be nonnegative")
 	}
 	h.signer = &s
 	h.validity = certchain.SigningValidity(s.Certificate, s.Intermediates)
-	if _, err := h.signed(); err != nil {
+	h.signedAt = iss.deps.Clock.Now()
+	jws, err := h.sign(h.signedAt)
+	if err != nil {
 		return nil, fmt.Errorf("issuer: metadata handler: %w", err)
 	}
+	h.jws = jws
 	return h, nil
 }
 
@@ -198,9 +218,12 @@ type metadataHandler struct {
 	signer   *MetadataSigner
 	validity certchain.ValidityPeriod
 
-	mu       sync.Mutex
-	jws      string
-	signedAt time.Time
+	mu         sync.Mutex
+	jws        string
+	signedAt   time.Time
+	refreshing chan struct{}
+	lastErr    error
+	failedAt   time.Time
 }
 
 func (h *metadataHandler) CheckSigningCertificate(at time.Time) error {
@@ -208,29 +231,6 @@ func (h *metadataHandler) CheckSigningCertificate(at time.Time) error {
 		return nil // JSON-only metadata.
 	}
 	return prefixError("issuer: metadata signer: ", h.validity.Check(at))
-}
-
-// signed is the signed metadata, signed again once Refresh has passed.
-func (h *metadataHandler) signed() (string, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	now := h.iss.deps.Clock.Now()
-	if h.jws != "" && !now.Before(h.signedAt) && now.Sub(h.signedAt) < h.signer.Refresh {
-		if err := h.validity.Check(now); err != nil {
-			return "", err
-		}
-		return h.jws, nil
-	}
-	s := h.signer
-	jws, err := signMetadataJWSAt(now, s.Lifetime, h.iss.Metadata(), s.Signer, s.Alg, s.Certificate, s.Intermediates...)
-	if err != nil {
-		return "", err
-	}
-	if err := h.validity.Check(h.iss.deps.Clock.Now()); err != nil {
-		return "", err
-	}
-	h.jws, h.signedAt = jws, now
-	return jws, nil
 }
 
 func (h *metadataHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -241,7 +241,7 @@ func (h *metadataHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Vary", "Accept")
 	if h.signer != nil && prefersJWT(r.Header.Values("Accept")) {
-		signed, err := h.signed()
+		signed, err := h.signed(r)
 		if err != nil {
 			http.Error(w, "server_error", http.StatusInternalServerError)
 			return
