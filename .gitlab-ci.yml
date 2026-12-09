@@ -460,7 +460,9 @@ mobile-ios:
 # 5b48dd166df0f8c1fd468a2420f1b763df069a9c); sdkmanager installs the
 # rest. All of it, the AVDs and the Go and Gradle caches stay in the
 # build directory's .cache, kept between jobs, apart from the Mac's own
-# user's SDK and emulators.
+# user's SDK and emulators. Each emulator port is a resource group: two
+# jobs on one port would share an emulator, each installing over the
+# other's tests.
 .android-mac:
   tags: [idfoundry-macos]
   hooks:
@@ -544,6 +546,8 @@ mobile-android:
   rules: !reference [.mobile-rules, rules]
   extends: [.android-mac]
   timeout: 45m
+  # One job at a time on this emulator port, from any pipeline.
+  resource_group: android-emulator-5560
   variables:
     ANDROID_SERIAL: emulator-5560
   script:
@@ -593,6 +597,8 @@ mobile-android-api26:
   rules: !reference [.mobile-rules, rules]
   extends: [.android-mac]
   timeout: 30m
+  # One job at a time on this emulator port, from any pipeline.
+  resource_group: android-emulator-5570
   variables:
     ANDROID_SERIAL: emulator-5570
   script:
