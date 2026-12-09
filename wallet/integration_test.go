@@ -215,7 +215,7 @@ func newTokenDPoPServer(t *testing.T, issuerURL, tokenEndpoint fapi.URL, dpopNon
 		Profile:  server.ProfileFAPISecurity,
 		Subjects: server.PublicSubjects(),
 		Algorithms: server.AlgorithmPolicy{
-			ClientAssertion: server.AlgorithmSet{fapi.ES256}, RequestObject: server.AlgorithmSet{fapi.ES256}, IDToken: fapi.ES256,
+			ClientAssertion: server.AlgorithmSet{fapi.ES256}, RequestObject: server.AlgorithmSet{fapi.ES256}, IDToken: server.AlgorithmSet{fapi.ES256},
 		},
 		Limits: server.Limits{
 			PushedRequestLifetime: 90 * time.Second, MaxClientAssertionLifetime: time.Minute, MaxRequestObjectLifetime: time.Minute,

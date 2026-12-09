@@ -1,10 +1,10 @@
 module go.idfoundry.dev/oid4vcgo/mobile
 
-go 1.26.11
+go 1.27.5
 
 require (
 	github.com/fxamacker/cbor/v2 v2.10.0
-	go.idfoundry.dev/fapigo v0.91.0
+	go.idfoundry.dev/fapigo v0.92.0
 	go.idfoundry.dev/oid4vcgo v0.0.0
 )
 

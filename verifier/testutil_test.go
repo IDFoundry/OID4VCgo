@@ -67,16 +67,16 @@ func validConfig(t testing.TB) (verifier.Config, verifier.Dependencies) {
 	t.Helper()
 	key, cert := testSignerAndCert(t)
 	return verifier.Config{
-			Assurance:          verifier.AssuranceDevelopment,
-			ClientCertificate:  cert,
-			ResponseURI:        testResponseURI(t),
-			SigningAlg:         jose.ES256,
-			EncValuesSupported: []jwe.Enc{jwe.A128GCM, jwe.A256GCM},
-			VPFormatsSupported: map[string]any{"dc+sd-jwt": map[string]any{"sd-jwt_alg_values": []string{"ES256"}}, "mso_mdoc": map[string]any{}},
-		}, verifier.Dependencies{
-			Signer: key,
-			Random: rand.Reader,
-		}
+		Assurance:          verifier.AssuranceDevelopment,
+		ClientCertificate:  cert,
+		ResponseURI:        testResponseURI(t),
+		SigningAlg:         jose.ES256,
+		EncValuesSupported: []jwe.Enc{jwe.A128GCM, jwe.A256GCM},
+		VPFormatsSupported: map[string]any{"dc+sd-jwt": map[string]any{"sd-jwt_alg_values": []string{"ES256"}}, "mso_mdoc": map[string]any{}},
+	}, verifier.Dependencies{
+		Signer: key,
+		Random: rand.Reader,
+	}
 }
 
 // newTestVerifierWithConfig builds a *verifier.Verifier from a fresh

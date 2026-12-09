@@ -7,6 +7,23 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Go 1.27.5 and FAPIgo v0.92.0 after v0.100.0
+
+OID4VCgo and its SQL module now require FAPIgo v0.92.0, which requires
+Go 1.27.5, so both modules' `go` directive is 1.27.5. With an older
+toolchain, `go` downloads 1.27.5 (`GOTOOLCHAIN=auto`, the default) or
+refuses to build (`GOTOOLCHAIN=local`): raise your build images' Go.
+`go get` raises your own module's `go` directive to 1.27.5, which
+changes two `GODEBUG` defaults in your binaries; FAPIgo's UPGRADING.md
+(v0.92.0) says which and how to keep the old behaviour.
+
+OID4VCgo's own API is unchanged. Code that configures a FAPIgo
+`server` itself (beside `haip.RecommendedAuthorizationServerConfig`,
+which sets `OAuthOnly` and so signs no ID tokens, JARM or UserInfo
+responses) follows FAPIgo's v0.92.0 notes: `AlgorithmPolicy.IDToken`,
+`JARM` and `UserInfo` are now `server.AlgorithmSet`s, so
+`IDToken: fapi.ES256` becomes `IDToken: server.AlgorithmSet{fapi.ES256}`.
+
 ## Wallets with retained deferred credentials
 
 Deferred records now count toward both storage limits until collected or

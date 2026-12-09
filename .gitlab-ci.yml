@@ -73,7 +73,7 @@ default:
   tags: [idfoundry-linux]
   # go.mod's minimum Go, pinned by digest (the same image FAPIgo pins). A
   # go.mod raising its go directive needs this raised with it.
-  image: golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52
+  image: golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
   interruptible: true
   timeout: 30m
 
@@ -88,7 +88,7 @@ variables:
   GOMODCACHE: /cache/go/mod
   GOCACHE: /cache/go/build
   GOWORK: "off"
-  GOLANGCI_LINT_VERSION: v2.12.2
+  GOLANGCI_LINT_VERSION: v2.15.0
   # The scanner only (go run verifies it against the checksum database);
   # the vulnerability database it reads is always current. Raise by hand.
   GOVULNCHECK_VERSION: v1.9.0
@@ -336,8 +336,8 @@ mobile:
   variables:
     # mobile/go.mod's go directive, and go.dev's SHA-256 of its
     # darwin-arm64 archive; raise them together.
-    GO_VERSION: "1.26.11"
-    GO_SHA256: e3a42e67a7a8acf450ebada2b074c7ca863000ca514907b7185b45e8f5cdff57
+    GO_VERSION: "1.27.5"
+    GO_SHA256: fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0
     GOMODCACHE: $CI_PROJECT_DIR/.cache/go/mod
     GOCACHE: $CI_PROJECT_DIR/.cache/go/build
     # The Swift package's links: its GitLab repository, generic package
@@ -477,8 +477,8 @@ mobile-ios:
     GOFLAGS: -modcacherw
     # mobile/go.mod's go directive, and go.dev's SHA-256 of its
     # darwin-arm64 archive; raise them with .macos-go's.
-    GO_VERSION: "1.26.11"
-    GO_SHA256: e3a42e67a7a8acf450ebada2b074c7ca863000ca514907b7185b45e8f5cdff57
+    GO_VERSION: "1.27.5"
+    GO_SHA256: fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0
     JDK21_URL: https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz
     JDK21_SHA256: 48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14
     JDK17_URL: https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_mac_hotspot_17.0.21.1_2.tar.gz
