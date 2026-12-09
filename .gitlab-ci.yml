@@ -111,7 +111,7 @@ stages: [check, test, report, release, badges]
         x86_64)  arch=x86_64  sum=061642059fa7f2ed9b2f04a327a951cff4249585cf04b2661c2a6539197c9962 ;;
         *) echo "no docker CLI pinned for $(uname -m)"; exit 1 ;;
       esac
-      curl -fsSLo /tmp/docker.tgz "https://download.docker.com/linux/static/stable/$arch/docker-$DOCKER_CLI_VERSION.tgz"
+      curl --proto '=https' --proto-redir '=https' -fsSLo /tmp/docker.tgz "https://download.docker.com/linux/static/stable/$arch/docker-$DOCKER_CLI_VERSION.tgz"
       echo "$sum  /tmp/docker.tgz" | sha256sum -c -
       tar -xzf /tmp/docker.tgz -C /usr/local/bin --strip-components=1 docker/docker
       docker version --format 'docker client {{.Client.Version}}, server {{.Server.Version}}'
@@ -340,7 +340,7 @@ mobile:
       files: [mobile/go.sum]
     paths: [.cache/go/mod]
   before_script:
-    - curl -fsSLo "$CI_BUILDS_DIR/go.tgz" "https://go.dev/dl/go$GO_VERSION.darwin-arm64.tar.gz"
+    - curl --proto '=https' --proto-redir '=https' -fsSLo "$CI_BUILDS_DIR/go.tgz" "https://go.dev/dl/go$GO_VERSION.darwin-arm64.tar.gz"
     - echo "$GO_SHA256  $CI_BUILDS_DIR/go.tgz" | shasum -a 256 -c -
     - rm -rf "$HOME/sdk/go" && mkdir -p "$HOME/sdk" && tar -C "$HOME/sdk" -xzf "$CI_BUILDS_DIR/go.tgz" && rm "$CI_BUILDS_DIR/go.tgz"
     - export PATH="$HOME/sdk/go/bin:$PATH"
@@ -611,13 +611,13 @@ wallet-swift-release-publish:
           committed=0
         fi
 
-        curl -fsSLo cosign "https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-linux-amd64"
+        curl --proto '=https' --proto-redir '=https' -fsSLo cosign "https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-linux-amd64"
         echo "$COSIGN_SHA256  cosign" | sha256sum -c -
         chmod +x cosign
         # Each signature differs, and the registry keeps the first: a
         # rerun verifies the published bundle instead of signing again.
         bundle_url="$CI_API_V4_URL/projects/${WALLET_PROJECT/\//%2F}/packages/generic/OID4VCWallet/$V/Mobile.xcframework.zip.sigstore.json"
-        if [ "$DRY" = 1 ] || ! curl -fsSLo "$B/assets/Mobile.xcframework.zip.sigstore.json" "$bundle_url"; then
+        if [ "$DRY" = 1 ] || ! curl --proto '=https' --proto-redir '=https' -fsSLo "$B/assets/Mobile.xcframework.zip.sigstore.json" "$bundle_url"; then
           ./cosign sign-blob --yes --identity-token "$SIGSTORE_ID_TOKEN" \
             --bundle "$B/assets/Mobile.xcframework.zip.sigstore.json" "$B/assets/Mobile.xcframework.zip"
         fi
@@ -1144,7 +1144,7 @@ interop-protocolsoup:
       if [ ! -x "$jdk/bin/java" ]; then
         mkdir -p /cache/oid4vcgo-ci/jdk
         tmp="$(mktemp -d /cache/oid4vcgo-ci/jdk/.download.XXXXXX)"
-        curl -fsSLo "$tmp/jdk.tar.gz" "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-${JDK_VERSION/+/%2B}/OpenJDK21U-jdk_${a}_linux_hotspot_${JDK_VERSION/+/_}.tar.gz"
+        curl --proto '=https' --proto-redir '=https' -fsSLo "$tmp/jdk.tar.gz" "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-${JDK_VERSION/+/%2B}/OpenJDK21U-jdk_${a}_linux_hotspot_${JDK_VERSION/+/_}.tar.gz"
         echo "$sum  $tmp/jdk.tar.gz" | sha256sum -c -
         mkdir "$tmp/jdk"
         tar -xzf "$tmp/jdk.tar.gz" -C "$tmp/jdk" --strip-components=1
@@ -1158,7 +1158,7 @@ interop-protocolsoup:
       for props in interop/*/*/gradle/wrapper/gradle-wrapper.properties; do
         dir="$(dirname "$props")"
         version="$(sed -n 's|^distributionUrl=.*/gradle-\(.*\)-bin\.zip$|\1|p' "$props")"
-        want="$(curl -fsSL "https://services.gradle.org/distributions/gradle-$version-wrapper.jar.sha256")"
+        want="$(curl --proto '=https' --proto-redir '=https' -fsSL "https://services.gradle.org/distributions/gradle-$version-wrapper.jar.sha256")"
         echo "$want  $dir/gradle-wrapper.jar" | sha256sum -c -
       done
 
