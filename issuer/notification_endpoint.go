@@ -97,9 +97,9 @@ func (iss *Issuer) issueNotificationID(ctx context.Context, record NotificationR
 	if err := iss.deps.Notifications.Issue(ctx, id, record); err != nil {
 		return "", fmt.Errorf("issuer: issue notification id: %w", err)
 	}
-	if err := iss.checkOwnerKept(&iss.notificationOwner, iss.deps.Notifications, func() (string, error) {
+	if err := iss.checkGrantKept(&iss.notificationOwner, iss.deps.Notifications, record.grantBinding(), func() (grantBinding, error) {
 		saved, err := iss.deps.Notifications.Get(ctx, id)
-		return iss.storedGrantOwner(saved.Owner, saved.AuthorizationServer, record.AuthorizationServer, err)
+		return saved.grantBinding(), err
 	}); err != nil {
 		return "", fmt.Errorf("issuer: issue notification id: %w", err)
 	}

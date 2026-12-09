@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
 
@@ -101,5 +102,100 @@ func TestLegacyRecordAuthorizationServer(t *testing.T) {
 		auth.AuthorizationServer = as
 		_, err := multiple.IssueNotificationID(t.Context(), auth)
 		assertIssuerError(t, err, issuer.ErrorInvalidToken)
+	}
+}
+
+type notificationReadBack struct {
+	issuer.NotificationStore
+	adjust func(*string, *string, *time.Time)
+}
+
+func (s notificationReadBack) Get(ctx context.Context, id string) (issuer.NotificationRecord, error) {
+	record, err := s.NotificationStore.Get(ctx, id)
+	if err == nil {
+		s.adjust(&record.ClientID, &record.Subject, &record.ExpiresAt)
+	}
+	return record, err
+}
+
+type deferredReadBack struct {
+	issuer.DeferredTransactionStore
+	adjust func(*string, *string, *time.Time)
+}
+
+func (s deferredReadBack) Get(ctx context.Context, id string) (issuer.DeferredTransactionRecord, error) {
+	record, err := s.DeferredTransactionStore.Get(ctx, id)
+	if err == nil {
+		s.adjust(&record.ClientID, &record.Subject, &record.ExpiresAt)
+	}
+	return record, err
+}
+
+func TestProductionGrantStoreReadBack(t *testing.T) {
+	for _, kind := range []string{"notification", "deferred"} {
+		for _, field := range []string{"ClientID", "Subject", "ExpiresAt"} {
+			t.Run(kind+"/"+field, func(t *testing.T) {
+				cfg, deps := preAuthorizedCodeProductionConfig(t)
+				cfg.Limits.NotificationLifetime = time.Hour
+				reads := 0
+				mismatch := true
+				adjust := func(client, subject *string, expires *time.Time) {
+					reads++
+					*expires = expires.UTC()
+					if mismatch {
+						switch field {
+						case "ClientID":
+							*client = ""
+						case "Subject":
+							*subject = ""
+						case "ExpiresAt":
+							*expires = expires.Add(time.Second)
+						}
+					}
+				}
+				deps.Notifications = assuredNotificationStore{notificationReadBack{deps.Notifications, adjust}, issuer.StoreCapabilities{Durable: true}}
+				deps.DeferredTransactions = assuredDeferredTransactionStore{deferredReadBack{deps.DeferredTransactions, adjust}, issuer.StoreCapabilities{Durable: true, AtomicConsume: true}}
+				iss := newTestIssuer(t, cfg, deps)
+				auth := deferralAuth
+				auth.Audience = []string{cfg.Issuer.String()}
+				issue := func(auth issuer.AuthorizedRequest) (string, error) {
+					if kind == "notification" {
+						return iss.IssueNotificationID(t.Context(), auth)
+					}
+					nonce, err := iss.RequestNonce(t.Context())
+					if err != nil {
+						t.Fatal(err)
+					}
+					r, err := iss.RequestCredential(t.Context(), auth, issuer.CredentialRequest{
+						CredentialConfigurationID: testSDJWTConfigID,
+						Proofs:                    map[string][]string{oid4vci.ProofTypeJWT: {buildJWTProof(t, testP256Key(t), cfg.Issuer.String(), nonce.CNonce)}},
+						Defer:                     &issuer.Deferral{},
+					})
+					return r.TransactionID, err
+				}
+				// An unbound first record cannot certify a populated client or subject.
+				if field == "ClientID" || field == "Subject" && kind == "notification" {
+					anonymous := auth
+					anonymous.ClientIdentity = issuer.NoClientIdentity{}
+					if kind == "notification" {
+						anonymous.Subject = ""
+					}
+					if id, err := issue(anonymous); err != nil || id == "" {
+						t.Fatalf("anonymous grant: %q, %v", id, err)
+					}
+				}
+				if id, err := issue(auth); err == nil || !strings.Contains(err.Error(), field) || id != "" {
+					t.Fatalf("read back %s: id %q, error %v", field, id, err)
+				}
+				mismatch = false
+				if id, err := issue(auth); err != nil || id == "" {
+					t.Fatalf("corrected grant: %q, %v", id, err)
+				}
+				checked := reads
+				if id, err := issue(auth); err != nil || id == "" || reads != checked {
+					t.Fatalf("verified store: %q, %v, reads %d (was %d)", id, err, reads, checked)
+				}
+			})
+		}
 	}
 }

@@ -145,12 +145,11 @@ func (iss *Issuer) startDeferral(ctx context.Context, auth AuthorizedRequest, co
 	if err := iss.deps.DeferredTransactions.Create(ctx, transactionID, record); err != nil {
 		return oid4vci.CredentialResponse{}, fmt.Errorf("issuer: request credential: save deferred transaction: %w", err)
 	}
-	if err := iss.checkOwnerKept(&iss.deferredOwner, iss.deps.DeferredTransactions, func() (string, error) {
+	if err := iss.checkGrantKept(&iss.deferredOwner, iss.deps.DeferredTransactions, record.grantBinding(), func() (grantBinding, error) {
 		saved, err := iss.deps.DeferredTransactions.Get(ctx, transactionID)
-		return iss.storedGrantOwner(saved.Owner, saved.AuthorizationServer, record.AuthorizationServer, err)
+		return saved.grantBinding(), err
 	}); err != nil {
-		// Without its Owner the record is unknown to every Issuer
-		// under AssuranceProduction, and lapses unanswered.
+		// Only return a transaction ID after confirming its stored grant.
 		return oid4vci.CredentialResponse{}, fmt.Errorf("issuer: request credential: save deferred transaction: %w", err)
 	}
 	return oid4vci.CredentialResponse{

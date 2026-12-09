@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync/atomic"
+	"time"
 )
 
 // storeOwner is the Owner this Issuer stamps on every record it saves
@@ -49,13 +50,61 @@ func (iss *Issuer) matchesGrantOwner(server, clientID, subject string, auth Auth
 		(clientID == "" || clientID == auth.ClientID()) && (subject == "" || subject == auth.Subject)
 }
 
-// storedGrantOwner extends the first production read-back to the AS
-// binding. A single-AS store can still read older records during rollout.
-func (iss *Issuer) storedGrantOwner(owner, savedAS, expectedAS string, err error) (string, error) {
-	if err == nil && iss.authorizationServerID(savedAS) != expectedAS {
-		return "", errors.New("the store must persist the record's AuthorizationServer")
+// grantBinding is the part of a notification or deferred record that
+// identifies its issuer, authorization grant and lifetime.
+type grantBinding struct {
+	owner, server, client, subject string
+	expires                        time.Time
+}
+
+func (r *NotificationRecord) grantBinding() grantBinding {
+	return grantBinding{r.Owner, r.AuthorizationServer, r.ClientID, r.Subject, r.ExpiresAt}
+}
+
+func (r *DeferredTransactionRecord) grantBinding() grantBinding {
+	return grantBinding{r.Owner, r.AuthorizationServer, r.ClientID, r.Subject, r.ExpiresAt}
+}
+
+const (
+	readOwner uint32 = 1 << iota
+	readClient
+	readSubject
+	readExpiry
+)
+
+// An anonymous or subjectless grant can prove only the fields it actually
+// uses. Read again when the store first receives a newly populated field.
+func (b grantBinding) fields() uint32 {
+	fields := readOwner
+	if b.client != "" {
+		fields |= readClient
 	}
-	return owner, err
+	if b.subject != "" {
+		fields |= readSubject
+	}
+	if !b.expires.IsZero() {
+		fields |= readExpiry
+	}
+	return fields
+}
+
+func (iss *Issuer) checkGrantKept(rb *ownerReadBack, store any, want grantBinding, read func() (grantBinding, error)) error {
+	return iss.checkOwnerKept(rb, store, want.fields(), func() (string, error) {
+		saved, err := read()
+		switch {
+		case err != nil:
+			return "", err
+		case iss.authorizationServerID(saved.server) != want.server:
+			return "", errors.New("the store must persist the record's AuthorizationServer")
+		case saved.client != want.client:
+			return "", errors.New("the store must persist the record's ClientID")
+		case saved.subject != want.subject:
+			return "", errors.New("the store must persist the record's Subject")
+		case !saved.expires.Equal(want.expires):
+			return "", errors.New("the store must persist the record's ExpiresAt")
+		}
+		return saved.owner, nil
+	})
 }
 
 // owns reports whether a record with owner is this Issuer's. One with
@@ -70,19 +119,12 @@ func (iss *Issuer) owns(owner string) bool {
 	return subtle.ConstantTimeCompare([]byte(owner), []byte(iss.storeOwner())) == 1
 }
 
-// ownerReadBack is whether a store has been seen to keep the Owner of a
-// record it saved (checkOwnerKept).
-type ownerReadBack struct{ kept atomic.Bool }
+// ownerReadBack records which fields a production store has kept on a
+// newly written record. Concurrent first writes may each do a read.
+type ownerReadBack struct{ kept atomic.Uint32 }
 
-// checkOwnerKept, under AssuranceProduction, reads back the Owner of a
-// record just saved in store with read, and refuses a store that
-// didn't keep it, until the store once has: records with no Owner are
-// refused there (owns), so such a store would fail every later request
-// for them instead of this one. The check repeats until it passes, so
-// a store that drops Owner is refused on every save, not just the
-// first.
-func (iss *Issuer) checkOwnerKept(rb *ownerReadBack, store any, read func() (owner string, err error)) error {
-	if iss.cfg.Assurance != AssuranceProduction || rb.kept.Load() {
+func (iss *Issuer) checkOwnerKept(rb *ownerReadBack, store any, fields uint32, read func() (owner string, err error)) error {
+	if iss.cfg.Assurance != AssuranceProduction || rb.kept.Load()&fields == fields {
 		return nil
 	}
 	owner, err := read()
@@ -92,6 +134,6 @@ func (iss *Issuer) checkOwnerKept(rb *ownerReadBack, store any, read func() (own
 	if owner != iss.storeOwner() {
 		return fmt.Errorf("the store (%T) didn't keep the record's Owner: an issuer store must persist every record field, or the Credential Issuers sharing it can't be kept apart", store)
 	}
-	rb.kept.Store(true)
+	rb.kept.Or(fields)
 	return nil
 }

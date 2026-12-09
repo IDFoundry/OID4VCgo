@@ -889,8 +889,8 @@ type Issuer struct {
 	deps Dependencies
 
 	// preAuthorizedOwner, deferredOwner and notificationOwner record
-	// whether each store has kept a saved record's Owner
-	// (checkOwnerKept).
+	// the ownership, binding and expiry fields verified on a newly saved
+	// record in each production store.
 	preAuthorizedOwner, deferredOwner, notificationOwner ownerReadBack
 }
 
