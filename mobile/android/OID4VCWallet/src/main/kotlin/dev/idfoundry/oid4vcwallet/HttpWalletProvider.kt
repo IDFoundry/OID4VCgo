@@ -24,7 +24,7 @@ import kotlin.concurrent.thread
 /**
  * A [WalletProvider] over the Wallet Provider HTTP protocol, version 1,
  * that OID4VCgo's `walletprovider.Provider.Handler` serves
- * ([WALLET_PROVIDER.md](https://github.com/IDFoundry/OID4VCgo/blob/main/mobile/WALLET_PROVIDER.md)),
+ * ([WALLET_PROVIDER.md](https://gitlab.com/idfoundry/oid4vcgo/-/blob/main/mobile/WALLET_PROVIDER.md)),
  * with Android Key Attestation (`android-key`) as its evidence:
  *
  * - The installation registers once, at its first Wallet Attestation:

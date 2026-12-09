@@ -484,7 +484,7 @@ message; the controller's smaller transceive limit is applied as well.
 The final ENVELOPE remains asynchronous during consent, so hardware
 timeout/WTX behavior must be included in real-device validation.
 
-The [demo wallet](https://github.com/IDFoundry/OID4VCgo/tree/main/mobile/android/DemoWallet) is a complete app on all of this. Its
+The [demo wallet](https://gitlab.com/idfoundry/oid4vcgo/-/tree/main/mobile/android/DemoWallet) is a complete app on all of this. Its
 presentation settings select QR, QR or NFC (combined), static or
 negotiated NFC-to-BLE, or static or negotiated NFC-only, and the
 Bluetooth mode, greyed out for NFC-only. Its `InPersonSession` shows one

@@ -13,10 +13,10 @@
 # and without acceleration an emulator takes minutes to boot and a run
 # of the tests the better part of an hour.
 #
-# Not here yet (still on GitHub Actions): the Kotlin library's release
-# workflow and Scorecard. Releases run
-# here: see the release job, and wallet-swift-release-build and -publish
-# for the Swift package.
+# Not here yet (still on GitHub Actions): Scorecard. Releases run here:
+# see the release job, wallet-swift-release-build and -publish for the
+# Swift package, and the wallet-kotlin-release jobs for the Kotlin
+# library.
 #
 # Differences from the GitHub workflows:
 #
@@ -40,6 +40,8 @@
 #   SCHEDULE=interop-latest  the same against each counterpart's latest
 #   SCHEDULE=wallet-swift-release  a Swift package release (by hand, on
 #                         main: see wallet-swift-release-build)
+#   SCHEDULE=wallet-kotlin-release  a Kotlin library release (by hand,
+#                         on main: see wallet-kotlin-release-build)
 #
 # Every other job runs on merge requests and branch pushes (and a manual
 # pipeline without SCHEDULE), never in a SCHEDULE pipeline.
@@ -579,9 +581,9 @@ mobile-android:
     - rm -rf .cache/dokka .cache/docs .cache/kotlin-pkg .cache/kotlin-assets
     - DOKKA_OUTPUT="$CI_PROJECT_DIR/.cache/dokka" mobile/android/check-docs.sh
     - mobile/android/docs-site.sh 0.0.0-ci "$CI_PROJECT_DIR/.cache/dokka" "$CI_PROJECT_DIR/.cache/docs"
-    # The library as its release publishes it, and an app built on its
-    # AAR as the README says.
-    - mkdir -p .cache/kotlin-pkg && SKIP_AAR_BUILD=1 mobile/android/package-kotlin-release.sh 0.0.0-ci "$CI_PROJECT_DIR/.cache/kotlin-pkg" "$CI_PROJECT_DIR/.cache/kotlin-assets"
+    # The library as its release publishes it (from GitLab), and an app
+    # built on its AAR as the README says.
+    - mkdir -p .cache/kotlin-pkg && SKIP_AAR_BUILD=1 OID4VC_WALLET_HOST=gitlab mobile/android/package-kotlin-release.sh 0.0.0-ci "$CI_PROJECT_DIR/.cache/kotlin-pkg" "$CI_PROJECT_DIR/.cache/kotlin-assets"
 
 # The library's floor, minSdk 26: its instrumented tests on an API 26
 # emulator, where API 28 and 30 calls must be guarded (lint catches
@@ -827,7 +829,7 @@ wallet-swift-release-publish:
       mkdir -p "$site/public"
       rm -rf "$site/public/$V" "$site/public/latest"
       cp -R "$B/docs/$V" "$B/docs/latest" "$B/docs/index.html" "$site/public/"
-      cp mobile/ios/pages-ci.yml "$site/.gitlab-ci.yml"
+      cp mobile/pages-ci.yml "$site/.gitlab-ci.yml"
       git -C "$site" add -A
       git -C "$site" "${ident[@]}" commit -q -m "Documentation for OID4VCWallet $V from idfoundry/oid4vcgo@$SOURCE_SHA"
       branch=pages
@@ -845,6 +847,298 @@ wallet-swift-release-publish:
       if [ "$DRY" = 1 ]; then
         git -C "$site" "${auth[@]}" push -q origin :refs/heads/pages-dry-run
         echo "dry run: the documentation pushes"
+      fi
+
+# Publishes a release of the OID4VCWallet Kotlin library to
+# gitlab.com/idfoundry/oid4vcgo-wallet-kotlin. Run by hand on main, with
+# the version: the Swift package's, released from the same commit.
+#
+#   glab ci run -b main --variables SCHEDULE:wallet-kotlin-release \
+#     --variables WALLET_KOTLIN_VERSION:1.2.3
+#
+# wallet-kotlin-release-check and -check-api26 run mobile-android's and
+# mobile-android-api26's checks on the release commit, on the Mac.
+# wallet-kotlin-release-build, on a fresh hosted Linux runner with fresh
+# caches and no token, runs mobile/android/package-kotlin-release.sh:
+# it builds the release AAR and the library's AAR and sources jar, an
+# app on the AAR as the README says, and lays out the repository
+# (against an anonymous clone of it). It builds the Dokka API
+# reference, and writes the notes, what's new since the previous
+# release (mobile/release-notes.sh), whose notes name the commit it was
+# built from. Until the package repository has a release of its own
+# (the releases before were on GitHub), name that one:
+# --variables WALLET_PREVIOUS:VERSION@COMMIT.
+#
+# wallet-kotlin-release-publish, once all three pass, waits for approval
+# in the mobile-release environment, whose WALLET_KOTLIN_TOKEN, the
+# package repository's project access token, only it sees. It checks
+# the staged files against the build, signs the AAR and the sources jar
+# with Sigstore (keyless, this pipeline's GitLab identity) and verifies
+# the signatures, commits the repository's files to its main, uploads
+# both files, their SHA256SUMS and their Sigstore bundles to its generic
+# package registry, creates the release, tagged with the version and
+# linking them, and checks what anyone downloads is what was built.
+# Last, it publishes the API reference to the repository's pages
+# branch, under the version and latest/, keeping earlier versions; that
+# branch's pipeline deploys it to GitLab Pages.
+#
+# WALLET_KOTLIN_DOCS_ONLY=1 publishes only the API reference of the
+# latest release, built from the commit that release was built from:
+# for when the last step failed after the release was made.
+# WALLET_KOTLIN_DRY_RUN=1 does everything but publish: it pushes the
+# repository's files and the API reference to throwaway branches, which
+# it deletes, and signs, but uploads and releases nothing.
+.wallet-kotlin-release:
+  rules:
+    - if: $SCHEDULE == "wallet-kotlin-release" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
+  interruptible: false
+  variables:
+    WALLET_PROJECT: idfoundry/oid4vcgo-wallet-kotlin
+    RUNNER_TEMP: $CI_PROJECT_DIR/.release
+
+# The release commit's native CI. A dry run checks any branch.
+.wallet-kotlin-release-check:
+  rules:
+    - if: $SCHEDULE == "wallet-kotlin-release" && $CI_PIPELINE_SOURCE != "schedule" && ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $WALLET_KOTLIN_DRY_RUN == "1") && $WALLET_KOTLIN_DOCS_ONLY != "1"
+
+wallet-kotlin-release-check:
+  extends: [mobile-android, .wallet-kotlin-release, .wallet-kotlin-release-check]
+
+wallet-kotlin-release-check-api26:
+  extends: [mobile-android-api26, .wallet-kotlin-release, .wallet-kotlin-release-check]
+
+wallet-kotlin-release-build:
+  stage: test
+  extends: [.wallet-kotlin-release]
+  tags: [saas-linux-medium-amd64]
+  # A dry run builds on any branch; the publish job runs on main only.
+  rules:
+    - if: $SCHEDULE == "wallet-kotlin-release" && $CI_PIPELINE_SOURCE != "schedule" && ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $WALLET_KOTLIN_DRY_RUN == "1")
+  timeout: 60m
+  # Fresh caches, and the whole history: the notes list the commits
+  # since the previous release's.
+  cache: []
+  variables:
+    GIT_DEPTH: 0
+    GOMODCACHE: $CI_PROJECT_DIR/.release-go/mod
+    GOCACHE: $CI_PROJECT_DIR/.release-go/build
+    GRADLE_USER_HOME: $CI_PROJECT_DIR/.release-gradle
+    ANDROID_HOME: $CI_PROJECT_DIR/.release-android-sdk
+    # Temurin 21 runs Gradle; 17 is the build's toolchain. Google's
+    # repository lists the command-line tools' SHA-1,
+    # 004febf4fc1c08a429c3a8bb9811ce5b48c69652.
+    JDK21_URL: https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz
+    JDK21_SHA256: bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e
+    JDK17_URL: https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz
+    JDK17_SHA256: 0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4
+    CMDLINE_TOOLS_URL: https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip
+    CMDLINE_TOOLS_SHA256: c71a5ad028f8cd0ed744b0876beb0007f93d082a7ba3e215685bb2b6420da9d3
+    NDK_VERSION: "30.0.16248370"
+  script:
+    - |
+      set -euo pipefail
+      V="${WALLET_KOTLIN_VERSION:?set WALLET_KOTLIN_VERSION}"
+      DOCS_ONLY="${WALLET_KOTLIN_DOCS_ONLY:-}"
+      rm -rf "$RUNNER_TEMP" && mkdir -p "$RUNNER_TEMP/wallet-release"
+      if [ "$DOCS_ONLY" = 1 ]; then
+        # The API reference of the latest release only, as latest/ is
+        # rewritten too, from the commit on main it was built from.
+        sha=$(go run ./.gitlab/scripts/walletrelease latest-commit -project "$WALLET_PROJECT" -version "$V")
+        git merge-base --is-ancestor "$sha" HEAD || { echo "$sha isn't on main" >&2; exit 1; }
+        git checkout -q "$sha"
+      else
+        go run ./.gitlab/scripts/walletrelease check-new -project "$WALLET_PROJECT" -version "$V"
+      fi
+      git rev-parse HEAD > "$RUNNER_TEMP/wallet-release/source-sha"
+      for module in . mobile; do (cd "$module" && go mod download && go mod verify); done
+      git diff --exit-code -- go.mod go.sum mobile/go.mod mobile/go.sum
+
+      # The JDKs and the Android command-line tools, checked against
+      # their SHA-256s; sdkmanager installs the rest.
+      apt-get update -qq && apt-get install -y -qq --no-install-recommends unzip >/dev/null
+      T="$CI_PROJECT_DIR/.release-tools"
+      rm -rf "$T" && mkdir -p "$T/jdk21" "$T/jdk17" "$ANDROID_HOME/cmdline-tools" "$GRADLE_USER_HOME"
+      curl -fsSLo "$T/jdk21.tgz" "$JDK21_URL" && echo "$JDK21_SHA256  $T/jdk21.tgz" | sha256sum -c -
+      curl -fsSLo "$T/jdk17.tgz" "$JDK17_URL" && echo "$JDK17_SHA256  $T/jdk17.tgz" | sha256sum -c -
+      curl -fsSLo "$T/tools.zip" "$CMDLINE_TOOLS_URL" && echo "$CMDLINE_TOOLS_SHA256  $T/tools.zip" | sha256sum -c -
+      tar -xzf "$T/jdk21.tgz" -C "$T/jdk21" --strip-components=1
+      tar -xzf "$T/jdk17.tgz" -C "$T/jdk17" --strip-components=1
+      unzip -q "$T/tools.zip" -d "$ANDROID_HOME/cmdline-tools" && mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+      rm "$T/jdk21.tgz" "$T/jdk17.tgz" "$T/tools.zip"
+      export JAVA_HOME="$T/jdk21" PATH="$T/jdk21/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+      printf 'org.gradle.java.installations.paths=%s\norg.gradle.java.installations.auto-detect=false\norg.gradle.java.installations.auto-download=false\n' "$T/jdk17" > "$GRADLE_USER_HOME/gradle.properties"
+      # yes is cut off when sdkmanager exits: not a failure.
+      { yes || true; } | sdkmanager "platform-tools" "platforms;android-37.0" "ndk;$NDK_VERSION" >/dev/null
+      { yes || true; } | sdkmanager --licenses >/dev/null 2>&1 || true
+
+      if [ "$DOCS_ONLY" = 1 ]; then
+        # The guides' examples compile against the release AAR.
+        mobile/build-aar.sh
+      else
+        # The package repository's main, whatever its default branch;
+        # before the first release there is none, and the repository
+        # starts empty.
+        git clone -q --branch main "https://gitlab.com/$WALLET_PROJECT.git" wallet-kotlin 2>/dev/null \
+          || { rm -rf wallet-kotlin; git init -q -b main wallet-kotlin; }
+        OID4VC_WALLET_HOST=gitlab mobile/android/package-kotlin-release.sh "$V" wallet-kotlin "$RUNNER_TEMP/assets" | tee "$RUNNER_TEMP/summary.txt"
+        (cd "$RUNNER_TEMP/assets" && sha256sum "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar" | tee SHA256SUMS)
+        # What's new since the previous release, before anything is
+        # published, so a failure here publishes nothing.
+        prev=$(go run ./.gitlab/scripts/walletrelease previous-commit -project "$WALLET_PROJECT")
+        {
+          echo "## What's new"
+          echo
+          if [ -n "$prev" ]; then
+            mobile/release-notes.sh "$prev" "$CI_COMMIT_SHA" android
+            echo "All the changes: [since the previous release](https://gitlab.com/idfoundry/oid4vcgo/-/compare/$prev...$CI_COMMIT_SHA)."
+          else
+            echo "The first release."
+          fi
+        } | tee "$RUNNER_TEMP/whats-new.md"
+      fi
+      DOKKA_OUTPUT="$RUNNER_TEMP/dokka" DOKKA_SOURCE_REF="$(git rev-parse HEAD)" mobile/android/check-docs.sh
+      mobile/android/docs-site.sh "$V" "$RUNNER_TEMP/dokka" "$RUNNER_TEMP/docs"
+      tar -C "$RUNNER_TEMP" -cf "$RUNNER_TEMP/wallet-release/docs.tar" docs
+      if [ "$DOCS_ONLY" != 1 ]; then
+        bash .github/scripts/wallet-release-package.sh stage wallet-kotlin
+      fi
+  artifacts:
+    expire_in: 1 week
+    paths: [.release/wallet-release/]
+
+wallet-kotlin-release-publish:
+  stage: release
+  extends: [.wallet-kotlin-release]
+  tags: [saas-linux-small-amd64]
+  # The checks don't run for WALLET_KOTLIN_DOCS_ONLY, which publishes
+  # nothing but the latest release's API reference.
+  needs:
+    - wallet-kotlin-release-build
+    - job: wallet-kotlin-release-check
+      optional: true
+      artifacts: false
+    - job: wallet-kotlin-release-check-api26
+      optional: true
+      artifacts: false
+  environment:
+    name: mobile-release
+    deployment_tier: production
+  resource_group: wallet-kotlin-release
+  timeout: 30m
+  id_tokens:
+    SIGSTORE_ID_TOKEN:
+      aud: sigstore
+  variables:
+    GOMODCACHE: $CI_PROJECT_DIR/.release-go/mod
+    GOCACHE: $CI_PROJECT_DIR/.release-go/build
+    # cosign, checked against the release's cosign_checksums.txt.
+    COSIGN_VERSION: v3.1.6
+    COSIGN_SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
+    # Who signs a release: this file's pipelines on main.
+    SIGNER_IDENTITY: https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main
+  script:
+    - |
+      set -euo pipefail
+      V="$WALLET_KOTLIN_VERSION"
+      B="$RUNNER_TEMP/wallet-release"
+      SOURCE_SHA=$(cat "$B/source-sha")
+      DRY="${WALLET_KOTLIN_DRY_RUN:-}"
+      export WALLET_TOKEN="${WALLET_KOTLIN_TOKEN:?no WALLET_KOTLIN_TOKEN: run in the mobile-release environment, on main}"
+      tar -C "$B" -xf "$B/docs.tar" && rm "$B/docs.tar"
+      # git authenticates with the token through this helper, never on
+      # disk or in a URL.
+      auth=(-c credential.helper= -c 'credential.helper=!f() { echo username=oauth2; echo "password=$WALLET_TOKEN"; }; f')
+      bot=$(curl -fsS -H "PRIVATE-TOKEN: $WALLET_TOKEN" "$CI_API_V4_URL/user" | sed -n 's/.*"username":"\([^"]*\)".*/\1/p')
+      [ -n "$bot" ]
+      ident=(-c "user.name=$bot" -c "user.email=$bot@noreply.gitlab.com" -c commit.gpgsign=false)
+      remote="https://gitlab.com/$WALLET_PROJECT.git"
+
+      if [ "${WALLET_KOTLIN_DOCS_ONLY:-}" = 1 ]; then
+        latest=$(go run ./.gitlab/scripts/walletrelease latest-commit -project "$WALLET_PROJECT" -version "$V")
+        [ "$latest" = "$SOURCE_SHA" ] || { echo "the latest release changed: built from $latest, not $SOURCE_SHA" >&2; exit 1; }
+      else
+        go run ./.gitlab/scripts/walletrelease check-new -project "$WALLET_PROJECT" -version "$V"
+        git "${auth[@]}" clone -q --branch main "$remote" wallet-kotlin 2>/dev/null \
+          || { rm -rf wallet-kotlin; git init -q -b main wallet-kotlin; git -C wallet-kotlin remote add origin "$remote"; }
+        msg="OID4VCWallet $V from idfoundry/oid4vcgo@$SOURCE_SHA"
+        # A rerun after the files were committed doesn't commit them again.
+        if [ "$(git -C wallet-kotlin log -1 --format=%s 2>/dev/null || true)" != "$msg" ]; then
+          bash .github/scripts/wallet-release-package.sh apply wallet-kotlin
+          git -C wallet-kotlin "${ident[@]}" commit -q -m "$msg"
+          committed=1
+        else
+          (cd "$B/assets" && sha256sum -c SHA256SUMS)
+          committed=0
+        fi
+
+        curl -fsSLo cosign "https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-linux-amd64"
+        echo "$COSIGN_SHA256  cosign" | sha256sum -c -
+        chmod +x cosign
+        for f in "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar"; do
+          # Each signature differs, and the registry keeps the first: a
+          # rerun verifies the published bundle instead of signing again.
+          bundle_url="$CI_API_V4_URL/projects/${WALLET_PROJECT/\//%2F}/packages/generic/OID4VCWallet/$V/$f.sigstore.json"
+          if [ "$DRY" = 1 ] || ! curl -fsSLo "$B/assets/$f.sigstore.json" "$bundle_url"; then
+            ./cosign sign-blob --yes --identity-token "$SIGSTORE_ID_TOKEN" --bundle "$B/assets/$f.sigstore.json" "$B/assets/$f"
+          fi
+          ./cosign verify-blob --bundle "$B/assets/$f.sigstore.json" \
+            --certificate-identity "$SIGNER_IDENTITY" --certificate-oidc-issuer https://gitlab.com "$B/assets/$f"
+        done
+
+        if [ "$DRY" = 1 ]; then
+          # A repository's first branch becomes its default, which can't
+          # be deleted: a dry run pushes only to a repository with one.
+          if [ -n "$(git -C wallet-kotlin "${auth[@]}" ls-remote --heads origin)" ]; then
+            git -C wallet-kotlin "${auth[@]}" push -q origin HEAD:refs/heads/release-dry-run
+            git -C wallet-kotlin "${auth[@]}" push -q origin :refs/heads/release-dry-run
+            echo "dry run: the repository commit pushes; nothing uploaded or released"
+          else
+            echo "dry run: the repository has no branch yet, so its commit isn't pushed; nothing uploaded or released"
+          fi
+        else
+          [ "$committed" = 0 ] || git -C wallet-kotlin "${auth[@]}" push -q origin HEAD:main
+          {
+            echo "Built from [idfoundry/oid4vcgo@${SOURCE_SHA:0:7}](https://gitlab.com/idfoundry/oid4vcgo/-/commit/$SOURCE_SHA)."
+            echo
+            tail -1 "$B/summary.txt"
+            echo
+            echo "Check a download with \`sha256sum -c SHA256SUMS\`, and its signature with its Sigstore bundle:"
+            echo "\`cosign verify-blob oid4vcwallet-$V.aar --bundle oid4vcwallet-$V.aar.sigstore.json --certificate-identity $SIGNER_IDENTITY --certificate-oidc-issuer https://gitlab.com\`."
+            echo
+            cat "$B/whats-new.md"
+          } > "$RUNNER_TEMP/notes.md"
+          go run ./.gitlab/scripts/walletrelease publish -project "$WALLET_PROJECT" -version "$V" \
+            -ref "$(git -C wallet-kotlin rev-parse HEAD)" -notes "$RUNNER_TEMP/notes.md" -assets "$B/assets"
+          go run ./.gitlab/scripts/walletrelease check-published -project "$WALLET_PROJECT" -version "$V" -assets "$B/assets"
+        fi
+      fi
+
+      # The API reference, on the pages branch under public/, which that
+      # branch's own pipeline deploys to GitLab Pages.
+      site="$RUNNER_TEMP/site"
+      if git "${auth[@]}" clone -q --depth 1 --branch pages "$remote" "$site" 2>/dev/null; then :; else
+        git init -q -b pages "$site" && git -C "$site" remote add origin "$remote"
+      fi
+      mkdir -p "$site/public"
+      rm -rf "$site/public/$V" "$site/public/latest"
+      cp -R "$B/docs/$V" "$B/docs/latest" "$B/docs/index.html" "$site/public/"
+      cp mobile/pages-ci.yml "$site/.gitlab-ci.yml"
+      git -C "$site" add -A
+      git -C "$site" "${ident[@]}" commit -q -m "API reference for OID4VCWallet $V from idfoundry/oid4vcgo@$SOURCE_SHA"
+      branch=pages
+      [ "$DRY" != 1 ] || branch=pages-dry-run
+      if [ "$DRY" = 1 ] && [ -z "$(git -C "$site" "${auth[@]}" ls-remote --heads origin)" ]; then
+        echo "dry run: the repository has no branch yet, so the API reference isn't pushed"
+        exit 0
+      fi
+      for attempt in 1 2 3; do
+        if git -C "$site" "${auth[@]}" push -q origin "HEAD:refs/heads/$branch"; then break; fi
+        [ "$attempt" != 3 ] || { echo "couldn't push the API reference: run again with WALLET_KOTLIN_DOCS_ONLY=1" >&2; exit 1; }
+        sleep 30
+      done
+      if [ "$DRY" = 1 ]; then
+        git -C "$site" "${auth[@]}" push -q origin :refs/heads/pages-dry-run
+        echo "dry run: the API reference pushes"
       fi
 
 # govulncheck, under each module's own go.mod Go version (.min-go). Runs

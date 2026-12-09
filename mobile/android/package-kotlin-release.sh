@@ -1,9 +1,9 @@
 #!/bin/sh
-# Lays out a release of the OID4VCWallet Kotlin library for
-# github.com/IDFoundry/OID4VCgo-wallet-kotlin, whose releases carry it:
-# builds the release AAR (never the mobiletest build), packages the
-# library — the AAR with the Kotlin API and the Go library, and its
-# sources jar — into ASSET_DIR for the GitHub release, and mirrors the
+# Lays out a release of the OID4VCWallet Kotlin library for its package
+# repository, whose releases carry it: builds the release AAR (never the
+# mobiletest build), packages the library — the AAR with the Kotlin API
+# and the Go library, and its sources jar — into ASSET_DIR for the
+# release, and mirrors the
 # Kotlin sources and writes the README into the checkout. Before that it
 # builds an app on the AAR as the README tells app developers to: the
 # file, and the dependencies it lists.
@@ -13,14 +13,52 @@
 # VERSION is the release's (1.2.3, no "v"): the Swift package's, from the
 # same commit. PACKAGE_DIR is a checkout of the package repository.
 # SKIP_AAR_BUILD=1 reuses an existing build/release AAR.
+#
+# OID4VC_WALLET_HOST says where the release is published, which sets the
+# links the package carries: github (the default:
+# github.com/IDFoundry/OID4VCgo-wallet-kotlin, its files release assets
+# with build provenance, its API reference on GitHub Pages) or gitlab
+# (gitlab.com/idfoundry/oid4vcgo-wallet-kotlin, its files in the
+# project's generic package registry with Sigstore bundles, its API
+# reference on GitLab Pages). OID4VC_WALLET_KOTLIN_REPO (owner/name)
+# overrides the repository.
 set -eu
 [ $# -eq 3 ] || { echo "usage: $0 VERSION PACKAGE_DIR ASSET_DIR" >&2; exit 2; }
 VERSION="$1"
 PKG="$(cd "$2" && pwd)"
 mkdir -p "$3"
 ASSETS="$(cd "$3" && pwd)"
-REPO="${OID4VC_WALLET_KOTLIN_REPO:-IDFoundry/OID4VCgo-wallet-kotlin}"
 echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { echo "not a version: $VERSION" >&2; exit 2; }
+case "${OID4VC_WALLET_HOST:-github}" in
+github)
+	REPO="${OID4VC_WALLET_KOTLIN_REPO:-IDFoundry/OID4VCgo-wallet-kotlin}"
+	SOURCE=https://github.com/IDFoundry/OID4VCgo
+	TREE="$SOURCE/tree/main"
+	BLOB="$SOURCE/blob/main"
+	SECURITY="$SOURCE/security/policy"
+	RELEASES="https://github.com/$REPO/releases"
+	RELEASE="$RELEASES/tag/$VERSION"
+	DOCS="https://$(echo "${REPO%%/*}" | tr '[:upper:]' '[:lower:]').github.io/${REPO#*/}/$VERSION/"
+	VERIFY="its provenance with the GitHub CLI:
+\`gh attestation verify oid4vcwallet-$VERSION.aar --repo IDFoundry/OID4VCgo --signer-workflow IDFoundry/OID4VCgo/.github/workflows/wallet-kotlin-release.yml --source-ref refs/heads/main --deny-self-hosted-runners\`."
+	PUBLISHER="workflow publishes"
+	;;
+gitlab)
+	REPO="${OID4VC_WALLET_KOTLIN_REPO:-idfoundry/oid4vcgo-wallet-kotlin}"
+	SOURCE=https://gitlab.com/idfoundry/oid4vcgo
+	TREE="$SOURCE/-/tree/main"
+	BLOB="$SOURCE/-/blob/main"
+	SECURITY="$BLOB/SECURITY.md"
+	RELEASES="https://gitlab.com/$REPO/-/releases"
+	RELEASE="$RELEASES/$VERSION"
+	DOCS="https://${REPO%%/*}.gitlab.io/${REPO#*/}/$VERSION/"
+	VERIFY="its signature with its Sigstore bundle,
+\`oid4vcwallet-$VERSION.aar.sigstore.json\`, from the release:
+\`cosign verify-blob --bundle oid4vcwallet-$VERSION.aar.sigstore.json --certificate-identity https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main --certificate-oidc-issuer https://gitlab.com oid4vcwallet-$VERSION.aar\`."
+	PUBLISHER="jobs publish"
+	;;
+*) echo "OID4VC_WALLET_HOST is github or gitlab, not $OID4VC_WALLET_HOST" >&2; exit 2 ;;
+esac
 cd "$(dirname "$0")"
 HERE="$PWD"
 
@@ -106,20 +144,21 @@ cp "$LIBRARY" "$SOURCES" "$ASSETS/"
 rm -rf "$PKG/sources"
 mkdir -p "$PKG/sources"
 cp -R OID4VCWallet/src/main/kotlin OID4VCWallet/src/main/AndroidManifest.xml OID4VCWallet/consumer-rules.pro "$PKG/sources/"
-# The guides (docs/*.md), which GitHub renders there.
+# The guides (docs/*.md), which the repository's host renders there.
 rm -rf "$PKG/docs"
 cp -R docs "$PKG/docs"
+cp ../../LICENSE "$PKG/LICENSE"
 
 cat > "$PKG/README.md" <<EOF
-# OID4VCgo-wallet-kotlin
+# ${REPO#*/}
 
-\`OID4VCWallet\`: the Kotlin library of [OID4VCgo](https://github.com/IDFoundry/OID4VCgo)'s
+\`OID4VCWallet\`: the Kotlin library of [OID4VCgo]($SOURCE)'s
 mobile wallet, for Android 8 (API 26) and later. It receives credentials
 over OpenID4VCI 1.0 and presents them over OpenID4VP 1.0, under HAIP 1.0,
 with SD-JWT VC and ISO mdoc credentials, from links and, through
 Credential Manager, from Chrome's Digital Credentials API. The OID4VCgo 0.12.0 Go wallet
 harnesses are OpenID Certified for those roles over links at development assurance.
-[Certification scope](https://github.com/IDFoundry/OID4VCgo/blob/main/conformance/README.md#oidf-certification)
+[Certification scope]($BLOB/conformance/README.md#oidf-certification)
 
 The Kotlin wallet also presents in
 person (ISO/IEC 18013-5), as the holder or as the reader: engaged by a
@@ -132,7 +171,7 @@ library. Your app owns the keys, the storage and the UI:
   device has it, else the TEE. Holder keys ask for the holder's
   fingerprint or screen lock for each use (\`BiometricPromptAuthenticator\`),
   from Android 11 (API 30); below it, the app authenticates the holder
-  itself. [What each API level guarantees](https://github.com/IDFoundry/OID4VCgo/blob/main/mobile/README.md#what-each-platform-supports).
+  itself. [What each API level guarantees]($BLOB/mobile/README.md#what-each-platform-supports).
 - **Storage:** \`FileCredentialStore\` encrypts each record under a key
   that works only while the device is unlocked, out of backups. Its
   writes lock a file in its directory, so the app's processes can share
@@ -152,7 +191,7 @@ library. Your app owns the keys, the storage and the UI:
 
 ## Install
 
-Download \`oid4vcwallet-$VERSION.aar\` from [the release](https://github.com/$REPO/releases/tag/$VERSION)
+Download \`oid4vcwallet-$VERSION.aar\` from [the release]($RELEASE)
 (and \`oid4vcwallet-$VERSION-sources.jar\`, to browse its sources in
 Android Studio) into your app module's \`libs/\`, and add it with the
 libraries it uses:
@@ -166,8 +205,7 @@ $DEPLINES
 \`\`\`
 
 Check the download against the release's \`SHA256SUMS\`
-(\`sha256sum -c SHA256SUMS\`), and its provenance with the GitHub CLI:
-\`gh attestation verify oid4vcwallet-$VERSION.aar --repo IDFoundry/OID4VCgo --signer-workflow IDFoundry/OID4VCgo/.github/workflows/wallet-kotlin-release.yml --source-ref refs/heads/main --deny-self-hosted-runners\`.
+(\`sha256sum -c SHA256SUMS\`), and $VERIFY
 
 In-person presentation over Bluetooth needs Bluetooth permissions,
 which the library's manifest adds to your app's: request
@@ -204,16 +242,16 @@ from the same commit.
   and NFC), handling errors, and going to production.
 - [The integration checklist](docs/IntegrationChecklist.md): every step
   and rule in order, each with how to check it.
-- What's new: each [release](https://github.com/$REPO/releases)'s notes.
-- [The API reference](https://$(echo "${REPO%%/*}" | tr '[:upper:]' '[:lower:]').github.io/${REPO#*/}/$VERSION/), for this
+- What's new: each [release]($RELEASES)'s notes.
+- [The API reference]($DOCS), for this
   release.
-- [The Android library's sources](https://github.com/IDFoundry/OID4VCgo/tree/main/mobile/android/OID4VCWallet),
+- [The Android library's sources]($TREE/mobile/android/OID4VCWallet),
   mirrored in \`sources/\`.
-- [OID4VCgo's \`mobile/\`](https://github.com/IDFoundry/OID4VCgo/tree/main/mobile):
+- [OID4VCgo's \`mobile/\`]($TREE/mobile):
   what each platform supports, in-person presentation, the Go side and
-  its [ABI](https://github.com/IDFoundry/OID4VCgo/blob/main/mobile/ABI.md).
-- [MOBILE.md](https://github.com/IDFoundry/OID4VCgo/blob/main/mobile/MOBILE.md): the design.
-- [The demo wallet app](https://github.com/IDFoundry/OID4VCgo/tree/main/mobile/android/DemoWallet):
+  its [ABI]($BLOB/mobile/ABI.md).
+- [MOBILE.md]($BLOB/mobile/MOBILE.md): the design.
+- [The demo wallet app]($TREE/mobile/android/DemoWallet):
   a complete app on this library.
 
 ## For coding assistants
@@ -229,11 +267,11 @@ version of the guides you read to the AAR you install.
 ## Contributing
 
 This repository is generated: OID4VCgo's \`wallet-kotlin-release\`
-workflow publishes every release here from
-[\`mobile/android\`](https://github.com/IDFoundry/OID4VCgo/tree/main/mobile/android).
-Issues and pull requests belong in [OID4VCgo](https://github.com/IDFoundry/OID4VCgo).
+$PUBLISHER every release here from
+[\`mobile/android\`]($TREE/mobile/android).
+Issues and pull requests belong in [OID4VCgo]($SOURCE).
 
-Report vulnerabilities privately through the [OID4VCgo security policy](https://github.com/IDFoundry/OID4VCgo/security/policy).
+Report vulnerabilities privately through the [OID4VCgo security policy]($SECURITY).
 
 ## License
 

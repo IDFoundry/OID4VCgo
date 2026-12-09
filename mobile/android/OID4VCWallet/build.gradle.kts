@@ -122,7 +122,7 @@ dokka {
         sourceLink {
             localDirectory.set(file("src/main/kotlin"))
             val ref = providers.gradleProperty("oid4vc.sourceRef").getOrElse("main")
-            remoteUrl("https://github.com/IDFoundry/OID4VCgo/tree/$ref/mobile/android/OID4VCWallet/src/main/kotlin")
+            remoteUrl("https://gitlab.com/idfoundry/oid4vcgo/-/blob/$ref/mobile/android/OID4VCWallet/src/main/kotlin")
             remoteLineSuffix.set("#L")
         }
     }
@@ -145,15 +145,15 @@ publishing {
             pom {
                 name.set("OID4VCWallet")
                 description.set("OID4VCgo's mobile wallet for Android: OpenID4VCI 1.0 and OpenID4VP 1.0 under HAIP 1.0, with SD-JWT VC and ISO mdoc credentials.")
-                url.set("https://github.com/IDFoundry/OID4VCgo-wallet-kotlin")
+                url.set("https://gitlab.com/idfoundry/oid4vcgo-wallet-kotlin")
                 licenses {
                     license {
                         name.set("MIT")
-                        url.set("https://github.com/IDFoundry/OID4VCgo/blob/main/LICENSE")
+                        url.set("https://gitlab.com/idfoundry/oid4vcgo/-/blob/main/LICENSE")
                     }
                 }
                 scm {
-                    url.set("https://github.com/IDFoundry/OID4VCgo")
+                    url.set("https://gitlab.com/idfoundry/oid4vcgo")
                 }
             }
         }

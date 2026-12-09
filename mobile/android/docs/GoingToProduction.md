@@ -133,7 +133,7 @@ OID4VCgo's `walletprovider` package is such a backend:
 steps 1 and 2 need no code of your own (see
 [Getting started](GettingStarted.md)). It speaks the package's HTTP
 protocol, version 1
-([WALLET_PROVIDER.md](https://github.com/IDFoundry/OID4VCgo/blob/main/mobile/WALLET_PROVIDER.md)):
+([WALLET_PROVIDER.md](https://gitlab.com/idfoundry/oid4vcgo/-/blob/main/mobile/WALLET_PROVIDER.md)):
 
 - The installation registers once, at its first Wallet Attestation,
   with a *registration key* made over a `registration` challenge and
