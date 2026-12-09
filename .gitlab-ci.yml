@@ -761,7 +761,7 @@ fuzz:
       for dir in . mobile examples/passport-vdc; do
         (cd "$dir" && grep -rE --include='*_test.go' -o '^func Fuzz[A-Za-z0-9_]*\(f \*testing\.F\)' . |
           sed -E 's#^(\./)?#./#; s#^(.*)/[^/]+_test\.go:func (Fuzz[A-Za-z0-9_]*)\(.*#\1 \2#' |
-          { if [ "$dir" = . ]; then grep -vE '^\./(mobile|sqlstore|examples)/'; else cat; fi; } |
+          { if [ "$dir" = . ]; then grep -vE '^\./(mobile|sqlstore|examples)[/ ]'; else cat; fi; } |
           sed "s#^#$dir #")
       done | sort -u > /tmp/fuzz-targets
       echo "$(wc -l < /tmp/fuzz-targets) fuzz targets; this is shard $CI_NODE_INDEX of $CI_NODE_TOTAL"
@@ -772,9 +772,11 @@ fuzz:
         [ $(( (n - 1) % CI_NODE_TOTAL + 1 )) -eq "$CI_NODE_INDEX" ] || continue
         echo "=== $dir $pkg $name"
         log=$(mktemp)
+        # || keeps a failing target from ending the script (GitLab runs it
+        # with set -e) before its log is shown and its input kept.
+        status=0
         (cd "$dir" && timeout --signal=QUIT --kill-after=1m "$(( ${FUZZTIME%m} + 3 ))m" \
-          go test "$pkg" -run='^$' -fuzz="^${name}\$" -fuzztime="$FUZZTIME" -fuzzminimizetime=10s) > "$log" 2>&1
-        status=$?
+          go test "$pkg" -run='^$' -fuzz="^${name}\$" -fuzztime="$FUZZTIME" -fuzzminimizetime=10s) > "$log" 2>&1 || status=$?
         cat "$log"
         if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
           echo "$name was still running after FUZZTIME plus 3 minutes and was stopped; the goroutine dump above shows where it was"
