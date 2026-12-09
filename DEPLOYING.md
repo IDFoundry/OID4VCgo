@@ -235,7 +235,7 @@ and set HSTS at the HTTPS origin. Disable CORS on the authorization endpoint.
 Strip incoming forwarding and client-certificate headers at the trusted proxy
 before setting any headers the backend trusts. Apply the same TLS and proxy
 controls to the Verifier and Wallet Provider. See the
-[FAPIgo deployment guide](https://github.com/IDFoundry/FAPIgo/blob/main/docs/PRODUCTION_CHECKLIST.md).
+[FAPIgo deployment guide](https://gitlab.com/idfoundry/fapigo/-/blob/main/docs/PRODUCTION_CHECKLIST.md).
 
 ## Credential Issuer
 
