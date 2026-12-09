@@ -18,9 +18,9 @@ libraries' `HttpWalletProvider`s are clients of it.
 The libraries' documentation, for app developers, is published with
 each release:
 
-- **Swift:** [the OID4VCWallet documentation](https://idfoundry.github.io/OID4VCgo-wallet-swift/latest/documentation/oid4vcwallet/) — getting started,
+- **Swift:** [the OID4VCWallet documentation](https://idfoundry.gitlab.io/oid4vcgo-wallet-swift/latest/documentation/oid4vcwallet/) — getting started,
   an article for each task, and the API reference.
-- **Kotlin:** [the guides](https://github.com/IDFoundry/OID4VCgo-wallet-kotlin/tree/main/docs) and [the API reference](https://idfoundry.github.io/OID4VCgo-wallet-kotlin/latest/).
+- **Kotlin:** [the guides](https://gitlab.com/idfoundry/oid4vcgo-wallet-kotlin/-/tree/main/docs) and [the API reference](https://idfoundry.gitlab.io/oid4vcgo-wallet-kotlin/latest/).
 
 ## What each platform supports
 
@@ -216,10 +216,7 @@ release from the same commit:
 glab ci run -b main --variables SCHEDULE:wallet-kotlin-release --variables WALLET_KOTLIN_VERSION:1.2.3
 ```
 
-Each version must be greater than the previous release's. Until the
-package repository has a release of its own, name the last GitHub one,
-whose notes give the commit it was built from:
-`--variables WALLET_PREVIOUS:0.48.0@<commit>`.
+Each version must be greater than the previous release's.
 
 `wallet-kotlin-release-check` and `-check-api26` run `mobile-android`'s
 and `mobile-android-api26`'s checks on the release commit.
@@ -295,10 +292,7 @@ version (`1.2.3`, versioned apart from the Go module):
 glab ci run -b main --variables SCHEDULE:wallet-swift-release --variables WALLET_SWIFT_VERSION:1.2.3
 ```
 
-Each version must be greater than the previous release's. Until the
-package repository has a release of its own, name the last GitHub one,
-whose notes give the commit it was built from:
-`--variables WALLET_PREVIOUS:0.48.0@<commit>`.
+Each version must be greater than the previous release's.
 
 `wallet-swift-release-build` runs on a hosted macOS runner, without
 credentials. It runs `mobile-ios`'s checks on the release commit, then

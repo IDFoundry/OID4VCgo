@@ -187,8 +187,8 @@ Where to start, by role:
   `StartMdocPresentation` (`org-iso-mdoc`) and
   `StartProximityPresentation`. The separate `mobile` module binds it
   for iOS (the OID4VCWallet Swift package) and Android (a Kotlin
-  library), each with its documentation: [Swift](https://idfoundry.github.io/OID4VCgo-wallet-swift/latest/documentation/oid4vcwallet/) and
-  [Kotlin](https://idfoundry.github.io/OID4VCgo-wallet-kotlin/latest/) ([guides](https://github.com/IDFoundry/OID4VCgo-wallet-kotlin/tree/main/docs)). See also
+  library), each with its documentation: [Swift](https://idfoundry.gitlab.io/oid4vcgo-wallet-swift/latest/documentation/oid4vcwallet/) and
+  [Kotlin](https://idfoundry.gitlab.io/oid4vcgo-wallet-kotlin/latest/) ([guides](https://gitlab.com/idfoundry/oid4vcgo-wallet-kotlin/-/tree/main/docs)). See also
   [mobile/MOBILE.md](mobile/MOBILE.md) and [`mobile/`](mobile).
 - **Wallet Provider** — package `walletprovider` is the service that
   registers a wallet app's instances and issues their Wallet

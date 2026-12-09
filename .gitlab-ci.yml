@@ -626,9 +626,7 @@ mobile-android-api26:
 # anonymous clone of the package repository, and the DocC documentation
 # is built. Its notes say what's new since the previous release
 # (mobile/release-notes.sh), whose notes name the commit it was built
-# from. Until the package repository has a release of its own (the
-# releases before were on GitHub), name that one:
-# --variables WALLET_PREVIOUS:VERSION@COMMIT.
+# from.
 #
 # wallet-swift-release-publish (hosted Linux) waits for approval in the
 # mobile-release environment, whose WALLET_SWIFT_TOKEN, the package
@@ -871,9 +869,7 @@ wallet-swift-release-publish:
 # (against an anonymous clone of it). It builds the Dokka API
 # reference, and writes the notes, what's new since the previous
 # release (mobile/release-notes.sh), whose notes name the commit it was
-# built from. Until the package repository has a release of its own
-# (the releases before were on GitHub), name that one:
-# --variables WALLET_PREVIOUS:VERSION@COMMIT.
+# built from.
 #
 # wallet-kotlin-release-publish, once all three pass, waits for approval
 # in the mobile-release environment, whose WALLET_KOTLIN_TOKEN, the
