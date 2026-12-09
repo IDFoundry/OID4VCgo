@@ -1,12 +1,12 @@
 module go.idfoundry.dev/oid4vcgo/examples/passport-vdc
 
-go 1.26.11
+go 1.27.5
 
 require (
 	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/gmrtd/gmrtd v1.11.3
 	github.com/mrjoshuak/go-jpeg2000 v1.5.12
-	go.idfoundry.dev/fapigo v0.91.0
+	go.idfoundry.dev/fapigo v0.92.0
 	go.idfoundry.dev/fapigo/sqlstore v0.15.1
 	go.idfoundry.dev/oid4vcgo v0.99.1-0.20261208105708-ef613c4d75b4
 	go.idfoundry.dev/oid4vcgo/sqlstore v0.0.0-00010101000000-000000000000

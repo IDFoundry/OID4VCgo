@@ -172,20 +172,20 @@ func offerMigrationConfig(t *testing.T, offers issuer.CredentialOfferStore, code
 	key := make([]byte, 32)
 	_, _ = rand.Read(key)
 	return issuer.Config{
-			Assurance: issuer.AssuranceDevelopment, Issuer: base, Endpoints: issuer.Endpoints{Credential: endpoint("/credential")},
-			CredentialOfferEndpoint: endpoint("/offers"), PreAuthorizedCodeClientAuthentication: issuer.VerifiedPreAuthorizedCode{},
-			Limits: issuer.Limits{MaxProofAge: time.Minute, CredentialOfferLifetime: time.Hour, AccessTokenLifetime: time.Minute, MaxTxCodeAttempts: 3},
-			CredentialConfigurationsSupported: map[string]issuer.CredentialConfiguration{
-				"IdentityCredential": {
-					Format: "dc+sd-jwt", VCT: "https://credentials.example.com/id", Scope: "identity_credential",
-					CryptographicBindingMethodsSupported: []string{"jwk"}, CredentialSigningAlgValuesSupported: []string{"ES256"},
-					ProofTypesSupported: map[string]oid4vci.ProofTypeConfiguration{
-						oid4vci.ProofTypeJWT: {ProofSigningAlgValuesSupported: []string{"ES256"}},
-					},
+		Assurance: issuer.AssuranceDevelopment, Issuer: base, Endpoints: issuer.Endpoints{Credential: endpoint("/credential")},
+		CredentialOfferEndpoint: endpoint("/offers"), PreAuthorizedCodeClientAuthentication: issuer.VerifiedPreAuthorizedCode{},
+		Limits: issuer.Limits{MaxProofAge: time.Minute, CredentialOfferLifetime: time.Hour, AccessTokenLifetime: time.Minute, MaxTxCodeAttempts: 3},
+		CredentialConfigurationsSupported: map[string]issuer.CredentialConfiguration{
+			"IdentityCredential": {
+				Format: "dc+sd-jwt", VCT: "https://credentials.example.com/id", Scope: "identity_credential",
+				CryptographicBindingMethodsSupported: []string{"jwk"}, CredentialSigningAlgValuesSupported: []string{"ES256"},
+				ProofTypesSupported: map[string]oid4vci.ProofTypeConfiguration{
+					oid4vci.ProofTypeJWT: {ProofSigningAlgValuesSupported: []string{"ES256"}},
 				},
 			},
-		}, issuer.Dependencies{
-			Random: rand.Reader, SDJWTSigner: &issuer.SDJWTSigner{Signer: signer, Alg: "ES256", IssuerCertificate: leaf},
-			CredentialOffers: offers, PreAuthorizedCodes: codes, OfferStorageKeys: [][]byte{key},
-		}
+		},
+	}, issuer.Dependencies{
+		Random: rand.Reader, SDJWTSigner: &issuer.SDJWTSigner{Signer: signer, Alg: "ES256", IssuerCertificate: leaf},
+		CredentialOffers: offers, PreAuthorizedCodes: codes, OfferStorageKeys: [][]byte{key},
+	}
 }
