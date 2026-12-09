@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.25.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.24.0...sqlstore/v0.25.0) (2026-12-09)
+
+
+### Features
+
+* **sqlstore:** rekey retained records and meter sealing key usage ([65e7d37](https://gitlab.com/idfoundry/oid4vcgo/-/commit/65e7d3784dbbb49dacdd99c8ce26fe7c3d0a441b))
+* **sealing:** add a two-key rotation contract for store adapters ([aab13d7](https://gitlab.com/idfoundry/oid4vcgo/-/commit/aab13d782868592e8cf77a5f852d8f95aaee0656))
+
+
+### Bug Fixes
+
+* **sqlstore:** require the root sealer rotation contract ([0868c39](https://gitlab.com/idfoundry/oid4vcgo/-/commit/0868c39321f7f570a46aed7e02547e3de17d043d))
+
 ## [0.24.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.23.0...sqlstore/v0.24.0) (2026-12-07)
 
 
