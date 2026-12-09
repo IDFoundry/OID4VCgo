@@ -88,7 +88,8 @@ for entry in "${components[@]}"; do
 	# shellcheck disable=SC2206 # the path arguments split on spaces, unglobbed
 	set -f; args=(--config cliff.toml --tag-pattern "^${prefix}[0-9]" $paths); set +f
 	current=$(manifest_version "$name")
-	next=$(git_cliff "${args[@]}" --bumped-version 2>/dev/null)
+	# Calculate the version from the same unreleased commits as its changelog.
+	next=$(git_cliff "${args[@]}" --unreleased --bumped-version 2>/dev/null)
 	next=${next#"$prefix"}
 	if [[ "$next" == "$current" ]]; then
 		echo "$name: nothing to release since $prefix$current"
