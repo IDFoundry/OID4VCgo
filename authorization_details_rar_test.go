@@ -37,7 +37,7 @@ func TestAuthorizationDetailRARDefinition_RefusesClientCredentialIdentifiers(t *
 		t.Fatalf("ParseRequest without identifiers: %v", err)
 	}
 	if _, err := registry.ParseRequest(json.RawMessage(`[{"type":"openid_credential","credential_configuration_id":"pid",` +
-		`"claims":[{"path":["nationalities",null]},{"path":["nationalities",0]}]}]`)); err != nil {
+		`"claims":[{"path":["nationalities",null]},{"path":["degrees",0]}]}]`)); err != nil {
 		t.Fatalf("ParseRequest with null and index path elements: %v", err)
 	}
 	for name, raw := range map[string]string{

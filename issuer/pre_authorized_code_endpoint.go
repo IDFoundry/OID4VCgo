@@ -690,7 +690,7 @@ func (iss *Issuer) requestedConfigurations(details []oid4vci.AuthorizationDetail
 	}
 	for i, d := range details {
 		var problem string
-		switch _, supported := iss.cfg.CredentialConfigurationsSupported[d.CredentialConfigurationID]; {
+		switch cc, supported := iss.cfg.CredentialConfigurationsSupported[d.CredentialConfigurationID]; {
 		case d.Type != oid4vci.AuthorizationDetailsTypeOpenIDCredential:
 			problem = fmt.Sprintf("type %q isn't %q", d.Type, oid4vci.AuthorizationDetailsTypeOpenIDCredential)
 		case !supported:
@@ -709,6 +709,8 @@ func (iss *Issuer) requestedConfigurations(details []oid4vci.AuthorizationDetail
 			problem = "locations is required, since this Credential Issuer lists authorization_servers"
 		default:
 			if err := authorizationDetailForm.Validate(d); err != nil {
+				problem = err.Error()
+			} else if err := oid4vci.ValidateClaimPaths(d.Claims, cc.Format); err != nil {
 				problem = err.Error()
 			}
 		}

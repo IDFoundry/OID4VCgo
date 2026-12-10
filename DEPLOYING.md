@@ -439,7 +439,10 @@ Use each detail's `Type` to select its profile before reading its fields.
   `Prepare` sets. End `Prepare` with `Issuer.NarrowToAuthorizedClaims`
   on `req.AuthorizedClaims`, or build only those claims. It keeps the
   claims `credential_metadata` marks `mandatory`: mark there those
-  every credential must carry. A deferred transaction's record doesn't
+  every credential must carry. An mdoc path starts with its namespace and
+  data element identifier. Further components select map keys, array indices,
+  or all array entries (`null`). A matching path retains the entire signed
+  data element. A mandatory nested path must resolve before signing. A deferred transaction's record doesn't
   keep the authorized claims: store them with the business process your
   `Deferral.Reference` names, and narrow the `DeferredIssuance`'s
   claims in `Resolve`.

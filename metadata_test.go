@@ -1,6 +1,7 @@
 package oid4vci_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"go.idfoundry.dev/oid4vcgo"
@@ -65,7 +66,7 @@ func TestMetadataRefusesDuplicates(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	ok := oid4vci.CredentialMetadata{Claims: []oid4vci.ClaimsDescription{{Path: []any{"address", "street"}}, {Path: []any{"address", nil}}}}
+	ok := oid4vci.CredentialMetadata{Claims: []oid4vci.ClaimsDescription{{Path: []any{"address", "street"}}, {Path: []any{"address", "locality"}}}}
 	if err := ok.Validate(); err != nil {
 		t.Errorf("distinct paths: %v", err)
 	}
@@ -80,6 +81,56 @@ func TestClaimsDescriptionValidate_DecodedIndex(t *testing.T) {
 	for _, v := range []float64{-1, 1.5, 1 << 60} {
 		if err := (oid4vci.ClaimsDescription{Path: []any{"nationalities", v}}).Validate(); err == nil {
 			t.Errorf("decoded %v: accepted", v)
+		}
+	}
+}
+
+func TestClaimPathSets(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		a, b                []any
+		generic, json, mdoc bool
+	}{
+		{"parent and child", []any{"ns", "element"}, []any{"ns", "element", "city"}, true, true, true},
+		{"same index on wire", []any{"ns", "element", 0}, []any{"ns", "element", float64(0)}, false, false, false},
+		{"wildcard and index", []any{"ns", "element", nil, "x"}, []any{"ns", "element", 0, "y"}, false, false, false},
+		{"wildcard and member", []any{"ns", "element", nil}, []any{"ns", "element", "x"}, false, false, false},
+		{"text and integer keys", []any{"ns", "element", "x"}, []any{"ns", "element", 0}, true, false, true},
+		{"negative map key", []any{"ns", "element", -1}, []any{"ns", "element", "x"}, true, false, true},
+		{"disjoint children", []any{"ns", "element", 0, "x"}, []any{"ns", "element", 1, 0}, true, true, true},
+		{"distinct wildcard paths", []any{"ns", "element", nil, "x"}, []any{"ns", "element", nil, "y"}, true, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, paths := range [][]oid4vci.ClaimsDescription{{{Path: tc.a}, {Path: tc.b}}, {{Path: tc.b}, {Path: tc.a}}} {
+				cm := oid4vci.CredentialMetadata{Claims: paths}
+				d := oid4vci.AuthorizationDetail{CredentialConfigurationID: "id", Claims: paths}
+				if err := oid4vci.AuthorizationDetailRARDefinition(1, 4096).Validate(d); (err == nil) != tc.generic {
+					t.Errorf("authorization details: %v", err)
+				}
+				for format, want := range map[string]bool{"": tc.generic, "dc+sd-jwt": tc.json, "mso_mdoc": tc.mdoc} {
+					if err := cm.ValidateForFormat(format); (err == nil) != want {
+						t.Errorf("%q metadata: %v", format, err)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestDecodeMetadataClaimPathConflicts(t *testing.T) {
+	for format, wantOK := range map[string]bool{"dc+sd-jwt": false, "mso_mdoc": true, "custom-profile": true} {
+		wire := map[string]any{
+			"credential_issuer": "https://issuer.example", "credential_endpoint": "https://issuer.example/credential",
+			"credential_configurations_supported": map[string]any{"id": oid4vci.CredentialConfigurationMetadata{
+				Format: format, CredentialMetadata: &oid4vci.CredentialMetadata{Claims: []oid4vci.ClaimsDescription{{Path: []any{"ns", "el", 0}}, {Path: []any{"ns", "el", "label"}}}},
+			}},
+		}
+		data, err := json.Marshal(wire)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := oid4vci.DecodeMetadata(data); (err == nil) != wantOK {
+			t.Errorf("DecodeMetadata(%s): %v", format, err)
 		}
 	}
 }
