@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"go.idfoundry.dev/oid4vcgo"
 )
@@ -139,12 +140,12 @@ func (iss *Issuer) CreateCredentialOffer(ctx context.Context, req CreateCredenti
 	if iss.cfg.Assurance == AssuranceProduction && req.Grants != nil && req.Grants.PreAuthorizedCode != nil {
 		return CredentialOfferResult{}, fmt.Errorf("issuer: create credential offer: a pre-authorized code grant needs CreatePreAuthorizedOffer under AssuranceProduction, so the offer's tx_code and the stored record's agree")
 	}
-	return iss.createCredentialOffer(ctx, req)
+	return iss.createCredentialOffer(ctx, req, time.Time{})
 }
 
 // createCredentialOffer is CreateCredentialOffer without the production
 // check, for CreatePreAuthorizedOffer.
-func (iss *Issuer) createCredentialOffer(ctx context.Context, req CreateCredentialOfferRequest) (CredentialOfferResult, error) {
+func (iss *Issuer) createCredentialOffer(ctx context.Context, req CreateCredentialOfferRequest, deadline time.Time) (CredentialOfferResult, error) {
 	offer := oid4vci.CredentialOffer{
 		CredentialIssuer:           iss.cfg.Issuer.String(),
 		CredentialConfigurationIDs: req.CredentialConfigurationIDs,
@@ -161,10 +162,10 @@ func (iss *Issuer) createCredentialOffer(ctx context.Context, req CreateCredenti
 		}
 		return CredentialOfferResult{Offer: offer, URI: uri}, nil
 	}
-	return iss.createCredentialOfferByReference(ctx, offer)
+	return iss.createCredentialOfferByReference(ctx, offer, deadline)
 }
 
-func (iss *Issuer) createCredentialOfferByReference(ctx context.Context, offer oid4vci.CredentialOffer) (CredentialOfferResult, error) {
+func (iss *Issuer) createCredentialOfferByReference(ctx context.Context, offer oid4vci.CredentialOffer, deadline time.Time) (CredentialOfferResult, error) {
 	if iss.cfg.CredentialOfferEndpoint.IsZero() {
 		return CredentialOfferResult{}, fmt.Errorf("issuer: create credential offer: credential_offer_endpoint is not configured")
 	}
@@ -175,6 +176,9 @@ func (iss *Issuer) createCredentialOfferByReference(ctx context.Context, offer o
 	}
 
 	expires := iss.deps.Clock.Now().Add(iss.cfg.Limits.CredentialOfferLifetime)
+	if !deadline.IsZero() && deadline.Before(expires) {
+		expires = deadline
+	}
 	legacy, err := iss.legacyOfferWrite(expires)
 	if err != nil {
 		return CredentialOfferResult{}, err

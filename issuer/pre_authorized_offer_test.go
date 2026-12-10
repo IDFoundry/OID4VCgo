@@ -12,6 +12,61 @@ import (
 	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
+func TestPreAuthorizedOfferPolicy(t *testing.T) {
+	cfg, deps := preAuthorizedCodeProductionConfig(t)
+	cfg.PreAuthorizedCodeClientAuthentication = issuer.VerifiedPreAuthorizedCode{}
+	cfg.RequireExactPreAuthorizedGrants = true
+	cfg.Limits.MaxNoTxCodeLifetime = time.Minute
+	other := cfg.CredentialConfigurationsSupported["IdentityCredential"]
+	other.VCT += "-other"
+	cfg.CredentialConfigurationsSupported["OtherIdentity"] = other
+	iss := newTestIssuer(t, cfg, deps)
+	req := issuer.CreatePreAuthorizedOfferRequest{
+		CredentialConfigurationIDs: []string{"IdentityCredential"}, Subject: "holder",
+		CredentialIdentifiers: true, NoTxCode: true, Lifetime: time.Minute, ByReference: true,
+	}
+	ctx := t.Context()
+	for _, scope := range []string{other.Scope, "unrelated"} {
+		req.Scopes = []string{scope}
+		if _, err := iss.CreatePreAuthorizedOffer(ctx, req); err == nil || !strings.Contains(err.Error(), "scope") {
+			t.Errorf("scope %q: %v", scope, err)
+		}
+	}
+	req.Scopes = nil
+	req.Lifetime += time.Nanosecond
+	if _, err := iss.CreatePreAuthorizedOffer(ctx, req); err == nil || !strings.Contains(err.Error(), "lifetime") {
+		t.Fatalf("above PIN-less maximum: %v", err)
+	}
+	req.Lifetime = time.Minute
+	before := time.Now()
+	offer, err := iss.CreatePreAuthorizedOffer(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := deps.CredentialOffers.Get(ctx, issuer.CredentialOfferStoreKey(offer.Reference))
+	if err != nil || row.ExpiresAt.Before(before.Add(req.Lifetime)) || row.ExpiresAt.After(time.Now().Add(req.Lifetime)) {
+		t.Fatalf("reference expiry %v, error %v", row.ExpiresAt, err)
+	}
+	result, err := iss.RedeemPreAuthorizedCode(ctx, issuer.ExchangePreAuthorizedCodeRequest{
+		PreAuthorizedCode: offer.Offer.Grants.PreAuthorizedCode.PreAuthorizedCode,
+		Verified:          &issuer.VerifiedTokenRequest{ClientID: "wallet", DPoPThumbprint: "key"},
+	})
+	if err != nil || len(result.Scope) != 0 || len(result.AuthorizationDetails) != 1 ||
+		result.AuthorizationDetails[0].CredentialConfigurationID != "IdentityCredential" {
+		t.Fatalf("redeemed offer returned scopes %v, details %v, error %v", result.Scope, result.AuthorizationDetails, err)
+	}
+	req.CredentialConfigurationIDs = append(req.CredentialConfigurationIDs, "OtherIdentity")
+	req.Scopes = []string{other.Scope}
+	req.NoTxCode, req.TxCode, req.Lifetime = false, "123456", time.Hour
+	if _, err := iss.CreatePreAuthorizedOffer(ctx, req); err != nil {
+		t.Fatalf("both shared-scope configurations with a transaction code: %v", err)
+	}
+	cfg.Limits.MaxNoTxCodeLifetime = -time.Second
+	if _, err := issuer.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "max_no_tx_code_lifetime") {
+		t.Errorf("negative maximum: %v", err)
+	}
+}
+
 func TestGenerateTxCode(t *testing.T) {
 	deps := validDependencies(t)
 	// A six-digit draw must reject 1,000,000, then retain the leading zeroes of 7.

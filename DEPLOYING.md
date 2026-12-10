@@ -313,7 +313,12 @@ Use each detail's `Type` to select its profile before reading its fields.
   authenticates the client software and leaves the pre-authorized code
   transferable to another eligible installation. If delivery itself
   authenticates the intended recipient and you waive the Transaction Code,
-  set `NoTxCode: true` and limit the code and offer to minutes. Production
+  set `NoTxCode: true` and configure `Limits.MaxNoTxCodeLifetime`, for
+  example `5 * time.Minute`. The issuer enforces it when creating the code
+  and bounds the published reference by the same deadline. To grant only
+  the offered configurations, enable `RequireExactPreAuthorizedGrants`.
+  When configurations share a scope, use `CredentialIdentifiers: true`
+  and omit the shared scope. Production
   issuers require this choice for verified and anonymous clients. Exclude
   raw offer objects, deep links, references and the Credential Offer Endpoint
   path from application, proxy, CDN, WAF and APM logs. For a by-reference
