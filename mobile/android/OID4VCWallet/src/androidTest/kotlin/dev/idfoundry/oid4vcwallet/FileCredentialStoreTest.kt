@@ -49,6 +49,34 @@ class FileCredentialStoreTest {
         assertArrayEquals(RECORD_A.toByteArray(), s.record("a"))
     }
 
+    @Test
+    fun keyUnlockPolicy() {
+        for (protection in FileCredentialStore.Protection.entries) {
+            val dir = File(context.cacheDir, "store-${UUID.randomUUID()}").also { dirs += it }
+            val keyAlias = "$alias-${protection.name}"
+            val s = FileCredentialStore(dir, FileCredentialStore.Options(keyAlias = keyAlias, protection = protection))
+            val keys = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            try {
+                val expected = protection == FileCredentialStore.Protection.WHEN_UNLOCKED
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    assertEquals(expected, s.keySpec(null).isUnlockedDeviceRequired)
+                }
+                // The floor emulator must generate and use both configurations
+                // after first unlock, without calling the API 28 methods.
+                s.put("a", RECORD_A.toByteArray())
+                assertArrayEquals(RECORD_A.toByteArray(), s.record("a"))
+                if (Build.VERSION.SDK_INT >= 36 && Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
+                    val key = keys.getKey(keyAlias, null)
+                    val info = javax.crypto.SecretKeyFactory.getInstance(key.algorithm, "AndroidKeyStore")
+                        .getKeySpec(key as javax.crypto.SecretKey, android.security.keystore.KeyInfo::class.java) as android.security.keystore.KeyInfo
+                    assertEquals(expected, info.isUnlockedDeviceRequired)
+                }
+            } finally {
+                keys.deleteEntry(keyAlias)
+            }
+        }
+    }
+
     /** PREFERRED makes the key in StrongBox where the device has it, else the TEE. */
     @Test
     fun keyInStrongBoxWherePresent() {

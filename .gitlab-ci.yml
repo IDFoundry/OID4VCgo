@@ -424,11 +424,15 @@ mobile-ios:
       [ "$failed" = 0 ]
     - mobile/build-xcframework.sh -tags mobiletest
     - (cd mobile/ios/OID4VCWallet && OID4VC_TEST_FRAMEWORK=1 swift test)
-    # Wallet record protection, on iOS.
+    # Device storage, BLE message boundaries and Wallet Provider replies on iOS.
     - |
       device=$(xcrun simctl list devices available --json | jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
       (cd mobile/ios/OID4VCWallet && OID4VC_TEST_FRAMEWORK=1 xcodebuild test -scheme OID4VCWallet -destination "id=$device" \
-        -parallel-testing-enabled NO -only-testing:OID4VCWalletTests/FileCredentialStoreTests -quiet)
+        -parallel-testing-enabled NO -only-testing:OID4VCWalletTests/FileCredentialStoreTests \
+        -only-testing:OID4VCWalletTests/ProximityTests/testReassemblyAtMessageLimitAndReset \
+        -only-testing:OID4VCWalletTests/BleCandidatesTests/testSingleCandidateMessageLimit \
+        -only-testing:OID4VCWalletTests/HttpWalletProviderTests/testWalletAttestationAnswerBinding \
+        -only-testing:OID4VCWalletTests/HttpWalletProviderTests/testChallengeAnswerValidation -quiet)
     # The demo wallet app links the shipping build, without TestEnv.
     - mobile/build-xcframework.sh
     # Built for iOS, the package is checked against its own minimum,

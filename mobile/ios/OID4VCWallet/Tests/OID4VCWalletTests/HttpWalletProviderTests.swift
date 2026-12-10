@@ -48,6 +48,41 @@ final class HttpWalletProviderTests: XCTestCase {
         XCTAssertEqual(kept.appAttestKeyID, "attest-key-1")
     }
 
+    func testWalletAttestationAnswerBinding() async throws {
+        let env = try Env()
+        let key = try env.instanceKey()
+        let other = try env.instanceKey()
+        for field in ["sub", "cnf"] {
+            env.server.state.withLock {
+                $0.walletSubject = field == "sub" ? "another-wallet" : nil
+                $0.walletKey = field == "cnf" ? other.point : nil
+            }
+            do {
+                _ = try await env.provider.walletAttestation(clientID: "wallet", instanceKey: key.json)
+                XCTFail("accepted mismatching \(field)")
+            } catch let error as StoreError {
+                XCTAssertTrue(error.message.contains("isn't for client"), error.message)
+            }
+        }
+        env.server.state.withLock { $0.walletKey = nil }
+        let valid = try await env.provider.walletAttestation(clientID: "wallet", instanceKey: key.json)
+        XCTAssertEqual(unverifiedClaims(valid)?["sub"] as? String, "wallet")
+    }
+
+    func testChallengeAnswerValidation() async throws {
+        for fault in ChallengeFault.allCases {
+            let env = try Env()
+            env.server.state.withLock { $0.challengeFault = fault }
+            do {
+                _ = try await env.provider.walletAttestation(clientID: "wallet", instanceKey: env.instanceKey().json)
+                XCTFail("accepted \(fault)")
+            } catch let error as StoreError {
+                XCTAssertTrue(error.message.contains(fault.expectedError), error.message)
+            }
+            XCTAssertEqual(env.server.state.withLock { $0.registrations }, 0)
+        }
+    }
+
     /// A known instance key the provider no longer has a record of
     /// (`evidence_required`) is asserted again.
     func testEvidenceRequiredAssertsAgain() async throws {
@@ -752,6 +787,19 @@ private func until(_ what: String, _ condition: @Sendable () -> Bool) async {
     }
 }
 
+private enum ChallengeFault: CaseIterable, Sendable {
+    case otherPurpose, short, padded, missingExpiry, booleanExpiry, wrongContentType
+
+    var expectedError: String {
+        switch self {
+        case .otherPurpose: "another purpose"
+        case .short, .padded: "bytes of base64url"
+        case .missingExpiry, .booleanExpiry: "expires_at"
+        case .wrongContentType: "content type"
+        }
+    }
+}
+
 /// What the fake server saw and how it answers.
 private struct ServerState: Sendable {
     var requests = 0
@@ -759,6 +807,9 @@ private struct ServerState: Sendable {
     var refuseRegistrations = 0
     var registrationError: (Int, String)?
     var challengeStatus = 200
+    var challengeFault: ChallengeFault?
+    var walletSubject: String?
+    var walletKey: Data?
     var revoked = false
     /// Error codes to refuse the next signed requests with, in turn, at
     /// `refusalStatus`, as `revoked` is.
@@ -803,7 +854,17 @@ private final class FakeServer: WalletProviderTransport, @unchecked Sendable {
             let purpose = try XCTUnwrap(object["purpose"] as? String)
             let value = encodeBase64URL(Data((0..<32).map { _ in UInt8.random(in: 0...255) }))
             state.withLock { $0.challenges[value] = purpose }
-            return try answer(200, ["challenge": value, "purpose": purpose, "expires_at": 1_767_225_900])
+            var reply: [String: Any] = ["challenge": value, "purpose": purpose, "expires_at": 1_767_225_900]
+            switch state.withLock({ $0.challengeFault }) {
+            case .otherPurpose: reply["purpose"] = "other"
+            case .short: reply["challenge"] = encodeBase64URL(Data(count: 15))
+            case .padded: reply["challenge"] = value + "="
+            case .missingExpiry: reply.removeValue(forKey: "expires_at")
+            case .booleanExpiry: reply["expires_at"] = true
+            case .wrongContentType: return try WalletProviderAnswer(status: 200, contentType: "text/plain", body: JSONSerialization.data(withJSONObject: reply))
+            case nil: break
+            }
+            return try answer(200, reply)
         case "/v1/instances":
             let delay = state.withLock { $0.registrationDelay }
             if delay > 0 { try await Task.sleep(nanoseconds: delay) }
@@ -854,7 +915,8 @@ private final class FakeServer: WalletProviderTransport, @unchecked Sendable {
             return try answer(400, ["error": "evidence_required"])
         }
         let client = try XCTUnwrap(o["client_id"] as? String)
-        return try answer(200, ["wallet_attestation": jwt(["sub": client, "cnf": ["jwk": jwk(point: key)]])])
+        let (subject, point) = state.withLock { ($0.walletSubject ?? client, $0.walletKey ?? key) }
+        return try answer(200, ["wallet_attestation": jwt(["sub": subject, "cnf": ["jwk": jwk(point: point)]])])
     }
 
     private func keyAttestation(_ path: String, _ headers: [String: String], _ body: Data, _ o: [String: Any]) throws -> WalletProviderAnswer {

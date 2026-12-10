@@ -603,7 +603,12 @@ public class FileCredentialStore(
     }
 
     private fun generator(strongBox: Boolean?): KeyGenerator {
-        val spec = KeyGenParameterSpec.Builder(options.keyAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER).apply { init(keySpec(strongBox)) }
+    }
+
+    @VisibleForTesting
+    internal fun keySpec(strongBox: Boolean?): KeyGenParameterSpec =
+        KeyGenParameterSpec.Builder(options.keyAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setKeySize(256)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
@@ -612,8 +617,6 @@ public class FileCredentialStore(
             .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) setUnlockedDeviceRequired(options.protection == Protection.WHEN_UNLOCKED) }
             .apply { if (strongBox != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) setIsStrongBoxBacked(strongBox) }
             .build()
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER).apply { init(spec) }
-    }
 
     /**
      * Fails unless the store's key is in Keystore as a key it generated:

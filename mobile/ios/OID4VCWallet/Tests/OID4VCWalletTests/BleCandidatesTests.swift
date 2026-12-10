@@ -90,6 +90,17 @@ final class BleCandidatesTests: XCTestCase {
     }
 
     /// Re-adds are limited per device: one displaced again and again
+    func testSingleCandidateMessageLimit() throws {
+        var list = List()
+        let queue = BoundedQueue<Data>(capacity: 2)
+        list.start(1)
+        list.start(2)
+        list.chunk(Data([0x01]) + Data(count: 2 << 20), from: 1, queueingOn: queue) { $0 }
+        list.chunk(Data([0x00, 0x01]), from: 1, queueingOn: queue) { $0 }
+        XCTAssertTrue(list.isRefused(1))
+        XCTAssertEqual(try list.chunk(Data([0x00, 0x7a]), from: 2), Data([0x7a]))
+    }
+
     /// stops coming back, and the slots it churned go to others.
     func testStartsAreLimitedPerDevice() {
         var list = List()
