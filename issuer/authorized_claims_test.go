@@ -195,6 +195,11 @@ func TestNestedMdocClaimIssuance(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(selected.NameSpaces, map[string]map[string]any{ns: {"driving_privileges": entries}}) {
 		t.Fatalf("selected = %+v, %v", selected, err)
 	}
+	optional := newCredentialEndpointFixture(t)
+	_, requested, err := optional.iss.NarrowToAuthorizedClaims(testMdocConfigID, claimPaths(path), nil, claims)
+	if err != nil || !reflect.DeepEqual(requested.NameSpaces, selected.NameSpaces) {
+		t.Fatalf("optional nested selection: %+v, %v", requested, err)
+	}
 	req := func() issuer.CredentialRequest {
 		nonce, err := f.iss.RequestNonce(ctx)
 		if err != nil {

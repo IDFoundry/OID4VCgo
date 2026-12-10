@@ -1,6 +1,7 @@
 package oid4vci_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"go.idfoundry.dev/oid4vcgo"
@@ -113,5 +114,23 @@ func TestClaimPathSets(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDecodeMetadataClaimPathConflicts(t *testing.T) {
+	for format, wantOK := range map[string]bool{"dc+sd-jwt": false, "mso_mdoc": true, "custom-profile": true} {
+		wire := map[string]any{
+			"credential_issuer": "https://issuer.example", "credential_endpoint": "https://issuer.example/credential",
+			"credential_configurations_supported": map[string]any{"id": oid4vci.CredentialConfigurationMetadata{
+				Format: format, CredentialMetadata: &oid4vci.CredentialMetadata{Claims: []oid4vci.ClaimsDescription{{Path: []any{"ns", "el", 0}}, {Path: []any{"ns", "el", "label"}}}},
+			}},
+		}
+		data, err := json.Marshal(wire)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := oid4vci.DecodeMetadata(data); (err == nil) != wantOK {
+			t.Errorf("DecodeMetadata(%s): %v", format, err)
+		}
 	}
 }

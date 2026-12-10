@@ -164,14 +164,9 @@ type ClaimDisplay struct {
 
 // ClaimsDescription is one entry in CredentialMetadata's own "claims"
 // array (Appendix B.2): how one claim in the issued Credential is
-// displayed to the End-User. Path is a Claims Path Pointer (Appendix
-// C) — the exact same wire shape OID4VP's own dcql.Path implements
-// (§7.1 there: a non-empty array of strings, nulls, and non-negative
-// integers), kept here as a plain []any rather than importing that
-// OID4VP-specific package: describing display metadata never needs
-// dcql.Path's own Select/evaluation behavior, only its wire shape, and
-// this OID4VCI-side type has no reason to depend on an OID4VP one for
-// that.
+// displayed to the End-User. Path follows OpenID4VCI Appendix C. Its
+// components can select JSON members and array entries or, after an
+// mdoc namespace and element identifier, keys in a CBOR map.
 type ClaimsDescription struct {
 	// Path is REQUIRED: each element a string, nil (wire null, "select
 	// every array element"), or integer (a negative integer can only name an mdoc map key).
@@ -504,6 +499,14 @@ func (m *Metadata) decode(data []byte, opts []fapi.URLOption) error {
 	notificationURL, err := parseOptionalEndpointURL("notification_endpoint", wire.NotificationEndpoint, opts)
 	if err != nil {
 		return err
+	}
+
+	for id, cfg := range wire.CredentialConfigurationsSupported {
+		if cfg.CredentialMetadata != nil {
+			if err := ValidateClaimPaths(cfg.CredentialMetadata.Claims, cfg.Format); err != nil {
+				return fmt.Errorf("credential_configurations_supported[%q].credential_metadata: %w", id, err)
+			}
+		}
 	}
 
 	*m = Metadata{
