@@ -48,6 +48,16 @@ func TestAppendixC(t *testing.T) {
 			if got := fromCWTStatusList(c); got != v.JSON {
 				t.Fatal("CBOR and JSON list contents differ")
 			}
+			// The vector supplies the compressed bytes. DEFLATE encoders can
+			// represent the same list differently.
+			list, err := toCWTStatusList(v.JSON)
+			if err != nil {
+				t.Fatal(err)
+			}
+			encoded, err := cbor.Marshal(list)
+			if err != nil || !bytes.Equal(encoded, wire) {
+				t.Fatalf("CBOR encoding differs from Appendix C: %v", err)
+			}
 			d, err := v.JSON.Decode()
 			if err != nil {
 				t.Fatal(err)
