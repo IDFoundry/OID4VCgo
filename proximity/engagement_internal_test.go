@@ -56,6 +56,35 @@ func TestDeviceEngagement_DefaultCapabilities(t *testing.T) {
 	}
 }
 
+func TestDeviceEngagement_ReaderAuthAll(t *testing.T) {
+	data := NFCDataParameters{MaxCommand: 255, MaxResponse: 256}
+	for _, tc := range []struct {
+		name string
+		opts CombinedOptions
+	}{
+		{"static BLE", CombinedOptions{}}, {"negotiated BLE", CombinedOptions{Negotiated: true}},
+		{"static NFC data", CombinedOptions{NFCData: &data}}, {"negotiated NFC data", CombinedOptions{NFCData: &data, Negotiated: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := NewCombinedDeviceSession(nil, tc.opts, WithReaderAuthAll())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			for transport, offer := range map[string]*DeviceSession{"QR": s.QROffer(), "NFC": s.NFCOffer()} {
+				var engagement map[int]cbor.RawMessage
+				if err := cbor.Unmarshal(offer.DeviceEngagementBytes(), &engagement); err != nil {
+					t.Fatal(err)
+				}
+				var caps map[int]bool
+				if err := cbor.Unmarshal(engagement[6], &caps); err != nil || !caps[3] || len(caps) != 1 {
+					t.Errorf("%s capabilities = %v, %v; want only ReaderAuthAll", transport, caps, err)
+				}
+			}
+		})
+	}
+}
+
 // The capabilities member's ExtendedRequestSupport is read as true only
 // when key 4 holds true; an engagement without capabilities, as version
 // 1.0's, or with a capabilities member this package can't read, still
