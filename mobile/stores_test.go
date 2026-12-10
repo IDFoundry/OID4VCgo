@@ -18,6 +18,24 @@ import (
 	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
+func TestDeferredRecordInterval(t *testing.T) {
+	for seconds, want := range map[float64]time.Duration{
+		0:                                      0,
+		1.5:                                    1500 * time.Millisecond,
+		9_223_372_035:                          9_223_372_035 * time.Second,
+		time.Duration(math.MaxInt64).Seconds(): time.Duration(math.MaxInt64),
+	} {
+		if got := (deferredRecord{IntervalSeconds: seconds}).interval(); got != want {
+			t.Errorf("restored %v seconds as %v, want %v", seconds, got, want)
+		}
+	}
+	for _, seconds := range []float64{-1, 1e300} {
+		if got := (deferredRecord{IntervalSeconds: seconds}).interval(); got >= 0 {
+			t.Errorf("restored unusable %v seconds as %v", seconds, got)
+		}
+	}
+}
+
 func TestJSONClaims(t *testing.T) {
 	when := time.Date(2026, 10, 3, 1, 2, 3, 0, time.FixedZone("x", 3600))
 	got, err := json.Marshal(jsonClaims(map[string]any{

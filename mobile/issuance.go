@@ -228,8 +228,9 @@ func (w *Wallet) Deferred() (string, error) {
 // deferredID names, and returns {"abi", "status": "pending" | "issued",
 // "credential": summary (once issued), "interval_seconds"}. A credential
 // the issuer refused is a credential_denied error; it's then no longer
-// pending. The first poll after the app relaunches fetches the issuer's
-// metadata.
+// pending. An unusable delay saved by an older wallet gives reissue_required.
+// AbandonDeferred can remove that record. The first poll of a usable record
+// after the app relaunches fetches the issuer's metadata.
 func (w *Wallet) PollDeferred(op *Operation, deferredID string) (string, error) {
 	d, err := w.deferred(deferredID)
 	if err != nil {
