@@ -147,13 +147,13 @@ func TestSessions_ProximityRequestInfo(t *testing.T) {
 		"first edition, signed per document": {&trusted, nil, nil, "trusted", `null`},
 		"whole request, no information":      {nil, []testReader{trusted}, nil, "trusted", `null`},
 		"whole request, empty information": {nil, []testReader{trusted}, infoBytes(t, map[string]any{}), "trusted",
-			`{"use_cases":[],"signed":true}`},
+			`{"use_cases":[],"signed":true,"signed_by_trusted_reader":true}`},
 		"whole request, use cases": {nil, []testReader{trusted}, hinted, "trusted",
-			`{"use_cases":[{"mandatory":true,"document_sets":[[0],[0,0]],"purpose_hints":{"org.example.max":2147483647,"org.example.min":-2147483648}},{"mandatory":false,"document_sets":[],"purpose_hints":{}}],"signed":true}`},
+			`{"use_cases":[{"mandatory":true,"document_sets":[[0],[0,0]],"purpose_hints":{"org.example.max":2147483647,"org.example.min":-2147483648}},{"mandatory":false,"document_sets":[],"purpose_hints":{}}],"signed":true,"signed_by_trusted_reader":true}`},
 		"untrusted whole request: signed, untrusted": {&trusted, []testReader{other}, hinted, "untrusted",
-			`{"use_cases":[{"mandatory":true,"document_sets":[[0],[0,0]],"purpose_hints":{"org.example.max":2147483647,"org.example.min":-2147483648}},{"mandatory":false,"document_sets":[],"purpose_hints":{}}],"signed":true}`},
+			`{"use_cases":[{"mandatory":true,"document_sets":[[0],[0,0]],"purpose_hints":{"org.example.max":2147483647,"org.example.min":-2147483648}},{"mandatory":false,"document_sets":[],"purpose_hints":{}}],"signed":true,"signed_by_trusted_reader":false}`},
 		"document trust alone: unsigned": {&trusted, nil, infoBytes(t, map[string]any{}), "trusted",
-			`{"use_cases":[],"signed":false}`},
+			`{"use_cases":[],"signed":false,"signed_by_trusted_reader":false}`},
 		// Known fields this side can't read: the request stands, its
 		// signature checked over the information as received, which isn't
 		// shown.
@@ -176,12 +176,8 @@ func TestSessions_ProximityRequestInfo(t *testing.T) {
 	}
 }
 
-// The presentation's engagement advertises ExtendedRequestSupport, so a
-// reader that checks it, as Multipaz's readers do, sends its use cases
-// and purpose hints, and they reach request_info whole; a reader that
-// doesn't still gets its request without information answered,
-// request_info null.
-func TestSessions_ProximityAdvertisesExtendedRequestSupport(t *testing.T) {
+// The wallet receives optional request information while advertising its supported profile.
+func TestSessions_ProximityOptionalRequestInfo(t *testing.T) {
 	trusted := newTestReader(t)
 	h := newHarness(t, false).withReaderRoots(t, trusted)
 	h.receive(t)
@@ -192,9 +188,9 @@ func TestSessions_ProximityAdvertisesExtendedRequestSupport(t *testing.T) {
 		checksCapability bool
 		wantInfo         string
 	}{
-		"reader checks the capability": {true,
-			`{"use_cases":[{"mandatory":true,"document_sets":[[0]],"purpose_hints":{"org.example.negative":-2,"org.example.purpose":3}}],"signed":true}`},
-		"reader ignores the capability": {false, `null`},
+		"reader sends optional information": {true,
+			`{"use_cases":[{"mandatory":true,"document_sets":[[0]],"purpose_hints":{"org.example.negative":-2,"org.example.purpose":3}}],"signed":true,"signed_by_trusted_reader":true}`},
+		"reader omits information": {false, `null`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, err := h.w.StartProximityPresentation()
@@ -208,8 +204,8 @@ func TestSessions_ProximityAdvertisesExtendedRequestSupport(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !advertised {
-				t.Fatal("the engagement doesn't advertise ExtendedRequestSupport")
+			if advertised {
+				t.Fatal("the engagement advertises unsupported extended document alternatives")
 			}
 			msg := wholeRequest(t, p, &trusted, nil, nil)
 			if tc.checksCapability {

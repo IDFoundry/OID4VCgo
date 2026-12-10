@@ -30,7 +30,7 @@ func newDeviceSessionOn(t *testing.T, curve elliptic.Curve) *DeviceSession {
 	if err != nil {
 		t.Fatal(err)
 	}
-	de, err := encodeDeviceEngagement(&key.PublicKey, uuid, nil)
+	de, err := encodeDeviceEngagement(&key.PublicKey, uuid, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

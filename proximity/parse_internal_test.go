@@ -164,7 +164,7 @@ func TestCompressedEDeviceKey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		de, err := encodeQREngagement(mustCBOR(t, []any{1, cbor.RawMessage(edkb)}), make([]byte, 16), nil)
+		de, err := encodeQREngagement(mustCBOR(t, []any{1, cbor.RawMessage(edkb)}), make([]byte, 16), nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}

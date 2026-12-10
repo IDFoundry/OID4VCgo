@@ -76,7 +76,7 @@ func annexDDeviceSession(t testing.TB) *DeviceSession {
 // central client mode UUID, and encoding those back gives the same
 // bytes but for the version 1.1 members: its map of three members
 // becomes one of five, version "1.0" becomes "1.1", and originInfos
-// (5: []) and capabilities (6: {4: true}) follow.
+// (5: []) and capabilities (6: {3: true}) follow.
 func TestAnnexDDeviceEngagement(t *testing.T) {
 	raw := mustHex(t, annexDDeviceEngagement)
 	pe, err := parseDeviceEngagement(raw)
@@ -101,7 +101,7 @@ func TestAnnexDDeviceEngagement(t *testing.T) {
 	if pe.bleMode == CentralClient {
 		peripheralUUID, centralUUID = nil, pe.uuid
 	}
-	encoded, err := encodeDeviceEngagement(pe.eDeviceKey, peripheralUUID, centralUUID)
+	encoded, err := encodeDeviceEngagement(pe.eDeviceKey, peripheralUUID, centralUUID, true)
 	if err != nil {
 		t.Fatalf("encodeDeviceEngagement: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestAnnexDDeviceEngagement(t *testing.T) {
 		t.Fatalf("Annex D's DeviceEngagement doesn't start %x", firstEdition)
 	}
 	want := append([]byte{0xa5, 0x00, 0x63, '1', '.', '1'}, raw[len(firstEdition):]...)
-	want = append(want, 0x05, 0x80, 0x06, 0xa1, 0x04, 0xf5)
+	want = append(want, 0x05, 0x80, 0x06, 0xa1, 0x03, 0xf5)
 	if !bytes.Equal(encoded, want) {
 		t.Errorf("re-encoded DeviceEngagement differs:\n got %x\nwant %x", encoded, want)
 	}

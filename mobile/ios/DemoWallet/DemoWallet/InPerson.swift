@@ -410,7 +410,13 @@ private struct ConsentView: View {
 
     var body: some View {
         List {
-            Section { ReaderHeader(reader: request.reader) }
+            Section {
+                ReaderHeader(reader: request.reader)
+                if let info = request.requestInfo {
+                    Text(info.signedByTrustedReader ? "A trusted reader signed the request details." : "The request details have no trusted reader signature.")
+                        .font(.footnote)
+                }
+            }
             if let notice = inPerson.notice {
                 Section { Text(notice).foregroundStyle(.orange) }
             }

@@ -24,10 +24,7 @@ const (
 // implemented here. The offered BLE roles share one UUID for static
 // handover (8.3.3.1.1.2), unlike QR's distinct UUIDs.
 func NewNFCDeviceSession(random io.Reader, opts ...DeviceOption) (*DeviceSession, error) {
-	cfg := deviceConfig{bleModes: []BLEMode{PeripheralServer}}
-	for _, opt := range opts {
-		opt(&cfg)
-	}
+	cfg := configureDevice(opts)
 	peripheral, central, err := offeredModes(cfg.bleModes)
 	if err != nil {
 		return nil, err
@@ -47,7 +44,7 @@ func NewNFCDeviceSession(random io.Reader, opts ...DeviceOption) (*DeviceSession
 	if err != nil {
 		return nil, err
 	}
-	de, err := encMode.Marshal(newDeviceEngagement(security, nil))
+	de, err := encMode.Marshal(newDeviceEngagement(security, nil, cfg.wholeRequest))
 	if err != nil {
 		return nil, fmt.Errorf("proximity: encode NFC DeviceEngagement: %w", err)
 	}

@@ -28,7 +28,13 @@ type NFCDataParameters struct {
 // The first argument is unused: NFC-only engagement has no BLE UUID, and
 // key generation always uses the crypto package's own source, as
 // NewDeviceSession's does.
-func NewNFCDataDeviceSession(_ io.Reader, parameters NFCDataParameters) (*DeviceSession, error) {
+func NewNFCDataDeviceSession(random io.Reader, parameters NFCDataParameters) (*DeviceSession, error) {
+	return NewNFCDataDeviceSessionWithOptions(random, parameters, false)
+}
+
+// NewNFCDataDeviceSessionWithOptions creates a static or negotiated NFC-only
+// engagement with the selected request-handling capabilities.
+func NewNFCDataDeviceSessionWithOptions(_ io.Reader, parameters NFCDataParameters, negotiated bool, opts ...DeviceOption) (*DeviceSession, error) {
 	if err := parameters.validate(); err != nil {
 		return nil, err
 	}
@@ -40,7 +46,7 @@ func NewNFCDataDeviceSession(_ io.Reader, parameters NFCDataParameters) (*Device
 	if err != nil {
 		return nil, err
 	}
-	de, err := encMode.Marshal(newDeviceEngagement(security, nil))
+	de, err := encMode.Marshal(newDeviceEngagement(security, nil, configureDevice(opts).wholeRequest))
 	if err != nil {
 		return nil, err
 	}
@@ -55,6 +61,10 @@ func NewNFCDataDeviceSession(_ io.Reader, parameters NFCDataParameters) (*Device
 	s := newDeviceSession(key, nil, de, handover)
 	s.handoverSelect = hs
 	s.nfcDataParameters = &parameters
+	if negotiated {
+		s.nfcNegotiated = true
+		s.handoverSelect, s.handover = nil, nil
+	}
 	return s, nil
 }
 
@@ -205,13 +215,7 @@ func newNFCDataReaderSession(hs, hr []byte, opts ...ReaderOption) (*ReaderSessio
 
 // NewNFCNegotiatedDataDeviceSession prepares classic NFC-only retrieval via TNEP.
 func NewNFCNegotiatedDataDeviceSession(random io.Reader, parameters NFCDataParameters) (*DeviceSession, error) {
-	s, err := NewNFCDataDeviceSession(random, parameters)
-	if err != nil {
-		return nil, err
-	}
-	s.nfcNegotiated = true
-	s.handoverSelect, s.handover = nil, nil
-	return s, nil
+	return NewNFCDataDeviceSessionWithOptions(random, parameters, true)
 }
 
 func (s *DeviceSession) handleNFCDataRequest(hr []byte) ([]byte, error) {

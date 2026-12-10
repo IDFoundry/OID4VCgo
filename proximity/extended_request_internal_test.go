@@ -8,16 +8,9 @@ import (
 	"time"
 )
 
-// A reader that finds ExtendedRequestSupport in the holder's QR
-// engagement sends a second-edition request, signed as a whole, with
-// use cases and purpose hints, and its document request carries
-// alternatives and the issuers it accepts: the holder reads them all,
-// the request-level information signed, and
-// recognizes the reader, both sides having derived one
-// SessionTranscript from the engagement as sent; the reader verifies
-// the reply. A reader that ignores the capability still sends a
-// first-edition request, which the holder answers as before.
-func TestExtendedRequestSupport_EndToEnd(t *testing.T) {
+// Readers can send optional information regardless of the advertised extended
+// document capability. The holder verifies whole-request and per-document flows.
+func TestOptionalRequestInfo_EndToEnd(t *testing.T) {
 	fx := issueFixture(t, mDL)
 	signer := newTestSigner(t)
 	elements := map[string][]string{mDLNS: {"age_over_18"}}
@@ -45,9 +38,9 @@ func TestExtendedRequestSupport_EndToEnd(t *testing.T) {
 		IssuerIdentifiers: [][]byte{issuer},
 	}
 
-	for name, extended := range map[string]bool{"reads the capability": true, "ignores the capability": false} {
+	for name, extended := range map[string]bool{"sends information": true, "omits information": false} {
 		t.Run(name, func(t *testing.T) {
-			holder, err := NewDeviceSession(nil)
+			holder, err := NewDeviceSession(nil, WithReaderAuthAll())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -55,8 +48,8 @@ func TestExtendedRequestSupport_EndToEnd(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !reader.engagement.extendedRequestSupport {
-				t.Fatal("the reader didn't find ExtendedRequestSupport in the engagement")
+			if reader.engagement.extendedRequestSupport {
+				t.Fatal("the engagement advertises unsupported extended document alternatives")
 			}
 
 			var est []byte

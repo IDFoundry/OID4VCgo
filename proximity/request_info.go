@@ -70,6 +70,8 @@ type RequestInfo struct {
 	// certificate entitles it to the purposes claimed. Decoding alone
 	// leaves it false.
 	Signed bool
+	// SignedByTrustedReader reports whether a trusted reader signed this information.
+	SignedByTrustedReader bool
 }
 
 // UseCase is one of a request's use cases: a set of alternatives,
@@ -99,7 +101,7 @@ func (info *RequestInfo) clone() *RequestInfo {
 	if info == nil {
 		return nil
 	}
-	out := &RequestInfo{UseCases: make([]UseCase, len(info.UseCases)), Signed: info.Signed}
+	out := &RequestInfo{UseCases: make([]UseCase, len(info.UseCases)), Signed: info.Signed, SignedByTrustedReader: info.SignedByTrustedReader}
 	for i, uc := range info.UseCases {
 		c := UseCase{Mandatory: uc.Mandatory, DocumentSets: make([][]int, len(uc.DocumentSets)), PurposeHints: make(map[string]int32, len(uc.PurposeHints))}
 		for j, set := range uc.DocumentSets {

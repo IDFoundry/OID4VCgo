@@ -219,16 +219,12 @@ members the draft (CD ballot resolution) defines in §10.2.4
 (`useCases`), as Multipaz 0.102.0 also builds them; the validity rules
 below are this library's profile, not a conformance claim.
 
-Every engagement a `DeviceSession` writes, QR or NFC, is version 1.1
-and advertises the second edition's ExtendedRequestSupport capability
-(`6: {4: true}`, with an empty `5: []` originInfos), following the
-draft's §9.1: the capability says the mdoc parses `useCases`,
-`alternativeDataElements` and `issuerIdentifiers`, which this package
-does. Some readers,
-Multipaz's Identity Reader among them, send `deviceRequestInfo` only
-to an mdoc that advertises it; to a 1.0 engagement they send a
-first-edition request, with no information. A reader still reads any
-1.x engagement.
+QR and NFC engagements are version 1.1 with an empty originInfos array.
+Wallet presentations advertise ReaderAuthAllSupport (key 3). Low-level callers
+can select `WithReaderAuthAll()` when they verify the complete request before consent.
+The current response builder supports a single document per type. It omits
+ExtendedRequestSupport (key 4) and accepts optional information sent by the reader.
+`RequestInfoTrusted` identifies information covered by a trusted reader's signature.
 
 `DecodeDeviceRequest` returns an opaque `*DeviceRequest`. Its
 `DocRequests()` and `RequestInfo()` return copies, nil `RequestInfo`

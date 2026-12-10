@@ -1446,17 +1446,14 @@ second-edition request: its DeviceRequestInfo's `useCases` (ISO/IEC
 {"use_cases": [{"mandatory": true,
                 "document_sets": [[0], [0, 1]],
                 "purpose_hints": {"org.example.controller": 3}}],
- "signed": true}
+ "signed": true, "signed_by_trusted_reader": true}
 ```
 
-- The presentation's engagement, QR or NFC, advertises that the holder
-  reads it: a version 1.1 DeviceEngagement whose capabilities carry
-  ExtendedRequestSupport (`6: {4: true}`), as the draft's §9.1 has an
-  mdoc advertise when it parses `useCases`, `alternativeDataElements`
-  and `issuerIdentifiers` (the last two per document, below). Some readers, Multipaz's
-  Identity Reader among them, send `deviceRequestInfo` only when they
-  see it; before this was advertised they sent none. The engagement's
-  JSON and the calls are unchanged.
+- Wallet presentations advertise ReaderAuthAllSupport (key 3) on QR and NFC.
+  The wallet verifies whole-request signatures before consent. Extended document
+  alternatives with repeated document types are unsupported, so key 4 is omitted.
+  A reader can still send optional request information. `signed_by_trusted_reader`
+  is true when a trusted reader signed that information.
 - It is `null` before the `request` event, after a request the holder
   refused, when the reader sent no `deviceRequestInfo` (a
   first-edition reader, or one ignoring the capability), and when its known fields aren't in the shape

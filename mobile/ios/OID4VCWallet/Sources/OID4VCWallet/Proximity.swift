@@ -303,7 +303,25 @@ public final class ProximityPresentation: @unchecked Sendable {
         /// ``Request/reader``.
         public let signed: Bool
 
-        enum CodingKeys: String, CodingKey { case useCases = "use_cases", signed }
+        /// Whether a trusted reader signed the whole request and its information.
+        public let signedByTrustedReader: Bool
+
+        init(useCases: [UseCase], signed: Bool, signedByTrustedReader: Bool = false) {
+            self.useCases = useCases
+            self.signed = signed
+            self.signedByTrustedReader = signedByTrustedReader
+        }
+
+        public init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            useCases = try values.decode([UseCase].self, forKey: .useCases)
+            signed = try values.decode(Bool.self, forKey: .signed)
+            signedByTrustedReader = try values.decodeIfPresent(Bool.self, forKey: .signedByTrustedReader) ?? false
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case useCases = "use_cases", signed, signedByTrustedReader = "signed_by_trusted_reader"
+        }
     }
 
     /// One use case of a request.

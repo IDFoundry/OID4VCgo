@@ -182,6 +182,7 @@ class ProximityTest {
         )
         val info = present.requestInfo ?: throw AssertionError("no requestInfo")
         assertTrue(info.signed)
+        assertEquals(false, info.signedByTrustedReader)
         // Signed coverage, yet the reader stays untrusted: the two are separate.
         assertEquals(ProximityReaderIdentity.Status.Untrusted, present.reader.status)
         assertEquals(

@@ -307,6 +307,9 @@ private fun InPersonConsent(model: WalletModel, request: ProximityPresentation.R
     }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         item { ReaderCard(request.reader, onCertificates) }
+        request.requestInfo?.let { info ->
+            item { Text(if (info.signedByTrustedReader) "A trusted reader signed the request details." else "The request details have no trusted reader signature.") }
+        }
         model.notice?.let { item { Text(it, Modifier.padding(vertical = 8.dp), color = Color(0xFFE65100)) } }
         if (answerable.isEmpty()) {
             item {

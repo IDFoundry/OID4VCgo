@@ -305,9 +305,11 @@ public class ProximityPresentation internal constructor(
      *   trust: see [Request.reader].
      */
     @Serializable
-    public data class RequestInfo(
+    public data class RequestInfo @JvmOverloads constructor(
         @SerialName("use_cases") val useCases: List<UseCase>,
         val signed: Boolean,
+        /** Whether a trusted reader signed the whole request and its information. */
+        @SerialName("signed_by_trusted_reader") val signedByTrustedReader: Boolean = false,
     )
 
     /**
