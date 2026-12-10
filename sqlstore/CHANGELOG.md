@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.26.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.25.0...sqlstore/v0.26.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+The SQL module now depends on FAPIgo v0.92.0 and requires Go 1.27.5. If you use `GOTOOLCHAIN=local`, update your build image before upgrading. Raising your application's `go` directive also changes two `GODEBUG` defaults. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.101.0/UPGRADING.md)
+
+
+### Bug Fixes
+
+* Installing sqlstore alone selects OID4VCgo `v0.100.1-0.20261209232802-1408a90d8ad0` or later, which includes issuer grant read-back and bounded signed-list refresh. The companion root release is v0.101.0. PostgreSQL and SQLite use migrations through 0018. [SQL dependency change](https://gitlab.com/idfoundry/oid4vcgo/-/commit/58bb621d379f2916e1610f4e6c176b9a3de1c8c0)
+
 ## [0.25.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.24.0...sqlstore/v0.25.0) (2026-12-09)
 
 Apply migration 0018 when upgrading PostgreSQL or SQLite. It creates the table that shares each sealing key's usage budget across instances.

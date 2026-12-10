@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.101.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.100.0...v0.101.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+OID4VCgo now depends on FAPIgo v0.92.0 and requires Go 1.27.5. If you use `GOTOOLCHAIN=local`, update your build image before upgrading. Raising your application's `go` directive also changes two `GODEBUG` defaults. The upgrade guide covers these defaults and the algorithm settings for applications that configure a FAPIgo Authorization Server. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.101.0/UPGRADING.md)
+
+
+### Features
+
+* Status-list and identifier-list publishers can use `MaxStale` to serve a still-valid signed list for a bounded time during refresh. [Publisher change](https://gitlab.com/idfoundry/oid4vcgo/-/commit/bae1c2d00b6e2668e5e56ee96a17dfd21090be5a)
+
+
+### Bug Fixes
+
+* Production issuers verify that their deferred and notification stores preserve grant bindings and expiry when those fields are first written. [Issuer change](https://gitlab.com/idfoundry/oid4vcgo/-/commit/29193a74908ae903f65913183d94cb992cb91dfc)
+* The companion sqlstore v0.26.0 selects a root that includes both the issuer checks and bounded list refresh when installed on its own. [SQL dependency change](https://gitlab.com/idfoundry/oid4vcgo/-/commit/58bb621d379f2916e1610f4e6c176b9a3de1c8c0)
+
 ## [0.100.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.99.0...v0.100.0) (2026-12-09)
 
 
