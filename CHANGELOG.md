@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.101.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.100.0...v0.101.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** OID4VCgo and its SQL module require Go 1.27.5. With GOTOOLCHAIN=local, install Go 1.27.5 or later; requiring them raises a module's go directive, which changes two GODEBUG defaults (see UPGRADING.md and FAPIgo's v0.92.0 notes).
+
+
+### Features
+
+* support bounded refresh for signed lists ([bae1c2d](https://gitlab.com/idfoundry/oid4vcgo/-/commit/bae1c2d00b6e2668e5e56ee96a17dfd21090be5a))
+
+
+### Bug Fixes
+
+* **deps:** pin FAPIgo v0.92.0 and Go 1.27.5 ([ca657ee](https://gitlab.com/idfoundry/oid4vcgo/-/commit/ca657ee9448d468e1821dcccd305740b05aa9f7c))
+* **issuer:** verify grant bindings after storage ([29193a7](https://gitlab.com/idfoundry/oid4vcgo/-/commit/29193a74908ae903f65913183d94cb992cb91dfc))
+* **sqlstore:** require the root with issuer and publisher fixes ([58bb621](https://gitlab.com/idfoundry/oid4vcgo/-/commit/58bb621d379f2916e1610f4e6c176b9a3de1c8c0))
+
 ## [0.100.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.99.0...v0.100.0) (2026-12-09)
 
 
