@@ -34,7 +34,8 @@ import (
 //     stays only as any other member does: when a path names it, or
 //     the configuration marks it mandatory.
 //   - in an mdoc, the data element it names as a namespace and a data
-//     element identifier, its only form for an mdoc (Appendix C); a
+//     element identifier when the full path selects a value (Appendix C.2).
+//     A nested selection keeps the entire signed data element. A
 //     namespace left with no element is dropped, with its
 //     Claims.Decoys.
 //
@@ -57,7 +58,7 @@ func (iss *Issuer) NarrowToAuthorizedClaims(configID string, authorized []oid4vc
 	if len(authorized) == 0 {
 		return sdjwtClaims, mdocClaims, nil
 	}
-	keep := keptClaims(cc, authorized)
+	keep := keptClaims(cc, authorized, mdocClaims)
 	if sdjwtClaims != nil {
 		narrowed := *sdjwtClaims
 		narrowed.Additional = keep.sdjwt(sdjwtClaims.Additional)
@@ -89,22 +90,22 @@ type claimSelection struct {
 
 // keptClaims is the claims authorized selects in cc's credentials,
 // with those cc marks mandatory.
-func keptClaims(cc CredentialConfiguration, authorized []oid4vci.ClaimsDescription) claimSelection {
+func keptClaims(cc CredentialConfiguration, authorized []oid4vci.ClaimsDescription, mdocClaims *mdoc.Claims) claimSelection {
 	s := claimSelection{members: map[string]bool{}, elements: map[string]map[string]bool{}}
 	for _, c := range authorized {
-		s.add(c.Path)
+		s.add(c.Path, mdocClaims)
 	}
 	if cc.CredentialMetadata != nil {
 		for _, c := range cc.CredentialMetadata.Claims {
 			if c.IsMandatory() {
-				s.add(c.Path)
+				s.add(c.Path, mdocClaims)
 			}
 		}
 	}
 	if cc.TypeMetadata != nil {
 		for _, c := range cc.TypeMetadata.Claims {
 			if c.Mandatory {
-				s.add(c.Path)
+				s.add(c.Path, mdocClaims)
 			}
 		}
 	}
@@ -115,7 +116,7 @@ func keptClaims(cc CredentialConfiguration, authorized []oid4vci.ClaimsDescripti
 // names, and the data element it names when it's a namespace and an
 // element identifier. The configuration has one format, and a path
 // meant for the other selects nothing that exists.
-func (s claimSelection) add(path []any) {
+func (s claimSelection) add(path []any, mdocClaims *mdoc.Claims) {
 	if len(path) == 0 {
 		return
 	}
@@ -124,7 +125,7 @@ func (s claimSelection) add(path []any) {
 		return
 	}
 	s.members[name] = true
-	if len(path) != 2 {
+	if mdocClaims == nil || !mdocClaims.HasClaimPath(path) {
 		return
 	}
 	if element, ok := path[1].(string); ok {

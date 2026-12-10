@@ -177,3 +177,68 @@ func TestNarrowToAuthorizedClaims_Refusals(t *testing.T) {
 		t.Error("narrowed the claims of an unknown configuration")
 	}
 }
+
+func TestNestedMdocClaimIssuance(t *testing.T) {
+	const ns = "org.iso.18013.5.1"
+	path := []any{ns, "driving_privileges", nil, "vehicle_category_code"}
+	yes := true
+	f := newDeferralFixture(t, func(cfg *issuer.Config, _ *issuer.Dependencies) {
+		c := cfg.CredentialConfigurationsSupported[testMdocConfigID]
+		c.CredentialMetadata = &oid4vci.CredentialMetadata{Claims: []oid4vci.ClaimsDescription{{Path: path, Mandatory: &yes}}}
+		cfg.CredentialConfigurationsSupported[testMdocConfigID] = c
+	})
+	ctx := t.Context()
+	claims := testMdocClaims(t)
+	entries := []map[string]string{{"vehicle_category_code": "B", "since": "2021"}, {"since": "2022"}}
+	claims.NameSpaces[ns]["driving_privileges"] = entries
+	_, selected, err := f.iss.NarrowToAuthorizedClaims(testMdocConfigID, claimPaths(path), nil, claims)
+	if err != nil || !reflect.DeepEqual(selected.NameSpaces, map[string]map[string]any{ns: {"driving_privileges": entries}}) {
+		t.Fatalf("selected = %+v, %v", selected, err)
+	}
+	req := func() issuer.CredentialRequest {
+		nonce, err := f.iss.RequestNonce(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return issuer.CredentialRequest{CredentialConfigurationID: testMdocConfigID, Proofs: map[string][]string{oid4vci.ProofTypeJWT: {buildJWTProof(t, testP256Key(t), testIssuer, nonce.CNonce)}}}
+	}
+	auth := grantingConfiguration(testMdocConfigID)
+	auth.Subject = "holder-1"
+	immediate := req()
+	immediate.MdocClaims = selected
+	if got, err := f.iss.RequestCredential(ctx, auth, immediate); err != nil || len(got.Credentials) != 1 {
+		t.Fatalf("immediate: %+v, %v", got, err)
+	}
+	deferred := req()
+	deferred.Defer = &issuer.Deferral{Reference: "driving-record"}
+	got, err := f.iss.RequestCredential(ctx, auth, deferred)
+	if err != nil || got.TransactionID == "" {
+		t.Fatalf("defer: %+v, %v", got, err)
+	}
+	missing := testMdocClaims(t)
+	missing.NameSpaces[ns]["driving_privileges"] = []map[string]string{{"since": "2022"}}
+	if err := f.iss.IssueDeferredCredential(ctx, got.TransactionID, issuer.DeferredIssuance{MdocClaims: missing}); err == nil {
+		t.Fatal("signed without mandatory nested claim")
+	}
+	if err := f.iss.IssueDeferredCredential(ctx, got.TransactionID, issuer.DeferredIssuance{MdocClaims: selected}); err != nil {
+		t.Fatalf("deferred: %v", err)
+	}
+}
+
+func TestConfiguredMdocClaimPaths(t *testing.T) {
+	for _, path := range [][]any{{"ns"}, {0, "el"}, {"ns", nil}} {
+		_, err := tryCredentialEndpointFixture(t, func(cfg *issuer.Config, _ *issuer.Dependencies) {
+			c := cfg.CredentialConfigurationsSupported[testMdocConfigID]
+			c.CredentialMetadata = &oid4vci.CredentialMetadata{Claims: claimPaths(path)}
+			cfg.CredentialConfigurationsSupported[testMdocConfigID] = c
+		})
+		if err == nil {
+			t.Errorf("issuer.New accepted mdoc path %v", path)
+		}
+	}
+	cfg := validConfig(t)
+	d := oid4vci.AuthorizationDetail{Type: "openid_credential", CredentialConfigurationID: testSDJWTConfigID, Claims: claimPaths([]any{"members", 0}, []any{"members", "name"})}
+	if err := issuer.AuthorizationDetailRARDefinition(cfg, 1, 4096).Validate(d); err == nil {
+		t.Fatal("configured RAR accepted incompatible JSON selectors")
+	}
+}

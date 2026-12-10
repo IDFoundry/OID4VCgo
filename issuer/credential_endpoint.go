@@ -1132,8 +1132,8 @@ func checkStatusClaim(status map[string]any) error {
 // checkMandatoryClaims refuses a credential missing a claim cc's
 // credential_metadata marks mandatory: "the Credential Issuer will
 // always include this claim" (Appendix B.2). An SD-JWT VC's path is
-// resolved as its Type Metadata's would be; an mdoc's is [namespace,
-// element identifier] (Appendix B.2).
+// resolved as its Type Metadata's would be; an mdoc path starts with the namespace and
+// data element and can select nested CBOR values (Appendix C.2).
 func checkMandatoryClaims(cc CredentialConfiguration, instance CredentialInstance) error {
 	if cc.CredentialMetadata == nil {
 		return nil
@@ -1154,9 +1154,7 @@ func checkMandatoryClaims(cc CredentialConfiguration, instance CredentialInstanc
 		return nil
 	}
 	for _, c := range mandatory {
-		namespace, _ := c.Path[0].(string)
-		element, _ := c.Path[len(c.Path)-1].(string)
-		if _, ok := instance.MdocClaims.NameSpaces[namespace][element]; len(c.Path) != 2 || !ok {
+		if !instance.MdocClaims.HasClaimPath(c.Path) {
 			return fmt.Errorf("credential_metadata: claim %v is mandatory, but the credential doesn't include it", c.Path)
 		}
 	}

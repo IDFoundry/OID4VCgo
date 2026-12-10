@@ -300,30 +300,42 @@ func (iss *Issuer) UndetailedScopes(scopes []string, details []json.RawMessage) 
 // Register it in the Authorization Server's Config.RAR in place of
 // oid4vci.AuthorizationDetailRARDefinition, with the same maxObjects and
 // maxBytesPerObject. cfg is the Config New is given. Only its Issuer,
-// AuthorizationServers and the configurations' IDs and scopes are read, when
+// AuthorizationServers and the configurations' IDs, formats and scopes are read, when
 // this is called, so the definition can be built before the
 // Authorization Server the Issuer's Dependencies need.
 func AuthorizationDetailRARDefinition(cfg Config, maxObjects, maxBytesPerObject int) extension.RARDefinition[oid4vci.AuthorizationDetail] {
-	scopes := make(map[string]string, len(cfg.CredentialConfigurationsSupported))
+	type configuration struct{ scope, format string }
+	configs := make(map[string]configuration, len(cfg.CredentialConfigurationsSupported))
 	for id, cc := range cfg.CredentialConfigurationsSupported {
-		scopes[id] = cc.Scope
+		configs[id] = configuration{cc.Scope, cc.Format}
 	}
 	issuerID, listsAuthorizationServers := cfg.Issuer.String(), len(cfg.AuthorizationServers) > 0
 	def := oid4vci.AuthorizationDetailRARDefinition(maxObjects, maxBytesPerObject)
+	validate := def.Validate
+	def.Validate = func(d oid4vci.AuthorizationDetail) error {
+		if err := validate(d); err != nil {
+			return err
+		}
+		if cc, ok := configs[d.CredentialConfigurationID]; ok && detailForIssuer(d, issuerID, listsAuthorizationServers) {
+			return oid4vci.ValidateClaimPaths(d.Claims, cc.format)
+		}
+		return nil
+	}
 	validateRequest := def.ValidateRequest
 	def.ValidateRequest = func(d oid4vci.AuthorizationDetail) error {
 		if err := validateRequest(d); err != nil {
 			return err
 		}
 		if detailForIssuer(d, issuerID, listsAuthorizationServers) {
-			if _, ok := scopes[d.CredentialConfigurationID]; !ok {
+			if _, ok := configs[d.CredentialConfigurationID]; !ok {
 				return fmt.Errorf("issuer: unsupported credential_configuration_id %q", d.CredentialConfigurationID)
 			}
 		}
 		return nil
 	}
 	def.ValidateOmission = func(granted oid4vci.AuthorizationDetail, scope []string) error {
-		s, ok := scopes[granted.CredentialConfigurationID]
+		cc, ok := configs[granted.CredentialConfigurationID]
+		s := cc.scope
 		if !ok || s == "" || !slices.Contains(scope, s) || !detailForIssuer(granted, issuerID, listsAuthorizationServers) {
 			return nil
 		}

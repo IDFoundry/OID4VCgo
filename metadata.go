@@ -6,7 +6,6 @@ import (
 	"crypto/elliptic"
 	"encoding/json"
 	"fmt"
-	"math"
 	"strings"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -175,7 +174,7 @@ type ClaimDisplay struct {
 // that.
 type ClaimsDescription struct {
 	// Path is REQUIRED: each element a string, nil (wire null, "select
-	// every array element"), or non-negative int.
+	// every array element"), or integer (a negative integer can only name an mdoc map key).
 	Path []any `json:"path"`
 
 	// Mandatory is OPTIONAL, default false — use IsMandatory to read
@@ -196,50 +195,6 @@ func (c ClaimsDescription) IsMandatory() bool {
 	return c.Mandatory != nil && *c.Mandatory
 }
 
-// Validate checks c's own structural requirements (Appendix B.2).
-func (c ClaimsDescription) Validate() error {
-	if len(c.Path) == 0 {
-		return fmt.Errorf("path must be non-empty")
-	}
-	for i, elem := range c.Path {
-		switch v := elem.(type) {
-		case string, nil:
-		case int:
-			if v < 0 {
-				return fmt.Errorf("path[%d]: negative integer not allowed", i)
-			}
-		case float64: // a path decoded from JSON
-			if v < 0 || v != math.Trunc(v) || v > 1<<53 {
-				return fmt.Errorf("path[%d]: must be a non-negative integer, got %v", i, v)
-			}
-		default:
-			return fmt.Errorf("path[%d]: must be a string, null, or non-negative integer, got %T", i, elem)
-		}
-	}
-	return nil
-}
-
-// validateClaimsDescriptions checks each of claims, and that no path is
-// described twice (Appendix B.3: "When a repeated or contradictory
-// claim description is provided, the processing MUST be aborted").
-func validateClaimsDescriptions(claims []ClaimsDescription) error {
-	paths := map[string]bool{}
-	for i, c := range claims {
-		if err := c.Validate(); err != nil {
-			return fmt.Errorf("claims[%d]: %w", i, err)
-		}
-		key, err := json.Marshal(c.Path)
-		if err != nil {
-			return fmt.Errorf("claims[%d]: path: %w", i, err)
-		}
-		if paths[string(key)] {
-			return fmt.Errorf("claims[%d]: path %s is described twice (Appendix B.3)", i, key)
-		}
-		paths[string(key)] = true
-	}
-	return nil
-}
-
 // CredentialMetadata is a CredentialConfigurationMetadata's own
 // optional "credential_metadata" object (Appendix A): display/claims
 // metadata for the issued Credential. Format-specific mechanisms (e.g.
@@ -258,6 +213,11 @@ type CredentialMetadata struct {
 // contradictory claim description is provided, the processing MUST be
 // aborted").
 func (cm CredentialMetadata) Validate() error {
+	return cm.ValidateForFormat("")
+}
+
+// ValidateForFormat also checks the path rules for the named credential format.
+func (cm CredentialMetadata) ValidateForFormat(format string) error {
 	for i, d := range cm.Display {
 		if err := d.Validate(); err != nil {
 			return fmt.Errorf("display[%d]: %w", i, err)
@@ -266,7 +226,7 @@ func (cm CredentialMetadata) Validate() error {
 	if err := uniqueLocales(cm.Display, func(d CredentialDisplay) string { return d.Locale }); err != nil {
 		return fmt.Errorf("display: %w", err)
 	}
-	if err := validateClaimsDescriptions(cm.Claims); err != nil {
+	if err := ValidateClaimPaths(cm.Claims, format); err != nil {
 		return err
 	}
 	for i, c := range cm.Claims {

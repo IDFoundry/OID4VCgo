@@ -80,6 +80,8 @@ func TestRedeemPreAuthorizedCode_AuthorizationDetails(t *testing.T) {
 			"empty claims":           {withClaims([]oid4vci.ClaimsDescription{}...)},
 			"a claim without a path": {withClaims(oid4vci.ClaimsDescription{})},
 			"a negative path index":  {withClaims(oid4vci.ClaimsDescription{Path: []any{"nationalities", -1}})},
+			"wildcard and index":     {withClaims(claimPaths([]any{"degrees", nil}, []any{"degrees", 0})...)},
+			"array and object":       {withClaims(claimPaths([]any{"degrees", 0}, []any{"degrees", "name"})...)},
 			"a claim twice":          {withClaims(givenName, givenName)},
 		} {
 			_, err := redeem(f, "code-2", d...)

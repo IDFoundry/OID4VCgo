@@ -106,7 +106,7 @@ func (c CredentialConfiguration) validate() error {
 		return err
 	}
 	if c.CredentialMetadata != nil {
-		if err := c.CredentialMetadata.Validate(); err != nil {
+		if err := c.CredentialMetadata.ValidateForFormat(c.Format); err != nil {
 			return fmt.Errorf("credential_metadata: %w", err)
 		}
 	}

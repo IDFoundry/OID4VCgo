@@ -129,7 +129,7 @@ func validateAuthorizationDetail(d AuthorizationDetail) error {
 	if len(d.Claims) > MaxAuthorizationDetailClaims {
 		return fmt.Errorf("oid4vci: openid_credential authorization_details: %d claims, more than %d", len(d.Claims), MaxAuthorizationDetailClaims)
 	}
-	if err := validateClaimsDescriptions(d.Claims); err != nil {
+	if err := ValidateClaimPaths(d.Claims, ""); err != nil {
 		return fmt.Errorf("oid4vci: openid_credential authorization_details: %w", err)
 	}
 	identifiers := make(map[string]struct{}, len(d.CredentialIdentifiers))
