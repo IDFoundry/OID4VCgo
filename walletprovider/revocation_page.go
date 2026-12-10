@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
+
+	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
 // RevocationBatch sets the starting cursor and bounds one RevokeWherePage call.
@@ -27,7 +30,8 @@ type RevocationPage struct {
 
 // RevokeWherePage reads one page of instances in ID order and calls match
 // serially. A failed page read is retried up to twice, subject to ctx.
-// Matching instances are revoked with bounded concurrency. On a
+// Matching instances are revoked with bounded concurrency. A store failure
+// for a match is retried up to twice with a fresh read of that instance. On a
 // failure, retry from the returned After to include the first failed instance.
 // Completed revocations keep their reason. A persistent refusal rule covers
 // registrations made behind the cursor while a job is running.
@@ -66,15 +70,7 @@ func (p *Provider) RevokeWherePage(ctx context.Context, batch RevocationBatch, m
 	for range min(batch.Workers, len(jobs)) {
 		wg.Go(func() {
 			for i := range jobs {
-				in := page[i]
-				switch {
-				case ctx.Err() != nil:
-					outcomes[i].err = ctx.Err()
-				case in.State == StateRevoked && p.statusesFinished(ctx, in, now):
-				default:
-					outcomes[i].err = p.Revoke(ctx, in.ID, reason)
-					outcomes[i].revoked = outcomes[i].err == nil
-				}
+				outcomes[i].revoked, outcomes[i].err = p.revokeMatched(ctx, page[i], now, reason)
 			}
 		})
 	}
@@ -94,4 +90,41 @@ func (p *Provider) RevokeWherePage(ctx context.Context, batch RevocationBatch, m
 	}
 	result.Done = err == nil && len(page) < batch.Limit
 	return result, err
+}
+
+// revokeMatched counts each unfinished match once. A failed write may have
+// committed. Re-read before retrying and keep the original revocation reason.
+func (p *Provider) revokeMatched(ctx context.Context, in Instance, now time.Time, reason string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if in.State == StateRevoked && p.statusesFinished(ctx, in, now) {
+		return false, nil
+	}
+	id := in.ID
+	retry := false
+	return retryCleanupStore(ctx, func() (bool, error) {
+		if retry {
+			fresh, err := p.getInstance(ctx, id)
+			if err != nil {
+				return false, err
+			}
+			in = fresh
+		}
+		retry = true
+		var err error
+		if in.State == StateRevoked {
+			err = p.settleUsing(ctx, id, StateRevoked, p.repairStatus)
+		} else {
+			err = p.Revoke(ctx, id, reason)
+		}
+		return err == nil, err
+	}, ErrInstanceNotFound, ErrNotFound, statuslist.ErrIndexNotReserved, ErrConflict)
+}
+
+func (p *Provider) repairStatus(ctx context.Context, ref statuslist.StatusListRef, status statuslist.StatusType, now time.Time) error {
+	if matches, err := p.keyStatusMatches(ctx, ref, status, now); err != nil || matches {
+		return err
+	}
+	return p.setStatus(ctx, ref, status, now)
 }

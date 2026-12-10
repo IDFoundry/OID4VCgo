@@ -565,13 +565,15 @@ func (p *Provider) setStatus(ctx context.Context, ref statuslist.StatusListRef, 
 	if !ok || !p.tracksList(start, now) {
 		return nil
 	}
-	if err := p.allocator(start, 0, MaxStatusListsPerPeriod).SetStatus(ctx, ref, status); err != nil {
+	err := p.allocator(start, 0, MaxStatusListsPerPeriod).SetStatus(ctx, ref, status)
+	// The store can commit the change and then lose the acknowledgement.
+	p.lists.invalidate(ref.URI)
+	if err != nil {
 		if p.alreadyRetired(ctx, ref.URI, start, now, err) {
 			return nil
 		}
 		return fmt.Errorf("walletprovider: setting an instance key's status to %v: %w", status, err)
 	}
-	p.lists.invalidate(ref.URI)
 	return nil
 }
 
