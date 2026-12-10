@@ -269,19 +269,7 @@ sqlstore:
     - !reference [.docker-cli, before_script]
     - !reference [.min-go, before_script]
   script:
-    # Build sqlstore and run its rotation contract against the root version
-    # selected by a standalone consumer.
-    - |
-      (
-        set -e
-        cd "$(mktemp -d)"
-        go mod init example.com/sqlstore-consumer
-        go mod edit -require=go.idfoundry.dev/oid4vcgo/sqlstore@v0.0.0 \
-          -replace=go.idfoundry.dev/oid4vcgo/sqlstore="$CI_PROJECT_DIR/sqlstore"
-        go list -mod=mod -m go.idfoundry.dev/oid4vcgo
-        go build -mod=mod go.idfoundry.dev/oid4vcgo/sqlstore
-        go test -mod=mod -run '^TestRotatingSealerContract$' go.idfoundry.dev/oid4vcgo/sqlstore
-      )
+    - ../.github/scripts/test-sqlstore-consumer.sh
     - go vet ./...
     - !reference [.postgres, script]
     - go test -race -timeout 30m ./...

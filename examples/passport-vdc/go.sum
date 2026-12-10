@@ -32,8 +32,6 @@ github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec/go.mod h1:qqbHyh8v60DhA7CoWK5oRCqLrMHRGoxYCSS9EjAz6Eo=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
 github.com/x448/float16 v0.8.4/go.mod h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcYsOfg=
-go.idfoundry.dev/fapigo v0.91.0 h1:3gDCNELvmdwz/v58nWsmMZKX4eDecLbI1/n3DBO5lco=
-go.idfoundry.dev/fapigo v0.91.0/go.mod h1:3tKPukfwlSpgY065iMA6JamDVDp+xJxTQa9dWWD6J8Y=
 go.idfoundry.dev/fapigo v0.92.0 h1:079GI2x91wlf2jOdaPOFDQ+taWg1oF2t1Dqlx1FbXs0=
 go.idfoundry.dev/fapigo v0.92.0/go.mod h1:qAjoBRz2ELKAiq7TJfQAf1WS1YAHwfUEaXZ/Rt8AbtM=
 go.idfoundry.dev/fapigo/sqlstore v0.15.1 h1:1jxMlTipCyU9olc6N9LMzqtrUrR9zZmxkU8USNCZyXE=
