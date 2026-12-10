@@ -75,6 +75,7 @@ func main() {
 	// Keeps the issuer CA's CRL current, so a revoked document signer's
 	// credentials are refused.
 	go app.RunIssuerCRLRefresh(context.Background())
+	go app.SweepEvery(context.Background(), time.Minute)
 	writeCertificate(*caOut, app.VerifierCACertificate())
 	log.Printf("wrote the demo verifier CA certificate to %s for wallets to trust", *caOut)
 	writeCertificate(*registrarOut, app.RegistrarCACertificate())
