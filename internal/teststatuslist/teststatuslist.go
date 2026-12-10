@@ -97,6 +97,30 @@ func (s Signer) Serve(t testing.TB, v Variant) (uri string, client *http.Client)
 	return uri, client
 }
 
+// ServeValues serves a signed two-bit CWT containing each status in values.
+func (s Signer) ServeValues(t testing.TB, values ...uint8) (string, *http.Client) {
+	t.Helper()
+	list, err := statuslist.New(statuslist.Bits2, values, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body atomic.Pointer[[]byte]
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", statuslist.CWTTokenMediaType)
+		_, _ = w.Write(*body.Load())
+	}))
+	t.Cleanup(srv.Close)
+	now := time.Now()
+	exp := now.Add(time.Hour).Unix()
+	uri := srv.URL + "/statuslists/1"
+	token, err := statuslist.IssueTokenCWTX5Chain(s.Key, oid4vci.COSEES256, statuslist.TokenClaims{Sub: uri, Iat: now.Add(-time.Minute).Unix(), Exp: &exp, StatusList: list}, s.Chain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body.Store(&token)
+	return uri, srv.Client()
+}
+
 // IdentifierList is an identifier list (ISO/IEC 18013-5 §12.3.6.4)
 // served at uri, signed by s, revoking the MSOs whose identifiers are
 // revoked.

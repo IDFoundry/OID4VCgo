@@ -571,19 +571,16 @@ func TestTransactions_MdocDCAPISealed(t *testing.T) {
 func TestTransactions_MdocDCAPIStatus(t *testing.T) {
 	iaca, iacaKey := newIACA(t, "mdoc tx status IACA")
 	signer, signerKey := testcert.Leaf(t, "mdoc tx status signer", iaca, iacaKey)
-	revoked := map[string]bool{"/revoked": true, "/valid": false}
+	states := map[string]uint8{"/valid": 0, "/revoked": 1, "/suspended": 2, "/application": 3}
 	var base string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		bad, ok := revoked[r.URL.Path]
+		status, ok := states[r.URL.Path]
 		if !ok {
 			http.NotFound(w, r)
 			return
 		}
-		status := uint8(0)
-		if bad {
-			status = 1
-		}
-		sl, err := statuslist.New(statuslist.Bits1, []uint8{status}, "")
+		// Exercise the multibit lists the mdoc reader also accepts.
+		sl, err := statuslist.New(statuslist.Bits2, []uint8{status}, "")
 		if err != nil {
 			t.Error(err)
 			return
@@ -608,16 +605,21 @@ func TestTransactions_MdocDCAPIStatus(t *testing.T) {
 		t.Errorf("a valid mDL: %v", err)
 	}
 
-	f := newMdocTxFixture(t, mdocTxOptions{statusURI: base + "/revoked", client: srv.Client(), iaca: iaca, iacaKey: iacaKey})
-	begun = f.begin(testBinding)
-	_, err := f.txs.HandleMdocDCAPIResponse(ctx, begun.ID, testBinding, f.answer(begun, dcapiOrigin))
-	var notValid *statuslist.NotValidError
-	if !errors.As(err, &notValid) || notValid.Status != statuslist.StatusInvalid {
-		t.Fatalf("a revoked mDL: %v, want a statuslist.NotValidError", err)
-	}
-	view, err := f.txs.Lookup(ctx, begun.ID, testBinding)
-	if err != nil || view.Status != verifier.TransactionPending || !strings.Contains(view.LastError, "status") {
-		t.Errorf("after the revoked mDL: %+v, %v", view, err)
+	for path, reason := range map[string]verifier.Reason{"/revoked": verifier.ReasonRevoked, "/suspended": verifier.ReasonSuspended, "/application": verifier.ReasonStatusNotValid} {
+		t.Run(path[1:], func(t *testing.T) {
+			f := newMdocTxFixture(t, mdocTxOptions{statusURI: base + path, client: srv.Client(), iaca: iaca, iacaKey: iacaKey})
+			b := f.begin(testBinding)
+			_, err := f.txs.HandleMdocDCAPIResponse(ctx, b.ID, testBinding, f.answer(b, dcapiOrigin))
+			var notValid *statuslist.NotValidError
+			var rejected *verifier.Error
+			if !errors.As(err, &notValid) || uint8(notValid.Status) != states[path] || !errors.As(err, &rejected) || rejected.Reason() != reason {
+				t.Fatalf("response error = %v, want %s for status %d", err, reason, states[path])
+			}
+			view, err := f.txs.Lookup(ctx, b.ID, testBinding)
+			if err != nil || view.Status != verifier.TransactionPending || !strings.Contains(view.LastError, "status") {
+				t.Errorf("after refusal: %+v, %v", view, err)
+			}
+		})
 	}
 }
 

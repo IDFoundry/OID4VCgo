@@ -139,11 +139,17 @@ func TestRequireValidStatus(t *testing.T) {
 			t.Errorf("%s: %v, want refused=%v", name, err, tc.refused)
 		}
 	}
-	for idx, want := range []statuslist.StatusType{statuslist.StatusInvalid, statuslist.StatusSuspended, 3} {
+	for idx, tc := range []struct {
+		value  statuslist.StatusType
+		reason verifier.Reason
+	}{
+		{statuslist.StatusInvalid, verifier.ReasonRevoked}, {statuslist.StatusSuspended, verifier.ReasonSuspended}, {3, verifier.ReasonStatusNotValid},
+	} {
+		var rejected *verifier.Error
 		var notValid *statuslist.NotValidError
 		err := accept(ctx, "id", verifier.VerifyResponseResult{Credentials: []verifier.VerifiedCredential{withStatus(float64(idx+1), uri)}})
-		if !errors.As(err, &notValid) || notValid.Status != want {
-			t.Errorf("status %d: %v, want a NotValidError reporting that status", want, err)
+		if !errors.As(err, &notValid) || notValid.Status != tc.value || !errors.As(err, &rejected) || rejected.Reason() != tc.reason {
+			t.Errorf("status %d: %v, want %s", tc.value, err, tc.reason)
 		}
 	}
 	// Unless a StatusIssuerPolicy decides who may sign it.

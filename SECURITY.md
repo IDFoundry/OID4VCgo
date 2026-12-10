@@ -119,7 +119,7 @@ stale CRL fails closed. A trust anchor that isn't self-signed, a
 pinned leaf or an intermediate CA among the roots, is checked against
 its CA's CRL too, so that CA's certificate must be in `CRLs.Issuers`
 (`r.Checker()` sets the Refresher's own `Issuers` there), or the
-anchor is refused. Where revocation is checked, put only self-signed
+anchor is refused. This also applies when an mdoc’s MSO names the certificate for a status list or identifier list. Supply that certificate’s issuer and its current CRL when the named certificate is not self-signed. Where revocation is checked, put only self-signed
 roots in the trust anchors, not a CA's whole chain: an intermediate
 there needs its own CA's CRL. The Refresher's rollback floor is kept
 per CA, by name and key, so one CA can't raise another's by using its
