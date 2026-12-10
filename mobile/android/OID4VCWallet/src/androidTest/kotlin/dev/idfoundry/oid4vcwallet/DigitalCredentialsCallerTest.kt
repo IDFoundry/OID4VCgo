@@ -117,16 +117,17 @@ class DigitalCredentialsCallerTest {
             provider = activity
             assertEquals(pkg, activity.callingPackage)
             val allowed = DigitalCredentials.CredentialManagerApp(pkg, listOf(sha256))
+            val noPrivilegedBrowsers = """{"apps":[]}"""
             var refused: DigitalCredentials.Request? = null
             var accepted: DigitalCredentials.Request? = null
             var refusedReads = -1
             var allowedReads = -1
             instrumentation.runOnMainSync {
                 val before = activity.intentReads
-                refused = DigitalCredentials.request(activity, "")
+                refused = DigitalCredentials.request(activity, noPrivilegedBrowsers)
                 refusedReads = activity.intentReads - before
                 val afterRefusal = activity.intentReads
-                accepted = DigitalCredentials.request(activity, "", listOf(allowed))
+                accepted = DigitalCredentials.request(activity, noPrivilegedBrowsers, listOf(allowed))
                 allowedReads = activity.intentReads - afterRefusal
             }
             assertNull(refused)
