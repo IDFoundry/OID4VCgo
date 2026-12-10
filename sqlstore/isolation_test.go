@@ -5,10 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
 
 	"go.idfoundry.dev/oid4vcgo/issuer"
 	"go.idfoundry.dev/oid4vcgo/sqlstore"
@@ -21,7 +25,7 @@ import (
 // default, READ COMMITTED, for the writes a test races the DB's
 // against. With checked, the DB has run CheckSchema, and so read that
 // default.
-func isolationDB(t *testing.T, level string, checked bool) (*sqlstore.DB, *sql.DB) {
+func isolationDB(t *testing.T, level string, checked bool, tracer pgx.QueryTracer) (*sqlstore.DB, *sql.DB) {
 	t.Helper()
 	if postgres == nil {
 		t.Skip("PostgreSQL only: " + postgresDSNEnv + " is unset")
@@ -39,13 +43,15 @@ func isolationDB(t *testing.T, level string, checked bool) (*sqlstore.DB, *sql.D
 	if sqlstore.PinsIsolation(migrating) {
 		t.Fatal("Migrate pinned READ COMMITTED on a READ COMMITTED database")
 	}
-	u, err := url.Parse(dsn)
+	config, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The level's space as %20: pgx doesn't read a query's + as one.
-	u.RawQuery += "&default_transaction_isolation=" + url.PathEscape(level)
-	pool := openPostgres(t, u.String())
+	config.RuntimeParams["default_transaction_isolation"] = level
+	config.Tracer = tracer
+	pool := stdlib.OpenDB(*config)
+	pool.SetMaxOpenConns(16)
+	t.Cleanup(func() { _ = pool.Close() })
 	var got string
 	if err := pool.QueryRowContext(ctx, "SHOW default_transaction_isolation").Scan(&got); err != nil || got != level {
 		t.Fatalf("default_transaction_isolation = %q, %v, want %q", got, err, level)
@@ -90,29 +96,39 @@ func raceLockedRow(t *testing.T, other *sql.DB, change string, arg any, call fun
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = tx.Rollback() }()
+	var calls sync.WaitGroup
+	defer func() {
+		_ = tx.Rollback()
+		calls.Wait()
+	}()
 	if _, err := tx.ExecContext(ctx, change, arg); err != nil {
 		t.Fatalf("%s: %v", change, err)
 	}
-	done := make(chan error, 1)
-	go func() { done <- call() }()
-	waitForLockWaiter(t, other)
+	var holder int
+	if err := tx.QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
+	var callErr error
+	calls.Go(func() { callErr = call() })
+	waitForLockWaiter(t, other, holder)
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	return <-done
+	calls.Wait()
+	return callErr
 }
 
-// waitForLockWaiter waits until a session of the database waits on a
-// lock.
-func waitForLockWaiter(t *testing.T, db *sql.DB) {
+// waitForLockWaiter waits for a session blocked by this transaction.
+func waitForLockWaiter(t *testing.T, db *sql.DB, holder int) {
 	t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		var n int
-		if err := db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()").Scan(&n); err != nil {
+		var blocked bool
+		if err := db.QueryRowContext(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'
+			AND $1 = ANY(pg_blocking_pids(pid)))`, holder).Scan(&blocked); err != nil {
 			t.Fatal(err)
 		}
-		if n > 0 {
+		if blocked {
 			return
 		}
 	}
@@ -246,7 +262,7 @@ func TestPostgresSingleStatementWritesAreReadCommitted(t *testing.T) {
 		for _, checked := range []bool{false, true} {
 			for _, race := range singleStatementRaces() {
 				t.Run(fmt.Sprintf("%s/checked=%t/%s", level, checked, race.name), func(t *testing.T) {
-					d, other := isolationDB(t, level, checked)
+					d, other := isolationDB(t, level, checked, nil)
 					if race.setup != nil {
 						race.setup(t, d)
 					}
@@ -264,7 +280,7 @@ func TestPostgresConcurrentStatusWritesSerializable(t *testing.T) {
 	for _, checked := range []bool{false, true} {
 		t.Run(fmt.Sprintf("checked=%t", checked), func(t *testing.T) {
 			ctx := context.Background()
-			d, _ := isolationDB(t, "serializable", checked)
+			d, _ := isolationDB(t, "serializable", checked, nil)
 			const uri, n = "https://status.example/many", 64
 			for idx := range uint64(n) {
 				if err := d.StatusIndices().Reserve(ctx, uri, idx); err != nil {
@@ -293,10 +309,52 @@ func TestPostgresConcurrentStatusWritesSerializable(t *testing.T) {
 	}
 }
 
+// Observe the driver's error before sqlstore retries the write.
+type serializationCounter struct{ failures atomic.Int32 }
+
+func (*serializationCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	return ctx
+}
+
+func (c *serializationCounter) TraceQueryEnd(_ context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
+	var dbErr *pgconn.PgError
+	if errors.As(data.Err, &dbErr) && dbErr.Code == "40001" {
+		c.failures.Add(1)
+	}
+}
+
+func TestPostgresProviderRevocationRetriesSerialization(t *testing.T) {
+	var trace serializationCounter
+	writer, pool := isolationDB(t, "serializable", false, &trace)
+	reader, err := sqlstore.New(pool, sqlstore.Postgres, sqlstore.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newRevocationFleet(t)
+	peer := *f
+	peer.now = f.now.Add(2 * time.Second)
+	first, second := f.start(t, writer), peer.start(t, reader)
+	in, refs := registerProviderKeys(t, t.Context(), second, reader, 1)
+
+	// Change the row version without changing the attestation's status.
+	// The revocation takes its snapshot while the other pool holds the row.
+	err = raceLockedRow(t, pool, "UPDATE oid4vc_status_indices SET status = status WHERE uri = $1", refs[0].URI, func() error {
+		return first.Revoke(t.Context(), in.ID, "retired")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := trace.failures.Load(); n != 1 {
+		t.Fatalf("observed %d PostgreSQL serialization failures, want one", n)
+	}
+	f.checkRecoveredRevocation(t, writer, first, in.ID, refs)
+	peer.checkRecoveredRevocation(t, reader, second, in.ID, refs)
+}
+
 // CheckSchema reads the default isolation afresh: a database moved back
 // to READ COMMITTED runs single statements on their own again.
 func TestPostgresCheckSchemaReadsIsolation(t *testing.T) {
-	d, _ := isolationDB(t, "read committed", true)
+	d, _ := isolationDB(t, "read committed", true, nil)
 	if sqlstore.PinsIsolation(d) {
 		t.Fatal("CheckSchema pinned READ COMMITTED on a READ COMMITTED database")
 	}
