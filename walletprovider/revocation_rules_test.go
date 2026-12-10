@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,9 +17,16 @@ type testPersistentIndices struct{ statuslist.IndexStore }
 
 func (testPersistentIndices) Durable() bool { return true }
 
-type testPeriodStore struct{}
+type testPeriodStore struct{ periods sync.Map }
 
-func (testPeriodStore) BindStatusListPeriod(context.Context, string, time.Duration) error { return nil }
+var errPeriodConflict = errors.New("status-list period already bound to a different value")
+
+func (s *testPeriodStore) BindStatusListPeriod(_ context.Context, base string, period time.Duration) error {
+	if bound, _ := s.periods.LoadOrStore(base, period); bound != period {
+		return errPeriodConflict
+	}
+	return nil
+}
 
 type ruleCheck func(walletprovider.Instance) (bool, error)
 
@@ -158,7 +166,7 @@ func TestProductionStatusStorage(t *testing.T) {
 	cfg, deps := baseConfig(), baseDeps(t, &clock{t: time.Now()})
 	cfg.Assurance, cfg.UnsealedStores = walletprovider.AssuranceProduction, true
 	deps.Evidence = withoutFakes(deps.Evidence)
-	deps.StatusListPeriods = testPeriodStore{}
+	deps.StatusListPeriods = &testPeriodStore{}
 	instances, keys, indices := deps.Instances, deps.InstanceKeys, deps.StatusIndices
 	deps.Instances = struct{ walletprovider.InstanceStore }{instances}
 	deps.InstanceKeys = struct {
