@@ -244,19 +244,8 @@ jobs:
           check-latest: true
           cache-dependency-path: sqlstore/go.sum
 
-      # The consumer supplies the SQL candidate locally. Go resolves its root
-      # dependency as it would for an application installing this module.
-      - name: Build sqlstore and test sealer rotation from a standalone consumer
-        env:
-          GOWORK: "off"
-        run: |
-          cd "$(mktemp -d)"
-          go mod init example.com/sqlstore-consumer
-          go mod edit -require=go.idfoundry.dev/oid4vcgo/sqlstore@v0.0.0 \
-            -replace=go.idfoundry.dev/oid4vcgo/sqlstore="$GITHUB_WORKSPACE/sqlstore"
-          go list -mod=mod -m go.idfoundry.dev/oid4vcgo
-          go build -mod=mod go.idfoundry.dev/oid4vcgo/sqlstore
-          go test -mod=mod -run '^TestRotatingSealerContract$' go.idfoundry.dev/oid4vcgo/sqlstore
+      - name: Check the standalone SQL consumer
+        run: ../.github/scripts/test-sqlstore-consumer.sh
 
       - name: go vet
         run: go vet ./...
