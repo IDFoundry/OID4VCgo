@@ -138,6 +138,10 @@ func New(cfg Config) (*App, error) {
 		if a.stores, err = databaseStores(context.Background(), cfg.Database, cfg.DatabaseSealer); err != nil {
 			return nil, err
 		}
+	} else if cfg.AuthorizationDatabase != nil {
+		if err := a.stores.useAuthorizationDatabase(context.Background(), cfg.AuthorizationDatabase, cfg.DatabaseSealer); err != nil {
+			return nil, err
+		}
 	}
 	if a.statusList, err = a.loadStatusList(); err != nil {
 		return nil, err

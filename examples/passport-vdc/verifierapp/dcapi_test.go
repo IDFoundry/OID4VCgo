@@ -174,8 +174,13 @@ func (c *dcapiClient) startPage(scenario verifierapp.Scenario) string {
 	if resp.StatusCode != http.StatusSeeOther {
 		c.t.Fatalf("create request: status %d", resp.StatusCode)
 	}
-	for _, ck := range resp.Cookies() {
-		c.cookie = ck
+	cookies := resp.Cookies()
+	if len(cookies) != 1 {
+		c.t.Fatalf("create request issued %d cookies", len(cookies))
+	}
+	c.cookie = cookies[0]
+	if c.cookie.Name != "__Host-passport_vdc_verifier_session" || c.cookie.Domain != "" || c.cookie.Path != "/" || !c.cookie.Secure || !c.cookie.HttpOnly || c.cookie.SameSite != http.SameSiteLaxMode {
+		c.t.Fatal("verifier cookie must be HTTPS host-only, HTTP-only and SameSite=Lax")
 	}
 	return resp.Header.Get("Location")
 }

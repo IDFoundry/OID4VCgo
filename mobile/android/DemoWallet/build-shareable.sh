@@ -15,7 +15,7 @@
 #     STATE=../../../examples/passport-vdc/.demo-state-device ./build-shareable.sh [out-dir]
 #
 # It bundles the demo's registration of its wallet (-Pdemo.config), which
-# the app applies at its first launch, and writes the debug-signed APK and
+# the app applies at its first launch, and writes the non-debuggable, demo-signed APK and
 # its SHA-256 to out-dir (default build/shareable). The tester installs it
 # by opening the file on the phone (allowing installs from that app).
 #
@@ -26,7 +26,7 @@
 #
 # added: its Wallet Provider refuses an app's Android key attestations
 # unless the demo was started with that app. Every build signed with
-# this machine's debug key has the same value.
+# the same demo state directory's key has the same value.
 #
 # The configuration carries the demo verifier's in-person reader identity,
 # its key included, so reader mode works: a demo shortcut (a real reader
@@ -72,7 +72,6 @@ config = {
         # Readers are recognized by the mdoc reader CA of the demo.
         "mdoc_reader_roots": (state / "mdoc-reader-ca.pem").read_text(),
         "mdoc_reader_require_eku": True,
-        "development": True,
         "request_refresh": True,
         # The demo's CAs publish CRLs at the distribution points their
         # certificates name, on the public URLs: the app fetches them
@@ -105,22 +104,40 @@ config["reader"] = {
 print(json.dumps(config))
 PY
 
-../../build-aar.sh
-(cd .. && ./gradlew -q :DemoWallet:assembleDebug -Pdemo.config="$WORK/demo-config.json")
-mkdir -p "$OUT"
-cp build/outputs/apk/debug/DemoWallet-debug.apk "$OUT/oid4vcgo-demowallet.apk"
-(cd "$OUT" && shasum -a 256 oid4vcgo-demowallet.apk > oid4vcgo-demowallet.apk.sha256)
+# A signer private to this demo state. Install the combined key and
+# certificate atomically so two builds for the same demo keep one identity.
+SIGNER="$STATE/android-wallet-signing.pem"
+if [ ! -f "$SIGNER" ]; then
+	STAGED="$(mktemp -d "$STATE/.android-wallet-signing.XXXXXXXX")"
+	trap 'rm -rf "$WORK" "$STAGED"' EXIT
+	(umask 077
+	 openssl req -new -x509 -newkey rsa:3072 -sha256 -nodes -days 3650 \
+		-subj '/CN=Passport demo Android wallet' -keyout "$STAGED/key.pem" -out "$STAGED/cert.pem"
+	 cat "$STAGED/key.pem" "$STAGED/cert.pem" > "$STAGED/signer.pem"
+	 ln "$STAGED/signer.pem" "$SIGNER" || test -f "$SIGNER")
+fi
+openssl pkcs8 -topk8 -nocrypt -in "$SIGNER" -outform DER -out "$WORK/key.der"
+openssl x509 -in "$SIGNER" -out "$WORK/cert.pem"
 
-# The app as cmd/demo's -android-app names it: its package
-# (build.gradle.kts's applicationId) and each of its signing
-# certificates' SHA-256, in hex. The demo's Wallet Provider refuses the
-# Android key attestations of an app it isn't started with.
+../../build-aar.sh
+(cd .. && ./gradlew -q :DemoWallet:assembleShareable -Pdemo.config="$WORK/demo-config.json")
+APK=build/outputs/apk/shareable/DemoWallet-shareable-unsigned.apk
 BUILD_TOOLS="${ANDROID_HOME:-$HOME/Library/Android/sdk}/build-tools"
-APKSIGNER="$BUILD_TOOLS/$(ls "$BUILD_TOOLS" 2>/dev/null | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)/apksigner"
-[ -x "$APKSIGNER" ] || { echo "no apksigner under $BUILD_TOOLS: install the Android SDK Build-Tools" >&2; exit 1; }
-DIGESTS="$("$APKSIGNER" verify --print-certs "$OUT/oid4vcgo-demowallet.apk" |
-	sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' | paste -s -d, -)"
+TOOLS="$BUILD_TOOLS/$(ls "$BUILD_TOOLS" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)"
+"$TOOLS/apksigner" sign --key "$WORK/key.der" --cert "$WORK/cert.pem" --out "$WORK/signed.apk" "$APK"
+"$TOOLS/aapt" dump badging "$WORK/signed.apk" > "$WORK/manifest"
+if grep -q '^application-debuggable' "$WORK/manifest"; then
+	echo "refusing to distribute a debuggable APK" >&2
+	exit 1
+fi
+unzip -p "$WORK/signed.apk" assets/demo-config.json > "$WORK/bundled.json"
+cmp "$WORK/demo-config.json" "$WORK/bundled.json"
+"$TOOLS/apksigner" verify --print-certs "$WORK/signed.apk" > "$WORK/signers"
+DIGESTS="$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' "$WORK/signers" | paste -s -d, -)"
 [ -n "$DIGESTS" ] || { echo "apksigner printed no signing certificate's SHA-256" >&2; exit 1; }
+mkdir -p "$OUT"
+cp "$WORK/signed.apk" "$OUT/oid4vcgo-demowallet.apk"
+(cd "$OUT" && shasum -a 256 oid4vcgo-demowallet.apk > oid4vcgo-demowallet.apk.sha256)
 echo "dev.idfoundry.oid4vcgo.demowallet:$DIGESTS" > "$OUT/android-app.txt"
 echo "start the demo with -android-app $(cat "$OUT/android-app.txt")" >&2
 echo "$OUT/oid4vcgo-demowallet.apk"

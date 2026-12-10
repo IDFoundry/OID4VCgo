@@ -395,9 +395,11 @@ PROVIDER_URL=https://provider.example.com \
 ```
 
 It writes `oid4vcgo-demowallet.apk` and its SHA-256 to out-dir
-(`build/shareable`). The APK is debug-signed: installed over a build
-signed by another machine's debug key, Android refuses it, so the
-tester uninstalls that first. Its configuration includes the demo
+(`build/shareable`). The APK is non-debuggable and reads its first-launch configuration
+from its signed assets. The build keeps a dedicated signing key at
+`$STATE/android-wallet-signing.pem`. Keep that file private and reuse it for
+updates. A tester switching from a debug-signed build must uninstall the
+old build first, which removes its local credentials. Its configuration includes the demo
 verifier's in-person reader key, so reader mode works: anyone with
 the APK holds that key, which only this demo's wallets trust. The
 tester also needs the demo's pages behind Cloudflare Access to upload
@@ -413,4 +415,4 @@ fails:
 go run ./cmd/demo … -android-app "$(cat ../../mobile/android/DemoWallet/build/shareable/android-app.txt)"
 ```
 
-Every build signed with this machine's debug key has the same value.
+Updates signed with the same demo key keep the same fingerprint.
