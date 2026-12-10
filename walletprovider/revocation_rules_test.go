@@ -197,11 +197,21 @@ func TestProductionStatusStorage(t *testing.T) {
 
 type failingRevocationInstances struct {
 	walletprovider.InstanceStore
-	failID string
+	failID   string
+	err      error
+	cancel   context.CancelFunc
+	attempts int
 }
 
 func (s *failingRevocationInstances) Update(ctx context.Context, in walletprovider.Instance) error {
 	if in.ID == s.failID {
+		s.attempts++
+		if s.cancel != nil {
+			s.cancel()
+		}
+		if s.err != nil {
+			return s.err
+		}
 		return errStoreHiccup
 	}
 	return s.InstanceStore.Update(ctx, in)
@@ -223,8 +233,8 @@ func TestRevocationPageResumesAtFirstFailure(t *testing.T) {
 	match := func(walletprovider.Instance) bool { return true }
 	batch := walletprovider.RevocationBatch{Limit: 3, Workers: 2}
 	first, err := h.p.RevokeWherePage(t.Context(), batch, match, "incident")
-	if !errors.Is(err, errStoreHiccup) || first.After != ids[0] || first.Revoked != 2 || first.Done {
-		t.Fatalf("first page %+v, %v", first, err)
+	if !errors.Is(err, errStoreHiccup) || first.After != ids[0] || first.Revoked != 2 || first.Done || store.attempts != 3 {
+		t.Fatalf("first page %+v, %v after %d failed writes", first, err, store.attempts)
 	}
 	store.failID = ""
 	batch.After = first.After
@@ -239,6 +249,46 @@ func TestRevocationPageResumesAtFirstFailure(t *testing.T) {
 	}
 	for _, id := range ids {
 		h.expectState(id, walletprovider.StateRevoked, "incident")
+	}
+}
+
+func TestBulkRevocationStopsRetrying(t *testing.T) {
+	for _, mode := range []string{"page", "walk"} {
+		for _, stop := range []error{walletprovider.ErrNotFound, context.Canceled} {
+			t.Run(mode+"/"+stop.Error(), func(t *testing.T) {
+				store := &failingRevocationInstances{}
+				h := newHarness(t, func(_ *walletprovider.Config, d *walletprovider.Dependencies) {
+					store.InstanceStore, d.Instances = d.Instances, store
+				})
+				in, _ := h.register(kindFake)
+				store.failID = in.ID
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				if stop == context.Canceled {
+					store.cancel = cancel
+				} else {
+					store.err = stop
+				}
+				match := func(walletprovider.Instance) bool { return true }
+				var err error
+				if mode == "page" {
+					var page walletprovider.RevocationPage
+					page, err = h.p.RevokeWherePage(ctx, walletprovider.RevocationBatch{}, match, "incident")
+					if page != (walletprovider.RevocationPage{}) {
+						t.Fatalf("unexpected progress %+v", page)
+					}
+				} else {
+					var n int
+					n, err = h.p.RevokeWhere(ctx, match, "incident")
+					if n != 0 {
+						t.Fatalf("revoked %d instances", n)
+					}
+				}
+				if !errors.Is(err, stop) || store.attempts != 1 {
+					t.Fatalf("got %v after %d attempts, want %v after one", err, store.attempts, stop)
+				}
+			})
+		}
 	}
 }
 

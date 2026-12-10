@@ -18,9 +18,10 @@ import (
 // counting every call.
 type failingIndices struct {
 	statuslist.IndexStore
-	mu       sync.Mutex
-	ok, fail int
-	calls    int
+	mu         sync.Mutex
+	ok, fail   int
+	calls      int
+	afterWrite bool // the failed call reached storage
 }
 
 var errStoreHiccup = errors.New("transient store failure")
@@ -53,10 +54,14 @@ func (s *failingIndices) SetStatus(ctx context.Context, uri string, idx uint64, 
 		fail = true
 	}
 	s.mu.Unlock()
-	if fail {
+	if fail && !s.afterWrite {
 		return errStoreHiccup
 	}
-	return s.IndexStore.SetStatus(ctx, uri, idx, status)
+	err := s.IndexStore.SetStatus(ctx, uri, idx, status)
+	if err == nil && fail {
+		return errStoreHiccup
+	}
+	return err
 }
 
 // install makes s, over the harness's IndexStore, its StatusIndices.
@@ -92,8 +97,8 @@ func TestRevokeWhereFinishesPendingRevocation(t *testing.T) {
 	h.expectKeyStatusesFor(first.ID, walletprovider.StateActive)
 	all := func(walletprovider.Instance) bool { return true }
 
-	// The second of the first instance's writes fails.
-	indices.failNext(1, 1)
+	// The second status fails throughout this instance's retry budget.
+	indices.failNext(1, 3)
 	n, err := h.p.RevokeWhere(ctx, all, "chain revoked")
 	var rwErr *walletprovider.RevokeWhereError
 	if !errors.As(err, &rwErr) || !errors.Is(err, errStoreHiccup) {
@@ -123,6 +128,79 @@ func TestRevokeWhereFinishesPendingRevocation(t *testing.T) {
 	}
 	if w := indices.writes(); w != 0 {
 		t.Fatalf("RevokeWhere once finished wrote %d statuses, want 0", w)
+	}
+}
+
+// lostRevocationAck commits the instance write but reports a failure once,
+// either on the state change or on the final record of completed statuses.
+type lostRevocationAck struct {
+	walletprovider.InstanceStore
+	stage                     string
+	stateWrites, markerWrites int
+}
+
+func (s *lostRevocationAck) Update(ctx context.Context, in walletprovider.Instance) error {
+	if err := s.InstanceStore.Update(ctx, in); err != nil {
+		return err
+	}
+	if in.State != walletprovider.StateRevoked {
+		return nil
+	}
+	stage := "state"
+	if in.KeyStatusesFor == walletprovider.StateRevoked {
+		stage = "marker"
+		s.markerWrites++
+	} else {
+		s.stateWrites++
+	}
+	if stage == s.stage {
+		s.stage = ""
+		return errStoreHiccup
+	}
+	return nil
+}
+
+func TestBulkRevocationRecoversStoreFailures(t *testing.T) {
+	for _, mode := range []string{"walk", "page"} {
+		for _, stage := range []string{"state", "status before commit", "status after commit", "marker"} {
+			t.Run(mode+"/"+stage, func(t *testing.T) {
+				store := &lostRevocationAck{stage: stage}
+				indices := &failingIndices{afterWrite: stage == "status after commit"}
+				h := newHarness(t, func(c *walletprovider.Config, d *walletprovider.Dependencies) {
+					store.InstanceStore, d.Instances = d.Instances, store
+					indices.install(c, d)
+				})
+				in, _ := h.register(kindStrongBox)
+				key := h.newInstanceKey(in.ID, kindStrongBox)
+				h.expectStatus(statuslist.StatusValid, key) // prime both publisher caches
+				indices.writes()
+				if strings.HasPrefix(stage, "status ") {
+					indices.failNext(0, 1)
+				}
+				matches := 0
+				match := func(walletprovider.Instance) bool { matches++; return true }
+				if mode == "walk" {
+					if n, err := h.p.RevokeWhere(t.Context(), match, "incident"); err != nil || n != 1 {
+						t.Fatalf("walk = %d, %v", n, err)
+					}
+				} else {
+					page, err := h.p.RevokeWherePage(t.Context(), walletprovider.RevocationBatch{}, match, "incident")
+					if err != nil || page != (walletprovider.RevocationPage{After: in.ID, Revoked: 1, Done: true}) {
+						t.Fatalf("page = %+v, %v", page, err)
+					}
+				}
+				wantWrites := 1
+				if stage == "status before commit" {
+					wantWrites++
+				}
+				if writes := indices.writes(); matches != 1 || store.stateWrites != 1 || store.markerWrites != 1 || writes != wantWrites {
+					t.Fatalf("matched %d times, state/marker/status writes %d/%d/%d, want 1 and 1/1/%d", matches, store.stateWrites, store.markerWrites, writes, wantWrites)
+				}
+				h.expectState(in.ID, walletprovider.StateRevoked, "incident")
+				h.expectKeyStatusesFor(in.ID, walletprovider.StateRevoked)
+				h.expectStatus(statuslist.StatusInvalid, key)
+			})
+		}
 	}
 }
 

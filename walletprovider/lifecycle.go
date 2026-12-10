@@ -172,6 +172,12 @@ func waitTransitionRetry(ctx context.Context, bound time.Duration) error {
 // another transition stored its KeyStatusesFor, so that's cleared
 // (unsettle), leaving that state pending.
 func (p *Provider) settle(ctx context.Context, id string, state State) error {
+	return p.settleUsing(ctx, id, state, p.setStatus)
+}
+
+type statusWriter func(context.Context, statuslist.StatusListRef, statuslist.StatusType, time.Time) error
+
+func (p *Provider) settleUsing(ctx context.Context, id string, state State, write statusWriter) error {
 	var wrote []State
 	fail := func(err error) error {
 		p.unsettle(ctx, id, wrote)
@@ -181,7 +187,7 @@ func (p *Provider) settle(ctx context.Context, id string, state State) error {
 		if !slices.Contains(wrote, state) {
 			wrote = append(wrote, state)
 		}
-		if err := p.setKeyStatuses(ctx, id, keyStatus[state]); err != nil {
+		if err := p.setKeyStatuses(ctx, id, keyStatus[state], write); err != nil {
 			return fail(err)
 		}
 		stored := state
@@ -246,7 +252,7 @@ var keyStatus = map[State]statuslist.StatusType{
 // setKeyStatuses sets the status of each instance key of the instance
 // id to status, at its Status and PreviousStatus on any list a replica
 // may still serve. It returns at the first write that fails.
-func (p *Provider) setKeyStatuses(ctx context.Context, id string, status statuslist.StatusType) error {
+func (p *Provider) setKeyStatuses(ctx context.Context, id string, status statuslist.StatusType, write statusWriter) error {
 	now := p.now()
 	after := ""
 	for {
@@ -256,7 +262,7 @@ func (p *Provider) setKeyStatuses(ctx context.Context, id string, status statusl
 		}
 		for _, k := range page {
 			for _, ref := range []statuslist.StatusListRef{k.Status, k.PreviousStatus} {
-				if err := p.setStatus(ctx, ref, status, now); err != nil {
+				if err := write(ctx, ref, status, now); err != nil {
 					return err
 				}
 			}
@@ -319,17 +325,8 @@ func (p *Provider) statusesSet(ctx context.Context, id string, status statuslist
 		}
 		for _, k := range page {
 			for _, ref := range []statuslist.StatusListRef{k.Status, k.PreviousStatus} {
-				start, _, ok := p.parseList(ref.URI)
-				if !ok || !p.tracksList(start, now) {
-					continue
-				}
-				switch got, err := p.deps.StatusIndices.Status(ctx, ref.URI, ref.Idx); {
-				case p.alreadyRetired(ctx, ref.URI, start, now, err):
-					continue
-				case err != nil:
-					return false, fmt.Errorf("walletprovider: reading an instance key's status: %w", err)
-				case got != status:
-					return false, nil
+				if matches, err := p.keyStatusMatches(ctx, ref, status, now); !matches || err != nil {
+					return false, err
 				}
 			}
 		}
@@ -337,6 +334,23 @@ func (p *Provider) statusesSet(ctx context.Context, id string, status statuslist
 			return true, nil
 		}
 		after = page[len(page)-1].Thumbprint
+	}
+}
+
+// An index on a retired list needs no further status writes.
+func (p *Provider) keyStatusMatches(ctx context.Context, ref statuslist.StatusListRef, status statuslist.StatusType, now time.Time) (bool, error) {
+	start, _, ok := p.parseList(ref.URI)
+	if !ok || !p.tracksList(start, now) {
+		return true, nil
+	}
+	got, err := p.deps.StatusIndices.Status(ctx, ref.URI, ref.Idx)
+	switch {
+	case p.alreadyRetired(ctx, ref.URI, start, now, err):
+		return true, nil
+	case err != nil:
+		return false, fmt.Errorf("walletprovider: reading an instance key's status: %w", err)
+	default:
+		return got == status, nil
 	}
 }
 
@@ -430,7 +444,9 @@ func (p *Provider) eachInstance(ctx context.Context, act func(Instance, time.Tim
 // refusal at registration and attestation on every replica first, then repeat
 // the walk until a complete pass succeeds with zero additional revocations.
 //
-// An instance it fails to revoke doesn't stop it: it goes on to the
+// A store failure while revoking a match is retried up to twice, subject
+// to ctx. Each retry reads the instance and repairs outstanding statuses.
+// An instance it still fails to revoke doesn't stop it: it goes on to the
 // next, and returns a *RevokeWhereError naming each one that failed. It
 // stops when ctx ends, when listing the instances fails, or after 100
 // failures, as when the store fails for every one. What it didn't
@@ -440,10 +456,10 @@ func (p *Provider) RevokeWhere(ctx context.Context, match func(Instance) bool, r
 		return 0, errors.New("walletprovider: RevokeWhere needs a match function")
 	}
 	revoked, failed, stop := p.eachInstance(ctx, func(in Instance, now time.Time) (bool, error) {
-		if !match(in) || in.State == StateRevoked && p.statusesFinished(ctx, in, now) {
+		if !match(in) {
 			return false, nil
 		}
-		return true, p.Revoke(ctx, in.ID, reason)
+		return p.revokeMatched(ctx, in, now, reason)
 	})
 	if len(failed) == 0 && stop == nil {
 		return revoked, nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -76,16 +77,18 @@ func (p *Provider) finishTransition(ctx context.Context, in Instance, now time.T
 }
 
 // The store interfaces don't classify transient failures. Retry only the
-// idempotent page read and status reconciliation. The two waits are bounded
+// idempotent reads and reconciliation, stopping on known terminal errors.
+// The two waits are bounded
 // by 100 ms and 200 ms, so a persistent failure returns to the operator.
-func retryCleanupStore[T any](ctx context.Context, op func() (T, error)) (T, error) {
+func retryCleanupStore[T any](ctx context.Context, op func() (T, error), terminal ...error) (T, error) {
 	var zero T
 	for attempt := 1; ; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return zero, err
 		}
 		value, err := op()
-		if err == nil || attempt == 3 || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		if err == nil || attempt == 3 || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+			slices.ContainsFunc(terminal, func(target error) bool { return errors.Is(err, target) }) {
 			return value, err
 		}
 		if err := waitTransitionRetry(ctx, time.Duration(attempt)*100*time.Millisecond); err != nil {
