@@ -2,12 +2,16 @@ package dev.idfoundry.oid4vcwallet
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.content.pm.SigningInfo
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.credentials.ExperimentalDigitalCredentialApi
+import androidx.credentials.GetDigitalCredentialOption
 import androidx.credentials.provider.CallingAppInfo
+import androidx.credentials.provider.ProviderGetCredentialRequest
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -72,6 +76,20 @@ class DigitalCredentialsCallerTest {
 
     private fun wrong(bytes: ByteArray): ByteArray = bytes.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() }
 
+    // Credential Manager sends a framework parcelable from API 34, and an
+    // AndroidX bundle on earlier releases. Use each one's own encoder.
+    @RequiresApi(34)
+    @OptIn(ExperimentalDigitalCredentialApi::class)
+    private object FrameworkRequest {
+        fun put(intent: Intent, pm: PackageManager, pkg: String, option: GetDigitalCredentialOption) {
+            val app = android.service.credentials.CallingAppInfo(pkg, Signing.of(pm, pkg))
+            val credential = android.credentials.CredentialOption.Builder(option.type, option.requestData, option.candidateQueryData).build()
+            intent.putExtra(android.service.credentials.CredentialProviderService.EXTRA_GET_CREDENTIAL_REQUEST,
+                android.service.credentials.GetCredentialRequest(app, listOf(credential)))
+        }
+    }
+
+    @OptIn(ExperimentalDigitalCredentialApi::class)
     @Test
     fun providerActivityChecksItsCallerBeforeReadingTheRequest() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -81,29 +99,44 @@ class DigitalCredentialsCallerTest {
         val monitor = instrumentation.addMonitor(ProviderTestActivity::class.java.name, null, false)
         var provider: ProviderTestActivity? = null
         try {
+            val intent = Intent(context, ProviderTestActivity::class.java)
+            val data = """{"request":"test-request"}"""
+            val option = GetDigitalCredentialOption("""{"requests":[{"protocol":"openid4vp-v1-signed","data":$data}]}""")
+            if (Build.VERSION.SDK_INT >= 34) {
+                FrameworkRequest.put(intent, pm, pkg, option)
+            } else {
+                val request = ProviderGetCredentialRequest(listOf(option), caller(null))
+                intent.putExtra("android.service.credentials.extra.GET_CREDENTIAL_REQUEST", ProviderGetCredentialRequest.asBundle(request))
+            }
             instrumentation.runOnMainSync {
                 @Suppress("DEPRECATION")
-                launcher.startActivityForResult(Intent(context, ProviderTestActivity::class.java), 1)
+                launcher.startActivityForResult(intent, 1)
             }
             val activity = instrumentation.waitForMonitorWithTimeout(monitor, 10_000) as? ProviderTestActivity
                 ?: throw AssertionError("The provider activity did not start")
             provider = activity
             assertEquals(pkg, activity.callingPackage)
             val allowed = DigitalCredentials.CredentialManagerApp(pkg, listOf(sha256))
-            var result: DigitalCredentials.Request? = null
+            val noPrivilegedBrowsers = """{"apps":[]}"""
+            var refused: DigitalCredentials.Request? = null
+            var accepted: DigitalCredentials.Request? = null
             var refusedReads = -1
             var allowedReads = -1
             instrumentation.runOnMainSync {
                 val before = activity.intentReads
-                result = DigitalCredentials.request(activity, "")
+                refused = DigitalCredentials.request(activity, noPrivilegedBrowsers)
                 refusedReads = activity.intentReads - before
                 val afterRefusal = activity.intentReads
-                DigitalCredentials.request(activity, "", listOf(allowed))
+                accepted = DigitalCredentials.request(activity, noPrivilegedBrowsers, listOf(allowed))
                 allowedReads = activity.intentReads - afterRefusal
             }
-            assertNull(result)
+            assertNull(refused)
             assertEquals("ordinary caller's intent was read", 0, refusedReads)
             assertTrue("explicitly trusted caller's intent was never read", allowedReads > 0)
+            assertNotNull("trusted request was not decoded", accepted)
+            assertEquals("openid4vp-v1-signed", accepted?.protocol)
+            assertEquals(data, accepted?.data)
+            assertEquals(DigitalCredentials.appOrigin(certificate.toByteArray()), accepted?.origin)
         } finally {
             instrumentation.removeMonitor(monitor)
             instrumentation.runOnMainSync {
@@ -152,8 +185,8 @@ class DigitalCredentialsCallerTest {
         // The selector's name, when the device doesn't have it, vouches
         // for nothing; when it does, it's the system's own.
         val selector = "com.android.credentialmanager"
-        val installed = runCatching { pm.getApplicationInfo(selector, 0) }.isSuccess
-        assertEquals(installed && pm.checkSignatures("android", selector) == PackageManager.SIGNATURE_MATCH,
+        val flags = runCatching { pm.getApplicationInfo(selector, 0).flags }.getOrDefault(0)
+        assertEquals(flags and ApplicationInfo.FLAG_SYSTEM != 0 && pm.checkSignatures("android", selector) == PackageManager.SIGNATURE_MATCH,
             DigitalCredentials.isCredentialManager(pm, selector, emptyList()))
     }
 

@@ -1,5 +1,6 @@
 package dev.idfoundry.oid4vcwallet
 
+import android.content.pm.ApplicationInfo
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -10,6 +11,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Base64
 
@@ -95,5 +97,25 @@ class DigitalCredentialsTest {
         assertEquals(32, sha256.size)
         assertEquals("f0fd6c5b", sha256.take(4).joinToString("") { "%02x".format(it) })
         assertEquals("db83", sha256.takeLast(2).joinToString("") { "%02x".format(it) })
+    }
+
+    @Test
+    fun platformSelectorNeedsItsSignatureAndSystemFlag() {
+        val selector = "com.android.credentialmanager"
+        val system = ApplicationInfo.FLAG_SYSTEM
+        val other = ApplicationInfo.FLAG_DEBUGGABLE
+        assertTrue(DigitalCredentials.isPlatformCredentialManager(selector, { true }, { system or other }))
+        assertFalse(DigitalCredentials.isPlatformCredentialManager(selector, { false }, { system }))
+        assertFalse(DigitalCredentials.isPlatformCredentialManager(selector, { true }, { other }))
+        assertFalse(DigitalCredentials.isPlatformCredentialManager(selector, { true }, { null }))
+        assertFalse(DigitalCredentials.isPlatformCredentialManager("com.example.other", { true }, { system }))
+    }
+
+    @Test
+    fun frameworkPackageNeedsAnInstalledSystemImageEntry() {
+        val noSignatureCheck = { error("the framework is its own signer") }
+        assertTrue(DigitalCredentials.isPlatformCredentialManager("android", noSignatureCheck, { ApplicationInfo.FLAG_SYSTEM }))
+        assertFalse(DigitalCredentials.isPlatformCredentialManager("android", noSignatureCheck, { 0 }))
+        assertFalse(DigitalCredentials.isPlatformCredentialManager("android", noSignatureCheck, { null }))
     }
 }
