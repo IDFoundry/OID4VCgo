@@ -5,13 +5,12 @@
 
 ### ⚠ BREAKING CHANGES
 
-* **deps:** OID4VCgo and its SQL module require Go 1.27.5. With GOTOOLCHAIN=local, install Go 1.27.5 or later; requiring them raises a module's go directive, which changes two GODEBUG defaults (see UPGRADING.md and FAPIgo's v0.92.0 notes).
+The SQL module now depends on FAPIgo v0.92.0 and requires Go 1.27.5. If you use `GOTOOLCHAIN=local`, update your build image before upgrading. Raising your application's `go` directive also changes two `GODEBUG` defaults. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.101.0/UPGRADING.md)
 
 
 ### Bug Fixes
 
-* **deps:** pin FAPIgo v0.92.0 and Go 1.27.5 ([ca657ee](https://gitlab.com/idfoundry/oid4vcgo/-/commit/ca657ee9448d468e1821dcccd305740b05aa9f7c))
-* **sqlstore:** require the root with issuer and publisher fixes ([58bb621](https://gitlab.com/idfoundry/oid4vcgo/-/commit/58bb621d379f2916e1610f4e6c176b9a3de1c8c0))
+* Installing sqlstore alone selects OID4VCgo `v0.100.1-0.20261209232802-1408a90d8ad0` or later, which includes issuer grant read-back and bounded signed-list refresh. The companion root release is v0.101.0. PostgreSQL and SQLite use migrations through 0018. [SQL dependency change](https://gitlab.com/idfoundry/oid4vcgo/-/commit/58bb621d379f2916e1610f4e6c176b9a3de1c8c0)
 
 ## [0.25.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.24.0...sqlstore/v0.25.0) (2026-12-09)
 
