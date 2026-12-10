@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.102.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.101.0...v0.102.0) (2026-12-10)
+
+
+### Features
+
+* check SQL commit durability and record sealer binding ([d979d9c](https://gitlab.com/idfoundry/oid4vcgo/-/commit/d979d9c5371dd0ea59cde0120e03f81e7d98bcfc))
+
+
+### Bug Fixes
+
+* **walletprovider:** retry page reads during batch revocation ([e4a92d3](https://gitlab.com/idfoundry/oid4vcgo/-/commit/e4a92d388bbae46270a6780f96a87a52cf0983c2))
+* **walletprovider:** recover unfinished revocations during bulk operations ([c14390a](https://gitlab.com/idfoundry/oid4vcgo/-/commit/c14390a9f53cd0000854a9c09069442fdc563b05))
+* report wallet endpoint status when no protocol code is available ([2c11d7a](https://gitlab.com/idfoundry/oid4vcgo/-/commit/2c11d7abde4544f19a8c66b85c011ce183014e52))
+* validate issuer claim paths and resolve nested mdoc claims ([7472eb9](https://gitlab.com/idfoundry/oid4vcgo/-/commit/7472eb99f736b1698d771f0aafd1d0f5871e8c5d))
+* check claim paths when decoding issuer metadata ([79ea2b1](https://gitlab.com/idfoundry/oid4vcgo/-/commit/79ea2b144229abe422719096d0aeac68e52363cc))
+
 ## [0.101.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.100.0...v0.101.0) (2026-12-10)
 
 
