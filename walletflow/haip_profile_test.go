@@ -68,11 +68,11 @@ func TestIssuance_HAIPProfileRefusesBearerToken(t *testing.T) {
 	}
 	defer func() { _ = s.Close(ctx) }()
 	err = s.RedeemPreAuthorizedCode(ctx, "493536")
-	if err == nil {
-		_, err = s.RequestCredentials(ctx)
-	}
 	if !errors.Is(err, walletflow.ErrProfileViolation) {
-		t.Errorf("issuance = %v, want ErrProfileViolation", err)
+		t.Fatalf("redeem = %v, want ErrProfileViolation", err)
+	}
+	if err := s.RedeemPreAuthorizedCode(ctx, "493536"); !errors.Is(err, walletflow.ErrWrongStep) {
+		t.Errorf("redeem after consuming the code = %v, want ErrWrongStep", err)
 	}
 }
 

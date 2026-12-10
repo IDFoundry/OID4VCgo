@@ -267,26 +267,41 @@ func (s *Issuance) chooseGrant(ctx context.Context) error {
 // so keeps the choice: the Authorization Server, and how the wallet
 // authenticates at it.
 func (s *Issuance) planGrant(ctx context.Context, grant Grant) error {
+	if grant == GrantAuthorizationCode {
+		if err := s.w.checkAuthorizationCode(); err != nil {
+			return err
+		}
+	}
+	offer := s.offer
+	var asMeta wallet.AuthorizationServerMetadata
+	if len(s.metadata.AuthorizationServers) > 1 && grantServerHint(offer.Grants, grant) == "" {
+		var err error
+		asMeta, err = s.discoverGrantServer(ctx, grant)
+		if err != nil {
+			return err
+		}
+		offer = withGrantServer(offer, grant, asMeta.Issuer)
+	}
 	var asURL string
 	if grant == GrantPreAuthorizedCode {
-		plan, err := wallet.PlanPreAuthorizedCode(s.offer, s.metadata)
+		plan, err := wallet.PlanPreAuthorizedCode(offer, s.metadata)
 		if err != nil {
 			return fmt.Errorf("walletflow: %w", err)
 		}
 		asURL = plan.AuthorizationServer
 	} else {
-		if err := s.w.checkAuthorizationCode(); err != nil {
-			return err
-		}
-		plan, err := wallet.PlanAuthorization(s.offer, s.metadata)
+		plan, err := wallet.PlanAuthorization(offer, s.metadata)
 		if err != nil {
 			return fmt.Errorf("walletflow: %w", err)
 		}
 		asURL = plan.AuthorizationServer
 	}
-	asMeta, err := s.w.core.FetchAuthorizationServerMetadata(ctx, asURL)
-	if err != nil {
-		return fmt.Errorf("walletflow: authorization server metadata: %w", err)
+	if asMeta.Issuer == "" {
+		var err error
+		asMeta, err = s.w.core.FetchAuthorizationServerMetadata(ctx, asURL)
+		if err != nil {
+			return fmt.Errorf("walletflow: authorization server metadata: %w", err)
+		}
 	}
 	// An offer's grants are the issuer's to give: its server is held to
 	// grant_types_supported only for an offer with none, where the
@@ -303,6 +318,7 @@ func (s *Issuance) planGrant(ctx context.Context, grant Grant) error {
 		// client; it has no public client.
 		return fmt.Errorf("walletflow: %s grant: %w", grant, ErrClientAuthUnsupported)
 	}
+	s.offer = offer
 	s.grant, s.auth, s.authorizationServer, s.asMeta, s.asMetaFor = grant, auth, asURL, asMeta, asURL
 	return nil
 }
@@ -569,6 +585,7 @@ func (s *Issuance) RedeemPreAuthorizedCode(ctx context.Context, txCode string) e
 		return fmt.Errorf("walletflow: token: %w", err)
 	}
 	if s.tokenType, err = s.w.tokenType(token.TokenType); err != nil {
+		s.step = stepClosed
 		return err
 	}
 	if s.identifiers, err = identifiersByConfiguration(token.AuthorizationDetails); err != nil {

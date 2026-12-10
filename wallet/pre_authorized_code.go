@@ -225,6 +225,9 @@ func (w *Wallet) postToken(
 	// At most three attempts: one retry after a DPoP nonce challenge,
 	// and one after an attestation challenge, in either order.
 	var retry tokenRetry
+	if dpopKey != nil {
+		retry.nonce, _ = w.tokenNonces.Get(ctx, post.target)
+	}
 	for {
 		res, err := w.postTokenOnce(ctx, post, retry.nonce)
 		if err != nil {
@@ -236,10 +239,16 @@ func (w *Wallet) postToken(
 			observer.ObserveAttestationChallenge(res.header)
 		}
 		if res.status == http.StatusOK {
+			if nonce := tokenNonce(res.header); dpopKey != nil && nonce != "" {
+				w.tokenNonces.Set(ctx, post.target, nonce)
+			}
 			return res.body, nil
 		}
 		if retry.next(res, dpopKey, observer) {
 			continue
+		}
+		if dpopKey != nil && res.status >= 400 && res.status < 500 {
+			w.tokenNonces.Set(ctx, post.target, "")
 		}
 		return nil, parseError(EndpointToken, res.status, res.body)
 	}
@@ -267,7 +276,7 @@ func (r *tokenRetry) next(res tokenHTTPResponse, dpopKey crypto.Signer, observer
 	}
 	// The retry carries a DPoP nonce the response supplies, or
 	// else the one this attempt did.
-	if next := res.header.Get("DPoP-Nonce"); dpopKey != nil && next != "" {
+	if next := tokenNonce(res.header); dpopKey != nil && next != "" {
 		r.nonce = next
 	}
 	r.challengeRetried = true
@@ -444,7 +453,21 @@ func dpopNonceChallenge(statusCode int, header http.Header, body []byte) string 
 	if parseError(EndpointToken, statusCode, body).Code != "use_dpop_nonce" {
 		return ""
 	}
-	return header.Get("DPoP-Nonce")
+	return tokenNonce(header)
+}
+
+// tokenNonce accepts one bounded RFC 9449 §8.1 nonce.
+func tokenNonce(header http.Header) string {
+	values := header.Values("DPoP-Nonce")
+	if len(values) != 1 || len(values[0]) > 1024 {
+		return ""
+	}
+	for _, c := range values[0] {
+		if c < '!' || c > '~' || c == '"' || c == '\\' {
+			return ""
+		}
+	}
+	return values[0]
 }
 
 // checkResources checks RFC 8707 §2's resource values: each an absolute

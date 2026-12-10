@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
@@ -43,6 +44,38 @@ func newTestWalletWithHTTP(t *testing.T, do func(*http.Request) (*http.Response,
 		t.Fatalf("New: %v", err)
 	}
 	return w
+}
+
+func TestSuccessfulTokenNonceCarriedToRefresh(t *testing.T) {
+	var proofs []string
+	w := newTestWalletWithHTTP(t, func(req *http.Request) (*http.Response, error) {
+		_, payload := decodeDPoPProofForTest(t, req.Header.Get("DPoP"))
+		var proof struct{ Nonce string }
+		if err := json.Unmarshal(payload, &proof); err != nil {
+			t.Fatal(err)
+		}
+		proofs = append(proofs, proof.Nonce)
+		res := jsonResponse([]byte(`{"access_token":"access","token_type":"DPoP","refresh_token":"refresh"}`))
+		res.Header.Set("DPoP-Nonce", fmt.Sprintf("next-%d", len(proofs)))
+		return res, nil
+	})
+	ctx, endpoint, key := t.Context(), testTokenEndpoint(t), testP256Key(t)
+	token, err := w.RequestPreAuthorizedCodeToken(ctx, endpoint, wallet.PreAuthorizedCodeTokenRequest{PreAuthorizedCode: "code", DPoPKey: key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := fapi.ParseEndpointURL("http://localhost/other", fapi.AllowLoopbackHTTP())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []fapi.URL{endpoint, other, endpoint} {
+		if _, err := w.RequestRefreshToken(ctx, target, wallet.RefreshTokenRequest{RefreshToken: token.RefreshToken, DPoPKey: key}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(proofs, []string{"", "next-1", "", "next-2"}) {
+		t.Errorf("proof nonces = %q", proofs)
+	}
 }
 
 func TestRequestPreAuthorizedCodeToken_Success(t *testing.T) {

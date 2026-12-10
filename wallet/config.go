@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"time"
 
+	"go.idfoundry.dev/fapigo/client"
 	"go.idfoundry.dev/fapigo/fapihttp"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
@@ -211,9 +212,10 @@ type Dependencies struct {
 // Wallet is this Wallet's own role implementation — the OID4VCgo
 // analog of issuer.Issuer, built on fapigo/client.
 type Wallet struct {
-	cfg     Config
-	deps    Dependencies
-	fetcher *fapihttp.Client
+	cfg         Config
+	deps        Dependencies
+	fetcher     *fapihttp.Client
+	tokenNonces *client.InMemoryDPoPNonceCache
 }
 
 // New validates cfg and deps and returns a ready-to-use Wallet.
@@ -267,7 +269,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 	if err != nil {
 		return nil, fmt.Errorf("wallet: config: fetch: %w", err)
 	}
-	return &Wallet{cfg: cfg, deps: deps, fetcher: fetcher}, nil
+	return &Wallet{cfg: cfg, deps: deps, fetcher: fetcher, tokenNonces: client.NewInMemoryDPoPNonceCache()}, nil
 }
 
 func (w *Wallet) readClock() (time.Time, error) {
