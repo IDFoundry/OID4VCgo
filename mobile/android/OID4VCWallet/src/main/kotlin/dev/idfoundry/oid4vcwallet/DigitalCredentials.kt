@@ -220,14 +220,23 @@ public object DigitalCredentials {
      * origin.
      */
     internal fun isCredentialManager(pm: PackageManager, caller: String, apps: List<CredentialManagerApp>): Boolean {
-        if (isPlatformCredentialManager(pm, caller)) return true
+        val platform = isPlatformCredentialManager(
+            caller,
+            signedByPlatform = { pm.checkSignatures("android", caller) == PackageManager.SIGNATURE_MATCH },
+            applicationFlags = { runCatching { pm.getApplicationInfo(caller, 0).flags }.getOrNull() },
+        )
+        if (platform) return true
         return apps.any { app -> app.packageName == caller && app.certificateSHA256.any { signedWith(pm, caller, it) } }
     }
 
-    private fun isPlatformCredentialManager(pm: PackageManager, caller: String): Boolean {
+    internal fun isPlatformCredentialManager(
+        caller: String,
+        signedByPlatform: () -> Boolean,
+        applicationFlags: () -> Int?,
+    ): Boolean {
         if (caller !in PLATFORM_CREDENTIAL_MANAGER_PACKAGES) return false
-        if (caller != "android" && pm.checkSignatures("android", caller) != PackageManager.SIGNATURE_MATCH) return false
-        val flags = runCatching { pm.getApplicationInfo(caller, 0).flags }.getOrNull() ?: return false
+        if (caller != "android" && !signedByPlatform()) return false
+        val flags = applicationFlags() ?: return false
         return flags and ApplicationInfo.FLAG_SYSTEM != 0
     }
 
