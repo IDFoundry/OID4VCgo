@@ -3,6 +3,7 @@ package walletprovider_test
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
 	"errors"
 	"net/http"
 	"strings"
@@ -14,17 +15,27 @@ import (
 	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
+// replica starts another provider with the same stores and signer.
+func (h *harness) replica(c *clock) *harness {
+	h.t.Helper()
+	peer := *h
+	peer.clock = c
+	peer.deps.Clock = c.now
+	p, err := walletprovider.NewContext(h.t.Context(), peer.cfg, peer.deps)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	peer.p = p
+	return &peer
+}
+
 // TestStatusListsSharedTokens: two providers over one set of stores,
 // sharing a TokenStore, serve the one token either signs, and a
 // revocation through one is served by the other from its next check.
 func TestStatusListsSharedTokens(t *testing.T) {
 	tokens := statuslisttest.NewMemoryTokenStore()
 	a := newHarness(t, func(_ *walletprovider.Config, d *walletprovider.Dependencies) { d.StatusListTokens = tokens })
-	pb, err := walletprovider.New(a.cfg, a.deps)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b := &harness{t: t, p: pb, clock: a.clock, signer: a.signer, chain: a.chain, cfg: a.cfg, deps: a.deps}
+	b := a.replica(a.clock)
 
 	in, _ := a.register(kindStrongBox)
 	key := a.newInstanceKey(in.ID, kindStrongBox)
@@ -70,22 +81,89 @@ func TestRevocationReachesListStillServedBySlowerReplica(t *testing.T) {
 
 	boundary := time.Unix(slow.periodStart(), 0).Add(3 * slow.period())
 	slow.clock.advance(boundary.Add(-time.Second).Sub(slow.clock.now()))
-	fastClock := &clock{t: boundary.Add(time.Second)}
-	deps := slow.deps
-	deps.Clock = fastClock.now
-	fast, err := walletprovider.New(slow.cfg, deps)
-	if err != nil {
+	fast := slow.replica(&clock{t: boundary.Add(time.Second)})
+	if err := fast.p.Revoke(t.Context(), in.ID, "retired"); err != nil {
 		t.Fatal(err)
 	}
-	if err := fast.Revoke(t.Context(), in.ID, "retired"); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := fast.SweepStatusLists(t.Context()); err != nil || n != 0 {
+	if n, err := fast.p.SweepStatusLists(t.Context()); err != nil || n != 0 {
 		t.Fatalf("sweep at the boundary = %d, %v", n, err)
 	}
 	if got := slow.status(ref, false); got != statuslist.StatusInvalid {
 		t.Fatalf("slower replica's signed status = %v, want INVALID", got)
 	}
+}
+
+func TestRevocationAcrossReplicaPeriodBoundary(t *testing.T) {
+	const cacheTTL = 2 * time.Second
+	slow := newHarness(t, func(c *walletprovider.Config, d *walletprovider.Dependencies) {
+		withPeriod(c, d)
+		c.StatusListTTL = cacheTTL
+		d.StatusListPeriods = &testPeriodStore{}
+	})
+	boundary := time.Unix(slow.periodStart(), 0).Add(slow.period())
+	slow.clock.advance(boundary.Add(-5 * time.Second).Sub(slow.clock.now()))
+	fast := slow.replica(&clock{t: boundary.Add(time.Second)})
+
+	conflicting := fast.cfg
+	conflicting.StatusListPeriod *= 2
+	if p, err := walletprovider.NewContext(t.Context(), conflicting, fast.deps); p != nil || !errors.Is(err, errPeriodConflict) {
+		t.Fatalf("starting a replica with a different list period returned provider %p and error %v", p, err)
+	}
+
+	// Refresh one instance key on the faster replica, then use it for a
+	// Key Attestation on the replica whose clock is still in the old period.
+	in, _ := slow.register(kindStrongBox)
+	key := newKey(t)
+	first, err := slow.walletAttestation(in.ID, &key.PublicKey, kindStrongBox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refresh, err := fast.walletAttestation(in.ID, &key.PublicKey, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous, current := walletAttestationStatus(t, first), walletAttestationStatus(t, refresh)
+	if previous.URI == current.URI {
+		t.Fatalf("expected the two periods to issue on different lists, both used %s", current.URI)
+	}
+	holder := newKey(t)
+	att, err := slow.keyAttestation(in.ID, &key.PublicKey, []*ecdsa.PrivateKey{holder}, kindStrongBox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slow.verifyKeyAttestation(att, current, &holder.PublicKey)
+	if ik := slow.instanceKey(&key.PublicKey); ik.Status != current || ik.PreviousStatus != previous {
+		t.Fatalf("stored references = %+v, %+v, want issued references %+v, %+v", ik.Status, ik.PreviousStatus, current, previous)
+	}
+
+	checkStatus := func(want statuslist.StatusType) {
+		t.Helper()
+		for _, ref := range []statuslist.StatusListRef{previous, current} {
+			if got, err := slow.deps.StatusIndices.Status(t.Context(), ref.URI, ref.Idx); err != nil || got != want {
+				t.Fatalf("stored status at %+v = %v (error %v), want %v", ref, got, err, want)
+			}
+			for _, cwt := range []bool{false, true} {
+				slowStatus, fastStatus := slow.status(ref, cwt), fast.status(ref, cwt)
+				if slowStatus != want || fastStatus != want {
+					t.Fatalf("published status at %+v (CWT %t) = slow %v, fast %v, want %v", ref, cwt, slowStatus, fastStatus, want)
+				}
+			}
+		}
+	}
+	checkStatus(statuslist.StatusValid) // Warm both providers' signed list caches.
+	retired := listURI(boundary.Add(-5*slow.period()).Unix(), 0)
+	if err := slow.deps.StatusIndices.Reserve(t.Context(), retired, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := fast.p.Revoke(t.Context(), in.ID, "retired"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := fast.p.SweepStatusLists(t.Context()); err != nil || n != 1 {
+		t.Fatalf("swept %d lists (error %v), want one retired list", n, err)
+	}
+	// The slower provider refreshes its cached lists while still in the old period.
+	slow.clock.advance(cacheTTL + time.Second)
+	checkStatus(statuslist.StatusInvalid)
 }
 
 func TestRevocationSkipsOnlyFullyRetiredLists(t *testing.T) {

@@ -282,7 +282,7 @@ func TestNewAssurance(t *testing.T) {
 						walletprovider.InstanceKeyStore
 					}{d.InstanceKeys}
 					d.StatusIndices = testPersistentIndices{d.StatusIndices}
-					d.StatusListPeriods = testPeriodStore{}
+					d.StatusListPeriods = &testPeriodStore{}
 				}
 				d.Evidence = append(d.Evidence, checkedVerifier{got: &checked},
 					appattest.EvidenceVerifier{Verifier: &appattest.Verifier{Apps: []string{iosApp}, AllowDevelopment: c.devFlags}},
