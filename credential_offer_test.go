@@ -1,6 +1,8 @@
 package oid4vci_test
 
 import (
+	"encoding/json"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -113,6 +115,9 @@ func TestCredentialOffer_AppendToURL(t *testing.T) {
 	offer := oid4vci.CredentialOffer{
 		CredentialIssuer:           "https://issuer.example.com",
 		CredentialConfigurationIDs: []string{"IdentityCredential"},
+		Grants: &oid4vci.Grants{AuthorizationCode: &oid4vci.GrantAuthorizationCode{
+			IssuerState: "A + B&C=D",
+		}},
 	}
 
 	uri, err := offer.AppendToURL("openid-credential-offer://")
@@ -121,6 +126,23 @@ func TestCredentialOffer_AppendToURL(t *testing.T) {
 	}
 	if !strings.HasPrefix(uri, "openid-credential-offer://?credential_offer=") {
 		t.Errorf("AppendToURL = %q, want the openid-credential-offer:// scheme with a credential_offer query parameter", uri)
+	}
+	u, err := url.Parse(uri)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := strings.TrimPrefix(u.RawQuery, "credential_offer=")
+	want, err := json.Marshal(offer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Generic URI consumers percent-decode '+' literally. Form decoders
+	// interpret '+' as a space. Both must recover the exact same offer.
+	if got, err := url.PathUnescape(raw); err != nil || got != string(want) {
+		t.Errorf("percent-decoded offer = %q, %v; want %s", got, err, want)
+	}
+	if got := u.Query().Get("credential_offer"); got != string(want) {
+		t.Errorf("form-decoded offer = %q, want %s", got, want)
 	}
 
 	uriWithExistingQuery, err := offer.AppendToURL("https://wallet.example.com/offer?session=abc")

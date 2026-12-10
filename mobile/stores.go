@@ -595,6 +595,19 @@ type deferredRecord struct {
 	DocType string `json:"doctype,omitempty"`
 }
 
+// interval restores whole seconds exactly and accepts fractional values from
+// older stores. A negative result keeps an unusable record available to abandon.
+func (r deferredRecord) interval() time.Duration {
+	const longest = time.Duration(math.MaxInt64)
+	if r.IntervalSeconds < 0 || r.IntervalSeconds > longest.Seconds() {
+		return -time.Second
+	}
+	whole, fraction := math.Modf(r.IntervalSeconds)
+	base := time.Duration(whole) * time.Second
+	// The float64 value of longest.Seconds() rounds slightly above longest.
+	return base + min(time.Duration(fraction*float64(time.Second)), longest-base)
+}
+
 // deferredStoreID is the CredentialStore ID a pending deferred
 // credential is kept under.
 func deferredStoreID(id string) string { return deferredPrefix + id }
@@ -651,7 +664,7 @@ func (s deferredStore) ListDeferred(context.Context) ([]walletflow.PendingDeferr
 		p := walletflow.PendingDeferred{
 			ID: r.ID, CredentialIssuer: r.CredentialIssuer, ConfigurationID: r.ConfigurationID, TransactionID: r.TransactionID,
 			AccessToken: fapi.NewSecret(r.AccessToken), DPoPKeyID: r.DPoPKeyID, HolderKeyIDs: r.HolderKeyIDs,
-			Interval: time.Duration(r.IntervalSeconds * float64(time.Second)), DeferredAt: r.DeferredAt,
+			Interval: r.interval(), DeferredAt: r.DeferredAt,
 			GrantID: r.GrantID, Replaces: r.Replaces, TokenType: r.TokenType, CredentialIdentifier: r.CredentialIdentifier,
 			Format: r.Format, VCT: r.VCT, DocType: r.DocType,
 		}

@@ -53,7 +53,9 @@ type CredentialResult struct {
 	Credentials    []oid4vci.IssuedCredential
 	NotificationID string
 	TransactionID  string
-	Interval       time.Duration
+	// Interval rounds the issuer's minimum polling delay up to whole seconds.
+	// The wallet returns an error when that delay exceeds time.Duration.
+	Interval time.Duration
 }
 
 // credentialResponseBody is the wire shape §8.3 defines for a
@@ -69,7 +71,42 @@ type credentialResponseBody struct {
 	TransactionID  string                     `json:"transaction_id,omitempty"`
 	// Interval is "a positive number" of seconds (§8.3), not
 	// necessarily a whole one.
-	Interval float64 `json:"interval,omitempty"`
+	Interval pollIntervalSeconds `json:"interval,omitempty"`
+}
+
+// pollIntervalSeconds keeps enough of the JSON decimal to round up even when
+// the number is just above a whole second at the precision limit of float64.
+type pollIntervalSeconds struct {
+	whole      int64
+	fractional bool
+}
+
+func (p *pollIntervalSeconds) UnmarshalJSON(raw []byte) error {
+	// An omitted, null or negative interval uses the one-second minimum.
+	// Keep the previous range check when decoding a negative number.
+	if bytes.Equal(raw, []byte("null")) || raw[0] == '-' {
+		*p = pollIntervalSeconds{}
+		var previous float64
+		return strictjson.Unmarshal(raw, &previous)
+	}
+	var ok bool
+	p.whole, p.fractional, ok = strictjson.SplitSeconds(raw)
+	if !ok {
+		return errors.New("interval must be a JSON number")
+	}
+	return nil
+}
+
+func (p pollIntervalSeconds) duration() (time.Duration, error) {
+	const maxSeconds = math.MaxInt64 / int64(time.Second)
+	if p.whole > maxSeconds || (p.whole == maxSeconds && p.fractional) {
+		return 0, errors.New("decode response: interval exceeds the maximum whole-second polling delay")
+	}
+	seconds := p.whole
+	if p.fractional {
+		seconds++
+	}
+	return time.Duration(max(1, seconds)) * time.Second, nil
 }
 
 // parseCredentialResult decodes a Credential Response or Deferred
@@ -93,9 +130,10 @@ func parseCredentialResult(statusCode int, header http.Header, body []byte) (Cre
 		}
 		var interval time.Duration
 		if wire.TransactionID != "" {
-			// Whole seconds, rounded up, at least one: never sooner than
-			// asked, and never a tight loop.
-			interval = time.Duration(math.Max(1, math.Ceil(wire.Interval))) * time.Second
+			var err error
+			if interval, err = wire.Interval.duration(); err != nil {
+				return CredentialResult{}, err
+			}
 		}
 		return CredentialResult{
 			Credentials:    wire.Credentials,

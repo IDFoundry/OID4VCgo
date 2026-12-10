@@ -1175,6 +1175,12 @@ A **pending** deferred credential is `{"id", "credential_issuer",
 when the issuer reported a positive lifetime. Poll to learn whether the token
 is still accepted. The record counts toward the limits until collected or abandoned.
 
+`interval_seconds` rounds the issuer's minimum wait up to a whole second.
+The wallet refuses a new delay beyond its whole-second duration range. If an
+older record has a negative or unrepresentable delay, `Deferred` lists it with
+`interval_seconds` set to zero. `PollDeferred` returns `reissue_required`. Call
+`AbandonDeferred` with its ID and start issuance again.
+
 ABI version 3 moved `PollDeferred` from the `Issuance` to the `Wallet`,
 and added `Deferred` and `AbandonDeferred`.
 

@@ -453,6 +453,47 @@ func TestSessions_Deferred(t *testing.T) {
 	}
 }
 
+func TestSessions_DeferredWithLegacyInterval(t *testing.T) {
+	h := newHarness(t, true)
+	ids := h.deferTwo(t)
+	store := deferredStore{h.creds}
+	records, err := store.ListDeferred(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, record := range records {
+		if record.ID == ids[0] {
+			record.Interval = -time.Second
+			if err := store.PutDeferred(t.Context(), record); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	relaunched, err := NewWallet(h.env.ConfigJSON(), h.keys, h.creds, h.env.Provider())
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := decode[struct{ Deferred []deferredJSON }](t, mustText(t)(relaunched.Deferred()))
+	intervals := make(map[string]float64)
+	for _, record := range listed.Deferred {
+		intervals[record.ID] = record.IntervalSeconds
+	}
+	if delay, present := intervals[ids[0]]; !present || delay != 0 || intervals[ids[1]] <= 0 {
+		t.Fatalf("restored polling intervals = %v", intervals)
+	}
+	h.env.Decide(true)
+	if _, err := relaunched.PollDeferred(NewOperation(0), ids[0]); code(err) != CodeReissueRequired {
+		t.Fatalf("polling the old record: %v", err)
+	}
+	if err := relaunched.AbandonDeferred(ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	other := decode[struct{ Status string }](t, mustText(t)(relaunched.PollDeferred(NewOperation(0), ids[1])))
+	if other.Status != DeferredIssued || len(pending(t, relaunched)) != 0 {
+		t.Fatalf("settling the other record returned %q", other.Status)
+	}
+}
+
 func TestSessions_AbandonDeferred(t *testing.T) {
 	h := newHarness(t, true)
 	for _, id := range h.deferTwo(t) {

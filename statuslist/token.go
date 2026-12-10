@@ -6,9 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
-	"strconv"
-	"strings"
 	"time"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
@@ -364,35 +361,12 @@ func parseJWTTTL(raw json.RawMessage) (*int64, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
-	if raw[0] < '0' || raw[0] > '9' {
+	seconds, fractional, ok := strictjson.SplitSeconds(raw)
+	if !ok {
 		return nil, errors.New("statuslist: token ttl must be a positive JSON number")
 	}
-
-	mantissa := string(raw)
-	var exponent int64
-	if i := strings.IndexAny(mantissa, "eE"); i >= 0 {
-		// ParseInt saturates on overflow. Even a saturated 32-bit exponent
-		// moves the decimal point farther than any token can have digits.
-		exponent, _ = strconv.ParseInt(mantissa[i+1:], 10, 32)
-		mantissa = mantissa[:i]
-	}
-	whole, fraction, _ := strings.Cut(mantissa, ".")
-	digits := strings.TrimLeft(whole+fraction, "0")
-	if digits == "" {
+	if seconds == 0 && !fractional {
 		return nil, errors.New("statuslist: token ttl must be positive")
-	}
-	// Moving the decimal point may drop fractional digits or add trailing zeros.
-	integerDigits := int64(len(digits)-len(fraction)) + exponent
-	if integerDigits <= 0 {
-		return new(int64), nil
-	}
-	seconds := int64(math.MaxInt64)
-	if integerDigits <= 19 {
-		width := int(integerDigits)
-		integer := digits[:min(len(digits), width)]
-		integer += strings.Repeat("0", width-len(integer))
-		// For a 19-digit value above MaxInt64, ParseInt returns MaxInt64.
-		seconds, _ = strconv.ParseInt(integer, 10, 64)
 	}
 	return &seconds, nil
 }

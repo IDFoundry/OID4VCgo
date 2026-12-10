@@ -36,7 +36,8 @@ var (
 	// Receive it again from a new Credential Offer. Deferred.Poll and
 	// Wallet.ResumeIssuance wrap it too, when the issuer's configuration
 	// now issues another kind of credential than was requested, or shown
-	// to the holder.
+	// to the holder. Deferred.Poll also wraps it if an older wallet
+	// saved a negative polling interval and the original delay is unknown.
 	ErrReissueRequired = errors.New("walletflow: the credential can't be refreshed: receive it again")
 	// ErrTooManyDeferred is wrapped by Wallet.StartIssuance and
 	// Wallet.RefreshCredential while the issuer has

@@ -187,11 +187,12 @@ func (d *Deferred) Done() bool {
 }
 
 // Interval is how long the issuer asked the wallet to wait between
-// polls.
+// polls. If an older wallet stored a negative delay, Interval returns
+// zero and Poll returns ErrReissueRequired.
 func (d *Deferred) Interval() time.Duration {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.p.Interval
+	return max(0, d.p.Interval)
 }
 
 // ask polls the issuer, setting d.received once the credential is
@@ -241,12 +242,17 @@ func (d *Deferred) holderKeys(ctx context.Context) ([]Key, error) {
 // after any other error — a request that failed — it can be polled
 // again. That includes ErrUntrustedIssuer, for one resumed after a
 // restart whose issuer Config.CredentialIssuers no longer lists: it
-// isn't asked, and the Deferred stays pending.
+// isn't asked, and the Deferred stays pending. A negative delay saved
+// by an older wallet returns ErrReissueRequired before contacting the
+// issuer. Abandon that record and start issuance again.
 func (d *Deferred) Poll(ctx context.Context) (*StoredCredential, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.done {
 		return nil, ErrWrongStep
+	}
+	if d.p.Interval < 0 {
+		return nil, fmt.Errorf("walletflow: deferred credential %q has a negative stored polling interval: %w", d.p.ConfigurationID, ErrReissueRequired)
 	}
 	if err := d.prepare(ctx); err != nil {
 		return nil, err
