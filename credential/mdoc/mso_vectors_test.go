@@ -78,7 +78,6 @@ func withoutValidityMember(t *testing.T, f fixture, member string) IssuerSigned 
 	return signMSOPayload(t, f, payload, false)
 }
 
-// firstItem is a namespace and digestID f discloses.
 func TestValidityTimeTags(t *testing.T) {
 	for _, tc := range []struct {
 		value any
@@ -98,6 +97,7 @@ func TestValidityTimeTags(t *testing.T) {
 	}
 }
 
+// firstItem is a namespace and digestID f discloses.
 func firstItem(f fixture) (string, uint64) {
 	for ns, items := range f.signed.NameSpaces {
 		return ns, items[0].DigestID

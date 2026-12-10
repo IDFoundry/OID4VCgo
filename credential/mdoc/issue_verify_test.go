@@ -531,6 +531,27 @@ func TestUnmarshalIssuerSignedRejectsMalformedInput(t *testing.T) {
 	}
 }
 
+func TestUnmarshalIssuerSignedNamespaceCardinality(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		namespaces map[string][]any
+		wantError  bool
+	}{
+		{"none", map[string][]any{}, false},
+		{"empty named namespace", map[string][]any{"org.iso.18013.5.1": {}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := encMode.Marshal(map[string]any{"issuerAuth": []any{}, "nameSpaces": tc.namespaces})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = UnmarshalIssuerSigned(data); (err != nil) != tc.wantError {
+				t.Errorf("UnmarshalIssuerSigned = %v, want error %t", err, tc.wantError)
+			}
+		})
+	}
+}
+
 func TestIssuerSignedMarshalRejectsEmptyNamespace(t *testing.T) {
 	signed := IssuerSigned{
 		NameSpaces: map[string][]IssuerSignedItem{"org.iso.18013.5.1": {}},
