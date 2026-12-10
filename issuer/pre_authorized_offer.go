@@ -26,7 +26,9 @@ type CreatePreAuthorizedOfferRequest struct {
 	CredentialConfigurationIDs []string
 
 	// Scopes are what the code's access token grants
-	// (PreAuthorizedCodeRecord.Scopes).
+	// (PreAuthorizedCodeRecord.Scopes). A scope authorizes every configured
+	// credential type sharing it. For an exact grant, use CredentialIdentifiers
+	// with empty Scopes or enable Config.RequireExactPreAuthorizedGrants.
 	Scopes []string
 
 	// CredentialIdentifiers mints a credential_identifier per offered
@@ -130,7 +132,11 @@ func (iss *Issuer) CreatePreAuthorizedOffer(ctx context.Context, req CreatePreAu
 	if err != nil {
 		return CredentialOfferResult{}, fmt.Errorf("issuer: create pre-authorized offer: store code: %w", err)
 	}
-	result, err := iss.createCredentialOffer(ctx, offerReq)
+	var referenceDeadline time.Time
+	if req.TxCode == "" && iss.cfg.Limits.MaxNoTxCodeLifetime > 0 {
+		referenceDeadline = record.ExpiresAt
+	}
+	result, err := iss.createCredentialOffer(ctx, offerReq, referenceDeadline)
 	if err != nil {
 		// An offer store may have committed before returning an error.
 		// Retire the code even when that store's outcome is uncertain.
@@ -279,6 +285,27 @@ func (iss *Issuer) GenerateTxCode(digits int) (string, error) {
 	return fmt.Sprintf("%0*d", digits, n.Int64()), nil
 }
 
+// checkOfferedScopes ensures each scope names an offered credential and
+// cannot grant a credential outside the offer.
+func (iss *Issuer) checkOfferedScopes(req CreatePreAuthorizedOfferRequest) error {
+	for _, scope := range req.Scopes {
+		found := false
+		for id, config := range iss.cfg.CredentialConfigurationsSupported {
+			if scope == "" || config.Scope != scope {
+				continue
+			}
+			if !slices.Contains(req.CredentialConfigurationIDs, id) {
+				return fmt.Errorf("scope %q also grants an unoffered credential configuration", scope)
+			}
+			found = true
+		}
+		if !found {
+			return fmt.Errorf("scope %q does not name an offered credential configuration", scope)
+		}
+	}
+	return nil
+}
+
 // checkPreAuthorizedGrant refuses a pre-authorized offer whose code's
 // token wouldn't grant what it offers, by scope or credential
 // identifiers: the code would be spent when the holder redeemed it,
@@ -290,6 +317,14 @@ func (iss *Issuer) checkPreAuthorizedGrant(req CreatePreAuthorizedOfferRequest) 
 		if !req.CredentialIdentifiers && (cc.Scope == "" || !slices.Contains(req.Scopes, cc.Scope)) {
 			return fmt.Errorf("the code wouldn't grant %q: give scopes including its scope, or set credential_identifiers", id)
 		}
+	}
+	if iss.cfg.RequireExactPreAuthorizedGrants {
+		if err := iss.checkOfferedScopes(req); err != nil {
+			return err
+		}
+	}
+	if limit := iss.cfg.Limits.MaxNoTxCodeLifetime; req.TxCode == "" && limit > 0 && req.Lifetime > limit {
+		return fmt.Errorf("offer without a transaction code exceeds the configured maximum lifetime of %s", limit)
 	}
 	if req.NoTxCode && req.TxCode != "" {
 		return errors.New("no_tx_code and tx_code are both set")

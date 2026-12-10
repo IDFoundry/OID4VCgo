@@ -69,6 +69,11 @@ type Limits struct {
 	// AssuranceProduction.
 	CredentialOfferLifetime time.Duration
 
+	// MaxNoTxCodeLifetime limits newly created pre-authorized offers without
+	// a Transaction Code, including the lifetime of their published reference.
+	// Zero uses the ordinary offer and code lifetime limits.
+	MaxNoTxCodeLifetime time.Duration
+
 	// DeferredIssuancePollInterval is the minimum time this issuer asks
 	// a Wallet to wait before polling the Deferred Credential Endpoint
 	// again (§9.2's own "interval" member, in whole seconds: a fraction
@@ -174,6 +179,12 @@ type Config struct {
 	// so a production issuer chooses explicitly; nil means anonymous
 	// under AssuranceDevelopment.
 	PreAuthorizedCodeClientAuthentication PreAuthorizedCodeClientAuthentication
+
+	// RequireExactPreAuthorizedGrants restricts scopes on newly created
+	// pre-authorized offers to those belonging exclusively to the offered
+	// configurations. Use CredentialIdentifiers and omit shared scopes when
+	// offering only some of the configurations that share a scope.
+	RequireExactPreAuthorizedGrants bool
 
 	// Issuer is this Credential Issuer's identifier (§12.2.1) — the
 	// value Metadata's own credential_issuer member echoes, and an SD-JWT
@@ -1088,6 +1099,9 @@ func validatePreAuthorizedCodeDependencies(cfg Config, deps Dependencies) error 
 	var errs []error
 	if cfg.Limits.AccessTokenLifetime <= 0 {
 		errs = append(errs, fmt.Errorf("issuer: config: limits.access_token_lifetime must be positive when dependencies.pre_authorized_codes is set"))
+	}
+	if cfg.Limits.MaxNoTxCodeLifetime < 0 {
+		errs = append(errs, errors.New("issuer: config: limits.max_no_tx_code_lifetime must be non-negative"))
 	}
 	if cfg.Limits.MaxTxCodeAttempts <= 0 {
 		errs = append(errs, fmt.Errorf("issuer: config: limits.max_tx_code_attempts must be positive when dependencies.pre_authorized_codes is set"))
