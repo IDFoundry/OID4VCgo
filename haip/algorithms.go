@@ -10,10 +10,9 @@ import oid4vci "go.idfoundry.dev/oid4vcgo"
 // (JOSE algorithm identifier ES256; COSE algorithm identifier -7 or -9,
 // as applicable)".
 //
-// §7 also names COSE identifier -9 "as applicable"; this repo's
-// COSE implementation only supports -7 (RFC 9053's own ES256), which is
-// what credential/mdoc's IssuerAuth and DeviceSignature actually sign
-// with, so RecommendedCOSEAlgorithm names that one.
+// For P-256 signatures, RecommendedCOSEAlgorithm names the COSE identifier
+// used to sign (-7, ES256). Verification accepts both -7 and the fully
+// specified -9 (ESP256).
 //
 // §7 states this as a minimum, not an exhaustive allow-list —
 // "Ecosystem-specific profiles of this specification MAY mandate

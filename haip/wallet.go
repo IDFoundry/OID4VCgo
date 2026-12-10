@@ -12,19 +12,11 @@ import oid4vci "go.idfoundry.dev/oid4vcgo"
 // IssuerRecommendations already applies to issuer.Config's own
 // ungrounded fields.
 type WalletRecommendations struct {
-	// ProofSigningAlg is ready to assign directly to wallet.Config's
-	// own field of the same name — see RecommendedJOSEAlgorithm's own
-	// citation (HAIP 1.0 §7's minimum, numbering "jwt proof type as
-	// specified in Appendix E of [OIDF.OID4VCI]" on the Issuer's own
-	// validating side; a Wallet signs with the same algorithm so that
-	// validation succeeds). wallet.Config reuses this one value for
-	// both the jwt-type key proof (Appendix F.1, via GenerateProof/
-	// GenerateProofWithKeyID/GenerateProofWithX5C) and the
-	// pre-authorized_code Flow's own RFC 9449 DPoP proof
-	// (GenerateDPoPProof) — HAIP 1.0 §4 makes DPoP itself mandatory but
-	// doesn't separately number an algorithm for it, so this
-	// recommendation carries over by construction (one Config field,
-	// not a second citation).
+	// ProofSigningAlg sets wallet.Config.ProofSigningAlg. HAIP 1.0 §7
+	// requires Issuers to support ES256 for the JWT proof type defined in
+	// OpenID4VCI 1.0 Appendix F.1. The wallet uses this setting for both
+	// credential key proofs and pre-authorized code flow DPoP proofs.
+	// HAIP §4 requires DPoP in that flow.
 	ProofSigningAlg oid4vci.JOSEAlg
 }
 

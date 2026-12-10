@@ -298,9 +298,10 @@ func (p *Presentation) Respond(op *Operation, selectionJSON string) (string, err
 	return presentedJSON(presented)
 }
 
-// Decline tells the Verifier the holder declined, and returns {"abi",
-// "query_ids": [], "redirect_uri", "dcapi_response"}; for a DC API
-// request, dcapi_response is the encrypted refusal for the platform.
+// Decline tells the Verifier the holder declined and returns the usual
+// presentation result with an empty query_ids list. For a DC API request,
+// dcapi_response contains the unencrypted Appendix A.4 error
+// {"error":"access_denied"} for the platform.
 func (p *Presentation) Decline(op *Operation) (string, error) {
 	presented, err := p.p.Decline(op.context())
 	if err != nil {

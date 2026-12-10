@@ -259,7 +259,7 @@ func TestDCAPIPresentation_RequireSigned(t *testing.T) {
 	}
 }
 
-// Declining hands back the encrypted refusal; Respond is refused after it.
+// Decline returns the Appendix A.4 error. The holder's decision is final.
 func TestDCAPIPresentation_Decline(t *testing.T) {
 	f, v, w := presentationFixture(t)
 	receive(t, f, w, walletflowtest.SDJWTConfigurationID)
