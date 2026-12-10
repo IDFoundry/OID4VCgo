@@ -72,10 +72,11 @@ overrides of FAPI 2.0.
 > `dcql`, `oid4vpmdoc`, `mdocdcapi`, `proximity`, `registration`,
 > `haip`, `storage`, `walletprovider` — and the
 > separate `mobile` module are implemented and tested. The OpenID4VCI
-> and OpenID4VP conformance workflows run daily on `main` and on demand.
-> Maintainers check a release candidate by dispatching both suites on
-> the release PR's head commit. The OpenID4VP wallet harness also runs
-> on each pull request, daily, and on each release against [polaris-oid4vp](conformance/README.md#interop-with-polaris-oid4vp),
+> and OpenID4VP conformance jobs run daily on `main` and on demand in GitLab.
+> Before merging a release, maintainers run both jobs on the current head
+> of the release merge request. The [conformance guide](conformance/README.md#oidf-certification)
+> explains how. The OpenID4VP wallet harness also runs
+> on merge requests and in scheduled interop pipelines against [polaris-oid4vp](conformance/README.md#interop-with-polaris-oid4vp),
 > an independent verifier, with negative controls the OIDF suite lacks;
 > and OID4VCgo runs the same way against the [EUDI](conformance/README.md#interop-with-the-eudi-reference-verifier)
 > reference Verifier, wallet library and PID Issuer, [walt.id](conformance/README.md#interop-with-waltid)'s

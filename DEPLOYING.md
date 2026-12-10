@@ -1226,10 +1226,23 @@ p, err := walletprovider.New(cfg, walletprovider.Dependencies{
 	Challenges: db.WalletProviderChallenges(), StatusIndices: db.StatusIndices(),
 	StatusListTokens: db.StatusListTokens(),
 	Evidence: []walletprovider.EvidenceVerifier{androidVerifier},
+	// Random defaults to crypto/rand.Reader.
 })
+if err != nil {
+	log.Fatal(err)
+}
 mux.Handle("/", p.Handler()) // behind rate limiting
 // StatusListBaseURI is https://<host>/statuslists: StatusLists serves
 // /{start}/{n} under it, so strip the base path.
 mux.Handle("/statuslists/", http.StripPrefix("/statuslists", p.StatusLists()))
-go daily(func() { p.SweepStatusLists(ctx) })
+go hourly(func() {
+	if _, err := p.FinishTransitions(ctx); err != nil {
+		log.Printf("finish wallet provider transitions: %v", err)
+	}
+})
+go daily(func() {
+	if _, err := p.SweepStatusLists(ctx); err != nil {
+		log.Printf("sweep wallet provider status lists: %v", err)
+	}
+})
 ```
