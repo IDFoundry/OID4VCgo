@@ -434,3 +434,34 @@ func TestMigrateRefusesSQLiteWithoutWAL(t *testing.T) {
 		t.Errorf("CheckSchema in WAL mode: %v", err)
 	}
 }
+
+func TestCheckDurability(t *testing.T) {
+	forEachDialect(t, func(t *testing.T, e *env) {
+		d, db := e.raw()
+		db.SetMaxOpenConns(1)
+		db.SetMaxIdleConns(1)
+		cases := []struct {
+			setting string
+			durable bool
+		}{{"PRAGMA synchronous=FULL", true}, {"PRAGMA synchronous=NORMAL", false}, {"PRAGMA synchronous=OFF", false}, {"PRAGMA synchronous=EXTRA", true}}
+		if e.dialect == sqlstore.Postgres {
+			cases = []struct {
+				setting string
+				durable bool
+			}{{"SET synchronous_commit=on", true}, {"SET synchronous_commit=off", false}, {"SET synchronous_commit=local", true}}
+		}
+		for _, tc := range cases {
+			if _, err := db.ExecContext(t.Context(), tc.setting); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.CheckDurability(t.Context()); (err == nil) != tc.durable {
+				t.Errorf("%s: %v", tc.setting, err)
+			}
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if err := d.CheckDurability(ctx); !errors.Is(err, context.Canceled) {
+			t.Errorf("canceled check: %v", err)
+		}
+	})
+}

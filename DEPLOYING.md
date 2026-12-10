@@ -135,6 +135,12 @@ configuration](https://go.dev/doc/security/fips140)
 
   A tenant sealed in its context from the first write already has bound records.
   sqlstore's doc ("Secrets at rest") has the details.
+- [ ] Check the writer DSN with `DB.CheckDurability(ctx)`. Configure SQLite
+  WAL with `synchronous=FULL` on every connection, or PostgreSQL with `fsync=on`
+  and `synchronous_commit=on`. For a custom KMS adapter, call
+  `sealing.CheckSealer(ctx, sealer)` with a startup deadline to check that
+  the deployed key opens a record only with its original additional data.
+  The probe uses disposable data and makes real calls to the provider.
 - [ ] **Rehearse recovery from a restore or lossy failover.** Before serving
   again, move allocation to new status-list URIs. Keep the old lists available
   for status checks and updates. Replay reservations and status changes since

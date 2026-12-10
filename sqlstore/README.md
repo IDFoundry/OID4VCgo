@@ -116,11 +116,18 @@ SQLite (for example [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite),
 pure Go, no cgo) needs WAL mode and a busy timeout:
 
 ```go
-sql.Open("sqlite", "file:store.db?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)")
+sql.Open("sqlite", "file:store.db?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)")
 ```
 
 `Migrate` and `CheckSchema` refuse a database not in WAL mode, an
 in-memory one among them: in tests, use a file under `t.TempDir()`.
+
+For acknowledged commits to survive power loss, configure SQLite WAL with
+`synchronous=FULL` or `EXTRA` in the DSN on every connection. On PostgreSQL,
+enable `fsync` and choose a `synchronous_commit` mode that flushes the local
+WAL (normally `on`). Call `DB.CheckDurability(ctx)` at startup to check the
+writer connection settings. For failover, configure synchronous replicas
+and an appropriate remote commit mode as well.
 
 ## A whole issuer deployment
 
