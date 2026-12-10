@@ -75,3 +75,32 @@ func TestSealingOperationContext(t *testing.T) {
 		t.Fatal("remote sealer was called after cancellation")
 	}
 }
+
+type unboundProbeSealer struct{ sealing.Sealer }
+
+func (s unboundProbeSealer) Seal(p, _ []byte) ([]byte, error) { return s.Sealer.Seal(p, nil) }
+func (s unboundProbeSealer) Open(c, _ []byte) ([]byte, error) { return s.Sealer.Open(c, nil) }
+
+func TestCheckSealer(t *testing.T) {
+	local, err := sealing.AESGCMSealer(randomKey(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote := &contextRecordingSealer{Sealer: local}
+	if err := sealing.CheckSealer(t.Context(), remote); err != nil {
+		t.Fatal(err)
+	}
+	if remote.sealContext != t.Context() || remote.openContext != t.Context() {
+		t.Fatal("adapter did not receive the caller's context")
+	}
+	for _, s := range []sealing.Sealer{nil, unboundProbeSealer{local}} {
+		if err := sealing.CheckSealer(t.Context(), s); err == nil {
+			t.Fatal("accepted missing or unbound sealer")
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := sealing.CheckSealer(ctx, remote); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled check: %v", err)
+	}
+}

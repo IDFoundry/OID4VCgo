@@ -70,13 +70,17 @@
 // wait on writers and a connection waits its turn for the write lock
 // instead of failing:
 //
-//	sql.Open("sqlite", "file:wallet.db?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)")
+//	sql.Open("sqlite", "file:wallet.db?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)")
 //
 // The stores set a 10-second busy timeout themselves on each connection
 // they write on (PRAGMA busy_timeout = 10000), so the DSN's matters for
 // reads. Migrate and CheckSchema refuse a database that isn't in WAL
 // mode: without it, most reads made under concurrent requests fail. An
 // in-memory database can't be, so in tests use a file under t.TempDir().
+//
+// For power-loss durability, call DB.CheckDurability at startup and use the
+// same connection settings for every writer. Configure synchronous replication
+// separately for failover.
 //
 // # Tables and isolation
 //
