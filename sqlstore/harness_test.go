@@ -146,6 +146,13 @@ func (e *env) closeAll() {
 // process would.
 func (e *env) storage() func() *sqlstore.DB {
 	e.t.Helper()
+	open, _ := e.storageWithPool()
+	return open
+}
+
+// storageWithPool also opens independent SQL connections to the same storage.
+func (e *env) storageWithPool() (func() *sqlstore.DB, func() *sql.DB) {
+	e.t.Helper()
 	e.closeAll()
 	handle := e.location()
 	opts := e.opts
@@ -171,7 +178,7 @@ func (e *env) storage() func() *sqlstore.DB {
 			return d
 		}
 		return open()
-	}
+	}, handle
 }
 
 // location makes a fresh, empty storage — a SQLite file, or a Postgres
