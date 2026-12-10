@@ -157,7 +157,7 @@ func (p *Provider) RetireInactivePage(ctx context.Context, after string, limit i
 	if limit < 1 || limit > 1000 {
 		return result, errors.New("walletprovider: RetireInactivePage needs a limit of 1–1000")
 	}
-	page, err := p.listTransitionInstances(ctx, after, limit)
+	page, err := p.listInstancePage(ctx, after, limit)
 	if err != nil {
 		return result, fmt.Errorf("walletprovider: listing instances for retirement: %w", err)
 	}

@@ -32,7 +32,7 @@ func (p *Provider) FinishTransitionsPage(ctx context.Context, after string, limi
 	if limit < 1 || limit > 1000 {
 		return result, errors.New("walletprovider: FinishTransitionsPage needs a limit of 1–1000")
 	}
-	instances, err := p.listTransitionInstances(ctx, after, limit)
+	instances, err := p.listInstancePage(ctx, after, limit)
 	if err != nil {
 		return result, fmt.Errorf("walletprovider: listing instances: %w", err)
 	}
@@ -51,7 +51,7 @@ func (p *Provider) FinishTransitionsPage(ctx context.Context, after string, limi
 	return result, nil
 }
 
-func (p *Provider) listTransitionInstances(ctx context.Context, after string, limit int) ([]Instance, error) {
+func (p *Provider) listInstancePage(ctx context.Context, after string, limit int) ([]Instance, error) {
 	return retryCleanupStore(ctx, func() ([]Instance, error) {
 		return p.deps.Instances.List(ctx, after, limit)
 	})
