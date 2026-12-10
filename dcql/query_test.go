@@ -123,6 +123,26 @@ func TestQueryValidateAcceptsClaimSets(t *testing.T) {
 	}
 }
 
+func TestOptionalArrays(t *testing.T) {
+	const credential = `{"id":"pid","format":"dc+sd-jwt","meta":{"vct_values":["pid"]}`
+	for _, tc := range []struct {
+		wire  string
+		valid bool
+	}{
+		{`{"credentials":[` + credential + `}]}`, true},
+		{`{"credentials":[` + credential + `}],"credential_sets":[]}`, false},
+		{`{"credentials":[` + credential + `,"trusted_authorities":[]}]}`, false},
+	} {
+		var q dcql.Query
+		if err := json.Unmarshal([]byte(tc.wire), &q); err != nil {
+			t.Fatal(err)
+		}
+		if err := q.Validate(); (err == nil) != tc.valid {
+			t.Errorf("Validate(%s) = %v", tc.wire, err)
+		}
+	}
+}
+
 func TestQueryValidateRejects(t *testing.T) {
 	validMeta := func(t *testing.T) json.RawMessage { return mustSDJWTVCMeta(t, "vct") }
 

@@ -123,27 +123,6 @@ func resolveHeldSDJWTVC(credential string) (sdjwtvc.Presentation, sdjwtvc.HashAl
 	return pres, hashAlg, claims, nil
 }
 
-// resolveHeldMdocNameSpaces flattens issuerSigned's own NameSpaces
-// (namespace => []IssuerSignedItem) into the namespace =>
-// (data element identifier => value) shape
-// dcql.CredentialQuery.SatisfiedByMdocClaims and VerifyResponseResult's
-// own Claims both use — the same flattening credential/mdoc.Verify
-// itself does internally for VerifiedMSO.NameSpaces, but available
-// here without needing to cryptographically verify IssuerAuth first
-// (see HeldCredential's own doc comment for why matching doesn't
-// require that).
-func resolveHeldMdocNameSpaces(issuerSigned mdoc.IssuerSigned) map[string]map[string]any {
-	out := make(map[string]map[string]any, len(issuerSigned.NameSpaces))
-	for namespace, items := range issuerSigned.NameSpaces {
-		elements := make(map[string]any, len(items))
-		for _, item := range items {
-			elements[item.ElementIdentifier] = item.ElementValue
-		}
-		out[namespace] = elements
-	}
-	return out
-}
-
 // MatchDCQLQuery evaluates query (§6) against candidates and returns,
 // for each Credential Query it could satisfy, the HeldCredential(s)
 // chosen to satisfy it — more than one only when the Credential
@@ -462,7 +441,11 @@ func (m *matcher) decode(i int) *decodedCandidate {
 		if err != nil {
 			return d
 		}
-		d.ok, d.nameSpaces, d.issuerChain = true, resolveHeldMdocNameSpaces(issuerSigned), cose.X5ChainOf(protected, unprotected)
+		d.nameSpaces, err = issuerSigned.ClaimValuesForMatching()
+		if err != nil {
+			return d
+		}
+		d.ok, d.issuerChain = true, cose.X5ChainOf(protected, unprotected)
 	}
 	return d
 }
@@ -603,7 +586,11 @@ func selectedClaimPaths(held HeldCredential, cq dcql.CredentialQuery) ([]dcql.Pa
 		if err != nil {
 			return nil, err
 		}
-		return cq.SelectedMdocClaimPaths(held.MdocDocType, resolveHeldMdocNameSpaces(issuerSigned))
+		values, err := issuerSigned.ClaimValuesForMatching()
+		if err != nil {
+			return nil, err
+		}
+		return cq.SelectedMdocClaimPaths(held.MdocDocType, values)
 	default:
 		return nil, fmt.Errorf("format %q is not yet supported", held.Format)
 	}

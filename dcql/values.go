@@ -96,7 +96,13 @@ func number(v any) (*big.Rat, bool) {
 func jsonValue(v any) any {
 	switch x := v.(type) {
 	case cbor.Tag:
-		return jsonValue(x.Content)
+		content := jsonValue(x.Content)
+		if x.Number == 3 {
+			if magnitude, ok := content.(string); ok {
+				return "~" + magnitude
+			}
+		}
+		return content
 	case time.Time:
 		return x.UTC().Format(time.RFC3339Nano)
 	case []byte:

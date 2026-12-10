@@ -12,7 +12,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
+	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/walletmetadata"
 	"go.idfoundry.dev/oid4vcgo/verifier"
@@ -65,6 +67,30 @@ func (f *postFixture) fetch(method, id, contentType, body string) (int, http.Hea
 }
 
 // claims are the Request Object's payload, unverified.
+func TestBuildAuthorizationRequestWalletNonceText(t *testing.T) {
+	_, _, v := newTestVerifierWithConfig(t)
+	meta, err := dcql.NewSDJWTVCMeta(dcql.SDJWTVCMeta{VCTValues: []string{testVCT}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := dcql.Query{Credentials: []dcql.CredentialQuery{{ID: "pid", Format: "dc+sd-jwt", Meta: meta}}}
+	for _, n := range []string{"réception", string([]byte{0xff})} {
+		res, err := v.BuildAuthorizationRequest(verifier.BuildAuthorizationRequestRequest{Query: q, WalletNonce: n})
+		if !utf8.ValidString(n) {
+			if err == nil || res.RequestObject != "" {
+				t.Fatal("signed an invalid wallet nonce")
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if claims := requestObjectClaims(t, res.RequestObject); claims["wallet_nonce"] != n {
+			t.Errorf("wallet_nonce = %v", claims["wallet_nonce"])
+		}
+	}
+}
+
 func requestObjectClaims(t *testing.T, object string) map[string]any {
 	t.Helper()
 	_, payload, err := jose.DecodeUnverified(object)
@@ -367,6 +393,7 @@ func TestTransactions_RequestURIPostRefusals(t *testing.T) {
 		{"no media type", "-", "", http.StatusUnsupportedMediaType, "a request_uri POST must be application/x-www-form-urlencoded"},
 		{"malformed form", "", "%zz", http.StatusBadRequest, "the request_uri POST's form is malformed"},
 		{"too large", "", "wallet_metadata=" + strings.Repeat("a", 33<<10), http.StatusRequestEntityTooLarge, "the request_uri POST is too large"},
+		{"invalid UTF-8 wallet_nonce", "", "wallet_nonce=%ff", http.StatusBadRequest, "wallet_nonce must be valid UTF-8"},
 		{"two wallet_nonces", "", "wallet_nonce=a&wallet_nonce=b", http.StatusBadRequest, "the request_uri POST repeats wallet_nonce or wallet_metadata"},
 		{"two wallet_metadata", "", "wallet_metadata=%7B%7D&wallet_metadata=%7B%7D", http.StatusBadRequest, "the request_uri POST repeats wallet_nonce or wallet_metadata"},
 		{"wallet_metadata not JSON", "", form("{"), http.StatusBadRequest, "wallet_metadata isn't a JSON object of the members OpenID4VP 1.0 §10 defines"},
