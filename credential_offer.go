@@ -211,5 +211,8 @@ func (o CredentialOffer) AppendToURL(base string) (string, error) {
 	if strings.Contains(base, "?") {
 		sep = "&"
 	}
-	return base + sep + "credential_offer=" + url.QueryEscape(string(encoded)), nil
+	// A generic URI decoder treats '+' literally. Encode spaces as %20 so
+	// it reads the same offer as a form decoder. QueryEscape encodes '+' as %2B.
+	value := strings.ReplaceAll(url.QueryEscape(string(encoded)), "+", "%20")
+	return base + sep + "credential_offer=" + value, nil
 }

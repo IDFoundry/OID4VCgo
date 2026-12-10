@@ -46,23 +46,31 @@ func newTestWallet(t *testing.T, do func(*http.Request) (*http.Response, error))
 
 func TestResolveCredentialOffer_ByValue(t *testing.T) {
 	offer := testOffer()
+	const state = "case 14 + copies"
+	offer.Grants = &oid4vci.Grants{AuthorizationCode: &oid4vci.GrantAuthorizationCode{IssuerState: state}}
 	encoded, err := json.Marshal(offer)
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
-	uri := "openid-credential-offer://?credential_offer=" + url.QueryEscape(string(encoded))
+	formURI := "openid-credential-offer://?credential_offer=" + url.QueryEscape(string(encoded))
+	uri, err := offer.AppendToURL("openid-credential-offer://")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	w := newTestWallet(t, func(*http.Request) (*http.Response, error) {
 		t.Fatalf("unexpected HTTP call for a by-value offer")
 		return nil, nil
 	})
 
-	got, err := w.ResolveCredentialOffer(context.Background(), uri)
-	if err != nil {
-		t.Fatalf("ResolveCredentialOffer: %v", err)
-	}
-	if got.CredentialIssuer != offer.CredentialIssuer {
-		t.Errorf("CredentialIssuer = %q, want %q", got.CredentialIssuer, offer.CredentialIssuer)
+	for _, link := range []string{uri, formURI} {
+		got, err := w.ResolveCredentialOffer(t.Context(), link)
+		if err != nil {
+			t.Fatalf("ResolveCredentialOffer: %v", err)
+		}
+		if got.CredentialIssuer != offer.CredentialIssuer || got.Grants == nil || got.Grants.AuthorizationCode == nil || got.Grants.AuthorizationCode.IssuerState != state {
+			t.Errorf("decoded offer = %+v, want issuer %q and issuer_state %q", got, offer.CredentialIssuer, state)
+		}
 	}
 }
 

@@ -36,13 +36,27 @@ func TestParseErrorWithHeader(t *testing.T) {
 // refused.
 func TestParseCredentialResult(t *testing.T) {
 	for body, want := range map[string]time.Duration{
-		`{"transaction_id":"t","interval":1.5}`:    2 * time.Second,
-		`{"transaction_id":"t","interval":3600.0}`: time.Hour,
-		`{"transaction_id":"t","interval":0.2}`:    time.Second,
+		`{"transaction_id":"t","interval":1.5}`:                  2 * time.Second,
+		`{"transaction_id":"t","interval":3600.0}`:               time.Hour,
+		`{"transaction_id":"t","interval":0.2}`:                  time.Second,
+		`{"transaction_id":"t","interval":1.000000000000000001}`: 2 * time.Second,
+		`{"transaction_id":"t","interval":360000e-2}`:            time.Hour,
+		`{"transaction_id":"t","interval":9223372036}`:           9223372036 * time.Second,
+		`{"transaction_id":"t","interval":9223372035.9}`:         9223372036 * time.Second,
+		`{"transaction_id":"t","interval":0}`:                    time.Second,
+		`{"transaction_id":"t","interval":-5}`:                   time.Second,
+		`{"transaction_id":"t","interval":null}`:                 time.Second,
+		`{"transaction_id":"t"}`:                                 time.Second,
 	} {
 		got, err := parseCredentialResult(http.StatusAccepted, nil, []byte(body))
 		if err != nil || got.Interval != want || got.TransactionID != "t" {
 			t.Errorf("%s: %+v, %v; want interval %s", body, got, err, want)
+		}
+	}
+	for _, seconds := range []string{"9223372036.00000000000000001", "9223372037", "1e300", `"5"`, "true"} {
+		body := []byte(`{"transaction_id":"t","interval":` + seconds + `}`)
+		if got, err := parseCredentialResult(http.StatusAccepted, nil, body); err == nil || got.TransactionID != "" {
+			t.Errorf("interval %s returned a pending result: %+v, %v", seconds, got, err)
 		}
 	}
 	for _, body := range []string{`{"credentials":[{"credential":"c"}],"transaction_id":"t"}`, `{}`} {
