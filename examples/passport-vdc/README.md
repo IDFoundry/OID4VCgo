@@ -273,7 +273,15 @@ be decided again, under production assurance:
   (`walletflow.Config.Development` in `walletapp`). The Wallet Provider
   selects `walletprovider.AssuranceDevelopment` and accepts App Attest
   development credentials with `AllowDevelopment`.
-- **In-memory stores.** The Authorization Server's stores (FAPIgo's
+- **Public demo storage.** With public service URLs, `cmd/demo` keeps
+  authorization requests, grants, replay records and resource nonces in
+  `issuer/authorization.db`, sealed with `issuer/authorization.key` under
+  the state directory. Its minute sweep removes expired rows. Existing
+  credential status reservations continue to use their original file.
+  With `-db`, the full issuer uses `issuer/stores.db` as before.
+  On upgrade, start a new verifier request in the browser to obtain the
+  host-bound session cookie.
+- **Loopback in-memory stores.** The Authorization Server's stores (FAPIgo's
   `memstore`), the issuer's pre-authorized code, nonce, deferred
   transaction and notification stores, the Verifier's transaction store
   (`storage.NewVerifierTransactionStore`), and the command-line wallet's

@@ -79,37 +79,48 @@ func databaseStores(ctx context.Context, db *sql.DB, sealer sqlstore.Sealer) (st
 	if err != nil {
 		return stores{}, fmt.Errorf("issuerapp: database: %w", err)
 	}
+	if err := issuerDB.Migrate(ctx); err != nil {
+		return stores{}, fmt.Errorf("issuerapp: database: %w", err)
+	}
+	s := stores{
+		nonces: issuerDB.Nonces(), preAuthCodes: issuerDB.PreAuthorizedCodes(),
+		deferred: issuerDB.DeferredTransactions(), notifications: issuerDB.Notifications(),
+		statusIndices: issuerDB.StatusIndices(), statusTokens: issuerDB.StatusListTokens(),
+	}
+	if err := s.useAuthorizationDatabase(ctx, db, sealer); err != nil {
+		return stores{}, err
+	}
+	sweepAuthorization := s.sweep
+	s.sweep = func(ctx context.Context, now time.Time) error {
+		_, err := issuerDB.Sweep(ctx, now)
+		return errors.Join(err, sweepAuthorization(ctx, now))
+	}
+	return s, nil
+}
+
+func (s *stores) useAuthorizationDatabase(ctx context.Context, db *sql.DB, sealer sqlstore.Sealer) error {
 	asDB, err := fapisqlstore.New(db, fapisqlstore.SQLite, fapisqlstore.Options{Sealer: sealer})
 	if err != nil {
-		return stores{}, fmt.Errorf("issuerapp: database: %w", err)
+		return fmt.Errorf("issuerapp: authorization database: %w", err)
 	}
 	rsDB, err := fapisqlstore.New(db, fapisqlstore.SQLite, fapisqlstore.Options{TablePrefix: resourceTablePrefix, Sealer: sealer})
 	if err != nil {
-		return stores{}, fmt.Errorf("issuerapp: database: %w", err)
+		return fmt.Errorf("issuerapp: resource database: %w", err)
 	}
-	for _, m := range []interface{ Migrate(context.Context) error }{issuerDB, asDB, rsDB} {
-		if err := m.Migrate(ctx); err != nil {
-			return stores{}, fmt.Errorf("issuerapp: database: %w", err)
+	for _, store := range []*fapisqlstore.DB{asDB, rsDB} {
+		if err := store.Migrate(ctx); err != nil {
+			return fmt.Errorf("issuerapp: database: %w", err)
 		}
 	}
-	return stores{
-		// Batching: a token's revocation keys checked in one query, a
-		// code exchange's tokens recorded in one write.
-		transactions: asDB.Transactions(), grants: asDB.BatchingGrants(), replay: asDB.Replay(), revocation: asDB.BatchingRevocation(),
-		dpopNonces:    rsDB.Nonces(),
-		nonces:        issuerDB.Nonces(),
-		preAuthCodes:  issuerDB.PreAuthorizedCodes(),
-		deferred:      issuerDB.DeferredTransactions(),
-		notifications: issuerDB.Notifications(),
-		statusIndices: issuerDB.StatusIndices(),
-		statusTokens:  issuerDB.StatusListTokens(),
-		sweep: func(ctx context.Context, now time.Time) error {
-			_, issuerErr := issuerDB.Sweep(ctx, now)
-			_, asErr := asDB.Sweep(ctx, now)
-			_, rsErr := rsDB.Sweep(ctx, now)
-			return errors.Join(issuerErr, asErr, rsErr)
-		},
-	}, nil
+	s.transactions, s.grants = asDB.Transactions(), asDB.BatchingGrants()
+	s.replay, s.revocation = asDB.Replay(), asDB.BatchingRevocation()
+	s.dpopNonces = rsDB.Nonces()
+	s.sweep = func(ctx context.Context, now time.Time) error {
+		_, asErr := asDB.Sweep(ctx, now)
+		_, rsErr := rsDB.Sweep(ctx, now)
+		return errors.Join(asErr, rsErr)
+	}
+	return nil
 }
 
 // OpenDatabase opens the SQLite database at path, creating it if need

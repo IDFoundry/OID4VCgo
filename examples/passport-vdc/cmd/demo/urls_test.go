@@ -13,6 +13,17 @@ func TestServiceURLs(t *testing.T) {
 	if err := public.check(); err != nil || !public.public() {
 		t.Errorf("public URLs: check %v, public %v; want valid and public", err, public.public())
 	}
+	for _, tc := range []struct {
+		opts options
+		want string
+	}{
+		{options{urls: local}, ""}, {options{urls: local, db: true}, "stores"},
+		{options{urls: public}, "authorization"}, {options{urls: public, db: true}, "stores"},
+	} {
+		if got := tc.opts.databaseName(); got != tc.want {
+			t.Errorf("databaseName = %q, want %q", got, tc.want)
+		}
+	}
 	for _, bad := range []string{"http://issuer.example.com", "https://", "https://issuer.example.com/path", "https://issuer.example.com?x=1", "issuer.example.com"} {
 		u := local
 		u.issuer = bad

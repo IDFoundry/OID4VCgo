@@ -25,6 +25,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildTypes {
+        create("shareable") {
+            isDebuggable = false
+            matchingFallbacks += "release"
+            // build-shareable.sh signs this APK with the demo's own key.
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

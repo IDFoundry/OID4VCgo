@@ -86,7 +86,7 @@ func main() {
 	flag.Var(&androidApps, "android-app", walletprovider.AndroidAppsUsage)
 	var iosApps walletprovider.IOSAppsFlag
 	flag.Var(&iosApps, "ios-app", walletprovider.IOSAppsUsage)
-	db := flag.Bool("db", false, "keep the issuer's stores in a SQLite database in the state directory (issuer/stores.db) rather than in memory")
+	db := flag.Bool("db", false, "keep all issuer stores in issuer/stores.db (public demos already persist authorization state)")
 	access := demoaccess.RegisterFlags(flag.CommandLine)
 	requireHardware := flag.Bool("require-hardware-key-attestation", false, "have the Wallet Provider refuse an Android key whose attestation chain isn't from hardware Google vouches for (an emulator's, say), rather than only log it; a key sent without a chain (iOS, the CLI and web wallets) is still attested")
 	flag.Parse()
@@ -185,6 +185,16 @@ func (u serviceURLs) public() bool {
 	return u.issuer != localIssuerURL || u.verifier != localVerifierURL || u.provider != localProviderURL
 }
 
+func (o options) databaseName() string {
+	if o.db {
+		return "stores"
+	}
+	if o.urls.public() {
+		return "authorization"
+	}
+	return ""
+}
+
 func run(ctx context.Context, opts options) error {
 	state := opts.state
 	issuerURL, verifierURL := strings.TrimSuffix(opts.urls.issuer, "/"), strings.TrimSuffix(opts.urls.verifier, "/")
@@ -253,11 +263,18 @@ func run(ctx context.Context, opts options) error {
 			ProviderIssuer: providerIssuer, ProviderCA: provider.CACertificatePEM(),
 		},
 	}
-	if opts.db {
-		if issuerCfg.Database, issuerCfg.DatabaseSealer, err = issuerapp.OpenDatabase(filepath.Join(issuerState, "stores.db"), filepath.Join(issuerState, "stores.key")); err != nil {
+	if name := opts.databaseName(); name != "" {
+		db, sealer, err := issuerapp.OpenDatabase(filepath.Join(issuerState, name+".db"), filepath.Join(issuerState, name+".key"))
+		if err != nil {
 			return err
 		}
-		defer func() { _ = issuerCfg.Database.Close() }()
+		defer func() { _ = db.Close() }()
+		issuerCfg.DatabaseSealer = sealer
+		if opts.db {
+			issuerCfg.Database = db
+		} else {
+			issuerCfg.AuthorizationDatabase = db
+		}
 	}
 	issuer, err := issuerapp.New(issuerCfg)
 	if err != nil {

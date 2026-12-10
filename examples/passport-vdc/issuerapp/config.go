@@ -121,6 +121,11 @@ type Config struct {
 	// still ends the offers and grants in progress.
 	Database *sql.DB
 
+	// AuthorizationDatabase gives the hosted demo durable, swept authorization
+	// and resource-server stores while preserving its file-backed status indices.
+	// Use Database for a full SQL deployment.
+	AuthorizationDatabase *sql.DB
+
 	// DatabaseSealer seals Database's records, which carry passport
 	// data (a deferred issuance's credentials): required with Database.
 	DatabaseSealer sqlstore.Sealer
@@ -199,7 +204,9 @@ func (c Config) validate() error {
 		return fmt.Errorf("issuerapp: Wallet.ProviderIssuer is required")
 	case len(c.Wallet.ProviderCA) == 0:
 		return fmt.Errorf("issuerapp: Wallet.ProviderCA is required")
-	case c.Database != nil && c.DatabaseSealer == nil:
+	case c.Database != nil && c.AuthorizationDatabase != nil:
+		return fmt.Errorf("issuerapp: choose Database or AuthorizationDatabase")
+	case (c.Database != nil || c.AuthorizationDatabase != nil) && c.DatabaseSealer == nil:
 		return fmt.Errorf("issuerapp: DatabaseSealer is required with Database")
 	}
 	return nil

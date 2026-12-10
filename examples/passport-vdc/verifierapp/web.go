@@ -395,7 +395,7 @@ func (a *App) handleHome(w http.ResponseWriter, _ *http.Request) {
 
 // sessionCookie holds a browser's verifier session: the value the
 // same-device redirect back must present (see handleContinue).
-const sessionCookie = "passport_vdc_verifier_session"
+const sessionCookie = "__Host-passport_vdc_verifier_session"
 
 // handleCreateRequest starts a request from the browser, bound to its
 // session cookie (set here if it has none yet). A form another site
