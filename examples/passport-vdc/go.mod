@@ -8,7 +8,7 @@ require (
 	github.com/mrjoshuak/go-jpeg2000 v1.5.12
 	go.idfoundry.dev/fapigo v0.92.0
 	go.idfoundry.dev/fapigo/sqlstore v0.15.1
-	go.idfoundry.dev/oid4vcgo v0.100.1-0.20261209232802-1408a90d8ad0
+	go.idfoundry.dev/oid4vcgo v0.102.0
 	go.idfoundry.dev/oid4vcgo/sqlstore v0.0.0-00010101000000-000000000000
 	modernc.org/sqlite v1.64.0
 	rsc.io/qr v0.2.0
