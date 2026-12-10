@@ -18,3 +18,12 @@ func TestError_Error(t *testing.T) {
 		t.Errorf("Error() = %q, want it to mention code", withoutDescription.Error())
 	}
 }
+
+func TestErrorWithoutProtocolCode(t *testing.T) {
+	for _, endpoint := range []wallet.Endpoint{wallet.EndpointToken, wallet.EndpointCredential, wallet.EndpointNotification} {
+		e := &wallet.Error{Endpoint: endpoint, HTTPStatus: 502, Description: "upstream response"}
+		if got, want := e.Error(), "wallet: "+string(endpoint)+" error response: HTTP 502"; got != want {
+			t.Errorf("Error() = %q, want %q", got, want)
+		}
+	}
+}

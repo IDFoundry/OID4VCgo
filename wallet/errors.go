@@ -44,6 +44,9 @@ func (e *Error) Error() string {
 	if endpoint == "" {
 		endpoint = EndpointCredential
 	}
+	if e.Code == "" && e.HTTPStatus != 0 {
+		return fmt.Sprintf("wallet: %s error response: HTTP %d", endpoint, e.HTTPStatus)
+	}
 	if e.Description != "" {
 		return fmt.Sprintf("wallet: %s error response: %s: %s", endpoint, e.Code, e.Description)
 	}
