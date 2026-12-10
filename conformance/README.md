@@ -41,12 +41,14 @@ The DC API (`dc_api.jwt`) variants are not certified. The Wallet's
 are run against the local suite with a scripted browser stand-in (see
 above), which certification would not cover.
 
-The [OID4VCI](../.github/workflows/oid4vci-conformance.yml) and
-[OID4VP](../.github/workflows/oid4vp-conformance.yml) workflows run
-the pinned OIDF suite daily on `main` and on demand on a selected branch.
-To check a release candidate, dispatch both workflows on the release PR's
-branch. Verify that both runs passed on the current head commit before
-tagging. Each run records the suite version and per-role results.
+GitLab runs the pinned OIDF suite daily on `main`. To check a release
+candidate, start a pipeline under **Build > Pipelines**, select the release
+merge request's source branch, and set the variable `SCHEDULE` to
+`conformance`. From the CLI, use
+`glab ci run --branch <release-branch> --variables-env SCHEDULE:conformance`.
+Check that `conformance-oid4vci` and `conformance-oid4vp` both passed on
+the merge request's current commit before merging it. Each job records
+the suite version and per-role results. See the [GitLab job definitions](../.gitlab-ci.yml).
 
 The certified binaries run at development assurance:
 `cmd/conformance-issuer` builds its `issuer` and FAPIgo `server` with
@@ -640,17 +642,16 @@ specific reason to suspect drift, not just when something seems off.
 CI runs one pinned release, and says when a newer one is out. The
 release's tag and commit are in `conformance/scripts/suite-release.env`,
 and its images by digest in `conformance/scripts/suite-pinned.override.yml`.
-Both conformance workflows' `newer-suite` job fails while a newer
-`release-v*` tag exists, which opens the nightly alert issue. To move
-the pin:
+The `conformance-newer-suite` job reports a failure when a newer
+`release-v*` tag exists. Update the pin as follows.
 
 1. Read the new release's changes.
 2. Set `SUITE_TAG` and `SUITE_COMMIT` (`git ls-remote` the tag).
 3. Set each image's digest in the override
    (`docker buildx imagetools inspect <image>:<tag>`, and the `mongo`
    version the release's `docker-compose-prebuilt.yml` names).
-4. Dispatch both workflows on the branch before merging: a suite release
-   can need harness changes, not only bug fixes.
+4. Run the GitLab conformance pipeline on the branch and review both
+   protocol jobs before merging. A suite release can require harness changes.
 
 Locally, check out the same tag (`git checkout <SUITE_TAG>` in the
 suite clone) and bring it up with the same override, so a local run
