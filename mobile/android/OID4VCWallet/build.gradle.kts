@@ -4,6 +4,7 @@
 // which links the test build (../../build/test/mobile.aar, with
 // TestEnv) the instrumented tests need.
 import javax.inject.Inject
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
     alias(libs.plugins.android.library)
@@ -39,6 +40,23 @@ abstract class UnpackMobile : DefaultTask() {
             into(classes.get().asFile.parentFile)
         }
     }
+}
+
+/** Records the external libraries actually selected for the release runtime. */
+abstract class WriteRuntimeModules : DefaultTask() {
+    @get:Input abstract val modules: ListProperty<String>
+    @get:OutputFile abstract val output: RegularFileProperty
+    @TaskAction fun write() {
+        output.get().asFile.writeText(modules.get().joinToString("\n", postfix = "\n"))
+    }
+}
+
+tasks.register<WriteRuntimeModules>("writeReleaseRuntimeModules") {
+    modules.set(configurations.named("releaseRuntimeClasspath").flatMap { it.incoming.artifacts.resolvedArtifacts }.map { artifacts ->
+        artifacts.mapNotNull { it.id.componentIdentifier as? ModuleComponentIdentifier }
+            .map { "${it.group}:${it.module}:${it.version}" }.distinct().sorted()
+    })
+    output.set(layout.buildDirectory.file("reports/release-runtime-modules.txt"))
 }
 
 val unpackMobile = tasks.register<UnpackMobile>("unpackMobile") {
