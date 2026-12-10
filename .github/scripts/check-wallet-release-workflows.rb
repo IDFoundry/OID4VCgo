@@ -81,27 +81,45 @@ validate(cache_mode(scorecard, analysis) == "none", "scorecard", "disable cache 
   end
 end
 # The GitLab releases: the build job has no token or shared cache, the
-# publish job is the protected environment's and depends on the build
-# (the Kotlin one on the release commit's Android checks too), and each
-# consumer check pins the signer the publish job verifies. The Kotlin
+# publish job is the protected environment's and requires the build and
+# native checks from the same pipeline. Each consumer check pins the
+# signer the publish job verifies. The Kotlin
 # Maven package is the signed files'.
 gitlab = YAML.safe_load_file(".gitlab-ci.yml", aliases: true, permitted_classes: [], permitted_symbols: [])
+android = %w[mobile-android mobile-android-api26]
 {
-  "swift" => {token: "WALLET_SWIFT_TOKEN", needs: [], signed: "Swift framework",
+  "swift" => {token: "WALLET_SWIFT_TOKEN", checks: android, signed: "Swift framework",
               docs: ["mobile/ios/package-swift-release.sh", *Dir.glob("mobile/ios/**/*.docc/GoingToProduction.md")]},
-  "kotlin" => {token: "WALLET_KOTLIN_TOKEN", needs: %w[wallet-kotlin-release-check wallet-kotlin-release-check-api26],
+  "kotlin" => {token: "WALLET_KOTLIN_TOKEN", checks: ["mobile-ios", *android],
                signed: "Kotlin library", docs: ["mobile/android/package-kotlin-release.sh", "mobile/android/docs/GettingStarted.md"]},
 }.each do |platform, want|
   name = "wallet-#{platform}-release"
   build, publish = gitlab.fetch_values("#{name}-build", "#{name}-publish")
   validate(build["environment"].nil? && !build.to_s.include?(want[:token]) && build["cache"] == [], ".gitlab-ci.yml",
            "#{name}-build must run without the token or a shared cache")
-  needs = Array(publish["needs"]).map { |n| n.is_a?(Hash) ? n["job"] : n }
-  validate(publish.dig("environment", "name") == "mobile-release" && needs == ["#{name}-build", *want[:needs]],
-           ".gitlab-ci.yml", "#{name}-publish must be the protected environment's and depend on the build and its checks")
-  want[:needs].each do |check|
-    validate(gitlab.fetch(check)["environment"].nil? && !gitlab.fetch(check).to_s.include?(want[:token]), ".gitlab-ci.yml",
-             "#{check} must run without the token")
+  needs = ["#{name}-build", *want[:checks].map { |check| {"job" => check, "artifacts" => false} }]
+  validate(publish.dig("environment", "name") == "mobile-release" && publish["needs"] == needs,
+           ".gitlab-ci.yml", "#{name}-publish must require the build and all native checks in the same pipeline")
+  main_release = %($SCHEDULE == "#{name}" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule")
+  docs_var = "WALLET_#{platform.upcase}_DOCS_ONLY"
+  docs = gitlab.fetch("#{name}-docs")
+  validate(publish["rules"] == [{"if" => main_release + %( && $#{docs_var} != "1")}] &&
+           docs["rules"] == [{"if" => main_release + %( && $#{docs_var} == "1")}] &&
+           docs["extends"] == "#{name}-publish" && docs["needs"] == ["#{name}-build"] &&
+           docs["before_script"] == ["export #{docs_var}=1"], ".gitlab-ci.yml",
+           "only a documentation repair on main may use the build alone")
+  if platform == "swift"
+    validate(build.fetch("script").include?(["mobile-ios", "script"]), ".gitlab-ci.yml",
+             "the Swift build must run the iOS checks")
+  end
+  [*want[:checks], "#{name}-build"].each do |check|
+    job = gitlab.fetch(check)
+    rule = job.fetch("rules").find { |r| r.is_a?(Hash) && r["if"].to_s.include?(%($SCHEDULE == "#{name}")) }
+    validate(rule && rule.fetch("when", job.fetch("when", "on_success")) == "on_success" &&
+             !rule.fetch("allow_failure", job["allow_failure"]),
+             ".gitlab-ci.yml", "#{check} must run automatically and require success for #{name}")
+    validate(job["environment"].nil? && !job.to_s.include?(want[:token]), ".gitlab-ci.yml",
+             "#{check} must run without the publishing token")
   end
   signer = publish.dig("variables", "SIGNER_IDENTITY")
   validate(signer == "https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main", ".gitlab-ci.yml",
@@ -110,8 +128,9 @@ gitlab = YAML.safe_load_file(".gitlab-ci.yml", aliases: true, permitted_classes:
   sign = script.index("cosign sign-blob")
   check = script.index("cosign verify-blob")
   release = script.index("walletrelease publish")
-  validate(sign && check && release && sign < check && check < release, ".gitlab-ci.yml",
-           "verify the #{want[:signed]}'s signature before publication")
+  source = script.index('[ "$SOURCE_SHA" = "$CI_COMMIT_SHA" ]')
+  validate(source && sign && check && release && source < sign && sign < check && check < release, ".gitlab-ci.yml",
+           "check the source commit before signing and verify the #{want[:signed]}'s signature before publication")
   if platform == "kotlin"
     # The Maven package carries the signed files, so it's uploaded only
     # after they're checked, and before the release.

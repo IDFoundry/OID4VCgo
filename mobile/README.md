@@ -240,8 +240,8 @@ glab ci run -b main --variables SCHEDULE:wallet-kotlin-release --variables WALLE
 
 Each version must be greater than the previous release's.
 
-`wallet-kotlin-release-check` and `-check-api26` run `mobile-android`'s
-and `mobile-android-api26`'s checks on the release commit.
+`mobile-ios`, `mobile-android` and `mobile-android-api26` test the
+release commit in the Kotlin release pipeline.
 `wallet-kotlin-release-build` runs on a fresh hosted Linux runner, with
 fresh caches and without credentials. It runs
 `android/package-kotlin-release.sh` (with `OID4VC_WALLET_HOST=gitlab`),
@@ -256,8 +256,8 @@ which:
    repository, and writes its README with those libraries: edit the
    README in the script, not in the package repository
 
-`wallet-kotlin-release-publish` runs once all three pass, and waits for
-approval in the `mobile-release` environment, whose
+`wallet-kotlin-release-publish` requires the build and all three native
+checks to pass. It waits for approval in the `mobile-release` environment, whose
 `WALLET_KOTLIN_TOKEN` (the package repository's project access token)
 only it sees. It checks the staged files against the build, signs the
 AAR and the sources jar with Sigstore (keyless, as this pipeline on
@@ -284,8 +284,9 @@ it. The publish job pushes the reference to the package repository's
 (`android/docs-site.sh` lays it out), with `pages-ci.yml` as that
 branch's pipeline, which deploys it to
 [GitLab Pages](https://idfoundry.gitlab.io/oid4vcgo-wallet-kotlin/). The
-README links the version's. `WALLET_KOTLIN_DOCS_ONLY:1` and
-`WALLET_KOTLIN_DRY_RUN:1` work as the Swift package's do (below).
+README links the version's. `WALLET_KOTLIN_DOCS_ONLY:1` selects
+`wallet-kotlin-release-docs` to repair the latest release's documentation.
+`WALLET_KOTLIN_DRY_RUN:1` rehearses the release as for Swift (below).
 
 The library is compiled for Kotlin 2.2 (language and API version, and
 its standard library), so an app on AGP 9's own Kotlin can use it.
@@ -334,8 +335,10 @@ credentials. It runs `mobile-ios`'s checks on the release commit, then
    README, whose example is `ios/ReadmeExample.swift`: edit the README
    there, not in the package repository
 
-`wallet-swift-release-publish` waits for approval in the
-`mobile-release` environment, whose `WALLET_SWIFT_TOKEN` (the package
+`wallet-swift-release-publish` requires the build (which runs the iOS
+checks) and both Android emulator jobs to pass on the same commit. It
+waits for approval in the `mobile-release` environment, whose
+`WALLET_SWIFT_TOKEN` (the package
 repository's project access token) only it sees. It checks the staged
 files against the build, signs the framework with Sigstore (keyless, as
 this pipeline on `main`) and verifies the signature, and commits the
@@ -358,7 +361,8 @@ generated README links the version's. If publishing the documentation
 fails after the release is made, run the pipeline again with the same
 version and `--variables WALLET_SWIFT_DOCS_ONLY:1`: it builds and
 publishes only the latest release's documentation, from the commit that
-release was built from. `--variables WALLET_SWIFT_DRY_RUN:1` rehearses a
+release was built from. The `wallet-swift-release-docs` job handles this
+repair. `--variables WALLET_SWIFT_DRY_RUN:1` rehearses a
 release: it signs, and pushes the package and the documentation to
 throwaway branches it deletes, but uploads and releases nothing.
 
@@ -366,8 +370,7 @@ In GitLab, `mobile-release` is a protected environment that only the
 maintainer deploys to, with their approval, and `WALLET_SWIFT_TOKEN` and
 `WALLET_KOTLIN_TOKEN` are hidden, protected variables scoped to it.
 Each package repository's `main` and `pages` branches, and its tags,
-take pushes from its token's bot user alone. The GitLab release runs `mobile-ios`'s checks
-on the release commit itself.
+take pushes from its token's bot user alone.
 
 On GitHub, the Kotlin library's and the Swift package's workflows
 released from `main`, up to 0.48.0. Before packaging a binary, it requires
