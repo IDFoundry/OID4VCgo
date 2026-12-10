@@ -2,7 +2,7 @@ package oid4vpmdoc
 
 import (
 	"fmt"
-	"strings"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocversion"
 
 	"github.com/fxamacker/cbor/v2"
 	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
@@ -59,7 +59,7 @@ type wireDocument struct {
 type wireDeviceResponse struct {
 	Version   string         `cbor:"version"`
 	Documents []wireDocument `cbor:"documents,omitempty"`
-	Status    uint64         `cbor:"status"`
+	Status    *uint64        `cbor:"status"`
 }
 
 // MarshalDeviceResponse builds and encodes a DeviceResponse (ISO/IEC
@@ -86,7 +86,7 @@ func MarshalDeviceResponse(doc Document) ([]byte, error) {
 			IssuerSigned: issuerSignedBytes,
 			DeviceSigned: deviceSignedBytes,
 		}},
-		Status: mdocResponseStatusOK,
+		Status: new(uint64(mdocResponseStatusOK)),
 	}
 	b, err := cbor.Marshal(wire)
 	if err != nil {
@@ -119,11 +119,14 @@ func UnmarshalDeviceResponseMax(data []byte, maxBytes int) (Document, error) {
 	}
 	// Any 1.x, as internal/mdocresponse takes: a minor version only adds
 	// members this package ignores.
-	if !strings.HasPrefix(wire.Version, "1.") {
+	if !mdocversion.Supported(wire.Version) {
 		return Document{}, fmt.Errorf("oid4vpmdoc: unmarshal device response: version %q, want 1.x", wire.Version)
 	}
-	if wire.Status != mdocResponseStatusOK {
-		return Document{}, fmt.Errorf("oid4vpmdoc: unmarshal device response: status %d, want %d (OK)", wire.Status, mdocResponseStatusOK)
+	if wire.Status == nil {
+		return Document{}, fmt.Errorf("oid4vpmdoc: unmarshal device response: status is required")
+	}
+	if *wire.Status != mdocResponseStatusOK {
+		return Document{}, fmt.Errorf("oid4vpmdoc: unmarshal device response: status %d, want %d (OK)", *wire.Status, mdocResponseStatusOK)
 	}
 	if len(wire.Documents) != 1 {
 		return Document{}, fmt.Errorf("oid4vpmdoc: unmarshal device response: got %d documents, want exactly 1", len(wire.Documents))

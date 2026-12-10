@@ -50,10 +50,11 @@ func TestVerify_RefusesDeviceSignedElements(t *testing.T) {
 		device    map[string]interface{}
 		want      string // "" accepted
 	}{
-		"none":                  {nil, []string{"age_over_18"}, nil, ""},
-		"authorized, requested": {authorized, []string{"age_over_18", "given_name"}, map[string]interface{}{"given_name": "Alice"}, ""},
-		"not authorized":        {nil, []string{"age_over_18", "given_name"}, map[string]interface{}{"given_name": "Mallory"}, "authoriz"},
-		"not requested":         {authorized, []string{"age_over_18"}, map[string]interface{}{"given_name": "Mallory"}, "unrequested device-signed"},
+		"none":                      {nil, []string{"age_over_18"}, nil, ""},
+		"authorized, requested":     {authorized, []string{"age_over_18", "given_name"}, map[string]interface{}{"given_name": "Alice"}, ""},
+		"overlapping claim origins": {authorized, []string{"age_over_18"}, map[string]interface{}{"age_over_18": true}, "both issuer and device"},
+		"not authorized":            {nil, []string{"age_over_18", "given_name"}, map[string]interface{}{"given_name": "Mallory"}, "authoriz"},
+		"not requested":             {authorized, []string{"age_over_18"}, map[string]interface{}{"given_name": "Mallory"}, "unrequested device-signed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			issuerSigned, deviceKey := issue(t, tc.auth)

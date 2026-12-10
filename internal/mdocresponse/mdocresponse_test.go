@@ -116,7 +116,7 @@ func TestDecode(t *testing.T) {
 	if resp, err := mdocresponse.Decode(declined, 1<<20, 2); err != nil || resp.Status != 20 {
 		t.Errorf("Decode of status 20 = %+v, %v", resp, err)
 	}
-	for name, data := range map[string][]byte{"not CBOR": {0xa2, 0x67}, "too large": onlyErrors} {
+	for name, data := range map[string][]byte{"absent status": {0xa1, 0x67, 'v', 'e', 'r', 's', 'i', 'o', 'n', 0x63, '1', '.', '0'}, "not CBOR": {0xa2, 0x67}, "too large": onlyErrors} {
 		maxBytes := 1 << 20
 		if name == "too large" {
 			maxBytes = 8

@@ -79,6 +79,25 @@ func withoutValidityMember(t *testing.T, f fixture, member string) IssuerSigned 
 }
 
 // firstItem is a namespace and digestID f discloses.
+func TestValidityTimeTags(t *testing.T) {
+	for _, tc := range []struct {
+		value any
+		valid bool
+	}{
+		{cbor.Tag{Number: 0, Content: "2024-01-01T02:00:00.5+02:00"}, true},
+		{cbor.Tag{Number: 1, Content: 1704067200}, false},
+	} {
+		b, err := cbor.Marshal(map[string]any{"signed": tc.value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v ValidityInfo
+		if err := decMode.Unmarshal(b, &v); (err == nil) != tc.valid {
+			t.Errorf("%v: %v", tc.value, err)
+		}
+	}
+}
+
 func firstItem(f fixture) (string, uint64) {
 	for ns, items := range f.signed.NameSpaces {
 		return ns, items[0].DigestID
@@ -96,6 +115,12 @@ func TestMSONegativeVectors(t *testing.T) {
 			Now: func() time.Time { return f.claims.Signed.Add(time.Hour) },
 		})
 		return err
+	}
+	for _, version := range []string{"1.1", "1.10", "1.", "1.a", "1.0.2"} {
+		err := verify(resign(t, f, func(m *MobileSecurityObject) { m.Version = version }, false))
+		if (err == nil) != (version == "1.1" || version == "1.10") {
+			t.Errorf("version %q: %v", version, err)
+		}
 	}
 	if err := verify(resign(t, f, nil, false)); err != nil {
 		t.Fatalf("the control is refused, so no refusal below means anything: %v", err)
@@ -150,7 +175,7 @@ func TestMSONegativeVectors(t *testing.T) {
 			func() IssuerSigned { return withoutValidityMember(t, f, "signed") }},
 		{"validity-valid-until-missing", "§9.1.2.4, §12.3.4 (validUntil)", "validityInfo must have",
 			func() IssuerSigned { return withoutValidityMember(t, f, "validUntil") }},
-		{"validity-valid-from-zero", "§9.1.2.4, §12.3.4 (validFrom)", "validityInfo must have",
+		{"validity-valid-from-zero", "§9.1.2.4, §12.3.4 (validFrom)", "validFrom must be a tag 0 timestamp",
 			func() IssuerSigned {
 				return resign(t, f, func(m *MobileSecurityObject) { m.ValidityInfo.ValidFrom = time.Time{} }, false)
 			}},

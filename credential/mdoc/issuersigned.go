@@ -192,6 +192,9 @@ func digest(alg DigestAlg, itemBytes []byte) ([]byte, error) {
 func decodeIssuerNameSpaces(mode strictcbor.DecMode, wire map[string][]cbor.RawMessage) (map[string][]IssuerSignedItem, error) {
 	out := make(map[string][]IssuerSignedItem, len(wire))
 	for namespace, itemBytesList := range wire {
+		if len(itemBytesList) == 0 {
+			return nil, fmt.Errorf("mdoc: namespace %q has no data elements", namespace)
+		}
 		items := make([]IssuerSignedItem, len(itemBytesList))
 		for i, itemBytes := range itemBytesList {
 			var item IssuerSignedItem
