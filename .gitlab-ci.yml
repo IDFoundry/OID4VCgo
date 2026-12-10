@@ -1299,7 +1299,7 @@ conformance-newer-suite:
 # Docker at the end of a job runs from an EXIT trap set in before_script.
 .dind:
   tags: [idfoundry-linux-dind]
-  image: registry.gitlab.com/idfoundry/ci-images/dind@sha256:64ace6ed2ac2b53943fd754e11a1c339898be2750535a941cf2af094d202d0ad
+  image: registry.gitlab.com/idfoundry/ci-images/dind@sha256:c6d43449e8bba070c693df7dee9aa585282833b658ed852b860f2849ca01cf08
 
 # The suite checkout's directory name makes Docker Compose's network
 # conformance-suite_default, the harnesses' default SUITE_NETWORK.
