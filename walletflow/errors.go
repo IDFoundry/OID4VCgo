@@ -91,13 +91,11 @@ var (
 	// to present them, or Dependencies.Provider and Config.ClientID under
 	// ProfileHAIP. It's the integration to fix, not a service's answer.
 	ErrNotConfigured = errors.New("walletflow: the wallet isn't configured for this")
-	// ErrRequestRefused is wrapped, in a *RequestRefusedError, by
-	// StartPresentation and StartDCAPIPresentation for an authentic
-	// request the wallet must refuse: transaction_data it doesn't
-	// support (OpenID4VP §8.4: "it MUST return an error"), an origin
-	// outside a signed request's expected_origins (Appendix A.2), or a
-	// parameter OpenID4VP forbids. The Verifier is told, as OpenID4VP
-	// requires: see RequestRefusedError.
+	// StartPresentation and StartDCAPIPresentation wrap ErrRequestRefused in
+	// a *RequestRefusedError when the wallet can report a protocol error,
+	// for example for unsupported transaction_data (OpenID4VP §8.4).
+	// StartDCAPIPresentation treats a signed request from an unexpected
+	// platform origin as ErrMalformedRequest and returns no response to the page.
 	ErrRequestRefused = errors.New("walletflow: the wallet refuses the request")
 	// ErrUntrustedVerifier is wallet.ErrUntrustedVerifier, wrapped by
 	// StartPresentation for a request from a Verifier VerifierTrust

@@ -76,10 +76,13 @@
 //     reader→mdoc, 1 mdoc→reader) || 4-byte big-endian counter, from 1
 //     in each direction. The counter isn't sent, so a replayed or
 //     reordered message fails to decrypt.
-//   - DeviceRequest and DeviceResponse (§8.3.2.1.2): one DocRequest per
-//     session, and a DeviceResponse with one document, authenticated by
-//     a device signature (§9.1.3.6) — or, when reading, a device MAC
-//     (§9.1.3.5).
+//   - DeviceRequest and DeviceResponse (§8.3.2.1.2). A session carries one
+//     request for up to MaxDocRequests distinct document types.
+//     ReaderSession.EstablishmentDocuments requests them together. The holder
+//     selects which documents to return, authenticates each with BuildDocument
+//     (device signature, §9.1.3.6) or BuildDocumentMAC (device MAC, §9.1.3.5),
+//     and assembles them with MarshalDeviceResponse. The reader checks the
+//     result with ReaderSession.VerifyDocuments or ReaderSession.TryVerifyDocuments.
 //   - Reader verification (§9.3.1, §9.3.3): issuer chain to a trust
 //     anchor, the IACA's countryName (and stateOrProvinceName) matching
 //     the document signer's, the MSO's signed date within the signer

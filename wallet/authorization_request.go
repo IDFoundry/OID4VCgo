@@ -115,10 +115,10 @@ type AuthorizationRequest struct {
 	ResponseEncryptionKey   *ecdsa.PublicKey
 	ResponseEncryptionKeyID string
 
-	// ResponseEncryptionEnc is the JWE "enc" this function picked from
-	// the request's own "encrypted_response_enc_values_supported" —
-	// A128GCM if offered (HAIP's own minimum every Verifier supports),
-	// otherwise whichever the list offers first.
+	// ResponseEncryptionEnc is the response JWE content-encryption algorithm.
+	// The wallet prefers A256GCM, then A192GCM, then A128GCM among the
+	// Verifier's offers. An empty list defaults to A128GCM. A nonempty list
+	// must contain a supported algorithm.
 	ResponseEncryptionEnc string
 
 	// Origin is set for a DC API request (ParseDCAPIRequest): the
@@ -137,27 +137,15 @@ type AuthorizationRequest struct {
 	VPFormats VPFormats
 }
 
-// RequestRejectedError is returned by ParseAuthorizationRequest when
-// the Request Object is authentic (signature verified, client_id
-// matches) but violates a MUST this Wallet won't proceed past —
-// currently redirect_uri present alongside response_mode=direct_post
-// (OID4VP §8.2: "the Wallet MUST return an invalid_request
-// Authorization Response error") and an unrecognized transaction_data
-// entry (RFC 9101 semantics: an extension parameter this Wallet
-// doesn't understand MUST cause it to refuse, not silently proceed as
-// if the parameter weren't there). Unlike a plain error (an invalid
-// signature, a client_id that doesn't match at all — see
-// ParseAuthorizationRequest's own doc comment), the Request Object's
-// authenticity here IS established — except for an unsigned DC API
-// request (ParseDCAPIRequestData), which is only bound to the origin the
-// platform reported, and whose error goes back to that page — so
-// ResponseURI/ResponseEncryptionKey are safe to use: a caller can send an OID4VP §8.1 error response
-// with them (wallet.BuildDirectPostErrorResponse) instead of only
-// rejecting locally. Mirrors verifier.ResponseError's own shape and
-// errors.As usage on the Verifier side of this same package family.
+// RequestRejectedError carries a protocol refusal that the wallet can
+// return to the Verifier. ParseAuthorizationRequest verifies the signature
+// and client_id before returning this error. Its response fields can be
+// passed to BuildDirectPostErrorResponse. For a Digital Credentials API
+// request, the error goes back through the platform to the calling origin.
+// The platform origin is the only identity binding for an unsigned request.
 type RequestRejectedError struct {
-	// Code is the OID4VP/RFC 6749 §5.2 error code to report —
-	// currently always "invalid_request".
+	// Code is the OpenID4VP or OAuth error to report, such as invalid_request,
+	// invalid_transaction_data or unsupported_response_type.
 	Code string
 
 	// Description is a human-readable detail for the error response's

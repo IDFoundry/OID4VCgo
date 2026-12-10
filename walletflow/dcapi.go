@@ -23,9 +23,9 @@ import (
 // It's a Presentation like StartPresentation's: show the holder
 // Verifier (its Origin, and its Name when the request is signed),
 // Queries and CredentialSets, Preview a Selection, then Respond or
-// Decline. Neither sends anything: each returns, in
-// Presented.DCAPIResponse, the encrypted response to hand back to the
-// platform, which delivers it. Presentations are bound to
+// Decline. Hand Presented.DCAPIResponse back to the platform for delivery.
+// Respond returns an encrypted presentation. Decline returns the Appendix A.4
+// JSON error with code access_denied. Presentations are bound to
 // "origin:" + origin. A copy presented counts as shown to that origin,
 // for an unsigned request, or for a signed one to its client_id at that
 // origin: two Verifiers whose requests come from one page are two
