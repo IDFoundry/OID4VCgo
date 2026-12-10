@@ -401,7 +401,11 @@ mobile:
 
 mobile-ios:
   stage: test
-  rules: !reference [.mobile-rules, rules]
+  rules:
+    # Swift's release build already runs this job's script.
+    - &kotlin_binary_release
+      if: $SCHEDULE == "wallet-kotlin-release" && $CI_PIPELINE_SOURCE != "schedule" && ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $WALLET_KOTLIN_DRY_RUN == "1") && $WALLET_KOTLIN_DOCS_ONLY != "1"
+    - !reference [.mobile-rules, rules]
   extends: [.macos-go]
   timeout: 45m
   script:
@@ -533,7 +537,10 @@ mobile-ios:
 # the library laid out as its release publishes it.
 mobile-android:
   stage: test
-  rules: !reference [.mobile-rules, rules]
+  rules: &android_native_rules
+    - *kotlin_binary_release
+    - if: $SCHEDULE == "wallet-swift-release" && $CI_PIPELINE_SOURCE != "schedule" && ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $WALLET_SWIFT_DRY_RUN == "1") && $WALLET_SWIFT_DOCS_ONLY != "1"
+    - !reference [.mobile-rules, rules]
   extends: [.android-mac]
   timeout: 45m
   # One job at a time on this emulator port, from any pipeline.
@@ -584,7 +591,7 @@ mobile-android:
 # effort, since API 26 may lack locksettings.
 mobile-android-api26:
   stage: test
-  rules: !reference [.mobile-rules, rules]
+  rules: *android_native_rules
   extends: [.android-mac]
   timeout: 30m
   # One job at a time on this emulator port, from any pipeline.
@@ -616,7 +623,8 @@ mobile-android-api26:
 # (mobile/release-notes.sh), whose notes name the commit it was built
 # from.
 #
-# wallet-swift-release-publish (hosted Linux) waits for approval in the
+# wallet-swift-release-publish requires both Android checks on the same
+# commit. The job (hosted Linux) waits for approval in the
 # mobile-release environment, whose WALLET_SWIFT_TOKEN, the package
 # repository's project access token, only it sees. It checks the staged
 # files against the build, signs the framework with Sigstore (keyless,
@@ -636,8 +644,6 @@ mobile-android-api26:
 # package and the documentation to throwaway branches, which it deletes,
 # and signs, but uploads and releases nothing.
 .wallet-swift-release:
-  rules:
-    - if: $SCHEDULE == "wallet-swift-release" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
   interruptible: false
   variables:
     WALLET_PROJECT: idfoundry/oid4vcgo-wallet-swift
@@ -718,7 +724,14 @@ wallet-swift-release-publish:
   stage: release
   extends: [.wallet-swift-release]
   tags: [saas-linux-small-amd64]
-  needs: [wallet-swift-release-build]
+  rules:
+    - if: $SCHEDULE == "wallet-swift-release" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule" && $WALLET_SWIFT_DOCS_ONLY != "1"
+  needs:
+    - wallet-swift-release-build
+    - job: mobile-android
+      artifacts: false
+    - job: mobile-android-api26
+      artifacts: false
   environment:
     name: mobile-release
     deployment_tier: production
@@ -756,6 +769,7 @@ wallet-swift-release-publish:
         latest=$(go run ./.gitlab/scripts/walletrelease latest-commit -project "$WALLET_PROJECT" -version "$V")
         [ "$latest" = "$SOURCE_SHA" ] || { echo "the latest release changed: built from $latest, not $SOURCE_SHA" >&2; exit 1; }
       else
+        [ "$SOURCE_SHA" = "$CI_COMMIT_SHA" ] || { echo "package source differs from the tested commit" >&2; exit 1; }
         go run ./.gitlab/scripts/walletrelease check-new -project "$WALLET_PROJECT" -version "$V"
         git "${auth[@]}" clone -q --branch main "$remote" wallet-swift 2>/dev/null \
           || { rm -rf wallet-swift; git init -q -b main wallet-swift; git -C wallet-swift remote add origin "$remote"; }
@@ -841,6 +855,15 @@ wallet-swift-release-publish:
         echo "dry run: the documentation pushes"
       fi
 
+# Repair the latest release's documentation using its original source.
+# Pin the job to the docs-only path even when it is retried.
+wallet-swift-release-docs:
+  extends: wallet-swift-release-publish
+  rules:
+    - if: $SCHEDULE == "wallet-swift-release" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule" && $WALLET_SWIFT_DOCS_ONLY == "1"
+  needs: [wallet-swift-release-build]
+  before_script: [export WALLET_SWIFT_DOCS_ONLY=1]
+
 # Publishes a release of the OID4VCWallet Kotlin library to
 # gitlab.com/idfoundry/oid4vcgo-wallet-kotlin. Run by hand on main, with
 # the version: the Swift package's, released from the same commit.
@@ -848,8 +871,7 @@ wallet-swift-release-publish:
 #   glab ci run -b main --variables SCHEDULE:wallet-kotlin-release \
 #     --variables WALLET_KOTLIN_VERSION:1.2.3
 #
-# wallet-kotlin-release-check and -check-api26 run mobile-android's and
-# mobile-android-api26's checks on the release commit, on the Mac.
+# mobile-ios, mobile-android and mobile-android-api26 test the release commit.
 # wallet-kotlin-release-build, on a fresh hosted Linux runner with fresh
 # caches and no token, runs mobile/android/package-kotlin-release.sh:
 # it builds the release AAR and the library's AAR and sources jar, and
@@ -860,8 +882,8 @@ wallet-swift-release-publish:
 # release (mobile/release-notes.sh), whose notes name the commit it was
 # built from.
 #
-# wallet-kotlin-release-publish, once all three pass, waits for approval
-# in the mobile-release environment, whose WALLET_KOTLIN_TOKEN, the
+# wallet-kotlin-release-publish waits for the build, the native checks and
+# approval in the mobile-release environment, whose WALLET_KOTLIN_TOKEN, the
 # package repository's project access token, only it sees. It checks
 # the staged files against the build, signs the AAR and the sources jar
 # with Sigstore (keyless, this pipeline's GitLab identity) and verifies
@@ -882,23 +904,10 @@ wallet-swift-release-publish:
 # repository's files and the API reference to throwaway branches, which
 # it deletes, and signs, but uploads and releases nothing.
 .wallet-kotlin-release:
-  rules:
-    - if: $SCHEDULE == "wallet-kotlin-release" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
   interruptible: false
   variables:
     WALLET_PROJECT: idfoundry/oid4vcgo-wallet-kotlin
     RUNNER_TEMP: $CI_PROJECT_DIR/.release
-
-# The release commit's native CI. A dry run checks any branch.
-.wallet-kotlin-release-check:
-  rules:
-    - if: $SCHEDULE == "wallet-kotlin-release" && $CI_PIPELINE_SOURCE != "schedule" && ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $WALLET_KOTLIN_DRY_RUN == "1") && $WALLET_KOTLIN_DOCS_ONLY != "1"
-
-wallet-kotlin-release-check:
-  extends: [mobile-android, .wallet-kotlin-release, .wallet-kotlin-release-check]
-
-wallet-kotlin-release-check-api26:
-  extends: [mobile-android-api26, .wallet-kotlin-release, .wallet-kotlin-release-check]
 
 wallet-kotlin-release-build:
   stage: test
@@ -1004,15 +1013,15 @@ wallet-kotlin-release-publish:
   stage: release
   extends: [.wallet-kotlin-release]
   tags: [saas-linux-small-amd64]
-  # The checks don't run for WALLET_KOTLIN_DOCS_ONLY, which publishes
-  # nothing but the latest release's API reference.
+  rules:
+    - if: $SCHEDULE == "wallet-kotlin-release" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule" && $WALLET_KOTLIN_DOCS_ONLY != "1"
   needs:
     - wallet-kotlin-release-build
-    - job: wallet-kotlin-release-check
-      optional: true
+    - job: mobile-ios
       artifacts: false
-    - job: wallet-kotlin-release-check-api26
-      optional: true
+    - job: mobile-android
+      artifacts: false
+    - job: mobile-android-api26
       artifacts: false
   environment:
     name: mobile-release
@@ -1051,6 +1060,7 @@ wallet-kotlin-release-publish:
         latest=$(go run ./.gitlab/scripts/walletrelease latest-commit -project "$WALLET_PROJECT" -version "$V")
         [ "$latest" = "$SOURCE_SHA" ] || { echo "the latest release changed: built from $latest, not $SOURCE_SHA" >&2; exit 1; }
       else
+        [ "$SOURCE_SHA" = "$CI_COMMIT_SHA" ] || { echo "package source differs from the tested commit" >&2; exit 1; }
         go run ./.gitlab/scripts/walletrelease check-new -project "$WALLET_PROJECT" -version "$V"
         git "${auth[@]}" clone -q --branch main "$remote" wallet-kotlin 2>/dev/null \
           || { rm -rf wallet-kotlin; git init -q -b main wallet-kotlin; git -C wallet-kotlin remote add origin "$remote"; }
@@ -1141,6 +1151,13 @@ wallet-kotlin-release-publish:
         git -C "$site" "${auth[@]}" push -q origin :refs/heads/pages-dry-run
         echo "dry run: the API reference pushes"
       fi
+
+wallet-kotlin-release-docs:
+  extends: wallet-kotlin-release-publish
+  rules:
+    - if: $SCHEDULE == "wallet-kotlin-release" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule" && $WALLET_KOTLIN_DOCS_ONLY == "1"
+  needs: [wallet-kotlin-release-build]
+  before_script: [export WALLET_KOTLIN_DOCS_ONLY=1]
 
 # govulncheck, under each module's own go.mod Go version (.min-go). Runs
 # on merge requests and branch pushes, and nightly (SCHEDULE=nightly),
