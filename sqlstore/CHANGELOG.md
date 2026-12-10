@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.26.0...sqlstore/v0.27.0) (2026-12-10)
+
+
+### Features
+
+* check SQL commit durability and record sealer binding ([d979d9c](https://gitlab.com/idfoundry/oid4vcgo/-/commit/d979d9c5371dd0ea59cde0120e03f81e7d98bcfc))
+
 ## [0.26.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.25.0...sqlstore/v0.26.0) (2026-12-10)
 
 
