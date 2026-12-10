@@ -373,7 +373,7 @@ func (p *Provider) eachInstance(ctx context.Context, act func(Instance, time.Tim
 	now := p.now()
 	after := ""
 	for {
-		page, err := p.listTransitionInstances(ctx, after, listPageSize)
+		page, err := p.listInstancePage(ctx, after, listPageSize)
 		if err != nil {
 			return n, failed, fmt.Errorf("walletprovider: listing instances: %w", err)
 		}

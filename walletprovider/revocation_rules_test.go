@@ -241,3 +241,52 @@ func TestRevocationPageResumesAtFirstFailure(t *testing.T) {
 		h.expectState(id, walletprovider.StateRevoked, "incident")
 	}
 }
+
+func TestRevocationPageRetriesOnlyThePageRead(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		failures int
+		cancel   bool
+		reads    int
+		wantErr  error
+	}{
+		{name: "temporary failure", failures: 1, reads: 2},
+		{name: "persistent failure", failures: 4, reads: 3, wantErr: errStoreHiccup},
+		{name: "cancelled after first read", failures: 1, cancel: true, reads: 1, wantErr: context.Canceled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			list := &interruptedInstanceList{failures: tc.failures}
+			h := newHarness(t, func(_ *walletprovider.Config, d *walletprovider.Dependencies) {
+				list.InstanceStore = d.Instances
+				d.Instances = list
+			})
+			first, _ := h.register(kindFake)
+			second, _ := h.register(kindFake)
+			ids := []string{first.ID, second.ID}
+			slices.Sort(ids)
+			batch := walletprovider.RevocationBatch{After: ids[0], Limit: 2}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if tc.cancel {
+				list.cancel = cancel
+			}
+			var matched []string
+			got, err := h.p.RevokeWherePage(ctx, batch, func(in walletprovider.Instance) bool {
+				matched = append(matched, in.ID)
+				return true
+			}, "incident")
+			want := walletprovider.RevocationPage{After: batch.After}
+			var wantMatched []string
+			if tc.wantErr == nil {
+				want = walletprovider.RevocationPage{After: ids[1], Revoked: 1, Done: true}
+				wantMatched = ids[1:]
+			}
+			if !errors.Is(err, tc.wantErr) || got != want || !slices.Equal(matched, wantMatched) {
+				t.Fatalf("page = %+v, %v, matched %v; want %+v, %v, matched %v", got, err, matched, want, tc.wantErr, wantMatched)
+			}
+			if wantReads := slices.Repeat([]string{batch.After}, tc.reads); !slices.Equal(list.cursors, wantReads) {
+				t.Errorf("list cursors = %v, want %v", list.cursors, wantReads)
+			}
+		})
+	}
+}

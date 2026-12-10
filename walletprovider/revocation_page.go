@@ -26,7 +26,8 @@ type RevocationPage struct {
 }
 
 // RevokeWherePage reads one page of instances in ID order and calls match
-// serially. Matching instances are revoked with bounded concurrency. On a
+// serially. A failed page read is retried up to twice, subject to ctx.
+// Matching instances are revoked with bounded concurrency. On a
 // failure, retry from the returned After to include the first failed instance.
 // Completed revocations keep their reason. A persistent refusal rule covers
 // registrations made behind the cursor while a job is running.
@@ -44,7 +45,7 @@ func (p *Provider) RevokeWherePage(ctx context.Context, batch RevocationBatch, m
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
-	page, err := p.deps.Instances.List(ctx, batch.After, batch.Limit)
+	page, err := p.listInstancePage(ctx, batch.After, batch.Limit)
 	if err != nil {
 		return result, fmt.Errorf("walletprovider: listing instances: %w", err)
 	}
