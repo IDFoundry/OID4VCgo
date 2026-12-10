@@ -837,6 +837,19 @@ final class ProximityTests: XCTestCase {
         }
     }
 
+    func testReassemblyAtMessageLimitAndReset() throws {
+        let bytes = Data(repeating: 0x42, count: 2 << 20)
+        let chunks = BleChunks.split(bytes, size: BleChunks.maxCharacteristicSize)
+        var r = BleChunks.Reassembler()
+        for chunk in chunks.dropLast() { XCTAssertNil(try r.add(chunk)) }
+        XCTAssertEqual(try r.add(try XCTUnwrap(chunks.last)), bytes)
+        for chunk in chunks.dropLast() { XCTAssertNil(try r.add(chunk)) }
+        let overLimit = try XCTUnwrap(chunks.last) + Data([0x00])
+        XCTAssertThrowsError(try r.add(overLimit))
+        XCTAssertEqual(r.buffered, 0)
+        XCTAssertEqual(try r.add(Data([0, 0x7a])), Data([0x7a]))
+    }
+
     func testChunks() throws {
         for size in [0, 1, 18, 19, 20, 512, 10_000] {
             let message = Data((0..<size).map { UInt8(truncatingIfNeeded: $0 &* 7) })
