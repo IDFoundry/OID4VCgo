@@ -158,6 +158,13 @@ func (a *App) handleDCAPIRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.mu.Lock()
+	if a.liveSession(pageID) != s {
+		a.mu.Unlock()
+		_ = txs.Forget(r.Context(), mdocBegun.ID)
+		_ = txs.Forget(r.Context(), begun.ID)
+		http.NotFound(w, r)
+		return
+	}
 	previous := []string{s.dcapiMdoc, s.dcapiOpenID}
 	s.dcapiMdoc, s.dcapiOpenID = mdocBegun.ID, begun.ID
 	a.byTx[mdocBegun.ID], a.byTx[begun.ID] = pageID, pageID

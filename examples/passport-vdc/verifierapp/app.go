@@ -270,7 +270,7 @@ func New(cfg Config) (*App, error) {
 	}
 	for _, sc := range Scenarios {
 		a.readers[sc] = mdocdcapi.ReaderKey{Signer: ids.readers[sc].key, Chain: []*x509.Certificate{ids.readers[sc].cert}}
-		if a.txs[sc], err = a.newTransactions(sc, ids.signers[sc], ids.registrar); err != nil {
+		if a.txs[sc], err = a.newTransactions(sc, ids.signers[sc], ids.registrar, storage.NewVerifierTransactionStore()); err != nil {
 			return nil, err
 		}
 	}
@@ -285,7 +285,7 @@ func New(cfg Config) (*App, error) {
 // newTransactions is scenario sc's relying party: a Verifier signing
 // its requests as sg, with its own endpoints under /s/<sc>/. A trusted
 // one's requests carry its registration, signed by registrar.
-func (a *App) newTransactions(sc Scenario, sg, registrar signer) (*verifier.Transactions, error) {
+func (a *App) newTransactions(sc Scenario, sg, registrar signer, store verifier.TransactionStore) (*verifier.Transactions, error) {
 	base := a.cfg.VerifierURL + "/s/" + string(sc)
 	responseURI, err := fapi.ParseEndpointURL(base + "/response")
 	if err != nil {
@@ -332,7 +332,7 @@ func (a *App) newTransactions(sc Scenario, sg, registrar signer) (*verifier.Tran
 	if err != nil {
 		return nil, fmt.Errorf("verifierapp: %w", err)
 	}
-	txs, err := verifier.NewTransactions(v, storage.NewVerifierTransactionStore(), verifier.TransactionsConfig{
+	txs, err := verifier.NewTransactions(v, store, verifier.TransactionsConfig{
 		RequestURIBase: base + "/request-objects",
 		RedirectURI:    base + "/continue",
 		// The request page's own origin: the only one its Digital
@@ -448,7 +448,10 @@ func (a *App) CreateRequest(sc Scenario) (id, link string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	s, _ := a.session(id)
+	s, ok := a.session(id)
+	if !ok {
+		return "", "", verifier.ErrTransactionExpired
+	}
 	return id, s.cross.link, nil
 }
 
@@ -495,7 +498,7 @@ func (a *App) createSession(ctx context.Context, sc Scenario, browserToken strin
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.now()
-	a.dropExpired(now)
+	a.dropExpired(ctx, now)
 	s.expiresAt = now.Add(a.lifetime())
 	a.sessions[id] = s
 	for _, ch := range []channel{s.cross, s.same} {
@@ -515,29 +518,20 @@ func (a *App) query(sc Scenario) (dcql.Query, error) {
 	return build(sc, a.cfg.IssuerVCT, a.issuerTrusted)
 }
 
-// dropExpired forgets expired pages. Called with a.mu held.
-func (a *App) dropExpired(now time.Time) {
-	for id, s := range a.sessions {
-		if now.After(s.expiresAt) {
-			delete(a.sessions, id)
-		}
-	}
-	for tx, id := range a.byTx {
-		if _, ok := a.sessions[id]; !ok {
-			delete(a.byTx, tx)
-			delete(a.outcomes, tx)
-		}
-	}
-}
-
 func (a *App) session(id string) (*session, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	s, ok := a.sessions[id]
-	if !ok || a.now().After(s.expiresAt) {
-		return nil, false
+	s := a.liveSession(id)
+	return s, s != nil
+}
+
+// liveSession is called with a.mu held.
+func (a *App) liveSession(id string) *session {
+	s := a.sessions[id]
+	if s == nil || !a.now().Before(s.expiresAt) {
+		return nil
 	}
-	return s, true
+	return s
 }
 
 // pageState is a session's progress, as its page shows it.
@@ -636,7 +630,7 @@ func (a *App) LastError(id string) string {
 // from it.
 func (a *App) accept(ctx context.Context, sc Scenario, txID string, result verifier.VerifyResponseResult) error {
 	a.mu.Lock()
-	s := a.sessions[a.byTx[txID]]
+	s := a.liveSession(a.byTx[txID])
 	a.mu.Unlock()
 	if s == nil || s.scenario != sc {
 		return errors.New("this request is no longer open")
@@ -652,11 +646,14 @@ func (a *App) accept(ctx context.Context, sc Scenario, txID string, result verif
 		return err
 	}
 	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.liveSession(a.byTx[txID]) != s {
+		return errors.New("this request is no longer open")
+	}
 	if a.outcomes[txID] == nil {
 		a.outcomes[txID] = map[string]*Outcome{}
 	}
 	a.outcomes[txID][resultKey(result)] = out
-	a.mu.Unlock()
 	return nil
 }
 
@@ -789,7 +786,12 @@ func (a *App) handleContinue(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Lock()
 	id := a.byTx[view.ID]
+	open := a.liveSession(id) != nil
 	a.mu.Unlock()
+	if !open {
+		writeRequestEnded(w)
+		return
+	}
 	http.Redirect(w, r, "/demo/requests/"+id, http.StatusSeeOther) // #nosec G710 -- local path + a server-generated random ID
 }
 

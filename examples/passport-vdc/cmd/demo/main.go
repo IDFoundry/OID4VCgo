@@ -274,6 +274,7 @@ func run(ctx context.Context, opts options) error {
 		return err
 	}
 	verifierStarted.Store(verifier)
+	go verifier.SweepEvery(ctx, time.Minute)
 	go verifier.RunIssuerCRLRefresh(ctx) // keeps the issuer CA's CRL current
 	webWallet, err := webwallet.New(webwallet.Config{
 		WalletURL: walletURL,
