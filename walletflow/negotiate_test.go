@@ -1,7 +1,9 @@
 package walletflow_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -344,6 +346,73 @@ func TestRefreshCredential_WithoutProvider(t *testing.T) {
 	w := f.anonymousWallet(t, walletflow.ProfileOpenID4VCI, grants)
 	if _, _, err := w.RefreshCredential(ctx, c.ID); !errors.Is(err, walletflow.ErrReissueRequired) {
 		t.Errorf("RefreshCredential = %v, want ErrReissueRequired", err)
+	}
+}
+
+func TestIssuance_SelectsUniqueGrantServer(t *testing.T) {
+	for _, ambiguous := range []bool{false, true} {
+		f := newFixture(t, walletflowtest.Options{Anonymous: true})
+		other := f.env.IssuerURL + "/second"
+		var submitted int
+		hc := *f.env.HTTP
+		hc.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.Method == http.MethodPost && req.URL.Path == "/token" {
+				submitted++
+			}
+			if req.URL.Path == "/.well-known/oauth-authorization-server/second" {
+				m := map[string]any{"issuer": other, "token_endpoint": other + "/token", "grant_types_supported": []string{string(walletflow.GrantPreAuthorizedCode)}, "pre-authorized_grant_anonymous_access_supported": ambiguous}
+				b, err := json.Marshal(m)
+				if err != nil {
+					return nil, err
+				}
+				baseReq := req.Clone(req.Context())
+				baseReq.URL.Path = "/.well-known/oauth-authorization-server"
+				res, err := f.env.HTTP.Transport.RoundTrip(baseReq)
+				if err != nil {
+					return nil, err
+				}
+				_ = res.Body.Close()
+				res.Body, res.ContentLength, res.Request = io.NopCloser(bytes.NewReader(b)), int64(len(b)), req
+				return res, nil
+			}
+			res, err := f.env.HTTP.Transport.RoundTrip(req)
+			if err != nil || req.URL.Path != "/.well-known/openid-credential-issuer" {
+				return res, err
+			}
+			var m map[string]any
+			err = json.NewDecoder(res.Body).Decode(&m)
+			_ = res.Body.Close()
+			if err != nil {
+				return nil, err
+			}
+			m["authorization_servers"] = []string{other, f.env.IssuerURL}
+			b, err := json.Marshal(m)
+			res.Body, res.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
+			return res, err
+		})
+		w, err := walletflow.New(walletflow.Config{CredentialIssuers: []string{f.env.IssuerURL}, IssuerRoots: f.env.IssuerRoots, Development: true}, walletflow.Dependencies{Keys: f.keys, Credentials: f.store, HTTP: &hc})
+		if err != nil {
+			t.Fatal(err)
+		}
+		session, err := w.StartIssuance(t.Context(), f.env.PreAuthorizedOffer(t, "", walletflowtest.SDJWTConfigurationID))
+		if ambiguous {
+			if err == nil || !strings.Contains(err.Error(), "multiple authorization servers") || submitted != 0 {
+				t.Fatalf("ambiguous discovery = %v, token submissions = %d", err, submitted)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := session.RedeemPreAuthorizedCode(t.Context(), ""); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := session.RequestCredentials(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if err := session.Close(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
