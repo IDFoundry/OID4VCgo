@@ -374,6 +374,15 @@ private struct QRCodeView: View {
     }
 }
 
+struct ReaderSignatureLabel: View {
+    let signedByTrustedReader: Bool
+
+    var body: some View {
+        Text(signedByTrustedReader ? "A trusted reader signed the request details." : "The request details have no trusted reader signature.")
+            .font(.footnote)
+    }
+}
+
 /// Who is asking, what for, and the holder's choice: every requested
 /// document the wallet holds, each with its elements to tick, shared in
 /// one response; the ones it doesn't hold are named.
@@ -413,8 +422,7 @@ private struct ConsentView: View {
             Section {
                 ReaderHeader(reader: request.reader)
                 if let info = request.requestInfo {
-                    Text(info.signedByTrustedReader ? "A trusted reader signed the request details." : "The request details have no trusted reader signature.")
-                        .font(.footnote)
+                    ReaderSignatureLabel(signedByTrustedReader: info.signedByTrustedReader)
                 }
             }
             if let notice = inPerson.notice {
