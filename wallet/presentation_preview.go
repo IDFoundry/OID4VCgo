@@ -83,7 +83,7 @@ func retainedClaims(cq dcql.CredentialQuery, selected []dcql.Path) []dcql.Path {
 // claim_sets and credential_sets — without presenting anything, so a
 // Wallet can show the holder before asking for consent. It makes the
 // same choices PresentCredentials does, through the same matching
-// (MatchDCQLQuery) and claim selection. Credentials are ordered by
+// (DefaultSelection) and claim selection. Credentials are ordered by
 // QueryID.
 //
 // It lists the claims a presentation sends, not what the Verifier can
@@ -97,7 +97,7 @@ func retainedClaims(cq dcql.CredentialQuery, selected []dcql.Path) []dcql.Path {
 // probe needs the holder's consent, which a consent screen can ask
 // with this in mind.
 func PreviewPresentation(ctx context.Context, query dcql.Query, candidates []HeldCredential, trustedAuthorities dcql.TrustedAuthoritiesChecker) ([]PreviewedCredential, error) {
-	matches, err := MatchDCQLQuery(ctx, query, candidates, trustedAuthorities)
+	matches, err := DefaultSelection(ctx, query, candidates, trustedAuthorities)
 	if err != nil {
 		return nil, fmt.Errorf("wallet: preview presentation: %w", err)
 	}

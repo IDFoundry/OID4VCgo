@@ -28,7 +28,8 @@ type Responded struct {
 // (BuildDirectPostResponse, direct_post.jwt), and posts it to req's
 // response_uri (SubmitDirectPostResponse). trustedAuthorities narrows
 // which credentials may answer a query that names trusted authorities;
-// nil answers only queries that name none.
+// nil answers only queries that name none. For HAIP issuer selection, pass
+// dcql.AKITrustedAuthoritiesChecker{}.
 //
 // Show the holder PreviewPresentation's view of the same request and
 // credentials first: Respond sends without asking. Once the
@@ -64,6 +65,9 @@ func (w *Wallet) RespondSelection(ctx context.Context, req AuthorizationRequest,
 // Selection) for req and submits it, refusing a redirect_uri whose
 // scheme is neither https nor among redirectSchemes when they're set.
 func respond(ctx context.Context, client fapihttp.HTTPClient, req AuthorizationRequest, pr PresentationRequest, trustedAuthorities dcql.TrustedAuthoritiesChecker, redirectSchemes []string) (Responded, error) {
+	if req.Origin != "" || req.ResponseURI == "" {
+		return Responded{}, fmt.Errorf("wallet: respond requires a direct-post response_uri; use the Digital Credentials API presentation flow for a platform request")
+	}
 	pr.Query, pr.Audience, pr.Nonce = req.Query, req.ClientID, req.Nonce
 	pr.ResponseURI, pr.ResponseEncryptionKey, pr.TrustedAuthorities = req.ResponseURI, req.ResponseEncryptionKey, trustedAuthorities
 	vpToken, err := PresentCredentials(ctx, pr)

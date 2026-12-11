@@ -1,7 +1,7 @@
 # OID4VCgo mobile ABI
 
 The API the Go `mobile` package exposes through gomobile: version
-**17** (`ABIVersion`). The Swift package `ios/OID4VCWallet` wraps it in
+**18** (`ABIVersion`). The Swift package `ios/OID4VCWallet` wraps it in
 typed Swift (`Wallet`, `Issuance`, `Presentation`, `WalletError`), and
 the Kotlin library `android/OID4VCWallet` in Kotlin (the same types,
 with suspend functions, `WalletException` and `StateFlow`s); this
@@ -195,6 +195,11 @@ Wallet).
 
 The version changes whenever a function, object, JSON result, record
 format or error code below changes incompatibly.
+
+ABI 18 adds `PreviewOfferLink(link)`. It returns `{abi,host,referenced}`
+without network access. Show that host before calling `StartIssuance` on
+an external link. For a DC API request with value or authority constraints,
+a refusal or decline has no response data. Cancel the platform call.
 
 ## Conventions
 
@@ -1273,7 +1278,7 @@ returns a `Presentation`, answered with the same steps, except:
   `"dcapi_response"`, the response's data — a JSON object as text,
   `{"response": <the encrypted response>}` — for the platform to hand
   back to the page; `Decline`'s is OpenID4VP Appendix A.4's
-  `{"error": "access_denied"}`, not encrypted.
+  `{"error": "access_denied"}` for an unconstrained request. Cancel the platform call when `dcapi_response` is absent.
 - Presentations are bound to `"origin:" + origin`. A copy presented
   counts as shown to that origin for an unsigned request, and for a
   signed one to its `client_id` at that origin, so two Verifiers whose

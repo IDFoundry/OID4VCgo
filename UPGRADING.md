@@ -7,6 +7,14 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Wallet consent after v0.104.0
+
+Implicit presentations and their previews choose one credential per query.
+Use an explicit selection when the holder approves several. Route platform
+requests through the DC API flow. Rebuild the Swift and Kotlin wrappers for
+ABI 18 and cancel the platform request when a refusal or decline has no
+response data. Inspect an offer link before asking to contact its host.
+
 ## Wallet trust after v0.103.0
 
 When a production wallet configures signed issuer metadata roots, set a positive

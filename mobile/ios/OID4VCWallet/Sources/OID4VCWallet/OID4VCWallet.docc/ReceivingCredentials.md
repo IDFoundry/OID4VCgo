@@ -37,9 +37,12 @@ import OID4VCWallet
 /// one, or returns nil if they cancel; `signIn` opens the issuer's page
 /// and returns the redirect back.
 func receive(offerLink: String, wallet: Wallet,
+             openHost: (String) async -> Bool,
              confirm: (Offer) async -> Bool,
              askPIN: (Offer.TxCode) async -> String?,
              signIn: (URL) async throws -> URL) async throws -> Issuance.Result? {
+    let preview = try await OID4VC.previewOfferLink(offerLink)
+    guard await openHost(preview.host) else { return nil }
     let issuance = try await wallet.startIssuance(offer: offerLink)
     do {
         guard await confirm(issuance.offer) else {

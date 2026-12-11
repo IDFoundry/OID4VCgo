@@ -114,33 +114,33 @@ suspend fun answerFromChrome(
     privilegedBrowsers: String,
     askTheHolder: suspend (origin: String, Presentation, List<Presentation.Disclosure>) -> Boolean,
 ): Intent {
-    val request = DigitalCredentials.request(activity, privilegedBrowsers) ?: return DigitalCredentials.failure()
+    val request = DigitalCredentials.request(activity, privilegedBrowsers) ?: return DigitalCredentials.cancelled()
     // org-iso-mdoc is Safari's route: Chrome asks over OpenID4VP.
-    if (request.isMdoc) return DigitalCredentials.failure()
+    if (request.isMdoc) return DigitalCredentials.cancelled()
     val presentation = try {
         request.startPresentation(wallet)
-    } catch (e: WalletException) {
+    } catch (_: WalletException) {
         // untrustedVerifier, or requestRefused: the wallet refused the
         // request, and the page gets the failure.
-        return DigitalCredentials.failure(e.message ?: "the wallet refused the request")
+        return DigitalCredentials.cancelled()
     }
     if (!presentation.isAnswerable) return presentation.decline().dcapiResponse
-        ?.let { DigitalCredentials.response(request, it) } ?: DigitalCredentials.failure()
+        ?.let { DigitalCredentials.response(request, it) } ?: DigitalCredentials.cancelled()
     // The holder agrees to exactly this selection, and it's what is sent.
     val (selection, disclosures) = try {
         val chosen = presentation.defaultSelection()
         chosen to presentation.preview(chosen)
-    } catch (e: WalletException) {
+    } catch (_: WalletException) {
         // Nothing can be shown: decline, so the page isn't left waiting.
         return presentation.decline().dcapiResponse
-            ?.let { DigitalCredentials.response(request, it) } ?: DigitalCredentials.failure()
+            ?.let { DigitalCredentials.response(request, it) } ?: DigitalCredentials.cancelled()
     }
     val presented = if (askTheHolder(request.origin, presentation, disclosures)) {
         presentation.respond(selection)
     } else {
         presentation.decline()
     }
-    return presented.dcapiResponse?.let { DigitalCredentials.response(request, it) } ?: DigitalCredentials.failure()
+    return presented.dcapiResponse?.let { DigitalCredentials.response(request, it) } ?: DigitalCredentials.cancelled()
 }
 ```
 

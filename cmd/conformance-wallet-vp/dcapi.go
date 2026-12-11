@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 
+	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
@@ -77,19 +78,26 @@ func (s *server) answerDCAPI(r *http.Request, req dcapiRequest) dcapiAnswer {
 		log.Printf("parse dc api request: %v", err)
 		var rejected *wallet.RequestRejectedError
 		if errors.As(err, &rejected) {
+			if rejected.CancelDCAPI {
+				return dcapiAnswer{Result: dcapiResult{Exception: &dcapiException{Name: "NotAllowedError", Message: "Request cancelled"}}}
+			}
 			return s.dcapiError(req.Protocol, errorResponseParams{
 				encryptionKey: rejected.ResponseEncryptionKey, encryptionKeyID: rejected.ResponseEncryptionKeyID,
 				encryptionEnc: rejected.ResponseEncryptionEnc, code: rejected.Code, description: rejected.Description,
 			})
 		}
-		return dcapiAnswer{Result: dcapiResult{Exception: &dcapiException{Name: "NotAllowedError", Message: err.Error()}}}
+		return dcapiAnswer{Result: dcapiResult{Exception: &dcapiException{Name: "NotAllowedError", Message: "Request cancelled"}}}
 	}
 	vpToken, err := wallet.PresentCredentials(r.Context(), wallet.PresentationRequest{
-		Query: authReq.Query, Credentials: []wallet.HeldCredential{s.cred},
+		TrustedAuthorities: dcql.AKITrustedAuthoritiesChecker{},
+		Query:              authReq.Query, Credentials: []wallet.HeldCredential{s.cred},
 		Origin: authReq.Origin, Nonce: authReq.Nonce, ResponseEncryptionKey: authReq.ResponseEncryptionKey,
 	})
 	if err != nil {
 		log.Printf("present credentials: %v", err)
+		if authReq.Query.HasValueOrAuthorityConstraints() {
+			return dcapiAnswer{Result: dcapiResult{Exception: &dcapiException{Name: "NotAllowedError", Message: "Request cancelled"}}}
+		}
 		code := "invalid_request"
 		if errors.Is(err, wallet.ErrNoMatchingCredential) {
 			code = "access_denied"

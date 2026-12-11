@@ -35,6 +35,7 @@ import dev.idfoundry.oid4vcwallet.DeferredCredential
 import dev.idfoundry.oid4vcwallet.DeferredStatus
 import dev.idfoundry.oid4vcwallet.Issuance
 import dev.idfoundry.oid4vcwallet.Offer
+import dev.idfoundry.oid4vcwallet.OID4VC
 import dev.idfoundry.oid4vcwallet.Wallet
 import dev.idfoundry.oid4vcwallet.WalletException
 import kotlinx.coroutines.CompletableDeferred
@@ -50,10 +51,12 @@ import kotlinx.coroutines.delay
 suspend fun receive(
     offerLink: String,
     wallet: Wallet,
+    openHost: suspend (String) -> Boolean,
     confirm: suspend (Offer) -> Boolean,
     askPIN: suspend (Offer.TxCode?) -> String?,
     signIn: suspend (String) -> String,
 ): Issuance.Result? {
+    if (!openHost(OID4VC.previewOfferLink(offerLink).host)) return null
     val issuance = wallet.startIssuance(offerLink)
     try {
         if (!confirm(issuance.offer)) return null

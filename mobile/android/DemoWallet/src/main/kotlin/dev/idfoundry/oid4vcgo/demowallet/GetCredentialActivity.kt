@@ -92,5 +92,5 @@ class GetCredentialActivity : ComponentActivity() {
         finish()
     }
 
-    private fun fail() = finishWith(DigitalCredentials.failure("the wallet couldn't answer"))
+    private fun fail() = finishWith(DigitalCredentials.cancelled())
 }

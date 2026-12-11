@@ -1,5 +1,7 @@
 package dev.idfoundry.oid4vcwallet
 
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.provider.PendingIntentHandler
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.idfoundry.oid4vcwallet.gomobile.mobile.Mobile
 import kotlinx.coroutines.async
@@ -34,6 +36,14 @@ import kotlin.time.TimeSource
  */
 @RunWith(AndroidJUnit4::class)
 class BoundaryTest {
+    @Test
+    fun offerHostBeforeResolution() = runBlocking {
+        val preview = OID4VC.previewOfferLink("openid-credential-offer://?credential_offer_uri=https%3A%2F%2Fissuer.example%2Foffer")
+        assertEquals("issuer.example", preview.host)
+        assertTrue(PendingIntentHandler.retrieveGetCredentialException(DigitalCredentials.cancelled()) is GetCredentialCancellationException)
+        assertTrue(preview.referenced)
+    }
+
     @Test
     fun abiAndTestBuild() {
         assertEquals(OID4VC.expectedABIVersion, OID4VC.abiVersion)

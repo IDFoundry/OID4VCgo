@@ -552,3 +552,19 @@ func isValuesElement(v any) bool {
 		return false
 	}
 }
+
+// HasValueOrAuthorityConstraints reports whether answering the query can reveal
+// a claim value or issuer affiliation before holder consent (OpenID4VP §15.9.2).
+func (q Query) HasValueOrAuthorityConstraints() bool {
+	for _, c := range q.Credentials {
+		if len(c.TrustedAuthorities) > 0 {
+			return true
+		}
+		for _, cl := range c.Claims {
+			if len(cl.Values) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}

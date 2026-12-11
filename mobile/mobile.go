@@ -12,7 +12,7 @@ import (
 // ABIVersion is the version of this package's API across the gomobile
 // boundary: its functions, objects, JSON results and error codes. It
 // changes whenever any of them changes incompatibly.
-const ABIVersion = 17
+const ABIVersion = 18
 
 // Error codes, at the start of every error's text in brackets.
 const (
@@ -132,6 +132,24 @@ func newError(code string, err error) error {
 // result is the JSON envelope's common part.
 type result struct {
 	ABI int `json:"abi"`
+}
+
+// PreviewOfferLink returns the first host an external offer would contact.
+// It performs no network access and exposes no grant codes.
+func PreviewOfferLink(link string) (string, error) {
+	p, err := wallet.ParseCredentialOfferLink(link)
+	if err != nil {
+		return "", newError(CodeInvalidInput, err)
+	}
+	b, err := json.Marshal(struct {
+		result
+		Host       string `json:"host"`
+		Referenced bool   `json:"referenced"`
+	}{result{ABIVersion}, p.Host, p.Reference != nil})
+	if err != nil {
+		return "", newError(CodeInternal, err)
+	}
+	return string(b), nil
 }
 
 // ParseRequestLink parses an OpenID4VP request link (openid4vp://?…) and

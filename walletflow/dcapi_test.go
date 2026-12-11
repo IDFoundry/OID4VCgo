@@ -379,3 +379,57 @@ func unsignedOf(t *testing.T, r *walletflowtest.DCAPIRequest) *walletflowtest.DC
 	out.Protocol, out.Data = wallet.DCAPIProtocolUnsigned, data
 	return &out
 }
+
+func TestDCAPIValueConsent(t *testing.T) {
+	f, v, w := presentationFixture(t)
+	receive(t, f, w, walletflowtest.SDJWTConfigurationID)
+	q := f.env.SDJWTQuery(t, "pid", "given_name")
+	q.Claims[0].Values = []any{"Erika"}
+	r := unsignedOf(t, v.BeginDCAPI(t, dcql.Query{Credentials: []dcql.CredentialQuery{q}}, dcapiOrigin))
+	p, err := w.StartDCAPIPresentation(t.Context(), r.Protocol, r.Data, r.Origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	declined, err := p.Decline(t.Context())
+	if err != nil || len(declined.DCAPIResponse) != 0 {
+		t.Fatalf("decline: %+v, %v", declined, err)
+	}
+	q.Claims[0].Values = []any{walletflowtest.GivenName}
+	approved := unsignedOf(t, v.BeginDCAPI(t, dcql.Query{Credentials: []dcql.CredentialQuery{q}}, dcapiOrigin))
+	decision, err := w.StartDCAPIPresentation(t.Context(), approved.Protocol, approved.Data, approved.Origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := decision.DefaultSelection(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent, err := decision.Respond(t.Context(), selected)
+	if err != nil || len(sent.DCAPIResponse) == 0 {
+		t.Fatalf("approved disclosure: %v", err)
+	}
+	q.Claims[0].Values = nil
+	q.TrustedAuthorities = []dcql.TrustedAuthoritiesQuery{{Type: "aki", Values: []string{"AQID"}}}
+	authority := unsignedOf(t, v.BeginDCAPI(t, dcql.Query{Credentials: []dcql.CredentialQuery{q}}, dcapiOrigin))
+	byIssuer, err := w.StartDCAPIPresentation(t.Context(), authority.Protocol, authority.Data, authority.Origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused, err := byIssuer.Decline(t.Context())
+	if err != nil || len(refused.DCAPIResponse) != 0 {
+		t.Fatalf("authority decline: %v", err)
+	}
+	var request map[string]any
+	if err := json.Unmarshal(r.Data, &request); err != nil {
+		t.Fatal(err)
+	}
+	request["transaction_data"] = []string{base64.RawURLEncoding.EncodeToString([]byte(`{"type":"payment","credential_ids":["pid"]}`))}
+	data, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = w.StartDCAPIPresentation(t.Context(), r.Protocol, data, r.Origin)
+	if !errors.Is(err, wallet.ErrDCAPICancelled) {
+		t.Fatalf("constrained refusal: %v", err)
+	}
+}

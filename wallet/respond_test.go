@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -106,6 +107,14 @@ func TestRespond(t *testing.T) {
 		t.Fatalf("ParseAuthorizationRequest: %v", err)
 	}
 
+	for _, bad := range []wallet.AuthorizationRequest{{Origin: "https://rp.example", ResponseURI: req.ResponseURI}, {}} {
+		if _, err := wallet.Respond(ctx, nil, bad, nil, nil); err == nil || !strings.Contains(err.Error(), "direct-post") {
+			t.Fatalf("Respond with wrong channel: %v", err)
+		}
+		if _, err := wallet.RespondSelection(ctx, nil, bad, nil, nil); err == nil || !strings.Contains(err.Error(), "direct-post") {
+			t.Fatalf("RespondSelection with wrong channel: %v", err)
+		}
+	}
 	responded, err := wallet.Respond(ctx, srv.Client(), req, []wallet.HeldCredential{held}, nil)
 	if err != nil {
 		t.Fatalf("Respond: %v", err)

@@ -162,6 +162,10 @@ type RequestRejectedError struct {
 	ResponseEncryptionKeyID string
 	ResponseEncryptionEnc   string
 
+	// CancelDCAPI requires the platform to cancel without returning a protocol
+	// error. The diagnostic is for the wallet alone (OpenID4VP §15.9.2).
+	CancelDCAPI bool
+
 	// op names the function that refused the request, in Error.
 	op string
 }

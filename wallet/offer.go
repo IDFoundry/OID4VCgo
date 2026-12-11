@@ -11,6 +11,49 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
+// CredentialOfferLink is an offline preview of an untrusted offer link.
+// Host is the first authority contacted. Exactly one of Offer and Reference is set.
+type CredentialOfferLink struct {
+	Host      string
+	Offer     *oid4vci.CredentialOffer
+	Reference *url.URL
+}
+
+// ParseCredentialOfferLink parses a link without making a network request.
+// Show Host before asking the holder whether to open the offer.
+func ParseCredentialOfferLink(uri string) (CredentialOfferLink, error) {
+	link, err := url.Parse(uri)
+	if err != nil {
+		return CredentialOfferLink{}, fmt.Errorf("wallet: resolve credential offer: parse uri: %w", redactURLs(err, redactedOfferLink))
+	}
+	q := link.Query()
+	var preview CredentialOfferLink
+	var target string
+	switch {
+	case q.Has("credential_offer") && q.Has("credential_offer_uri"):
+		return preview, fmt.Errorf("wallet: resolve credential offer: credential_offer and credential_offer_uri must not both be present")
+	case q.Has("credential_offer"):
+		offer, err := decodeCredentialOffer([]byte(q.Get("credential_offer")))
+		if err != nil {
+			return preview, err
+		}
+		preview.Offer, target = &offer, offer.CredentialIssuer
+	case q.Has("credential_offer_uri"):
+		target = q.Get("credential_offer_uri")
+	default:
+		return preview, fmt.Errorf("wallet: resolve credential offer: neither credential_offer nor credential_offer_uri is present")
+	}
+	u, err := url.Parse(target)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+		return CredentialOfferLink{}, fmt.Errorf("wallet: resolve credential offer: invalid offer endpoint")
+	}
+	preview.Host = u.Host
+	if preview.Offer == nil {
+		preview.Reference = u
+	}
+	return preview, nil
+}
+
 // ResolveCredentialOffer parses uri's own query parameters (§4.1.2/
 // §4.1.3): a credential_offer parameter decodes directly; a
 // credential_offer_uri parameter is dereferenced with a hardened,
@@ -23,35 +66,17 @@ import (
 // doc comment's own reminder that a Wallet must never trust an offer
 // just because this call succeeded.
 func (w *Wallet) ResolveCredentialOffer(ctx context.Context, uri string) (oid4vci.CredentialOffer, error) {
-	parsed, err := url.Parse(uri)
+	link, err := ParseCredentialOfferLink(uri)
 	if err != nil {
-		// url.Error quotes the whole link, pre-authorized code and all:
-		// errors end up in logs.
-		return oid4vci.CredentialOffer{}, fmt.Errorf("wallet: resolve credential offer: parse uri: %w", redactURLs(err, redactedOfferLink))
+		return oid4vci.CredentialOffer{}, err
 	}
-	q := parsed.Query()
-	hasByValue := q.Has("credential_offer")
-	hasByRef := q.Has("credential_offer_uri")
-
-	switch {
-	case hasByValue && hasByRef:
-		return oid4vci.CredentialOffer{}, fmt.Errorf(
-			"wallet: resolve credential offer: credential_offer and credential_offer_uri must not both be present")
-	case hasByValue:
-		return decodeCredentialOffer([]byte(q.Get("credential_offer")))
-	case hasByRef:
-		return w.fetchCredentialOffer(ctx, q.Get("credential_offer_uri"))
-	default:
-		return oid4vci.CredentialOffer{}, fmt.Errorf(
-			"wallet: resolve credential offer: neither credential_offer nor credential_offer_uri is present")
+	if link.Offer != nil {
+		return *link.Offer, nil
 	}
+	return w.fetchCredentialOffer(ctx, link.Reference)
 }
 
-func (w *Wallet) fetchCredentialOffer(ctx context.Context, offerURI string) (oid4vci.CredentialOffer, error) {
-	target, err := url.Parse(offerURI)
-	if err != nil {
-		return oid4vci.CredentialOffer{}, fmt.Errorf("wallet: resolve credential offer: parse credential_offer_uri: %w", redactURLs(err, redactedOfferURI))
-	}
+func (w *Wallet) fetchCredentialOffer(ctx context.Context, target *url.URL) (oid4vci.CredentialOffer, error) {
 	res, err := w.fetcher.Fetch(ctx, fapihttp.FetchRequest{URL: target, ExpectedContentType: "application/json"})
 	if err != nil {
 		// A network failure is a *url.Error quoting the reference, which

@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 
+	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
@@ -97,7 +98,8 @@ func (s *server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	// wallet.PresentCredentials now derives the JWK thumbprint itself,
 	// so authReq's own *ecdsa.PublicKey goes straight through.
 	vpToken, err := wallet.PresentCredentials(r.Context(), wallet.PresentationRequest{
-		Query: authReq.Query, Credentials: []wallet.HeldCredential{s.cred},
+		TrustedAuthorities: dcql.AKITrustedAuthoritiesChecker{},
+		Query:              authReq.Query, Credentials: []wallet.HeldCredential{s.cred},
 		Audience: authReq.ClientID, Nonce: authReq.Nonce,
 		ResponseURI: authReq.ResponseURI, ResponseEncryptionKey: authReq.ResponseEncryptionKey,
 	})

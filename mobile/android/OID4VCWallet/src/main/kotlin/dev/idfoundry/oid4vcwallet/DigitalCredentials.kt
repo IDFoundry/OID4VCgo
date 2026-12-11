@@ -15,6 +15,7 @@ import androidx.credentials.DigitalCredential
 import androidx.credentials.ExperimentalDigitalCredentialApi
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.GetDigitalCredentialOption
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialUnknownException
 import androidx.credentials.provider.CallingAppInfo
 import androidx.credentials.provider.PendingIntentHandler
@@ -282,6 +283,13 @@ public object DigitalCredentials {
     public fun failure(message: String = "the wallet didn't answer"): Intent {
         val result = Intent()
         PendingIntentHandler.setGetCredentialException(result, GetCredentialUnknownException(message))
+        return result
+    }
+
+    /** Ends a request before consent with one platform cancellation and no protocol data. */
+    public fun cancelled(): Intent {
+        val result = Intent()
+        PendingIntentHandler.setGetCredentialException(result, GetCredentialCancellationException())
         return result
     }
 
