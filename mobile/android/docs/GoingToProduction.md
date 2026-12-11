@@ -426,7 +426,8 @@ ecosystem, and record why:
   holder signs in or enters a code; `requireName` refuses metadata
   whose certificate doesn't name the issuer; `maxAgeSeconds` bounds its
   age; and `requireEKU` its signer's extended key usage. Set them
-  together where your issuers sign their metadata.
+  together where your issuers sign their metadata. Production requires a positive
+  `issuerMetadata.maxAgeSeconds` or an explicit `issuerMetadata.anyAge` with roots.
 - `issuers.requireIssuerName`: refuses an SD-JWT VC whose `iss` its
   signing certificate doesn't name. Set it where `issuers.roots` certify several
   issuers, so one can't issue in another's name. That holds only where

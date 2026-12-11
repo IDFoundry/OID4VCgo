@@ -123,6 +123,7 @@ func TestNew_ProductionRequiresRevocationChoice(t *testing.T) {
 	}{
 		"issuer metadata": {func(c *wallet.Config, r certrevocation.Checker) {
 			c.IssuerMetadataRoots, c.IssuerMetadataRevocation = roots, r
+			c.IssuerMetadataAnyAge = true
 		}, "issuer_metadata_revocation"},
 		"verifier trust": {func(c *wallet.Config, r certrevocation.Checker) {
 			c.VerifierTrust = wallet.X5CVerifierRoots{Roots: roots, Revocation: r}

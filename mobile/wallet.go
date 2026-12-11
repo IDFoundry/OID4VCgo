@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"slices"
 	"sync"
@@ -142,6 +143,7 @@ type config struct {
 	RequireSignedIssuerMetadata bool   `json:"require_signed_issuer_metadata,omitempty"`
 	RequireIssuerMetadataName   bool   `json:"require_issuer_metadata_name,omitempty"`
 	MaxIssuerMetadataAgeSeconds int64  `json:"max_issuer_metadata_age_seconds,omitempty"`
+	IssuerMetadataAnyAge        bool   `json:"issuer_metadata_any_age,omitempty"`
 	// Development relaxes what production requires, for a wallet talking to
 	// services on a development machine. Never ship an app with it set. It
 	// lets issuers, Authorization Servers, Verifiers and status lists be on
@@ -597,11 +599,15 @@ func walletConfig(cfg config) (walletflow.Config, error) {
 	if (cfg.RequireSignedIssuerMetadata || cfg.RequireIssuerMetadataName) && wcfg.IssuerMetadataRoots == nil {
 		return walletflow.Config{}, newError(CodeInvalidInput, errors.New("require_signed_issuer_metadata and require_issuer_metadata_name need issuer_metadata_roots"))
 	}
+	if cfg.MaxIssuerMetadataAgeSeconds > math.MaxInt64/int64(time.Second) {
+		return walletflow.Config{}, newError(CodeInvalidInput, errors.New("max_issuer_metadata_age_seconds exceeds the supported duration"))
+	}
 	if cfg.MaxIssuerMetadataAgeSeconds < 0 {
 		return walletflow.Config{}, newError(CodeInvalidInput, errors.New("max_issuer_metadata_age_seconds must not be negative"))
 	}
 	wcfg.RequireSignedIssuerMetadata, wcfg.RequireIssuerMetadataName = cfg.RequireSignedIssuerMetadata, cfg.RequireIssuerMetadataName
 	wcfg.MaxIssuerMetadataAge = time.Duration(cfg.MaxIssuerMetadataAgeSeconds) * time.Second
+	wcfg.IssuerMetadataAnyAge = cfg.IssuerMetadataAnyAge
 	verifierRoots, err := optionalCertPool("verifier_roots", cfg.VerifierRoots)
 	if err != nil {
 		return walletflow.Config{}, err

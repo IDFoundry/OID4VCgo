@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/x509"
+	"encoding/asn1"
 	"errors"
 	"fmt"
 	"time"
@@ -21,6 +22,10 @@ import (
 // EKU is the extended key usage of an mdoc reader authentication
 // certificate (OID 1.0.18013.5.1.6, ISO/IEC 18013-5:2021 Annex B.1.7).
 var EKU = certchain.ReaderAuthenticationEKU()
+
+var readerRole = certchain.LeafRole{
+	Name: "the reader certificate", OtherISOEKUs: []asn1.ObjectIdentifier{certchain.MDLDocumentSignerEKU()},
+}
 
 // RequireEKU is a Trust.LeafPolicy refusing a reader certificate
 // without EKU, or whose every verified path has an intermediate CA
@@ -125,7 +130,11 @@ func VerifySignature(sig, detached []byte, leaf *x509.Certificate) error {
 // t.Now on a path t.LeafPolicy approves and t.Revocation passes, and
 // returns the leaf. Revocation checks receive ctx.
 func VerifyTrust(ctx context.Context, ders [][]byte, t Trust) (*x509.Certificate, error) {
-	leaf, _, err := certchain.VerifyTrustedChainsAt(ctx, ders, t.Roots, t.LeafPolicy, t.Revocation, t.Now)
+	policy := t.LeafPolicy
+	if policy == nil {
+		policy = readerRole.Check
+	}
+	leaf, _, err := certchain.VerifyTrustedChainsAt(ctx, ders, t.Roots, policy, t.Revocation, t.Now)
 	if err != nil {
 		return nil, err
 	}

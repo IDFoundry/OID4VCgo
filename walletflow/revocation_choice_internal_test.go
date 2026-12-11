@@ -69,7 +69,7 @@ func TestNew_RevocationChosen(t *testing.T) {
 	}
 	full := func() Config {
 		return declined(Config{
-			IssuerRoots: pool("issuer CA"), IssuerMetadataRoots: pool("metadata CA"),
+			IssuerRoots: pool("issuer CA"), IssuerMetadataRoots: pool("metadata CA"), IssuerMetadataAnyAge: true,
 			VerifierTrust: wallet.X5CVerifierRoots{Roots: pool("verifier CA")}, RegistrarRoots: pool("registrar CA"),
 			MdocReaderRoots: pool("reader CA"),
 		})

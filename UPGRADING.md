@@ -7,6 +7,19 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Wallet trust after v0.102.0
+
+When a production wallet configures signed issuer metadata roots, set a positive
+`MaxIssuerMetadataAge` that covers the issuer's re-signing interval. To rely
+on the document's own expiry alone, set `IssuerMetadataAnyAge`. A document
+can omit expiry. Swift and Kotlin use `issuerMetadata.maxAgeSeconds` and
+`issuerMetadata.anyAge`. Rebuild the native libraries and wrappers together
+for mobile ABI 17.
+
+The default certificate policies for signed issuer metadata and authenticated
+mdoc readers check the certificate's signing purpose. Deployments with a
+dedicated certificate profile can continue to supply their own leaf policy.
+
 ## FAPIgo v0.93.0 and FAPIgo SQL v0.16.0 after v0.102.0
 
 OID4VCgo now requires FAPIgo v0.93.0, and its SQL module requires

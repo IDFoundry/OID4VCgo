@@ -20,10 +20,9 @@ type ReaderTrust struct {
 	// a nil pool recognizes no reader (never the system's roots).
 	Roots *x509.CertPool
 	// LeafPolicy, if set, is run on the chain-verified reader
-	// certificate and its verified paths, and can refuse it. Chain
-	// validation accepts a leaf with any key usage:
-	// RequireReaderAuthenticationEKU requires what Annex B profiles a
-	// reader authentication certificate with.
+	// certificate and its verified paths. The default checks signing usage
+	// and refuses certificates restricted to another role. To require the
+	// Annex B reader EKU, set RequireReaderAuthenticationEKU.
 	LeafPolicy func(leaf *x509.Certificate, chains [][]*x509.Certificate) error
 	// Revocation, if set, checks the reader's certificate chain for
 	// revocation: only a verified path LeafPolicy approves and

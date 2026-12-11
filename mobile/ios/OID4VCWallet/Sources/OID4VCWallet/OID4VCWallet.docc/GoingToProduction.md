@@ -389,8 +389,8 @@ ecosystem, and record why:
   whose certificate doesn't name the issuer;
   ``WalletConfiguration/IssuerMetadataTrust/maxAgeSeconds`` bounds its age;
   and ``WalletConfiguration/IssuerMetadataTrust/requireEKU`` its signer's
-  extended key usage. Set them together where your issuers sign their
-  metadata.
+  extended key usage. With roots, production requires a positive maximum age or
+  an explicit ``WalletConfiguration/IssuerMetadataTrust/anyAge``.
 - ``WalletConfiguration/IssuerTrust/requireIssuerName``: refuses an SD-JWT VC whose
   `iss` its signing certificate doesn't name. Set it where
   ``WalletConfiguration/IssuerTrust/roots`` certify several issuers, so one
