@@ -339,11 +339,22 @@ func TestNewRejectsMissingSignerDependencies(t *testing.T) {
 	}
 }
 
+func TestNewWithDefaultRandom(t *testing.T) {
+	cfg, deps := validConfig(t), validDependencies(t)
+	deps.Random = nil
+	i, err := issuer.New(cfg, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i.Assurance() != cfg.Assurance {
+		t.Fatalf("assurance = %v", i.Assurance())
+	}
+}
+
 func TestNewRejectsMissingDependencies(t *testing.T) {
 	cfg := validConfig(t)
 	cases := map[string]func(*issuer.Dependencies){
 		"nil nonces (nonce endpoint configured)": func(d *issuer.Dependencies) { d.Nonces = nil },
-		"nil random":                             func(d *issuer.Dependencies) { d.Random = nil },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {

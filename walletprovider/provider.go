@@ -19,6 +19,7 @@ import (
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/sealing"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
@@ -454,9 +455,7 @@ func New(cfg Config, deps Dependencies) (*Provider, error) {
 // NewContext constructs a provider and binds its status-list period with ctx.
 func NewContext(ctx context.Context, cfg Config, deps Dependencies) (*Provider, error) {
 	implicitAssurance := cfg.Assurance == 0
-	if deps.Random == nil {
-		deps.Random = rand.Reader
-	}
+	deps.Random = assurancecheck.Random(deps.Random)
 	cfg = cfg.withDefaults()
 	if err := cfg.validate(); err != nil {
 		return nil, fmt.Errorf("walletprovider: config: %w", err)

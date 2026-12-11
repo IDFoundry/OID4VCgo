@@ -21,6 +21,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/attestation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
+	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
@@ -770,7 +771,7 @@ type Dependencies struct {
 
 	// Random is the source of cryptographically secure randomness for
 	// generating c_nonce values, offer references and Transaction Codes.
-	// Use crypto/rand.Reader under AssuranceProduction.
+	// Nil selects crypto/rand.Reader. Production requires this source.
 	Random io.Reader
 
 	// SDJWTSigner signs issued dc+sd-jwt credentials. Required when any
@@ -905,6 +906,9 @@ type Issuer struct {
 	preAuthorizedOwner, deferredOwner, notificationOwner ownerReadBack
 }
 
+// Assurance reports the effective assurance level chosen at construction.
+func (x *Issuer) Assurance() AssuranceLevel { return x.cfg.Assurance }
+
 // New validates cfg and deps and returns a ready-to-use Issuer.
 //
 // It reports every problem it finds in cfg and deps, joined
@@ -932,9 +936,7 @@ func New(cfg Config, deps Dependencies) (*Issuer, error) {
 		prefixError(dependenciesPrefix+"attestation_status: ", checkConfiguration(deps.AttestationStatus, cfg.Assurance)),
 		prefixError(dependenciesPrefix, checkAttestationRolesSeparate(deps)),
 	)
-	if deps.Random == nil {
-		errs = append(errs, fmt.Errorf("issuer: dependencies: random is required"))
-	}
+	deps.Random = assurancecheck.Random(deps.Random)
 	if cfg.Assurance == AssuranceProduction {
 		for _, err := range checkProductionAssurance(cfg, deps) {
 			errs = append(errs, prefixError("issuer: ", err))

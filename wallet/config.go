@@ -223,6 +223,9 @@ type Wallet struct {
 	tokenNonces *client.InMemoryDPoPNonceCache
 }
 
+// Assurance reports the effective assurance level chosen at construction.
+func (x *Wallet) Assurance() AssuranceLevel { return x.cfg.Assurance }
+
 // New validates cfg and deps and returns a ready-to-use Wallet.
 func New(cfg Config, deps Dependencies) (*Wallet, error) {
 	if err := checkAssuranceConfig(cfg); err != nil {
@@ -252,9 +255,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		if _, err := assurancecheck.Clock(deps.Clock.Now, true, cfg.AllowClockOffset); err != nil {
 			return nil, fmt.Errorf("wallet: dependencies: %w", err)
 		}
-		if deps.Random == nil {
-			deps.Random = rand.Reader
-		}
+		deps.Random = assurancecheck.Random(deps.Random)
 		if deps.Random != rand.Reader {
 			return nil, fmt.Errorf("wallet: dependencies: random must be crypto/rand.Reader, or nil, under AssuranceProduction")
 		}

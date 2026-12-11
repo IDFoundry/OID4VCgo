@@ -26,6 +26,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/identifierlist"
+	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/defaulttransport"
 	"go.idfoundry.dev/oid4vcgo/sealing"
@@ -739,6 +740,9 @@ func (c Config) snapshot() Config {
 	return c
 }
 
+// Assurance reports the effective assurance level chosen at construction.
+func (x *Wallet) Assurance() wallet.AssuranceLevel { return x.cfg.assurance() }
+
 // New returns a Wallet. Make one per set of stores and share it: a
 // Wallet serializes its own use of them (choosing the copies a
 // presentation uses, consuming an authorization, refreshing a grant), so
@@ -864,9 +868,7 @@ func withDefaultDependencies(cfg Config, deps Dependencies) (Dependencies, error
 	if deps.Clock == nil {
 		deps.Clock = time.Now
 	}
-	if deps.Random == nil {
-		deps.Random = rand.Reader
-	}
+	deps.Random = assurancecheck.Random(deps.Random)
 	if deps.Deferred == nil {
 		deps.Deferred = NewMemoryDeferredStore()
 	}
