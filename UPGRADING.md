@@ -7,14 +7,6 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
-## SD-JWT VC transaction verification after v0.102.0
-
-When a verifier advertises `dc+sd-jwt` and configures `Verify.IssuerKeys`,
-set `TransactionsConfig.Verify.MaxKeyBindingAge` to a positive duration.
-`NewTransactions` now checks this at startup. Choose the maximum age of a
-holder's key-binding proof that your deployment accepts. An mdoc-only
-verifier can keep the zero value.
-
 ## FAPIgo v0.93.0 and FAPIgo SQL v0.16.0 after v0.102.0
 
 OID4VCgo now requires FAPIgo v0.93.0, and its SQL module requires
@@ -48,6 +40,14 @@ which sets `OAuthOnly` and so signs no ID tokens, JARM or UserInfo
 responses) follows FAPIgo's v0.92.0 notes: `AlgorithmPolicy.IDToken`,
 `JARM` and `UserInfo` are now `server.AlgorithmSet`s, so
 `IDToken: fapi.ES256` becomes `IDToken: server.AlgorithmSet{fapi.ES256}`.
+
+## SD-JWT VC transaction verification after v0.102.0
+
+When a verifier advertises `dc+sd-jwt` and configures `Verify.IssuerKeys`,
+set `TransactionsConfig.Verify.MaxKeyBindingAge` to a positive duration.
+`NewTransactions` now checks this at startup. Choose the maximum age of a
+holder's key-binding proof that your deployment accepts. An mdoc-only
+verifier can keep the zero value.
 
 ## Wallets with retained deferred credentials
 
