@@ -236,6 +236,12 @@ implementation that relies on the latitude. Most aren't needed for the
 security of an exchange both sides run as this library does; those that
 guard against a third party say so.
 
+- **Token authorization details.** In an OpenID4VCI §6.2 token response,
+  the wallet and issuer match the RFC 9396 `type` and the registered
+  `openid_credential` members by exact JSON name. Case variants of known
+  credential members are refused. Other detail types retain their own
+  fields and JSON value types, including a field named `claims`. Only
+  `openid_credential` entries authorize credential issuance.
 - **Credential offer state.** For an authorization-code offer (OpenID4VCI
   §4.1.1), the issuer, wallet and authorization server accept up to 2,048
   bytes for the JSON encoding of `issuer_state`, including quotes and escapes.

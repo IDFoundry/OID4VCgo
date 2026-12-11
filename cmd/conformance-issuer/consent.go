@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"html/template"
 	"net/http"
 	"time"
@@ -108,6 +109,16 @@ func (h *consentHandler) handleBegin(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// The conformance fixture has one dataset per subject and configuration.
+// A deployment resolves the approved records from its own subject store.
+func consentDataset(_ context.Context, _, _, _ string) ([]string, error) {
+	id, err := randomValue()
+	if err != nil {
+		return nil, err
+	}
+	return []string{id}, nil
+}
+
 func (h *consentHandler) handleDecision(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		writeLocalHTMLErrorRaw(w, http.StatusBadRequest, "invalid_request", "malformed form")
@@ -140,7 +151,7 @@ func (h *consentHandler) handleDecision(w http.ResponseWriter, r *http.Request) 
 	var result server.InteractionResult
 	switch r.FormValue("decision") {
 	case "approve":
-		details, err := grantCredentialAuthorizationDetails(pending.details)
+		details, err := h.iss.GrantAuthorizationDetails(r.Context(), subjectID.String(), pending.details, consentDataset)
 		if err != nil {
 			writeLocalHTMLErrorRaw(w, http.StatusBadRequest, "invalid_request", "malformed authorization_details")
 			return

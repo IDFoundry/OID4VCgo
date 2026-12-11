@@ -379,6 +379,20 @@ func grantingConfiguration(configID string) issuer.AuthorizedRequest {
 	}
 }
 
+func TestRequestCredentialWithMixedDetailTypes(t *testing.T) {
+	f := newCredentialEndpointFixture(t)
+	var details []oid4vci.AuthorizationDetail
+	if err := json.Unmarshal([]byte(`[{"type":"other","claims":{"role":"display"}},{"type":"openid_credential","credential_configuration_id":"IdentityCredential","credential_identifiers":["record-42"]}]`), &details); err != nil {
+		t.Fatal(err)
+	}
+	auth := issuer.AuthorizedRequest{ClientIdentity: issuer.KnownClientID("test-client"), AuthorizationDetails: details}
+	proof := buildJWTProof(t, testP256Key(t), testIssuer, f.issueNonce(t))
+	result, err := f.iss.RequestCredential(t.Context(), auth, issuer.CredentialRequest{CredentialIdentifier: "record-42", Proofs: map[string][]string{oid4vci.ProofTypeJWT: {proof}}, SDJWTClaims: testSDJWTClaims()})
+	if err != nil || len(result.Credentials) != 1 {
+		t.Fatalf("mixed grant issuance: %v", err)
+	}
+}
+
 func TestRequestCredential_Mdoc_JWTProof(t *testing.T) {
 	f := newCredentialEndpointFixture(t)
 	walletKey := testP256Key(t)

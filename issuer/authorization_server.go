@@ -134,6 +134,14 @@ import (
 // configurations they don't name (UndetailedScopes), so that a Wallet
 // asking for a token for one of them can still leave the others out.
 //
+// For an approved interaction, GrantAuthorizationDetails turns the requested
+// credential objects into §6.2 token-response objects. Resolve each identifier
+// from the datasets this subject consented to for this issuer. When the wallet
+// used authorization_details, issue identifiers for those datasets. A request
+// using scopes alone can issue by credential_configuration_id and need not
+// introduce authorization_details. Keep the approved claims at issuance.
+//
+//
 // Leaving GrantedAuthorization.Resources nil grants every resource the
 // request named: a Wallet whose request names another Credential
 // Issuer, and whose consent step here signs in this Credential Issuer's
