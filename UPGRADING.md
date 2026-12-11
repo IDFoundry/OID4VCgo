@@ -230,6 +230,9 @@ original encoding cannot establish revocation status. To adopt the stronger
 algorithm policy, check configured anchors with `certrevocation.CheckCAKeyStrength`
 and set `RequireStrongAlgorithms` on the CRL refresher or static checker.
 Replace legacy CA keys and CRL signatures before enabling that setting.
+When a role has a custom certificate or revocation policy, apply
+`CheckCAKeyStrength` to each verified path considered for authorization,
+including its anchor, alongside the existing role and revocation checks.
 
 ## HAIP certificate senders after v0.95.0
 

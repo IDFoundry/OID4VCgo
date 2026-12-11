@@ -126,6 +126,13 @@ func TestVerifyResponse_ProductionDecisions(t *testing.T) {
 		"no issuer decision": {func(p *mdocdcapi.VerifyParams) {
 			p.Assurance, p.Accept = verifier.AssuranceProduction, accept
 		}, "AnyIssuerForAnyType"},
+		"per-type issuer roots": {func(p *mdocdcapi.VerifyParams) {
+			p.Assurance, p.NoStatusCheck = verifier.AssuranceProduction, true
+			r := p.IssuerKeys.(verifier.X5ChainIssuerKeyResolver)
+			r.RootsByDocType = map[string]*x509.CertPool{"org.iso.18013.5.1.mDL": r.Roots}
+			r.Roots = nil
+			p.IssuerKeys = r
+		}, ""},
 		"no status decision": {func(p *mdocdcapi.VerifyParams) {
 			p.Assurance, p.AnyIssuerForAnyType = verifier.AssuranceProduction, true
 		}, "NoStatusCheck"},

@@ -63,7 +63,6 @@ func indexOf(list *x509.RevocationList) *listIndex {
 		if err != nil {
 			return
 		}
-		idx.parsed = parsed
 		idx.usable = completeAndDirect(parsed) && criticalUnderstood(parsed)
 		if !idx.usable {
 			return
@@ -74,8 +73,13 @@ func indexOf(list *x509.RevocationList) *listIndex {
 				idx.revoked[serialKey(entry.SerialNumber)] = struct{}{}
 			}
 		}
-		parsed.RevokedCertificateEntries = nil
-		parsed.RevokedCertificates = nil
+		// Keep the signed fields used for issuer, time and signature checks.
+		// The serial index replaces both entry slices built by crypto/x509.
+		idx.parsed = &x509.RevocationList{
+			RawIssuer: parsed.RawIssuer, ThisUpdate: parsed.ThisUpdate, NextUpdate: parsed.NextUpdate,
+			RawTBSRevocationList: parsed.RawTBSRevocationList,
+			SignatureAlgorithm:   parsed.SignatureAlgorithm, Signature: parsed.Signature,
+		}
 	})
 	return idx
 }
