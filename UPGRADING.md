@@ -7,6 +7,23 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## FAPIgo v0.93.0 and FAPIgo SQL v0.16.0 after v0.102.0
+
+OID4VCgo now requires FAPIgo v0.93.0, and its SQL module requires
+FAPIgo SQL v0.16.0. OID4VCgo's own API is unchanged.
+
+FAPIgo v0.93.0's breaking change is to OpenID Federation automatic
+registration, which now chooses each Relying Party's signing
+algorithms from its metadata. OID4VCgo doesn't use it. Code that
+builds a `federation.AutomaticClientRepository` itself follows
+FAPIgo's UPGRADING.md (v0.93.0). The release's ES384, ES512 and
+ML-DSA-65 support is opt-in and changes nothing until you enable it.
+
+FAPIgo SQL v0.16.0 stores each client's ID token, JARM and UserInfo
+signing algorithm, which FAPIgo v0.92.0 introduced, with the rest of
+its configuration. It adds no migration: clients stored by v0.15 read
+as before.
+
 ## Go 1.27.5 and FAPIgo v0.92.0 after v0.100.0
 
 OID4VCgo and its SQL module now require FAPIgo v0.92.0, which requires
