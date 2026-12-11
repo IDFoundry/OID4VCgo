@@ -54,6 +54,14 @@ func TestRefresherStrongAlgorithms(t *testing.T) {
 	if err := r.AcceptForTest(u, list.Raw); err != nil || !r.Checker().RequireStrongAlgorithms {
 		t.Fatalf("strong signed CRL: %v", err)
 	}
+	cfg.Floors = []*x509.RevocationList{{}}
+	if _, err := certrevocation.NewRefresher(cfg); err == nil {
+		t.Fatal("lost persisted floor without its signed DER")
+	}
+	cfg.Floors = []*x509.RevocationList{list}
+	if _, err := certrevocation.NewRefresher(cfg); err != nil {
+		t.Fatalf("restart with signed floor: %v", err)
+	}
 	weak := *p.root
 	weak.PublicKey = &rsa.PublicKey{N: big.NewInt(17), E: 3}
 	cfg.Issuers = []*x509.Certificate{&weak}

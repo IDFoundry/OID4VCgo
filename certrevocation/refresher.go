@@ -135,7 +135,9 @@ type RefresherConfig struct {
 	// thisUpdate and CRL number are used, so an expired list does as
 	// well as a current one. Each is a floor for the one of Issuers
 	// whose key verifies its signature, by that issuer's name and key,
-	// never for another by the same name. A list none of Issuers signed
+	// never for another by the same name. Under RequireStrongAlgorithms a
+	// malformed or legacy-signed floor must be replaced before startup.
+	// A list none of Issuers signed
 	// is ignored, so lists persisted from an issuer since removed from
 	// Issuers don't stop a Refresher being built. They aren't held or
 	// served.
@@ -344,8 +346,14 @@ func NewRefresher(cfg RefresherConfig) (*Refresher, error) {
 		// A persisted floor comes from the same signed representation as a
 		// fetched CRL. Nothing derived by a previous decoder is authoritative.
 		list, err := x509.ParseRevocationList(floor.Raw)
-		if err != nil || (r.requireStrongAlgorithms && !strongCRLAlgorithm(list.SignatureAlgorithm)) {
+		if err != nil {
+			if r.requireStrongAlgorithms {
+				return nil, fmt.Errorf("certrevocation: persisted CRL floor must contain signed DER: %w", err)
+			}
 			continue
+		}
+		if r.requireStrongAlgorithms && !strongCRLAlgorithm(list.SignatureAlgorithm) {
+			return nil, errors.New("certrevocation: migrate the persisted CRL floor to a current signature algorithm before enabling RequireStrongAlgorithms")
 		}
 		if signer := signerOf(list, r.issuers); signer != nil {
 			r.raiseFloor(floorKeyOf(signer), list)

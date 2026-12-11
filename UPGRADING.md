@@ -230,6 +230,8 @@ original encoding cannot establish revocation status. To adopt the stronger
 algorithm policy, check configured anchors with `certrevocation.CheckCAKeyStrength`
 and set `RequireStrongAlgorithms` on the CRL refresher or static checker.
 Replace legacy CA keys and CRL signatures before enabling that setting.
+Persist a current, strongly signed list for each rollback floor before
+restarting the refresher in this mode.
 When a role has a custom certificate or revocation policy, apply
 `CheckCAKeyStrength` to each verified path considered for authorization,
 including its anchor, alongside the existing role and revocation checks.
