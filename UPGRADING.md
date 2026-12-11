@@ -7,7 +7,7 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
-## Wallet trust after v0.102.0
+## Wallet trust after v0.103.0
 
 When a production wallet configures signed issuer metadata roots, set a positive
 `MaxIssuerMetadataAge` that covers the issuer's re-signing interval. To rely
@@ -19,6 +19,23 @@ for mobile ABI 17.
 The default certificate policies for signed issuer metadata and authenticated
 mdoc readers check the certificate's signing purpose. Deployments with a
 dedicated certificate profile can continue to supply their own leaf policy.
+
+## SD-JWT VC type metadata after v0.103.0
+
+For multiple SVG templates, provide display properties on each template.
+Ensure claim paths traverse objects and arrays of the declared shape.
+Resolve inherited claim requirements before supplying type metadata to the
+issuer or `sdjwtvc.Issue`. Merge those claims into a local copy and clear
+`Extends` and `ExtendsIntegrity` on that copy. The published metadata can
+continue to reference its base.
+
+## SD-JWT VC transaction verification after v0.103.0
+
+When a verifier advertises `dc+sd-jwt` and configures `Verify.IssuerKeys`,
+set `TransactionsConfig.Verify.MaxKeyBindingAge` to a positive duration.
+`NewTransactions` now checks this at startup. Choose the maximum age of a
+holder's key-binding proof that your deployment accepts. An mdoc-only
+verifier can keep the zero value.
 
 ## FAPIgo v0.93.0 and FAPIgo SQL v0.16.0 after v0.102.0
 
@@ -37,15 +54,6 @@ signing algorithm, which FAPIgo v0.92.0 introduced, with the rest of
 its configuration. It adds no migration: clients stored by v0.15 read
 as before.
 
-## SD-JWT VC type metadata after v0.102.0
-
-For multiple SVG templates, provide display properties on each template.
-Ensure claim paths traverse objects and arrays of the declared shape.
-Resolve inherited claim requirements before supplying type metadata to the
-issuer or `sdjwtvc.Issue`. Merge those claims into a local copy and clear
-`Extends` and `ExtendsIntegrity` on that copy. The published metadata can
-continue to reference its base.
-
 ## Go 1.27.5 and FAPIgo v0.92.0 after v0.100.0
 
 OID4VCgo and its SQL module now require FAPIgo v0.92.0, which requires
@@ -62,14 +70,6 @@ which sets `OAuthOnly` and so signs no ID tokens, JARM or UserInfo
 responses) follows FAPIgo's v0.92.0 notes: `AlgorithmPolicy.IDToken`,
 `JARM` and `UserInfo` are now `server.AlgorithmSet`s, so
 `IDToken: fapi.ES256` becomes `IDToken: server.AlgorithmSet{fapi.ES256}`.
-
-## SD-JWT VC transaction verification after v0.102.0
-
-When a verifier advertises `dc+sd-jwt` and configures `Verify.IssuerKeys`,
-set `TransactionsConfig.Verify.MaxKeyBindingAge` to a positive duration.
-`NewTransactions` now checks this at startup. Choose the maximum age of a
-holder's key-binding proof that your deployment accepts. An mdoc-only
-verifier can keep the zero value.
 
 ## Wallets with retained deferred credentials
 
