@@ -86,7 +86,9 @@ func (s *server) answerDCAPI(r *http.Request, req dcapiRequest) dcapiAnswer {
 				encryptionEnc: rejected.ResponseEncryptionEnc, code: rejected.Code, description: rejected.Description,
 			})
 		}
-		return dcapiAnswer{Result: dcapiResult{Exception: &dcapiException{Name: "NotAllowedError", Message: "Request cancelled"}}}
+		// A request that failed authentication or parsing never reached holder
+		// matching. Preserve its validation reason for the suite's controls.
+		return dcapiAnswer{Result: dcapiResult{Exception: &dcapiException{Name: "NotAllowedError", Message: err.Error()}}}
 	}
 	vpToken, err := wallet.PresentCredentials(r.Context(), wallet.PresentationRequest{
 		TrustedAuthorities: dcql.AKITrustedAuthoritiesChecker{},
