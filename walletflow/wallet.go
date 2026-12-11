@@ -248,6 +248,9 @@ type Config struct {
 	RequireSignedIssuerMetadata bool
 	RequireIssuerMetadataName   bool
 	MaxIssuerMetadataAge        time.Duration
+	// IssuerMetadataAnyAge accepts signed metadata of any age. With metadata roots,
+	// production requires this decision or a positive MaxIssuerMetadataAge.
+	IssuerMetadataAnyAge bool
 
 	// CredentialIssuers are the only Credential Issuer Identifiers the
 	// wallet takes offers from, each compared exactly with an offer's
@@ -801,7 +804,8 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		IssuerMetadataRevocation:    cfg.IssuerMetadataRevocation,
 		RequireSignedIssuerMetadata: cfg.RequireSignedIssuerMetadata,
 		RequireIssuerMetadataName:   cfg.RequireIssuerMetadataName, MaxIssuerMetadataAge: cfg.MaxIssuerMetadataAge,
-		Locales: cfg.Locales,
+		IssuerMetadataAnyAge: cfg.IssuerMetadataAnyAge,
+		Locales:              cfg.Locales,
 		Fetch: fapihttp.Config{
 			MaxResponseBytes: maxResponseBytes, RequestTimeout: httpTimeout, MaxRedirects: 2,
 			AllowLoopbackHosts: cfg.Development, AllowedPrivateHosts: cfg.AllowedPrivateHosts,

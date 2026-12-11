@@ -174,17 +174,20 @@ public struct WalletConfiguration: Codable, Sendable {
         /// Refuses signed metadata whose certificate doesn't name the issuer.
         public var requireName: Bool
         /// Refuses signed metadata signed longer ago than this many seconds;
-        /// 0 doesn't limit it.
+        /// Production requires a positive value or an explicit anyAge choice when roots are set.
         public var maxAgeSeconds: Int
+        /// Accepts metadata of any age while still checking its expiry.
+        public var anyAge: Bool
 
         /// Issuer metadata trust: every field has a default.
         public init(roots: String = "", requireEKU: String = "", requireSigned: Bool = false,
-                    requireName: Bool = false, maxAgeSeconds: Int = 0) {
+                    requireName: Bool = false, maxAgeSeconds: Int = 0, anyAge: Bool = false) {
             self.roots = roots
             self.requireEKU = requireEKU
             self.requireSigned = requireSigned
             self.requireName = requireName
             self.maxAgeSeconds = maxAgeSeconds
+            self.anyAge = anyAge
         }
     }
 
@@ -446,6 +449,7 @@ public struct WalletConfiguration: Codable, Sendable {
         case statusIssuers = "status_issuers", requireIssuerName = "require_issuer_name"
         case issuerMetadataRoots = "issuer_metadata_roots", requireSignedIssuerMetadata = "require_signed_issuer_metadata"
         case requireIssuerMetadataName = "require_issuer_metadata_name", maxIssuerMetadataAgeSeconds = "max_issuer_metadata_age_seconds"
+        case issuerMetadataAnyAge = "issuer_metadata_any_age"
         case allowForeignIss = "allow_foreign_iss", credentialIssuers = "credential_issuers"
         case allowAnyCredentialIssuer = "allow_any_credential_issuer"
         case mdocIssuerRoots = "mdoc_issuer_roots", mdocIssuerRootsByDocType = "mdoc_issuer_roots_by_doctype"
@@ -492,7 +496,8 @@ public struct WalletConfiguration: Codable, Sendable {
                 requireEKU: try value(.issuerMetadataRequireEKU, ""),
                 requireSigned: try value(.requireSignedIssuerMetadata, false),
                 requireName: try value(.requireIssuerMetadataName, false),
-                maxAgeSeconds: try value(.maxIssuerMetadataAgeSeconds, 0)),
+                maxAgeSeconds: try value(.maxIssuerMetadataAgeSeconds, 0),
+                anyAge: try value(.issuerMetadataAnyAge, false)),
             verifiers: VerifierTrust(
                 roots: try value(.verifierRoots, ""),
                 requireEKU: try value(.verifierRequireEKU, ""),
@@ -544,6 +549,7 @@ public struct WalletConfiguration: Codable, Sendable {
         try c.encode(issuerMetadata.requireSigned, forKey: .requireSignedIssuerMetadata)
         try c.encode(issuerMetadata.requireName, forKey: .requireIssuerMetadataName)
         try c.encode(issuerMetadata.maxAgeSeconds, forKey: .maxIssuerMetadataAgeSeconds)
+        try c.encode(issuerMetadata.anyAge, forKey: .issuerMetadataAnyAge)
         try c.encode(verifiers.roots, forKey: .verifierRoots)
         try c.encode(verifiers.requireEKU, forKey: .verifierRequireEKU)
         try c.encode(verifiers.acceptX509SANDNS, forKey: .acceptX509SANDNS)

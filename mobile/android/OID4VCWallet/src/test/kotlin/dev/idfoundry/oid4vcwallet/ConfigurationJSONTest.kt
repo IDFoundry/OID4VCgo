@@ -25,7 +25,7 @@ class ConfigurationJSONTest {
         """"proximity_device_auth":"mac_preferred","verifier_require_eku":"1.2.3","registrar_require_eku":"1.2.4",""" +
         """"status_issuers":{"https://issuer.example":["https://status.example"]},"require_issuer_name":true,""" +
         """"issuer_metadata_roots":"IMR","require_signed_issuer_metadata":true,"require_issuer_metadata_name":true,""" +
-        """"max_issuer_metadata_age_seconds":3600,"issuer_require_eku":"1.2.5","issuer_metadata_require_eku":"1.2.6",""" +
+        """"max_issuer_metadata_age_seconds":3600,"issuer_metadata_any_age":true,"issuer_require_eku":"1.2.5","issuer_metadata_require_eku":"1.2.6",""" +
         """"allow_foreign_iss":true,"credential_issuers":["https://issuer.example"],"allow_any_credential_issuer":true,""" +
         """"mdoc_issuer_roots":"MIR","mdoc_issuer_roots_by_doctype":{"org.iso.18013.5.1.mDL":"MDL"},""" +
         """"mdoc_issuer_require_eku":"1.0.18013.5.1.2","crls":"CRLS","revocation":["issuer","verifier"],""" +
@@ -61,7 +61,7 @@ class ConfigurationJSONTest {
                     rootsByVCT = mapOf("urn:eudi:pid:1" to "PID"),
                 ),
                 issuerMetadata = WalletConfiguration.IssuerMetadataTrust(
-                    roots = "IMR", requireEKU = "1.2.6", requireSigned = true, requireName = true, maxAgeSeconds = 3600,
+                    roots = "IMR", requireEKU = "1.2.6", requireSigned = true, requireName = true, maxAgeSeconds = 3600, anyAge = true,
                 ),
                 verifiers = WalletConfiguration.VerifierTrust(
                     roots = "VR", requireEKU = "1.2.3", acceptX509SANDNS = true, registrarRoots = "RR",

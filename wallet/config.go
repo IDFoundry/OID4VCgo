@@ -120,7 +120,8 @@ type Config struct {
 	// under IssuerMetadataRoots may sign issuer metadata: an extended key
 	// usage or certificate policy the ecosystem marks those signers'
 	// certificates with, so one issued under the same roots for another
-	// role, such as a Verifier's, can't vouch for an issuer.
+	// role, such as a Verifier's, can't vouch for an issuer. The default accepts
+	// issuer signing certificates and refuses certificates restricted to other roles.
 	IssuerMetadataLeafPolicy func(leaf *x509.Certificate, chains [][]*x509.Certificate) error
 	// IssuerMetadataRevocation checks the metadata signer's certificate
 	// chain for revocation: signed metadata is used only through a path
@@ -155,6 +156,10 @@ type Config struct {
 	// document without exp would otherwise stay usable indefinitely,
 	// after the issuer has changed its endpoints.
 	MaxIssuerMetadataAge time.Duration
+	// IssuerMetadataAnyAge explicitly accepts any issuance time in the past.
+	// Expiry and future issuance times are still checked. With metadata roots,
+	// production requires a positive MaxIssuerMetadataAge or this choice.
+	IssuerMetadataAnyAge bool
 }
 
 // Clock supplies the current time — a plain function value satisfies
@@ -323,6 +328,12 @@ func checkIssuerMetadataConfig(cfg Config) error {
 	}
 	if cfg.Assurance == AssuranceProduction && cfg.IssuerMetadataRoots != nil && cfg.IssuerMetadataRevocation == nil {
 		return fmt.Errorf("wallet: config: issuer_metadata_revocation is required with issuer_metadata_roots under AssuranceProduction: %s", certchain.RevocationChoices)
+	}
+	if cfg.IssuerMetadataAnyAge && cfg.MaxIssuerMetadataAge != 0 {
+		return errors.New("wallet: config: choose max_issuer_metadata_age or issuer_metadata_any_age")
+	}
+	if cfg.Assurance == AssuranceProduction && cfg.IssuerMetadataRoots != nil && cfg.MaxIssuerMetadataAge == 0 && !cfg.IssuerMetadataAnyAge {
+		return errors.New("wallet: config: issuer_metadata_roots requires max_issuer_metadata_age or issuer_metadata_any_age under AssuranceProduction")
 	}
 	if err := certchain.ValidateRevocation(cfg.IssuerMetadataRevocation); err != nil {
 		return fmt.Errorf("wallet: config: issuer_metadata_revocation: %w", err)

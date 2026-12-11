@@ -381,12 +381,12 @@ func readerWithEKU(t *testing.T, ekus ...asn1.ObjectIdentifier) (ReaderKey, *x50
 // reader authentication certificate.
 func TestVerifyReaderTrust_LeafPolicy(t *testing.T) {
 	for name, tc := range map[string]struct {
-		ekus []asn1.ObjectIdentifier
-		ok   bool
+		ekus          []asn1.ObjectIdentifier
+		defaultOK, ok bool
 	}{
-		"reader authentication EKU": {[]asn1.ObjectIdentifier{ReaderAuthenticationEKU}, true},
-		"another EKU":               {[]asn1.ObjectIdentifier{{1, 0, 18013, 5, 1, 2}}, false},
-		"no EKU":                    {nil, false},
+		"reader authentication EKU": {[]asn1.ObjectIdentifier{ReaderAuthenticationEKU}, true, true},
+		"document signer EKU":       {[]asn1.ObjectIdentifier{{1, 0, 18013, 5, 1, 2}}, false, false},
+		"no EKU":                    {nil, true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			reader, roots := readerWithEKU(t, tc.ekus...)
@@ -398,8 +398,8 @@ func TestVerifyReaderTrust_LeafPolicy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := in.VerifyReader(roots, time.Time{}); err != nil {
-				t.Fatalf("without a LeafPolicy: %v", err)
+			if _, err := in.VerifyReader(roots, time.Time{}); (err == nil) != tc.defaultOK || (err != nil && !errors.Is(err, ErrUntrustedReader)) {
+				t.Fatalf("default reader policy: %v, want ok %v", err, tc.defaultOK)
 			}
 			_, err = in.VerifyReaderTrust(ReaderTrust{Roots: roots, LeafPolicy: RequireReaderAuthenticationEKU})
 			if tc.ok != (err == nil) || (err != nil && !errors.Is(err, ErrUntrustedReader)) {

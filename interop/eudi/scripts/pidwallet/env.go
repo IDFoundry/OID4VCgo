@@ -22,6 +22,9 @@ import (
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
+// Each run starts a new PID Issuer and consumes its signed metadata that day.
+const maxIssuerMetadataAge = 24 * time.Hour
+
 // environment is what every engine shares: the run's trust anchors, an
 // HTTP client trusting the run's TLS CA that records each exchange, and
 // the Wallet Provider.
@@ -103,6 +106,7 @@ func (env *environment) newWallet() (*wallet.Wallet, error) {
 			AllowLoopbackHosts: true,
 		},
 		IssuerMetadataRoots:         env.metadataRoots,
+		MaxIssuerMetadataAge:        maxIssuerMetadataAge,
 		IssuerMetadataRevocation:    env.revocation,
 		RequireSignedIssuerMetadata: true,
 		RequireIssuerMetadataName:   true,

@@ -18,7 +18,7 @@ final class OID4VCWalletTests: XCTestCase {
     }
 
     func testABIVersion() {
-        XCTAssertEqual(OID4VC.abiVersion, 16)
+        XCTAssertEqual(OID4VC.abiVersion, 17)
         XCTAssertTrue(OID4VC.isTestBuild, "the tests run on the mobiletest build")
     }
 
@@ -53,7 +53,7 @@ final class OID4VCWalletTests: XCTestCase {
          "issuer_require_eku":"1.3","issuer_metadata_require_eku":"1.4",
          "status_issuers":{"https://i.example":["https://s.example"]},"require_issuer_name":true,
          "issuer_metadata_roots":"IMR","require_signed_issuer_metadata":true,"require_issuer_metadata_name":true,
-         "max_issuer_metadata_age_seconds":60,"allow_foreign_iss":true,"credential_issuers":["https://i.example"],
+         "max_issuer_metadata_age_seconds":60,"issuer_metadata_any_age":true,"allow_foreign_iss":true,"credential_issuers":["https://i.example"],
          "allow_any_credential_issuer":true,"mdoc_issuer_roots":"MIR",
          "mdoc_issuer_roots_by_doctype":{"org.iso.18013.5.1.mDL":"X"},"mdoc_issuer_require_eku":"1.5",
          "accept_mdl_signer_without_eku":true,"crls":"C","revocation":["issuer","verifier"],"crl_issuers":"CI",
@@ -70,6 +70,7 @@ final class OID4VCWalletTests: XCTestCase {
         XCTAssertEqual(config.issuers.credentialIssuers, ["https://i.example"])
         XCTAssertTrue(config.issuers.allowAnyCredentialIssuer)
         XCTAssertEqual(config.issuerMetadata.maxAgeSeconds, 60)
+        XCTAssertTrue(config.issuerMetadata.anyAge)
         XCTAssertTrue(config.issuerMetadata.requireSigned)
         XCTAssertEqual(config.verifiers.registrarRequireEKU, "1.2")
         XCTAssertTrue(config.verifiers.requireTrustedMdocReader)

@@ -1,12 +1,19 @@
 # OID4VCgo mobile ABI
 
 The API the Go `mobile` package exposes through gomobile: version
-**16** (`ABIVersion`). The Swift package `ios/OID4VCWallet` wraps it in
+**17** (`ABIVersion`). The Swift package `ios/OID4VCWallet` wraps it in
 typed Swift (`Wallet`, `Issuance`, `Presentation`, `WalletError`), and
 the Kotlin library `android/OID4VCWallet` in Kotlin (the same types,
 with suspend functions, `WalletException` and `StateFlow`s); this
 document is the contract underneath, for those wrappers or an app
 calling the framework directly.
+
+Version 17 requires a freshness decision when a production wallet configures
+`issuer_metadata_roots`. Set `max_issuer_metadata_age_seconds` to a positive
+age or set `issuer_metadata_any_age` to true. Both native libraries expose
+these as `issuerMetadata.maxAgeSeconds` and `issuerMetadata.anyAge`.
+Signed metadata and authenticated readers also receive a signer-role check
+by default. Applications can configure an ecosystem-specific EKU.
 
 Version 16 has a Wallet that receives credentials (`issuer_roots`,
 `mdoc_issuer_roots` or `mdoc_issuer_roots_by_doctype`) decide which
@@ -540,7 +547,7 @@ token.
  "status_cache_max_age_seconds": 0,
  "status_cache_dir": "/absolute/path", "status_cache_key": "<base64 of 32 random bytes>",
  "require_issuer_name": false, "issuer_metadata_roots": "<PEM>", "require_signed_issuer_metadata": false,
- "require_issuer_metadata_name": false, "max_issuer_metadata_age_seconds": 0, "allow_foreign_iss": false,
+ "require_issuer_metadata_name": false, "max_issuer_metadata_age_seconds": 0, "issuer_metadata_any_age": false, "allow_foreign_iss": false,
  "credential_issuers": ["https://issuer.example"], "allow_any_credential_issuer": false,
  "crls": "<PEM X509 CRLs>", "revocation": ["issuer", "verifier"], "crl_issuers": "<PEM>",
  "no_revocation_check": ["status", "issuer_metadata", "registrar", "mdoc_reader"],
@@ -802,7 +809,8 @@ refuses an issuer whose metadata isn't signed under them, before the
 holder signs in or enters a transaction code;
 `require_issuer_metadata_name` refuses signed metadata whose
 certificate doesn't name the issuer; and
-`max_issuer_metadata_age_seconds` refuses metadata signed longer ago.
+`max_issuer_metadata_age_seconds` refuses metadata signed longer ago. Production
+requires a positive value or `issuer_metadata_any_age` with metadata roots.
 The two requirements need `issuer_metadata_roots`. Added within ABI
 version 12.
 A transaction code the holder enters goes to the issuer an offer

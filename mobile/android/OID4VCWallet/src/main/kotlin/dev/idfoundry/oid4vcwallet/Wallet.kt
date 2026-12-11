@@ -206,8 +206,10 @@ public data class WalletConfiguration(
         val requireSigned: Boolean = false,
         /** Refuses signed metadata whose certificate doesn't name the issuer. */
         val requireName: Boolean = false,
-        /** Refuses signed metadata signed longer ago than this many seconds; 0 doesn't limit it. */
+        /** Maximum age in seconds. Production requires a positive value or [anyAge] with [roots]. */
         val maxAgeSeconds: Long = 0,
+        /** Accepts metadata of any age while still checking its expiry. */
+        val anyAge: Boolean = false,
     )
 
     /** Which Verifiers, registrars and mdoc readers the wallet recognizes. */
@@ -562,6 +564,7 @@ internal data class WalletConfigurationJSON(
     @SerialName("require_signed_issuer_metadata") val requireSignedIssuerMetadata: Boolean = false,
     @SerialName("require_issuer_metadata_name") val requireIssuerMetadataName: Boolean = false,
     @SerialName("max_issuer_metadata_age_seconds") val maxIssuerMetadataAgeSeconds: Long = 0,
+    @SerialName("issuer_metadata_any_age") val issuerMetadataAnyAge: Boolean = false,
     @SerialName("issuer_require_eku") val issuerRequireEKU: String = "",
     @SerialName("issuer_metadata_require_eku") val issuerMetadataRequireEKU: String = "",
     @SerialName("allow_foreign_iss") val allowForeignIss: Boolean = false,
@@ -631,6 +634,7 @@ internal object WalletConfigurationSerializer : KSerializer<WalletConfiguration>
         requireSignedIssuerMetadata = c.issuerMetadata.requireSigned,
         requireIssuerMetadataName = c.issuerMetadata.requireName,
         maxIssuerMetadataAgeSeconds = c.issuerMetadata.maxAgeSeconds,
+        issuerMetadataAnyAge = c.issuerMetadata.anyAge,
         issuerRequireEKU = c.issuers.requireEKU,
         issuerMetadataRequireEKU = c.issuerMetadata.requireEKU,
         allowForeignIss = c.issuers.allowForeignIss,
@@ -680,6 +684,7 @@ internal object WalletConfigurationSerializer : KSerializer<WalletConfiguration>
             requireSigned = j.requireSignedIssuerMetadata,
             requireName = j.requireIssuerMetadataName,
             maxAgeSeconds = j.maxIssuerMetadataAgeSeconds,
+            anyAge = j.issuerMetadataAnyAge,
         ),
         verifiers = WalletConfiguration.VerifierTrust(
             roots = j.verifierRoots,

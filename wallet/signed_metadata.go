@@ -79,7 +79,11 @@ func (w *Wallet) verifySignedMetadata(ctx context.Context, token, issuerURL stri
 	if err != nil {
 		return nil, err
 	}
-	leaf, _, err := certchain.VerifyTrustedX5CAt(ctx, x5c, w.cfg.IssuerMetadataRoots, w.cfg.IssuerMetadataLeafPolicy, w.cfg.IssuerMetadataRevocation, now)
+	policy := w.cfg.IssuerMetadataLeafPolicy
+	if policy == nil {
+		policy = certchain.SDJWTIssuerRole.Check
+	}
+	leaf, _, err := certchain.VerifyTrustedX5CAt(ctx, x5c, w.cfg.IssuerMetadataRoots, policy, w.cfg.IssuerMetadataRevocation, now)
 	if err != nil {
 		return nil, fmt.Errorf("signed metadata: signer certificate: %w", err)
 	}
