@@ -392,7 +392,10 @@ For an mDL age question, use the nearest eligible issuer-signed
 `age_over_NN` statement in the ISO mDL namespace. The holder can show a
 true statement at or above the requested age, or, if none is available,
 a false statement at or below it. Choose the closest threshold in that
-direction. Readers may ask at most two age questions in a retrieval.
+direction. Readers may ask at most two age questions in a retrieval. `Verified.AgeAnswers`
+maps each answered question to its signed identifier. Read its value from the
+ISO namespace in `Claims`. An application requiring an exact threshold can
+require that the mapped identifier equals the requested one.
 The consent screen should show the requested threshold and the actual
 statement. Pass the actual identifier among the consented elements.
 The verified claims retain that identifier and its signed boolean value.

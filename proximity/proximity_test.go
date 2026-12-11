@@ -203,6 +203,9 @@ func TestNearestAgeInDeviceRetrieval(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if got.AgeAnswers[tc.question] != tc.answer {
+			t.Errorf("age answers: %v", got.AgeAnswers)
+		}
 		if len(got.Claims[mDLNS]) != 1 || got.Claims[mDLNS][tc.answer] != tc.value {
 			t.Errorf("%s: disclosed %v", tc.question, got.Claims)
 		}

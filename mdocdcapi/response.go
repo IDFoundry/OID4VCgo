@@ -121,6 +121,8 @@ type Verified struct {
 	// NameSpaces are the disclosed data elements, by namespace — each
 	// one requested, issuer signed and bound to this request.
 	NameSpaces map[string]map[string]any
+	// AgeAnswers maps each answered mDL age question to its issuer-signed claim in NameSpaces.
+	AgeAnswers map[string]string
 	// Missing are the requested data elements the document didn't
 	// disclose, by namespace, sorted: a holder can withhold any of them,
 	// so a caller relying on one checks it's there, not just that its
@@ -157,7 +159,7 @@ func (v Verified) Credential() verifier.VerifiedCredential {
 	for ns, elements := range v.NameSpaces {
 		claims[ns] = elements
 	}
-	return verifier.VerifiedCredential{CredentialQueryID: v.DocType, Format: mdoc.CredentialFormat, Claims: claims, MdocStatus: v.Status, IssuerChain: v.IssuerChain, IssuerAnchor: v.IssuerAnchor, Withheld: v.Missing}
+	return verifier.VerifiedCredential{CredentialQueryID: v.DocType, Format: mdoc.CredentialFormat, Claims: claims, AgeAnswers: v.AgeAnswers, MdocStatus: v.Status, IssuerChain: v.IssuerChain, IssuerAnchor: v.IssuerAnchor, Withheld: v.Missing}
 }
 
 // encryptedResponseData is Annex C.3's EncryptedResponseData.
@@ -559,7 +561,7 @@ func verifyDocument(ctx context.Context, p VerifyParams, chains *verifier.Respon
 		return Verified{}, err
 	}
 	verified := Verified{
-		DocType: mso.DocType, NameSpaces: mso.NameSpaces, Missing: missing(mso.NameSpaces, req.Elements, age), ValidityInfo: mso.ValidityInfo,
+		DocType: mso.DocType, NameSpaces: mso.NameSpaces, AgeAnswers: age.Disclosed(), Missing: missing(mso.NameSpaces, req.Elements, age), ValidityInfo: mso.ValidityInfo,
 		IssuerChain: issuerChain, IssuerAnchor: issuerAnchor, Status: mso.Status,
 	}
 	if p.IssuerAuthorized != nil {

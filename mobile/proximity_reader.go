@@ -586,15 +586,16 @@ func (p *ProximityReaderSession) request(docs []proximity.DocumentRequestWithRet
 }
 
 type verifiedJSON struct {
-	DocType            string         `json:"doctype"`
-	Claims             map[string]any `json:"claims"`
-	DeviceSignedClaims map[string]any `json:"device_signed_claims,omitempty"`
-	Issuer             string         `json:"issuer"`
-	TrustAnchor        string         `json:"trust_anchor"`
-	ValidFrom          string         `json:"valid_from"`
-	ValidUntil         string         `json:"valid_until"`
-	DeviceAuth         string         `json:"device_auth"`
-	Status             *statusRefJSON `json:"status,omitempty"`
+	DocType            string            `json:"doctype"`
+	Claims             map[string]any    `json:"claims"`
+	DeviceSignedClaims map[string]any    `json:"device_signed_claims,omitempty"`
+	AgeAnswers         map[string]string `json:"age_answers,omitempty"`
+	Issuer             string            `json:"issuer"`
+	TrustAnchor        string            `json:"trust_anchor"`
+	ValidFrom          string            `json:"valid_from"`
+	ValidUntil         string            `json:"valid_until"`
+	DeviceAuth         string            `json:"device_auth"`
+	Status             *statusRefJSON    `json:"status,omitempty"`
 	// IssuerChain is the document signer's verified certificate path,
 	// leaf first, ending at the trusted root, as base64 DER: what to
 	// decide on, where Issuer and TrustAnchor are only for display.
@@ -755,7 +756,7 @@ func (p *ProximityReaderSession) handleMessage(message []byte, rejectable bool) 
 // verifiedOf is v as JSON.
 func verifiedOf(v proximity.Verified) *verifiedJSON {
 	out := &verifiedJSON{
-		DocType: v.DocType, Claims: map[string]any{}, Issuer: v.IssuerCN, TrustAnchor: v.TrustAnchorCN,
+		DocType: v.DocType, Claims: map[string]any{}, AgeAnswers: v.AgeAnswers, Issuer: v.IssuerCN, TrustAnchor: v.TrustAnchorCN,
 		ValidFrom: v.ValidFrom.UTC().Format(time.RFC3339), ValidUntil: v.ValidUntil.UTC().Format(time.RFC3339),
 		DeviceAuth: "signature",
 	}

@@ -507,6 +507,9 @@ type Verified struct {
 	// element identifier → value, as credential/mdoc decodes them.
 	Claims map[string]map[string]interface{}
 
+	// AgeAnswers maps each answered mDL age question to its issuer-signed claim in Claims.
+	AgeAnswers map[string]string
+
 	// DeviceSignedClaims are any device-signed elements (§8.3.2.1.2.2),
 	// nil when there are none.
 	DeviceSignedClaims map[string]map[string]interface{}
@@ -570,7 +573,7 @@ func (v Verified) Credential() verifier.VerifiedCredential {
 	for i, c := range path {
 		chain[i] = c.Raw
 	}
-	return verifier.VerifiedCredential{Format: mdoc.CredentialFormat, Claims: claims, MdocStatus: v.Status, IssuerChain: chain, IssuerAnchor: anchor}
+	return verifier.VerifiedCredential{Format: mdoc.CredentialFormat, Claims: claims, AgeAnswers: v.AgeAnswers, MdocStatus: v.Status, IssuerChain: chain, IssuerAnchor: anchor}
 }
 
 // Verify decrypts the mdoc's reply and verifies the DeviceResponse in
@@ -860,6 +863,7 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 	out := Verified{
 		DocType:     verified.DocType,
 		Claims:      verified.NameSpaces,
+		AgeAnswers:  age.Disclosed(),
 		IssuerCN:    leaf.Subject.CommonName,
 		ValidFrom:   verified.ValidityInfo.ValidFrom,
 		ValidUntil:  verified.ValidityInfo.ValidUntil,

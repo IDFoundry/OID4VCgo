@@ -307,6 +307,10 @@ type VerifiedCredential struct {
 	// X5CIssuerKeyResolver.IssuersByCA and OpenID4VP §14.4.
 	Claims map[string]any
 
+	// AgeAnswers maps each answered ISO mDL age question to its signed claim name.
+	// Claims preserves the actual identifier. Older stored results omit this map.
+	AgeAnswers map[string]string `json:",omitempty"`
+
 	// MdocStatus is an "mso_mdoc" credential's revocation reference,
 	// from its issuer-signed MSO (ISO/IEC 18013-5 §12.3.6) — nil for
 	// "dc+sd-jwt", whose reference is Claims["status"], and for an mdoc

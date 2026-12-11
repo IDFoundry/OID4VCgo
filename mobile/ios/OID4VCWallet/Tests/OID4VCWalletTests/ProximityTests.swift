@@ -871,6 +871,18 @@ final class ProximityTests: XCTestCase {
         XCTAssertEqual(try r.add(Data([0x00, 0x42])), Data([0x42]))
     }
 
+    func testVerifiedAgeAnswers() throws {
+        func result(_ member: String) throws -> VerifiedMdoc {
+            try decode(VerifiedJSON.self, """
+                {"doctype":"org.iso.18013.5.1.mDL","claims":{},"issuer":"","trust_anchor":"",
+                 "valid_from":"2026-10-01T00:00:00Z","valid_until":"2027-10-01T00:00:00Z",
+                 "device_auth":"signature"\(member)}
+                """).mdoc
+        }
+        XCTAssertEqual(try result("").ageAnswers, [:])
+        XCTAssertEqual(try result(#","age_answers":{"age_over_17":"age_over_18"}"#).ageAnswers, ["age_over_17": "age_over_18"])
+    }
+
     /// An MSO naming both lists shows both: the identifier list may revoke
     /// the document while the status list says valid.
     func testVerifiedStatusReferences() throws {

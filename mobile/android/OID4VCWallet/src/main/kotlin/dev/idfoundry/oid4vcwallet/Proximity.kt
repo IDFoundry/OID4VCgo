@@ -1515,6 +1515,8 @@ public data class VerifiedMdoc(
      * With DECLINE, this is null.
      */
     val status: MdocStatus? = null,
+    /** Each answered mDL age question and its signed claim. */
+    val ageAnswers: Map<String, String> = emptyMap(),
 ) {
     /**
      * Where the mdoc's status is published: a Token Status List at [uri], and the mdoc's [index]
@@ -1559,6 +1561,7 @@ internal data class VerifiedJSON(
     val doctype: String,
     val claims: JsonObject,
     @SerialName("device_signed_claims") val deviceSignedClaims: JsonObject? = null,
+    @SerialName("age_answers") val ageAnswers: Map<String, String> = emptyMap(),
     val issuer: String = "",
     @SerialName("trust_anchor") val trustAnchor: String = "",
     @SerialName("valid_from") @Serializable(InstantSerializer::class) val validFrom: Instant,
@@ -1599,6 +1602,7 @@ internal data class VerifiedJSON(
                     s.identifierList?.let { VerifiedMdoc.IdentifierListReference(it.uri, it.id) }
                 }
             },
+            ageAnswers = ageAnswers,
         )
     }
 }

@@ -209,6 +209,30 @@ func TestSessions_ProximityReader(t *testing.T) {
 // A document without a revocation list has nothing to fetch. A status
 // naming no mechanism the reader knows (decoded with neither member) is
 // unknown, not none: it may revoke the document.
+func TestVerifiedAgeAnswersJSON(t *testing.T) {
+	for _, disclosed := range []bool{false, true} {
+		v := proximity.Verified{}
+		if disclosed {
+			v.AgeAnswers = map[string]string{"age_over_17": "age_over_18"}
+		}
+		wire, err := marshal(verifiedOf(v))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(wire), &fields); err != nil {
+			t.Fatal(err)
+		}
+		raw, ok := fields["age_answers"]
+		if ok != disclosed {
+			t.Fatalf("age_answers present = %v, want %v", ok, disclosed)
+		}
+		if ok && string(raw) != `{"age_over_17":"age_over_18"}` {
+			t.Errorf("age_answers = %s", raw)
+		}
+	}
+}
+
 func TestProximityReader_CheckStatusWithoutList(t *testing.T) {
 	r := &ProximityReader{clock: time.Now}
 	for name, tc := range map[string]struct {

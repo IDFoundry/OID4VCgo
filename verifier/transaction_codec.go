@@ -171,6 +171,7 @@ type wireCredential struct {
 	IssuerChain       [][]byte            `json:"issuer_chain,omitempty"`
 	IssuerAnchor      []byte              `json:"issuer_anchor,omitempty"`
 	Withheld          map[string][]string `json:"withheld,omitempty"`
+	AgeAnswers        map[string]string   `json:"age_answers,omitempty"`
 }
 
 // Marshal encodes tx, sealing its secret fields with c.Sealer if set.
@@ -453,7 +454,7 @@ func marshalResult(r VerifyResponseResult, query dcql.Query) ([]byte, error) {
 	byID := formats(query)
 	w := wireResult{Credentials: make([]wireCredential, 0, len(r.Credentials)), Discarded: r.Discarded}
 	for _, vc := range r.Credentials {
-		wc := wireCredential{CredentialQueryID: vc.CredentialQueryID, IssuerChain: vc.IssuerChain, IssuerAnchor: vc.IssuerAnchor, Withheld: vc.Withheld}
+		wc := wireCredential{CredentialQueryID: vc.CredentialQueryID, IssuerChain: vc.IssuerChain, IssuerAnchor: vc.IssuerAnchor, Withheld: vc.Withheld, AgeAnswers: vc.AgeAnswers}
 		var err error
 		switch byID[vc.CredentialQueryID] {
 		case mdoc.CredentialFormat:
@@ -481,7 +482,7 @@ func unmarshalResult(data []byte, query dcql.Query) (VerifyResponseResult, error
 	byID := formats(query)
 	r := VerifyResponseResult{Credentials: make([]VerifiedCredential, 0, len(w.Credentials)), Discarded: w.Discarded}
 	for _, wc := range w.Credentials {
-		vc := VerifiedCredential{CredentialQueryID: wc.CredentialQueryID, Format: byID[wc.CredentialQueryID], IssuerChain: wc.IssuerChain, IssuerAnchor: wc.IssuerAnchor, Withheld: wc.Withheld}
+		vc := VerifiedCredential{CredentialQueryID: wc.CredentialQueryID, Format: byID[wc.CredentialQueryID], IssuerChain: wc.IssuerChain, IssuerAnchor: wc.IssuerAnchor, Withheld: wc.Withheld, AgeAnswers: wc.AgeAnswers}
 		var err error
 		switch byID[wc.CredentialQueryID] {
 		case mdoc.CredentialFormat:

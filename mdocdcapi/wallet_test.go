@@ -137,6 +137,9 @@ func TestAgeAttestationConsentAndVerification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(got.AgeAnswers) != 2 || len(got.Credential().AgeAnswers) != 2 {
+		t.Fatalf("age answers: %v", got.AgeAnswers)
+	}
 	if len(got.Missing) != 0 || len(got.NameSpaces[isoNS]) != 2 || got.NameSpaces[isoNS]["age_over_21"] != true || got.NameSpaces[isoNS]["age_over_25"] != false {
 		t.Fatalf("verified namespaces %v, missing %v", got.NameSpaces, got.Missing)
 	}

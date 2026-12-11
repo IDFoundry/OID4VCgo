@@ -102,6 +102,20 @@ func nearest(request int, values map[string]any) string {
 	return below
 }
 
+// Disclosed returns only the age questions that have a signed answer.
+func (a Answers) Disclosed() map[string]string {
+	var out map[string]string
+	for question, answer := range a {
+		if answer != "" {
+			if out == nil {
+				out = make(map[string]string, len(a))
+			}
+			out[question] = answer
+		}
+	}
+	return out
+}
+
 // Identifier returns the disclosure that answers a request, keeping ordinary
 // data element identifiers exact.
 func (a Answers) Identifier(namespace, requested string) string {
