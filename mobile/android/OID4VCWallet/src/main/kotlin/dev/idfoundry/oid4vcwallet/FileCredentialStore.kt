@@ -614,7 +614,7 @@ public class FileCredentialStore(
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             // API 28's: below it, WHEN_UNLOCKED holds only until the
             // first unlock since boot, as AFTER_FIRST_UNLOCK does.
-            .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) setUnlockedDeviceRequired(options.protection == Protection.WHEN_UNLOCKED) }
+            .apply { if (AndroidKeystoreKeyStore.supportsUnlockedDeviceRequired) setUnlockedDeviceRequired(options.protection == Protection.WHEN_UNLOCKED) }
             .apply { if (strongBox != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) setIsStrongBoxBacked(strongBox) }
             .build()
 
