@@ -7,12 +7,14 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/identifierlist"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
@@ -22,6 +24,48 @@ import (
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
+
+func TestCheckStatus_MSONamedSigner(t *testing.T) {
+	teststatuslist.NamedSignerCases(t, func(t *testing.T, c teststatuslist.NamedSignerCase) {
+		f := testmdoc.IssueWith(t, func(claims *mdoc.Claims) {
+			claims.Status = c.Status.StatusList
+			claims.IdentifierList = c.Status.IdentifierList
+		})
+		record := mdocCredential(t, time.Now().Add(time.Hour), f.IssuerSigned)
+		w := walletHoldingWith(t, walletflow.Config{Development: true, StatusRevocation: c.CRLs}, c.HTTP, record)
+		got, err := w.CheckStatus(t.Context(), record.ID)
+		switch c.Want {
+		case nil:
+			if err != nil || got.Status.Value != walletflow.StatusValid {
+				t.Fatalf("CheckStatus = %+v, %v", got.Status, err)
+			}
+		case certrevocation.ErrNoCurrentCRL:
+			if err != nil || got.Status.Value != walletflow.StatusUnknown || got.Status.Reason != walletflow.ReasonNoCurrentCRL {
+				t.Fatalf("CheckStatus = %+v, %v", got.Status, err)
+			}
+		default:
+			if !errors.Is(err, c.Want) {
+				t.Errorf("CheckStatus = %v, want %v", err, c.Want)
+			}
+		}
+	})
+}
+
+func TestCheckStatus_MdocStatusValues(t *testing.T) {
+	signer := teststatuslist.NewSigner(t)
+	uri, client := signer.ServeValues(t, 0, 1, 2, 3)
+	for idx, want := range []string{"valid", "invalid", "suspended", "0x03"} {
+		t.Run(want, func(t *testing.T) {
+			w, id := storedMdoc(t, client, time.Now().Add(time.Hour), func(c *mdoc.Claims) {
+				c.Status = &mdoc.StatusListRef{Idx: uint64(idx), URI: uri, Certificate: signer.CA.Raw}
+			})
+			got, err := w.CheckStatus(t.Context(), id)
+			if err != nil || got.Status.Value != want {
+				t.Errorf("CheckStatus = %+v, %v, want %s", got.Status, err, want)
+			}
+		})
+	}
+}
 
 // storedMdoc is a wallet over client holding one mdoc, whose MSO's
 // status is mutate's, valid until validUntil: its ID.

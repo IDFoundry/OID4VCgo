@@ -15,9 +15,26 @@ import (
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/internal/teststatuslist"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 	"go.idfoundry.dev/oid4vcgo/verifier"
 )
+
+func TestRequireValidStatus_MSONamedSigner(t *testing.T) {
+	teststatuslist.NamedSignerCases(t, func(t *testing.T, c teststatuslist.NamedSignerCase) {
+		roots := x509.NewCertPool()
+		roots.AddCert(c.CA)
+		check := verifier.RequireValidStatus(statuslist.Checker{Roots: roots,
+			Fetcher: statuslist.Fetcher{HTTP: c.HTTP, AllowLoopback: true}, Options: statuslist.VerifyOptions{Revocation: c.CRLs}})
+		err := check(t.Context(), "id", verifier.VerifyResponseResult{Credentials: []verifier.VerifiedCredential{{
+			MdocStatus: &c.Status, IssuerChain: [][]byte{c.CA.Raw},
+		}}})
+		var e *verifier.Error
+		if !errors.Is(err, c.Want) || (c.Want != nil && (!errors.As(err, &e) || e.Reason() != verifier.ReasonStatusUnavailable)) {
+			t.Errorf("RequireValidStatus = %v, want %v", err, c.Want)
+		}
+	})
+}
 
 // An mdoc's revocation list must be signed under the IACA that signed
 // its document signer (ISO/IEC 18013-5 §12.3.6), not under another IACA

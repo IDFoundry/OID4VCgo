@@ -18,6 +18,63 @@ import (
 	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
+func TestProximityReader_MSONamedSigner(t *testing.T) {
+	saved := testHTTP.Load()
+	t.Cleanup(func() { testHTTP.Store(saved) })
+	teststatuslist.NamedSignerCases(t, func(t *testing.T, c teststatuslist.NamedSignerCase) {
+		testHTTP.Store(c.HTTP)
+		s := &ProximityReaderSession{r: &ProximityReader{clock: time.Now, statusRevocation: c.CRLs},
+			verified: []proximity.Verified{{Status: &c.Status, IssuerChain: []*x509.Certificate{c.CA}}}}
+		raw, err := s.CheckStatus(nil)
+		if c.Want == nil {
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := decode[struct{ Status string }](t, raw).Status; got != "valid" {
+				t.Errorf("status = %q", got)
+			}
+			return
+		}
+		var e *Error
+		want := DetailCertificateRevoked
+		if c.Want == certrevocation.ErrNoCurrentCRL {
+			want = DetailNoCurrentCRL
+		}
+		if !errors.As(err, &e) || e.Detail != want {
+			t.Errorf("CheckStatus = %v, want %s", err, want)
+		}
+	})
+}
+
+func TestProximityReader_StatusValues(t *testing.T) {
+	signer := teststatuslist.NewSigner(t)
+	uri, client := signer.ServeValues(t, 0, 1, 2, 3)
+	saved := testHTTP.Load()
+	t.Cleanup(func() { testHTTP.Store(saved) })
+	testHTTP.Store(client)
+	for idx, want := range []string{"valid", "invalid", "suspended", "0x03"} {
+		t.Run(want, func(t *testing.T) {
+			r := &ProximityReader{clock: time.Now}
+			s := &ProximityReaderSession{r: r, verified: []proximity.Verified{{
+				Status: &mdoc.Status{StatusList: &mdoc.StatusListRef{Idx: uint64(idx), URI: uri, Certificate: signer.CA.Raw}}, IssuerChain: signer.Chain,
+			}}}
+			raw, err := s.CheckStatus(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := decode[struct{ Status string }](t, raw).Status; got != want {
+				t.Errorf("status = %s, want %s", got, want)
+			}
+			r.statusPolicy = statusRequireReference
+			_, err = s.CheckStatus(nil)
+			var e *Error
+			if (idx == 0 && err != nil) || (idx != 0 && (!errors.As(err, &e) || e.Code != CodeDocumentNotValid || e.Detail != want)) {
+				t.Errorf("required status %s: %v", want, err)
+			}
+		})
+	}
+}
+
 // readerVerdict runs an in-person presentation of h's mdoc, mdocID, to a
 // reader configured by cfg, and returns the reader's last event.
 func readerVerdict(t *testing.T, h harness, mdocID, cfg string) readerEvent {
