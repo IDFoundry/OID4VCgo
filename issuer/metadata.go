@@ -89,9 +89,8 @@ type CredentialConfiguration struct {
 	// Type Metadata the Issuer publishes for VCT, if any. Every
 	// credential issued for this configuration is checked against its
 	// claim metadata (sdjwtvc.CheckTypeMetadata), and refused when it
-	// breaks it, so a Wallet or Verifier that processes the metadata
-	// accepts it. It isn't part of the Credential Issuer Metadata; serve
-	// it at its own URL.
+	// breaks it. Supply resolved claim requirements for inherited types.
+	// Publish the type metadata at its own URL.
 	TypeMetadata *sdjwtvc.TypeMetadata
 }
 
@@ -263,6 +262,9 @@ func (c CredentialConfiguration) validateTypeMetadata() error {
 	}
 	if c.TypeMetadata.VCT != c.VCT {
 		return fmt.Errorf("type_metadata is for vct %q, not this configuration's %q", c.TypeMetadata.VCT, c.VCT)
+	}
+	if c.TypeMetadata.Extends != "" || c.TypeMetadata.ExtendsIntegrity != "" {
+		return fmt.Errorf("type_metadata: resolve inherited claim requirements before configuring issuance")
 	}
 	if err := c.TypeMetadata.Validate(); err != nil {
 		return fmt.Errorf("type_metadata: %w", err)

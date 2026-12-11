@@ -291,9 +291,15 @@ guard against a third party say so.
   is something an attacker can copy into a certificate of their own.
   A CA whose key identifiers come from another method is matched only
   as an anchor.
+- The wallet and verifier treat `vct` as an issuer-signed identifier. They
+  do not retrieve type metadata, resolve its parents or verify `vct#integrity`.
+  Issuers can supply resolved claim rules to `sdjwtvc.CheckTypeMetadata`.
+  A relying party that depends on type metadata must authenticate and apply
+  its own rules when accepting a credential.
 - **An SD-JWT VC with the transitional `vc+sd-jwt` typ** is refused
-  unless `sdjwtvc.VerifyOptions.AcceptLegacyTyp` is set, where SD-JWT
-  VC draft-13 §3.2.1, the version HAIP 1.0 names, recommends that
+  by the wallet and verifier roles. Direct callers of `sdjwtvc.Verify` and
+  `sdjwtvc.VerifyPresentation` can use `VerifyOptions.AcceptLegacyTyp`. SD-JWT
+  VC draft-13 §3.2.1, which HAIP 1.0 names, recommends that
   Holders and Verifiers accept it for a transition period. Draft-19
   dropped that; only `dc+sd-jwt` is accepted by default, by the
   verifier and wallet too.

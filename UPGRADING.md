@@ -37,6 +37,15 @@ signing algorithm, which FAPIgo v0.92.0 introduced, with the rest of
 its configuration. It adds no migration: clients stored by v0.15 read
 as before.
 
+## SD-JWT VC type metadata after v0.102.0
+
+For multiple SVG templates, provide display properties on each template.
+Ensure claim paths traverse objects and arrays of the declared shape.
+Resolve inherited claim requirements before supplying type metadata to the
+issuer or `sdjwtvc.Issue`. Merge those claims into a local copy and clear
+`Extends` and `ExtendsIntegrity` on that copy. The published metadata can
+continue to reference its base.
+
 ## Go 1.27.5 and FAPIgo v0.92.0 after v0.100.0
 
 OID4VCgo and its SQL module now require FAPIgo v0.92.0, which requires
@@ -3381,9 +3390,8 @@ passport-vdc fapigo/sqlstore v0.7.0; see FAPIgo's UPGRADING.md.
   `sha256-`, `sha384-` or `sha512-` and the base64 of a digest of that
   length. `Issue` and `TypeMetadata.Validate` refuse anything else.
 - `Verify` accepts the transitional `vc+sd-jwt` typ (draft-13 §3.2.1)
-  when the new `VerifyOptions.AcceptLegacyTyp` is set. Nothing changes
-  by default: only `dc+sd-jwt` is accepted, by the verifier and wallet
-  too.
+  when a direct caller sets `VerifyOptions.AcceptLegacyTyp`. The wallet and
+  verifier roles always require `dc+sd-jwt`.
 
 ### Verifier (`verifier`, `mdocdcapi`)
 
