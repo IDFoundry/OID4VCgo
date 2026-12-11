@@ -129,12 +129,13 @@ func newVerifier(cfg Config, assurance verifier.AssuranceLevel) (*verifier.Verif
 		return nil, fmt.Errorf("response_uri: %w", err)
 	}
 	v, err := verifier.New(verifier.Config{
-		Assurance:          assurance,
-		ClientCertificate:  clientCert,
-		ResponseURI:        responseURI,
-		SigningAlg:         jose.ES256,
-		EncValuesSupported: []jwe.Enc{jwe.A128GCM, jwe.A256GCM},
-		VPFormatsSupported: vpFormatsSupported(cfg.CredentialFormat),
+		Assurance:                 assurance,
+		ClientCertificate:         clientCert,
+		ResponseURI:               responseURI,
+		SigningAlg:                jose.ES256,
+		EncValuesSupported:        []jwe.Enc{jwe.A128GCM, jwe.A256GCM},
+		VPFormatsSupported:        vpFormatsSupported(cfg.CredentialFormat),
+		EnforceVPFormatAlgorithms: true,
 	}, verifier.Dependencies{
 		Signer: clientKey,
 		Random: rand.Reader,

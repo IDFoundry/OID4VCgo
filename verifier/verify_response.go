@@ -936,6 +936,10 @@ func (v *Verifier) verifySDJWTVCPresentation(ctx context.Context, cq dcql.Creden
 		}
 	}
 
+	if err := v.checkSDJWTAlgorithms(issuerAlg, holderAlg); err != nil {
+		return nil, nil, err
+	}
+
 	verified, err := sdjwtvc.VerifyPresentation(compact, proof.For(issuerPub, issuerAlg), issuerAlg, sdjwtvc.VerifyOptions{
 		RequireKeyBinding: keyBindingRequirement,
 		HolderPublicKey:   holderPub,
@@ -1194,6 +1198,9 @@ func (v *Verifier) verifyMdocPresentation(ctx context.Context, cq dcql.Credentia
 	deviceAlg, err := mdocAlgForKey(verified.DeviceKey)
 	if err != nil {
 		return nil, nil, nil, newError(ReasonHolderBinding, "device key", err)
+	}
+	if err := v.checkMdocAlgorithms(issuer.Alg, deviceAlg, issuer.Key, verified.DeviceKey); err != nil {
+		return nil, nil, nil, err
 	}
 	if err := mdoc.VerifyDeviceSignature(doc.DeviceSigned, verified.DeviceKey, deviceAlg, sessionTranscriptBytes, doc.DocType); err != nil {
 		// The device signature is over a SessionTranscript carrying this

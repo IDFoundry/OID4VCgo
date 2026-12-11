@@ -19,13 +19,25 @@ import (
 // refused when it's made, not left to fail every answer.
 func TestTransactions_BeginChecksVerify(t *testing.T) {
 	for name, tweak := range map[string]func(*verifier.TransactionsConfig){
-		"no issuer keys":         func(c *verifier.TransactionsConfig) { c.Verify.IssuerKeys = nil },
-		"no max key binding age": func(c *verifier.TransactionsConfig) { c.Verify.MaxKeyBindingAge = 0 },
+		"no issuer keys": func(c *verifier.TransactionsConfig) { c.Verify.IssuerKeys = nil },
 	} {
 		f := newTxFixture(t, tweak)
 		if _, err := f.txs.Begin(context.Background(), f.query, "browser-binding-A-0123456789abcdef", false); err == nil || !strings.Contains(err.Error(), "Verify") {
 			t.Errorf("%s: Begin = %v, want refused", name, err)
 		}
+	}
+}
+
+func TestTransactionsChecksConfiguredKeyBindingAge(t *testing.T) {
+	f := newTxFixture(t, nil)
+	cfg := verifier.TransactionsConfig{Verify: f.verify}
+	cfg.Verify.MaxKeyBindingAge = 0
+	if _, err := verifier.NewTransactions(f.v, f.store, cfg); err == nil || !strings.Contains(err.Error(), "MaxKeyBindingAge") {
+		t.Fatalf("missing key binding age: %v", err)
+	}
+	cfg.Verify.IssuerKeys = nil
+	if _, err := verifier.NewTransactions(f.v, f.store, cfg); err != nil {
+		t.Fatalf("no SD-JWT issuer keys: %v", err)
 	}
 }
 

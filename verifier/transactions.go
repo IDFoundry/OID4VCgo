@@ -294,7 +294,8 @@ type TransactionsConfig struct {
 	UnsealedStore bool
 
 	// Verify is the verification every answer gets: its IssuerKeys,
-	// MdocIssuerKeys, TrustedAuthorities, MaxKeyBindingAge and Now.
+	// MdocIssuerKeys, TrustedAuthorities, MaxKeyBindingAge and Now. With an
+	// advertised SD-JWT VC format and IssuerKeys, set a positive MaxKeyBindingAge.
 	// Query, Response, ExpectedNonce and ResponseEncryptionKey are set
 	// per request, and Origin and ExpectedOrigins per Digital
 	// Credentials API request (BeginDCAPI); leave them zero. An
@@ -526,6 +527,9 @@ func NewTransactions(v *Verifier, store TransactionStore, cfg TransactionsConfig
 		if err := checkProductionTransactions(store, cfg); err != nil {
 			return nil, err
 		}
+	}
+	if _, advertised := v.cfg.VPFormatsSupported[sdjwtvc.CredentialFormat]; advertised && cfg.Verify.IssuerKeys != nil && cfg.Verify.MaxKeyBindingAge == 0 {
+		return nil, errors.New("verifier: transactions: set Verify.MaxKeyBindingAge for the configured SD-JWT VC issuer keys")
 	}
 	t := &Transactions{v: v, store: store, cfg: cfg}
 	t.owner, t.derived = ownerScope(v, cfg)

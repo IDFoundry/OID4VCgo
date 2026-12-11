@@ -91,6 +91,11 @@ type Config struct {
 	// actually verify, not leave the Wallet guessing.
 	VPFormatsSupported map[string]any
 
+	// EnforceVPFormatAlgorithms checks each OpenID4VP credential and its holder
+	// signature against the algorithm lists this verifier advertises for the format.
+	// An omitted list places no additional constraint on that signature.
+	EnforceVPFormatAlgorithms bool
+
 	// VerifierInfo are attestations about this Verifier, such as its
 	// registration (the registration package), that every request it
 	// builds carries in verifier_info (OpenID4VP 1.0 §5.11). Optional:
@@ -100,7 +105,7 @@ type Config struct {
 
 // SDJWTVCFormatSupport builds Config.VPFormatsSupported's own
 // "dc+sd-jwt" entry (§10, §11.1): sdJWTAlgs/kbJWTAlgs are the JOSE
-// algorithm names (e.g. "ES256") this Verifier accepts for the
+// algorithm names (e.g. "ES256") this Verifier advertises for the
 // Issuer-signed SD-JWT and the Key Binding JWT respectively (that
 // format's own "sd-jwt_alg_values"/"kb-jwt_alg_values" members). Typed
 // []string, not []oid4vci.JOSEAlg: it predates that alias, when a
@@ -115,11 +120,8 @@ func SDJWTVCFormatSupport(sdJWTAlgs, kbJWTAlgs []string) map[string]any {
 }
 
 // MdocFormatSupport builds Config.VPFormatsSupported's own "mso_mdoc"
-// entry (§10, §11.1). No established convention for "mso_mdoc"'s own
-// inner vp_formats_supported shape is verified against the OIDF
-// conformance suite yet — left empty rather than guessing unverified
-// field names; the suite's own compatibility check is expected to key
-// on the "mso_mdoc" member's presence, not its contents.
+// entry with no algorithm lists. Use MdocFormatSupportWithAlgorithms to advertise
+// issuer and device signature algorithms (OpenID4VP 1.0 Appendix B.2.2).
 func MdocFormatSupport() map[string]any {
 	return map[string]any{"mso_mdoc": map[string]any{}}
 }
@@ -147,10 +149,11 @@ type Dependencies struct {
 // repo's own JOSE primitives rather than FAPIgo (see the package doc
 // comment for why).
 type Verifier struct {
-	cfg            Config
-	deps           Dependencies
-	clientID       string
-	signerValidity certchain.ValidityPeriod
+	cfg              Config
+	deps             Dependencies
+	clientID         string
+	signerValidity   certchain.ValidityPeriod
+	formatAlgorithms map[string]formatAlgorithms
 }
 
 // New validates cfg and deps, computes this Verifier's own
@@ -167,9 +170,17 @@ func New(cfg Config, deps Dependencies) (*Verifier, error) {
 	if err := checkCarriedRegistrations(cfg.VerifierInfo, clientID); err != nil {
 		return nil, fmt.Errorf("verifier: config: %w", err)
 	}
+	var algorithms map[string]formatAlgorithms
+	if cfg.EnforceVPFormatAlgorithms {
+		var err error
+		cfg.VPFormatsSupported, algorithms, err = advertisedAlgorithms(cfg.VPFormatsSupported)
+		if err != nil {
+			return nil, fmt.Errorf("verifier: config: vp_formats_supported: %w", err)
+		}
+	}
 	cfg.ClientCertificateChain = slices.Clone(cfg.ClientCertificateChain)
 	v := &Verifier{
-		cfg: cfg, deps: deps, clientID: clientID,
+		cfg: cfg, deps: deps, clientID: clientID, formatAlgorithms: algorithms,
 		signerValidity: certchain.SigningValidity(cfg.ClientCertificate, cfg.ClientCertificateChain),
 	}
 	if cfg.Assurance == AssuranceProduction {

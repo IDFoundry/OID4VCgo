@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
@@ -177,7 +178,7 @@ func TestNewTransactions_RefusesSystemPoolIssuerRoots(t *testing.T) {
 	own := x509.NewCertPool()
 	ca, _ := testcert.CA(t, "issuer CA")
 	own.AddCert(ca)
-	verify := verifier.VerifyResponseRequest{IssuerKeys: verifier.X5CIssuerKeyResolver{Roots: own, Revocation: certrevocation.NoCheck{}}, AnyIssuerForAnyType: true}
+	verify := verifier.VerifyResponseRequest{MaxKeyBindingAge: time.Minute, IssuerKeys: verifier.X5CIssuerKeyResolver{Roots: own, Revocation: certrevocation.NoCheck{}}, AnyIssuerForAnyType: true}
 	if _, err := verifier.NewTransactions(prod, store, verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify, NoStatusCheck: true}); err != nil {
 		t.Errorf("the issuers' own CA: %v", err)
 	}

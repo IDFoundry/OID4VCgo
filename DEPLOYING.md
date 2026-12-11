@@ -586,6 +586,12 @@ go everyFewMinutes(func() { db.Sweep(ctx, time.Now()) }) // on every instance
 
 ## Verifier
 
+Set `Verify.MaxKeyBindingAge` when installing SD-JWT VC issuer keys on a
+transaction verifier that advertises this format. To enforce your published
+issuer and holder signature lists on incoming OpenID4VP presentations, set
+`Config.EnforceVPFormatAlgorithms`. `MdocFormatSupportWithAlgorithms` publishes
+the issuer and device COSE algorithms for an mdoc.
+
 For a planned request-signing certificate renewal, register the new
 certificate's client ID with any registrar that supplies `verifier_info`.
 Configure the renewed Verifier as active. Supply the previous Verifier

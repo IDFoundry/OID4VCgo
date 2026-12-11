@@ -485,7 +485,7 @@ func TestNewTransactions_Validates(t *testing.T) {
 	// NoStatusCheck: a Verifier that forgot Status would take revoked
 	// credentials, and an Accept checking business rules doesn't count.
 	assured := assuredTransactionStore{store}
-	verify := verifier.VerifyResponseRequest{IssuerKeys: verifier.X5CIssuerKeyResolver{Roots: x509.NewCertPool(), Revocation: certrevocation.NoCheck{}}}
+	verify := verifier.VerifyResponseRequest{MaxKeyBindingAge: time.Minute, IssuerKeys: verifier.X5CIssuerKeyResolver{Roots: x509.NewCertPool(), Revocation: certrevocation.NoCheck{}}}
 	if _, err := verifier.NewTransactions(prod, assured, verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify}); err == nil || !strings.Contains(err.Error(), "NoStatusCheck") {
 		t.Errorf("no Status and no NoStatusCheck under AssuranceProduction: %v", err)
 	}
