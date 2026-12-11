@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -96,6 +97,20 @@ func TestVerifyWalletDPoPBinding(t *testing.T) {
 	if err != nil || grant.Subject != "holder-1" || grant.DPoPNonce == "" {
 		t.Fatalf("verified nonce-bearing request: subject %q, error %v", grant.Subject, err)
 	}
+	otherKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherProof, err := w.GenerateDPoPProof(otherKey, http.MethodPost, endpoint.String(), grant.DPoPNonce, authHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = v.Verify(request(otherProof), endpoint)
+	var refused *resource.Error
+	if !errors.As(err, &refused) || refused.Code() != resource.ErrorInvalidToken {
+		t.Fatalf("token presented with a second wallet key: %v, want invalid_token", err)
+	}
+
 	for _, tc := range []struct{ name, proof string }{
 		{"missing proof", ""}, {"used proof", proof},
 		{"different endpoint", sign("https://issuer.example.com/notification", authHash, nonce)},
