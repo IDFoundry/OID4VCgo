@@ -168,6 +168,18 @@ example also require FAPIgo/sqlstore v0.14.0.
   Verifiers that use this header to recognize a wallet must accept its
   absence.
 
+## Wallet Provider attestations after v0.104.0
+
+Request one holder key per attestation and use a fresh challenge for each
+request when platform evidence cannot identify their common storage component.
+This includes Android Key Attestation and Apple's app assertions. A custom
+evidence verifier can supply `AttestedKey.StorageComponent` when it proves
+that identity. A matching security level alone cannot identify a component.
+
+Android evidence exposes hardware-enforced authentication methods and their
+time window for optional `KeyStorageRule` matching. Key attestations with
+an explicitly null status must omit the optional member or supply its object.
+
 ## Wallet Provider retirement after v0.95.0
 
 Apply SQL migration 0017 before rolling out the new Wallet Provider.

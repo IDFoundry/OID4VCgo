@@ -133,7 +133,7 @@ func (v FakeVerifier) Verify(_ context.Context, in walletprovider.EvidenceInput)
 			return walletprovider.VerifiedEvidence{}, err
 		}
 		if slices.Contains(ev.Keys, tp) {
-			out.Keys = append(out.Keys, walletprovider.AttestedKey{
+			out.Keys = append(out.Keys, walletprovider.AttestedKey{StorageComponent: "simulated component",
 				Key: k, SecurityLevel: v.securityLevel(), Binding: v.binding(), UserAuthentication: v.UserAuthentication,
 			})
 		}

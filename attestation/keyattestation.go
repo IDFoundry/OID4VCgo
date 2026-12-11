@@ -199,8 +199,9 @@ func Parse(compact string) (KeyAttestation, error) {
 	// §2): read as numbers, their fraction dropped.
 	var in struct {
 		wireClaims
-		IssuedAt  float64  `json:"iat"`
-		ExpiresAt *float64 `json:"exp,omitempty"`
+		Status    json.RawMessage `json:"status"`
+		IssuedAt  float64         `json:"iat"`
+		ExpiresAt *float64        `json:"exp,omitempty"`
 	}
 	if err := strictjson.Unmarshal(payload, &in); err != nil {
 		return KeyAttestation{}, fmt.Errorf("attestation: unmarshal claims: %w", err)
@@ -209,6 +210,11 @@ func Parse(compact string) (KeyAttestation, error) {
 		return KeyAttestation{}, fmt.Errorf("attestation: claims are missing the required iat")
 	}
 	wire := in.wireClaims
+	if in.Status != nil {
+		if err := strictjson.Unmarshal(in.Status, &wire.Status); err != nil || wire.Status == nil {
+			return KeyAttestation{}, fmt.Errorf("attestation: status must be an object when present")
+		}
+	}
 	iat, err := jwtdate.FromFloat(in.IssuedAt)
 	if err != nil {
 		return KeyAttestation{}, fmt.Errorf("attestation: iat: %w", err)

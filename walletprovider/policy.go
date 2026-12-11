@@ -73,6 +73,12 @@ type KeyStorageRule struct {
 	// UserAuthenticationLevels must be empty too.
 	UserAuthentication UserAuthentication
 
+	// AuthenticationMethods, when set, matches exactly the attested set of
+	// allowed methods, with at most MaxAuthenticationTimeoutSeconds between
+	// authentication and use. Zero seconds requires per-operation authentication.
+	AuthenticationMethods           AuthenticationMethods
+	MaxAuthenticationTimeoutSeconds int64
+
 	// KeyStorage and UserAuthenticationLevels are the values claimed.
 	// At least one of them is REQUIRED.
 	KeyStorage               []attestation.AttackPotentialResistance
@@ -88,7 +94,9 @@ func (r KeyStorageRule) binding() KeyBinding {
 
 func (r KeyStorageRule) matches(platform Platform, k AttestedKey) bool {
 	return r.Platform == platform && r.SecurityLevel == k.SecurityLevel && r.binding() == k.Binding &&
-		(r.UserAuthentication == "" || r.UserAuthentication == k.UserAuthentication)
+		(r.UserAuthentication == "" || r.UserAuthentication == k.UserAuthentication) &&
+		(r.AuthenticationMethods == 0 || (r.AuthenticationMethods == k.AuthenticationMethods &&
+			k.AuthenticationTimeoutSeconds >= 0 && k.AuthenticationTimeoutSeconds <= r.MaxAuthenticationTimeoutSeconds))
 }
 
 func (p Policy) maxKeys() int {
@@ -138,6 +146,10 @@ func validatePlatform(name Platform, pp PlatformPolicy) error {
 // value.
 func (r KeyStorageRule) validate(i int) error {
 	switch {
+	case r.AuthenticationMethods & ^(AuthenticationDeviceCredential|AuthenticationBiometric) != 0:
+		return fmt.Errorf("Policy.KeyStorage[%d] has unknown authentication methods", i)
+	case r.MaxAuthenticationTimeoutSeconds < 0 || (r.MaxAuthenticationTimeoutSeconds != 0 && r.AuthenticationMethods == 0):
+		return fmt.Errorf("Policy.KeyStorage[%d] needs known authentication methods and a nonnegative timeout", i)
 	case r.Platform == "" || r.SecurityLevel == "":
 		return fmt.Errorf("Policy.KeyStorage[%d] needs a Platform and a SecurityLevel", i)
 	case r.Binding != "" && r.Binding != KeyBindingAttested && r.Binding != KeyBindingAppAssertion:

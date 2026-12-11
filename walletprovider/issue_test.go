@@ -510,7 +510,6 @@ func TestKeyAttestationClaimsFromPolicyTable(t *testing.T) {
 	}{
 		{"strongbox with user authentication", kindStrongBox, []string{kindStrongBox, kindStrongBox}, nil, levels{high, moderate}, levels{high}},
 		{"tee", kindTEE, []string{kindTEE}, nil, levels{moderate}, nil},
-		{"strongbox and tee share only what both rows list", kindTEE, []string{kindStrongBox, kindTEE}, nil, levels{moderate}, nil},
 		{"no matching row claims nothing", kindFake, []string{kindFake}, nil, nil, nil},
 		{"ios claims nothing by default", kindIOS, []string{kindIOS}, nil, nil, nil},
 		{"ios with an app-assertion row", kindIOS, []string{kindIOS}, func(c *walletprovider.Config) {
@@ -527,7 +526,6 @@ func TestKeyAttestationClaimsFromPolicyTable(t *testing.T) {
 				KeyStorage:         levels{moderate}, UserAuthenticationLevels: levels{high},
 			}}
 		}, nil, nil},
-		{"a key no row matches leaves out what the others' rows list", kindStrongBox, []string{kindStrongBox, kindTEE}, strongBoxOnly, nil, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -553,6 +551,16 @@ func TestKeyAttestationClaimsFromPolicyTable(t *testing.T) {
 				t.Fatalf("key_storage %v, user_authentication %v; want %v, %v", v.KeyStorage, v.UserAuthentication, tc.keyStorage, tc.userAu)
 			}
 		})
+	}
+}
+
+func TestKeyAttestationRequiresOneStorageTier(t *testing.T) {
+	h := newHarness(t, nil)
+	in, _ := h.register(kindStrongBox)
+	ik := h.newInstanceKey(in.ID, kindStrongBox)
+	_, err := h.keyAttestation(in.ID, &ik.PublicKey, []*ecdsa.PrivateKey{newKey(t), newKey(t)}, kindStrongBox, kindTEE)
+	if !errors.Is(err, walletprovider.ErrInvalidRequest) {
+		t.Fatalf("mixed storage tiers: %v", err)
 	}
 }
 
