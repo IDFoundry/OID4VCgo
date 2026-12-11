@@ -1323,9 +1323,11 @@ distribute the matching public certificate and trust policy to every
 replica, and exercise issuance and verification with both generations.
 Switch new signatures to the replacement. Keep public verification
 material for the documented overlap of outstanding requests, attestations
-and credentials. Remove old private signing access once new issuance works
-on every replica. Follow the Verifier and Wallet Provider sections above
-for their request-signer and status-list overlap rules.
+and credentials. Keep the previous Verifier's private request signer
+available until pending requests have drained or its configured overlap
+deadline is reached. Retire each role's old private key when every operation
+that still needs it has ended. The Verifier and Wallet Provider sections
+give their request-signer and status-list overlap rules.
 
 For suspected compromise, disable the affected signing key and stop new
 issuance first. Remove trust for the compromised key where the deployment
