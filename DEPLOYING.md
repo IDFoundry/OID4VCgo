@@ -201,6 +201,13 @@ configuration](https://go.dev/doc/security/fips140)
 
 ### Production assurance by role
 
+For HAIP issuers that require key storage or user authentication levels, use
+`haip.IssuerProfile{CheckProofTypeLevels: true}`. This checks each credential
+configuration across all proof choices the wallet can make. Offering an
+ordinary JWT proof alongside an attested proof allows a wallet to use the
+ordinary proof when neither specifies levels.
+
+
 | Component | Setting at deployment | What the implementation checks |
 |---|---|---|
 | Credential Issuer | Select `issuer.AssuranceProduction` and configure the required proof, nonce, storage and offer policies in the Credential Issuer checklist below. | Issuer startup checks the deployment dependencies. Offer creation also requires the caller’s explicit transaction-code choice. |
@@ -210,6 +217,11 @@ configuration](https://go.dev/doc/security/fips140)
 | Wallet Provider | Set `Config.Assurance` explicitly. A readiness check can compare `Provider.Assurance()` with `AssuranceProduction`. Leave `Dependencies.Random` unset for the system cryptographic random source. | An omitted level selects development and logs the test evidence kinds and unsealed stores. An explicitly supplied production random source is logged by type. |
 | Android evidence | Configure the permitted Android apps and signing certificate digests. Configure a current revocation `StatusSource` and the platform policy's `RequireVerifiedBoot` as appropriate. | Production checks the verifier at startup and logs optional revocation, custom roots or providers, and relaxed software or boot settings. Each accepted verification or stored-evidence recheck without a current list produces a warning. |
 | Apple evidence | Configure the permitted apps and use production App Attest credentials. | Production checks the permitted apps at startup and refuses `AllowDevelopment`. |
+
+A readiness check can read `Assurance()` from the issuer, verifier, wallet,
+wallet flow or Wallet Provider. Omitting the issuer or verifier random source
+selects `crypto/rand.Reader`. The production constructors check the effective
+source. The Wallet Provider logs a custom source for operators to review.
 
 Renew the SD-JWT VC issuer and Wallet Provider signing chains before the
 first certificate in each chain expires. Configure the renewed chain on

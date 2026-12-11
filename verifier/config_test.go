@@ -26,6 +26,18 @@ func TestNewAcceptsValidConfig(t *testing.T) {
 	}
 }
 
+func TestNewWithDefaultRandom(t *testing.T) {
+	cfg, deps := validConfig(t)
+	deps.Random = nil
+	v, err := verifier.New(cfg, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Assurance() != cfg.Assurance {
+		t.Fatalf("assurance = %v", v.Assurance())
+	}
+}
+
 func TestNewRejectsMissingFields(t *testing.T) {
 	cases := map[string]func(cfg *verifier.Config, deps *verifier.Dependencies){
 		"missing client_certificate": func(cfg *verifier.Config, _ *verifier.Dependencies) {
@@ -48,9 +60,6 @@ func TestNewRejectsMissingFields(t *testing.T) {
 		},
 		"missing signer": func(_ *verifier.Config, deps *verifier.Dependencies) {
 			deps.Signer = nil
-		},
-		"missing random": func(_ *verifier.Config, deps *verifier.Dependencies) {
-			deps.Random = nil
 		},
 	}
 	for name, mutate := range cases {

@@ -14,6 +14,7 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwe"
@@ -138,7 +139,7 @@ type Dependencies struct {
 	// (§5.2/§14.1.2) and the ephemeral P-256 key pair generated per
 	// request for response encryption (HAIP §5's own "fresh
 	// ephemeral encryption key per Authorization Request" MUST).
-	// REQUIRED.
+	// Nil selects crypto/rand.Reader. Production requires this source.
 	Random io.Reader
 }
 
@@ -153,10 +154,14 @@ type Verifier struct {
 	signerValidity certchain.ValidityPeriod
 }
 
+// Assurance reports the effective assurance level chosen at construction.
+func (x *Verifier) Assurance() AssuranceLevel { return x.cfg.Assurance }
+
 // New validates cfg and deps, computes this Verifier's own
 // "x509_hash:..." Client Identifier from cfg.ClientCertificate, and
 // returns a ready-to-use Verifier.
 func New(cfg Config, deps Dependencies) (*Verifier, error) {
+	deps.Random = assurancecheck.Random(deps.Random)
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
@@ -235,9 +240,7 @@ func (deps Dependencies) validate(cfg Config) error {
 	if deps.Signer == nil {
 		return fmt.Errorf("verifier: dependencies: signer is required")
 	}
-	if deps.Random == nil {
-		return fmt.Errorf("verifier: dependencies: random is required")
-	}
+
 	if cfg.Assurance == AssuranceProduction && deps.Random != rand.Reader {
 		// Every request's nonce, response decryption key, transaction
 		// ID and response_code come from it: a predictable reader makes

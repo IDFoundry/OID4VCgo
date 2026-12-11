@@ -100,11 +100,19 @@ func RecommendedIssuerConfig() IssuerRecommendations {
 // issuer.Config.Profile set to it, issuer.New runs ValidateIssuerConfig
 // along with its own checks, under either assurance level, and reports
 // what it finds with them.
-type IssuerProfile struct{}
+type IssuerProfile struct {
+	// CheckProofTypeLevels requires every supported proof type to meet the same
+	// key storage and user authentication levels when any levels are specified.
+	CheckProofTypeLevels bool
+}
 
 // CheckIssuer implements issuer.Profile with ValidateIssuerConfig.
-func (IssuerProfile) CheckIssuer(cfg issuer.Config, deps issuer.Dependencies) error {
-	return ValidateIssuerConfig(cfg, deps)
+func (p IssuerProfile) CheckIssuer(cfg issuer.Config, deps issuer.Dependencies) error {
+	err := ValidateIssuerConfig(cfg, deps)
+	if p.CheckProofTypeLevels {
+		return errors.Join(err, CheckProofTypeKeyAttestations(cfg))
+	}
+	return err
 }
 
 // ValidateIssuerConfig checks cfg and deps against HAIP 1.0's own
@@ -114,7 +122,9 @@ func (IssuerProfile) CheckIssuer(cfg issuer.Config, deps issuer.Dependencies) er
 //   - every Credential Configuration must declare a Scope (§4.1: "The
 //     Credential Issuer metadata MUST include a scope for every
 //     Credential Configuration it supports"), mapping to one Credential
-//     Type and one key attestation requirement (§4.3).
+//     Type (§4.3). Configurations sharing a scope must have the same set
+//     of key attestation requirements. CheckProofTypeKeyAttestations also
+//     checks levels across the proof types within each configuration.
 //   - Endpoints.Nonce must be configured whenever any Credential
 //     Configuration requires cryptographic key binding (§4.1: "If the
 //     Issuer supports Credential Configurations that require key
@@ -211,18 +221,48 @@ func checkCredentialConfiguration(cfg issuer.Config, id string, c issuer.Credent
 // ordered or repeated.
 func keyAttestationsRequired(c issuer.CredentialConfiguration) string {
 	seen := map[string]bool{}
-	for _, ptc := range c.ProofTypesSupported {
-		r := ptc.KeyAttestationsRequired
-		if r == nil {
-			seen["none"] = true
-			continue
-		}
-		seen[fmt.Sprintf("%q/%q", levelSet(r.KeyStorage), levelSet(r.UserAuthentication))] = true
+	for kind, proof := range c.ProofTypesSupported {
+		seen[proofRequirements(kind, proof)] = true
 	}
 	if len(seen) == 0 {
 		return "none"
 	}
 	return strings.Join(slices.Sorted(maps.Keys(seen)), ";")
+}
+
+// CheckProofTypeKeyAttestations checks that the wallet's choice of proof type
+// preserves any key storage and user authentication levels advertised for a
+// credential. An issuer may offer both an unattested JWT proof and an attested
+// proof when neither specifies levels.
+func CheckProofTypeKeyAttestations(cfg issuer.Config) error {
+	var errs []error
+	for _, id := range slices.Sorted(maps.Keys(cfg.CredentialConfigurationsSupported)) {
+		configuration := cfg.CredentialConfigurationsSupported[id]
+		levels := make(map[string]bool)
+		constrained := false
+		for kind, proof := range configuration.ProofTypesSupported {
+			r := proof.KeyAttestationsRequired
+			if r != nil && (len(r.KeyStorage) > 0 || len(r.UserAuthentication) > 0) {
+				constrained = true
+			}
+			levels[proofRequirements(kind, proof)] = true
+		}
+		if constrained && len(levels) > 1 {
+			errs = append(errs, fmt.Errorf("haip: credential configuration %q has different key attestation levels across proof types", id))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func proofRequirements(kind string, proof oid4vci.ProofTypeConfiguration) string {
+	r := proof.KeyAttestationsRequired
+	if r == nil {
+		if kind != oid4vci.ProofTypeAttestation {
+			return "none"
+		}
+		r = &oid4vci.KeyAttestationRequirement{}
+	}
+	return fmt.Sprintf("%q/%q", levelSet(r.KeyStorage), levelSet(r.UserAuthentication))
 }
 
 // levelSet is levels sorted, without repeats.

@@ -170,6 +170,9 @@ func TestValidateIssuerConfig_ScopeSharesKeyAttestations(t *testing.T) {
 	if err := validate(jwtHW, map[string]oid4vci.ProofTypeConfiguration{oid4vci.ProofTypeJWT: {KeyAttestationsRequired: &oid4vci.KeyAttestationRequirement{}}}); err == nil {
 		t.Error("a scope shared with a configuration requiring a weaker key attestation was accepted")
 	}
+	if err := validate(map[string]oid4vci.ProofTypeConfiguration{oid4vci.ProofTypeAttestation: {}}, map[string]oid4vci.ProofTypeConfiguration{oid4vci.ProofTypeJWT: {KeyAttestationsRequired: &oid4vci.KeyAttestationRequirement{}}}); err != nil {
+		t.Errorf("implicit attestation and explicit unconstrained attestation: %v", err)
+	}
 	repeated := &oid4vci.KeyAttestationRequirement{KeyStorage: []string{"iso_18045_high", "iso_18045_high"}}
 	if err := validate(jwtHW, map[string]oid4vci.ProofTypeConfiguration{oid4vci.ProofTypeAttestation: {KeyAttestationsRequired: repeated}}); err != nil {
 		t.Errorf("the same key attestations with a level repeated: %v", err)

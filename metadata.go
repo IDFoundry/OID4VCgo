@@ -20,7 +20,8 @@ import (
 // value (both fields nil) means a key attestation is required with no
 // further constraint — a Credential Issuer sets ProofTypeConfiguration's
 // own KeyAttestationsRequired to a non-nil *KeyAttestationRequirement
-// to require one at all, nil to not require one.
+// to require one on a jwt proof. The attestation proof type inherently provides
+// an attestation. The wallet chooses among the advertised proof types.
 type KeyAttestationRequirement struct {
 	// KeyStorage/UserAuthentication constrain which
 	// attestation.AttackPotentialResistance values (Appendix D.2) an

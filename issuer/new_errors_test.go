@@ -26,7 +26,6 @@ func TestNewReportsEveryProblem(t *testing.T) {
 	}
 	for _, want := range []string{
 		"endpoints.credential is required",
-		"random is required",
 		"nonce_lifetime",
 		"dependencies.audit is required",
 		"dependencies.clock",

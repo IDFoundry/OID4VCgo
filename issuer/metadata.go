@@ -54,6 +54,9 @@ type CredentialConfiguration struct {
 	// those keys (the attestation proof type's list is for the key
 	// attestation's own signature, Appendix F.3). An attested key for
 	// another algorithm fails the proof with invalid_proof.
+	// The wallet chooses among these proof types. Each entry constrains only its
+	// own proofs. Align key storage and user authentication levels across entries
+	// when the credential requires those levels.
 	ProofTypesSupported map[string]oid4vci.ProofTypeConfiguration
 
 	// VCT is credential/sdjwtvc's own format-specific metadata
