@@ -680,10 +680,11 @@ wallet-swift-release-build:
   rules:
     - if: $SCHEDULE == "wallet-swift-release" && $CI_PIPELINE_SOURCE != "schedule" && ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $WALLET_SWIFT_DRY_RUN == "1")
   timeout: 90m
-  # Fresh Go caches, and the whole history: the notes list the commits
-  # since the previous release's.
+  # A new checkout keeps source and tool caches isolated from other builds.
+  # The release notes use the full history.
   cache: []
   variables:
+    GIT_STRATEGY: clone
     GIT_DEPTH: 0
     GOMODCACHE: $CI_PROJECT_DIR/.release-go/mod
     GOCACHE: $CI_PROJECT_DIR/.release-go/build
@@ -717,7 +718,9 @@ wallet-swift-release-build:
         git clone -q --branch main "https://gitlab.com/$WALLET_PROJECT.git" wallet-swift 2>/dev/null \
           || { rm -rf wallet-swift; git init -q -b main wallet-swift; }
         SKIP_FRAMEWORK_BUILD=1 mobile/ios/package-swift-release.sh "$V" wallet-swift "$RUNNER_TEMP/assets" | tee "$RUNNER_TEMP/summary.txt"
-        (cd "$RUNNER_TEMP/assets" && shasum -a 256 Mobile.xcframework.zip | tee SHA256SUMS)
+        python3 .gitlab/scripts/wallet-inventory.py "$RUNNER_TEMP/assets/Mobile.xcframework.zip" "$V"
+        python3 .gitlab/scripts/wallet-inventory.py --verify "$RUNNER_TEMP/assets/Mobile.xcframework.zip" "$V"
+        (cd "$RUNNER_TEMP/assets" && shasum -a 256 Mobile.xcframework.zip Mobile.xcframework.zip.cdx.json | tee SHA256SUMS)
         # What's new since the previous release, before anything is
         # published, so a failure here publishes nothing.
         prev=$(go run ./.gitlab/scripts/walletrelease previous-commit -project "$WALLET_PROJECT")
@@ -813,14 +816,16 @@ wallet-swift-release-publish:
         chmod +x cosign
         # Each signature differs, and the registry keeps the first: a
         # rerun verifies the published bundle instead of signing again.
-        bundle_url="$CI_API_V4_URL/projects/${WALLET_PROJECT/\//%2F}/packages/generic/OID4VCWallet/$V/Mobile.xcframework.zip.sigstore.json"
-        if [ "$DRY" = 1 ] || ! curl --proto '=https' --proto-redir '=https' -fsSLo "$B/assets/Mobile.xcframework.zip.sigstore.json" "$bundle_url"; then
-          ./cosign sign-blob --yes --identity-token "$SIGSTORE_ID_TOKEN" \
-            --bundle "$B/assets/Mobile.xcframework.zip.sigstore.json" "$B/assets/Mobile.xcframework.zip"
-        fi
-        ./cosign verify-blob --bundle "$B/assets/Mobile.xcframework.zip.sigstore.json" \
-          --certificate-identity "$SIGNER_IDENTITY" --certificate-oidc-issuer https://gitlab.com \
-          "$B/assets/Mobile.xcframework.zip"
+        command -v python3 >/dev/null || { apt-get update -qq && apt-get install -y -qq --no-install-recommends python3; }
+        python3 .gitlab/scripts/wallet-inventory.py --verify "$B/assets/Mobile.xcframework.zip" "$V"
+        for f in Mobile.xcframework.zip Mobile.xcframework.zip.cdx.json; do
+          bundle_url="$CI_API_V4_URL/projects/${WALLET_PROJECT/\//%2F}/packages/generic/OID4VCWallet/$V/$f.sigstore.json"
+          if [ "$DRY" = 1 ] || ! curl --proto '=https' --proto-redir '=https' -fsSLo "$B/assets/$f.sigstore.json" "$bundle_url"; then
+            ./cosign sign-blob --yes --identity-token "$SIGSTORE_ID_TOKEN" --bundle "$B/assets/$f.sigstore.json" "$B/assets/$f"
+          fi
+          ./cosign verify-blob --bundle "$B/assets/$f.sigstore.json" \
+            --certificate-identity "$SIGNER_IDENTITY" --certificate-oidc-issuer https://gitlab.com "$B/assets/$f"
+        done
 
         if [ "$DRY" = 1 ]; then
           # A repository's first branch becomes its default, which can't
@@ -941,10 +946,10 @@ wallet-kotlin-release-build:
   rules:
     - if: $SCHEDULE == "wallet-kotlin-release" && $CI_PIPELINE_SOURCE != "schedule" && ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $WALLET_KOTLIN_DRY_RUN == "1")
   timeout: 60m
-  # Fresh caches, and the whole history: the notes list the commits
-  # since the previous release's.
+  # A new checkout isolates the Go, Gradle and Android caches below.
   cache: []
   variables:
+    GIT_STRATEGY: clone
     GIT_DEPTH: 0
     GOMODCACHE: $CI_PROJECT_DIR/.release-go/mod
     GOCACHE: $CI_PROJECT_DIR/.release-go/build
@@ -981,7 +986,7 @@ wallet-kotlin-release-build:
 
       # The JDKs and the Android command-line tools, checked against
       # their SHA-256s; sdkmanager installs the rest.
-      apt-get update -qq && apt-get install -y -qq --no-install-recommends unzip >/dev/null
+      apt-get update -qq && apt-get install -y -qq --no-install-recommends unzip python3 >/dev/null
       T="$CI_PROJECT_DIR/.release-tools"
       rm -rf "$T" && mkdir -p "$T/jdk21" "$T/jdk17" "$ANDROID_HOME/cmdline-tools" "$GRADLE_USER_HOME"
       curl -fsSLo "$T/jdk21.tgz" "$JDK21_URL" && echo "$JDK21_SHA256  $T/jdk21.tgz" | sha256sum -c -
@@ -1006,9 +1011,11 @@ wallet-kotlin-release-build:
         # starts empty.
         git clone -q --branch main "https://gitlab.com/$WALLET_PROJECT.git" wallet-kotlin 2>/dev/null \
           || { rm -rf wallet-kotlin; git init -q -b main wallet-kotlin; }
-        OID4VC_WALLET_HOST=gitlab MAVEN_DIR="$RUNNER_TEMP/wallet-release/maven" \
+        COMPARE_ANDROID_BUILD=1 OID4VC_WALLET_HOST=gitlab MAVEN_DIR="$RUNNER_TEMP/wallet-release/maven" \
           mobile/android/package-kotlin-release.sh "$V" wallet-kotlin "$RUNNER_TEMP/assets" | tee "$RUNNER_TEMP/summary.txt"
-        (cd "$RUNNER_TEMP/assets" && sha256sum "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar" | tee SHA256SUMS)
+        python3 .gitlab/scripts/wallet-inventory.py "$RUNNER_TEMP/assets/oid4vcwallet-$V.aar" "$V"
+        python3 .gitlab/scripts/wallet-inventory.py --verify "$RUNNER_TEMP/assets/oid4vcwallet-$V.aar" "$V"
+        (cd "$RUNNER_TEMP/assets" && sha256sum "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar" "oid4vcwallet-$V.aar.cdx.json" | tee SHA256SUMS)
         # What's new since the previous release, before anything is
         # published, so a failure here publishes nothing.
         prev=$(go run ./.gitlab/scripts/walletrelease previous-commit -project "$WALLET_PROJECT")
@@ -1102,7 +1109,9 @@ wallet-kotlin-release-publish:
         curl -fsSLo cosign "https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-linux-amd64"
         echo "$COSIGN_SHA256  cosign" | sha256sum -c -
         chmod +x cosign
-        for f in "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar"; do
+        command -v python3 >/dev/null || { apt-get update -qq && apt-get install -y -qq --no-install-recommends python3; }
+        python3 .gitlab/scripts/wallet-inventory.py --verify "$B/assets/oid4vcwallet-$V.aar" "$V"
+        for f in "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar" "oid4vcwallet-$V.aar.cdx.json"; do
           # Each signature differs, and the registry keeps the first: a
           # rerun verifies the published bundle instead of signing again.
           bundle_url="$CI_API_V4_URL/projects/${WALLET_PROJECT/\//%2F}/packages/generic/OID4VCWallet/$V/$f.sigstore.json"
@@ -1111,7 +1120,9 @@ wallet-kotlin-release-publish:
           fi
           ./cosign verify-blob --bundle "$B/assets/$f.sigstore.json" \
             --certificate-identity "$SIGNER_IDENTITY" --certificate-oidc-issuer https://gitlab.com "$B/assets/$f"
-          # The Maven package carries the same, signed file.
+        done
+
+        for f in "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar"; do
           cmp "$B/maven/$f" "$B/assets/$f"
         done
 

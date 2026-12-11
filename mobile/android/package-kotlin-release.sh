@@ -59,7 +59,7 @@ gitlab)
 	MAVEN_REPO="https://gitlab.com/api/v4/groups/${REPO%%/*}/-/packages/maven"
 	VERIFY="its signature with its Sigstore bundle,
 \`oid4vcwallet-$VERSION.aar.sigstore.json\`, from the release:
-\`cosign verify-blob --bundle oid4vcwallet-$VERSION.aar.sigstore.json --certificate-identity https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main --certificate-oidc-issuer https://gitlab.com oid4vcwallet-$VERSION.aar\`."
+\`cosign verify-blob --bundle oid4vcwallet-$VERSION.aar.sigstore.json --certificate-identity https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main --certificate-oidc-issuer https://gitlab.com oid4vcwallet-$VERSION.aar\`. The signed CycloneDX inventory \`oid4vcwallet-$VERSION.aar.cdx.json\` records the archive digest, toolchain and selected Go and Maven modules. Verify the inventory using its accompanying Sigstore bundle and the same certificate identity."
 	PUBLISHER="jobs publish"
 	;;
 *) echo "OID4VC_WALLET_HOST is github or gitlab, not $OID4VC_WALLET_HOST" >&2; exit 2 ;;
@@ -84,7 +84,7 @@ fi
 
 # The library and its sources jar, as Gradle publishes them; the POM
 # says which libraries an app needs beside the file.
-./gradlew -q --console=plain :OID4VCWallet:publishReleasePublicationToReleaseRepository \
+./gradlew -q --console=plain --dependency-verification strict :OID4VCWallet:writeReleaseRuntimeModules :OID4VCWallet:publishReleasePublicationToReleaseRepository \
 	-Poid4vc.version="$VERSION" -Poid4vc.publishTo="$WORK/maven"
 OUT="$WORK/maven/dev/idfoundry/oid4vcwallet/$VERSION"
 LIBRARY="$OUT/oid4vcwallet-$VERSION.aar"
@@ -107,6 +107,7 @@ APP="$WORK/consumer"
 mkdir -p "$APP/app/src/main/kotlin/consumer" "$APP/app/libs"
 cp -R gradle gradlew "$APP/"
 cp "$LIBRARY" "$APP/app/libs/"
+cmp "$LIBRARY" "$APP/app/libs/oid4vcwallet-$VERSION.aar"
 AGP="$(sed -n 's/^agp = "\(.*\)"/\1/p' gradle/libs.versions.toml)"
 cat > "$APP/settings.gradle.kts" <<EOF
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -139,7 +140,7 @@ import dev.idfoundry.oid4vcwallet.OID4VC
 fun abi(): Int = OID4VC.abiVersion
 EOF
 cp local.properties "$APP/" 2>/dev/null || true
-(cd "$APP" && ./gradlew -q --console=plain :app:assembleDebug)
+(cd "$APP" && ./gradlew -q --console=plain --dependency-verification strict :app:assembleDebug)
 check_apk() {
 	for abi in arm64-v8a armeabi-v7a x86_64 x86; do
 		unzip -l "$APP/app/build/outputs/apk/debug/app-debug.apk" | grep -q "lib/$abi/libgojni.so" || { echo "the app has no Go library for $abi ($1)" >&2; exit 1; }
@@ -159,7 +160,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven(uri("$WORK/maven")) { content { includeGroup("dev.idfoundry") } }
+        exclusiveContent {
+            forRepository { maven(uri("$WORK/maven")) }
+            filter { includeModule("dev.idfoundry", "oid4vcwallet") }
+        }
     }
 }
 include(":app")
@@ -175,12 +179,23 @@ dependencies {
     implementation("dev.idfoundry:oid4vcwallet:$VERSION")
 }
 EOF
-	(cd "$APP" && ./gradlew -q --console=plain :app:assembleDebug)
+	python3 ../../.gitlab/scripts/wallet-consumer-checksums.py "$APP/gradle/verification-metadata.xml" "$VERSION" "$LIBRARY" "$OUT/oid4vcwallet-$VERSION.pom" "$MODULE"
+	(cd "$APP" && ./gradlew -q --console=plain --dependency-verification strict :app:assembleDebug)
 	check_apk "the Maven package"
 	if [ -n "${MAVEN_DIR:-}" ]; then
 		mkdir -p "$MAVEN_DIR"
 		cp "$LIBRARY" "$SOURCES" "$OUT/oid4vcwallet-$VERSION.pom" "$MODULE" "$MAVEN_DIR/"
 	fi
+fi
+
+if [ "${COMPARE_ANDROID_BUILD:-}" = 1 ]; then
+	./gradlew -q --console=plain --no-build-cache --rerun-tasks --dependency-verification strict \
+		:OID4VCWallet:clean :OID4VCWallet:writeReleaseRuntimeModules :OID4VCWallet:publishReleasePublicationToReleaseRepository \
+		-Poid4vc.version="$VERSION" -Poid4vc.publishTo="$WORK/repeat"
+	for file in "oid4vcwallet-$VERSION.aar" "oid4vcwallet-$VERSION-sources.jar"; do
+		cmp "$OUT/$file" "$WORK/repeat/dev/idfoundry/oid4vcwallet/$VERSION/$file"
+	done
+	echo "The release AAR and sources matched a clean Gradle rebuild using the same gomobile input."
 fi
 
 cp "$LIBRARY" "$SOURCES" "$ASSETS/"
