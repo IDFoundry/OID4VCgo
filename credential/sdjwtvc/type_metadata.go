@@ -216,7 +216,10 @@ func validateRendering(rendering map[string]json.RawMessage) error {
 		}
 	}
 	if raw, ok := rendering["svg_templates"]; ok {
-		var templates []renderingURI
+		var templates []struct {
+			renderingURI
+			Properties json.RawMessage `json:"properties"`
+		}
 		if err := strictjson.Unmarshal(raw, &templates); err != nil {
 			return fmt.Errorf("svg_templates: %w", err)
 		}
@@ -224,7 +227,44 @@ func validateRendering(rendering map[string]json.RawMessage) error {
 			if err := tmpl.validate(); err != nil {
 				return fmt.Errorf("svg_templates[%d]: %w", i, err)
 			}
+			if err := validateTemplateProperties(tmpl.Properties, len(templates) > 1); err != nil {
+				return fmt.Errorf("svg_templates[%d]: properties: %w", i, err)
+			}
 		}
+	}
+	return nil
+}
+
+// validateTemplateProperties checks the display choices in SD-JWT VC draft-13 §8.1.2.1.
+func validateTemplateProperties(raw json.RawMessage, required bool) error {
+	if len(raw) == 0 {
+		if required {
+			return errors.New("required for multiple templates")
+		}
+		return nil
+	}
+	var fields map[string]json.RawMessage
+	if err := strictjson.Unmarshal(raw, &fields); err != nil {
+		return err
+	}
+	found := false
+	for _, property := range []struct{ name, first, second string }{
+		{"orientation", "portrait", "landscape"},
+		{"color_scheme", "light", "dark"},
+		{"contrast", "normal", "high"},
+	} {
+		value, ok := fields[property.name]
+		if !ok {
+			continue
+		}
+		var choice string
+		if err := strictjson.Unmarshal(value, &choice); err != nil || (choice != property.first && choice != property.second) {
+			return fmt.Errorf("%s must be %q or %q", property.name, property.first, property.second)
+		}
+		found = true
+	}
+	if !found {
+		return errors.New("specify orientation, color_scheme or contrast")
 	}
 	return nil
 }

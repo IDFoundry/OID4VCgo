@@ -15,10 +15,14 @@ import (
 // these (draft-19 §5.7). m's vct, if set, must be claims'.
 //
 // Only m's own claims are checked: for a type that extends another
-// (§6.4), pass a document whose Claims include what it inherits.
+// (§6.4), resolve its base documents and integrity first, merge their claim
+// requirements, and clear Extends and ExtendsIntegrity on the resolved copy.
 // Registered claims set through Claims' fields (iss, exp, status, cnf
 // ...) are plaintext.
 func CheckTypeMetadata(claims Claims, m TypeMetadata) error {
+	if m.Extends != "" || m.ExtendsIntegrity != "" {
+		return errors.New("sdjwtvc: resolve inherited type metadata before checking claims")
+	}
 	if m.VCT != "" && m.VCT != claims.VCT {
 		return fmt.Errorf("sdjwtvc: type metadata is for vct %q, not %q", m.VCT, claims.VCT)
 	}
@@ -113,15 +117,24 @@ func selectClaims(tree map[string]any, path []any) ([]bool, error) {
 // stepInto is what step selects in v: none when v hasn't it.
 func stepInto(v, step any) ([]any, error) {
 	rv := reflect.ValueOf(v)
-	switch {
-	case step == nil:
+	if name, ok := step.(string); ok {
+		if rv.Kind() != reflect.Map || rv.Type().Key().Kind() != reflect.String {
+			return nil, errors.New("a property name requires an object")
+		}
+		return member(rv, name), nil
+	}
+	if step == nil {
+		if !isArray(rv) {
+			return nil, errors.New("an array wildcard requires an array")
+		}
 		return everyElement(rv), nil
-	case isString(step):
-		return member(rv, step.(string)), nil
 	}
 	idx, ok := pathIndex(step)
 	if !ok {
 		return nil, errors.New("a path element is neither a string, null nor a non-negative integer")
+	}
+	if !isArray(rv) {
+		return nil, errors.New("an array index requires an array")
 	}
 	return element(rv, idx), nil
 }
@@ -130,11 +143,8 @@ func isArray(rv reflect.Value) bool {
 	return rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array
 }
 
-// everyElement is every element of rv, none when it isn't an array.
+// everyElement returns the array elements.
 func everyElement(rv reflect.Value) []any {
-	if !isArray(rv) {
-		return nil
-	}
 	out := make([]any, rv.Len())
 	for i := range out {
 		out[i] = rv.Index(i).Interface()
@@ -142,12 +152,8 @@ func everyElement(rv reflect.Value) []any {
 	return out
 }
 
-// member is rv's property name, none when rv isn't an object or hasn't
-// it.
+// member returns the named property when present.
 func member(rv reflect.Value, name string) []any {
-	if rv.Kind() != reflect.Map || rv.Type().Key().Kind() != reflect.String {
-		return nil
-	}
 	child := rv.MapIndex(reflect.ValueOf(name).Convert(rv.Type().Key()))
 	if !child.IsValid() {
 		return nil
@@ -157,15 +163,10 @@ func member(rv reflect.Value, name string) []any {
 
 // element is rv's element idx, none when rv isn't an array that long.
 func element(rv reflect.Value, idx int) []any {
-	if !isArray(rv) || idx >= rv.Len() {
+	if idx >= rv.Len() {
 		return nil
 	}
 	return []any{rv.Index(idx).Interface()}
-}
-
-func isString(v any) bool {
-	_, ok := v.(string)
-	return ok
 }
 
 // pathIndex is a path element's array index: a non-negative integer,

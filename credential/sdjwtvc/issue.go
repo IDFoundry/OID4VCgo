@@ -168,8 +168,8 @@ type IssueOptions struct {
 
 	// TypeMetadata, if set, is the Type Metadata the Issuer publishes
 	// for this credential's vct: Issue refuses claims that break its
-	// claim metadata (CheckTypeMetadata), so the credential is one a
-	// consumer processing that metadata accepts.
+	// claim metadata (CheckTypeMetadata). Supply resolved claim requirements
+	// when publishing a type that inherits from another type.
 	TypeMetadata *TypeMetadata
 }
 

@@ -586,6 +586,11 @@ go everyFewMinutes(func() { db.Sweep(ctx, time.Now()) }) // on every instance
 
 ## Verifier
 
+For a credential type that requires revocation checking, set
+`StatusPolicy.RequireReference` and configure the status checker. For a type
+that requires an expiry, require `exp` in its DCQL query or acceptance policy.
+A missing claim gives the verifier no expiry or status reference to check.
+
 For a planned request-signing certificate renewal, register the new
 certificate's client ID with any registrar that supplies `verifier_info`.
 Configure the renewed Verifier as active. Supply the previous Verifier

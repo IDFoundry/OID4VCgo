@@ -27,6 +27,11 @@ func TestCheckTypeMetadata(t *testing.T) {
 		meta TypeMetadata
 		want string // "" accepted
 	}{
+		"unresolved base":                  {TypeMetadata{VCT: claims.VCT, Extends: "https://issuer.example/base"}, "resolve inherited"},
+		"optional object step on a string": {metaFor(ClaimMetadata{Path: ClaimPath("family_name", "label")}), "requires an object"},
+		"optional wildcard on an object":   {metaFor(ClaimMetadata{Path: []any{"address", nil}}), "requires an array"},
+		"index on a string":                {metaFor(ClaimMetadata{Path: []any{"family_name", 0}}), "requires an array"},
+		"optional index outside array":     {metaFor(ClaimMetadata{Path: []any{"degrees", 8}}), ""},
 		"no claim metadata":                {metaFor(), ""},
 		"mandatory and present":            {metaFor(ClaimMetadata{Path: ClaimPath("family_name"), Mandatory: true}), ""},
 		"mandatory and missing":            {metaFor(ClaimMetadata{Path: ClaimPath("birthdate"), Mandatory: true}), "is mandatory"},
