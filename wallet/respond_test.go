@@ -87,7 +87,7 @@ func TestRespond(t *testing.T) {
 		t.Fatal(err)
 	}
 	begun, err := txs.Begin(ctx, dcql.Query{Credentials: []dcql.CredentialQuery{{
-		ID: "cred", Format: sdjwtvc.CredentialFormat, Meta: meta,
+		ID: "cred", Format: sdjwtvc.CredentialFormat, Meta: meta, Multiple: true,
 		Claims: []dcql.ClaimsQuery{{Path: dcql.Path{dcql.PathKey("given_name")}}},
 	}}}, "holder-browser-session", false)
 	if err != nil {
@@ -115,7 +115,19 @@ func TestRespond(t *testing.T) {
 			t.Fatalf("RespondSelection with wrong channel: %v", err)
 		}
 	}
-	responded, err := wallet.Respond(ctx, srv.Client(), req, []wallet.HeldCredential{held}, nil)
+	second := held
+	second.Credential, _, err = sdjwtvc.Issue(issuerKey, jose.ES256, sdjwtvc.Claims{
+		VCT: "urn:respond:1", CNF: map[string]any{"jwk": holderJWK}, Additional: map[string]any{"given_name": sdjwtvc.SD("Anne")},
+	}, sdjwtvc.IssueOptions{IssuerCertificate: issuerCert})
+	if err != nil {
+		t.Fatal(err)
+	}
+	available := []wallet.HeldCredential{held, second}
+	preview, err := wallet.PreviewPresentation(ctx, req.Query, available, nil)
+	if err != nil || len(preview) != 1 {
+		t.Fatalf("preview before direct post: %v, %v", preview, err)
+	}
+	responded, err := wallet.Respond(ctx, srv.Client(), req, available, nil)
 	if err != nil {
 		t.Fatalf("Respond: %v", err)
 	}
