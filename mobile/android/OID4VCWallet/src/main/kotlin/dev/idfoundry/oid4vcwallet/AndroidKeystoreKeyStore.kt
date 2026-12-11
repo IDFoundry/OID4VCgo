@@ -620,6 +620,7 @@ public class AndroidKeystoreKeyStore(
         return ByteArray(32 - b.size) + b
     }
 
+    /** Platform protection capabilities for new Android Keystore keys. */
     public companion object {
         /**
          * Whether this Android version supports requiring an unlocked device for
