@@ -138,8 +138,9 @@ echo "pid issuer  $PID_ISSUER_IMAGE"
 # SHA-256 is the pinned one. GitHub's raw and codeload hosts sometimes
 # answer a runner 429 or 404 for a moment: each download is retried.
 # fetch downloads url to out and checks it has the pinned SHA-256 sum.
-# With DOWNLOAD_CACHE set (the workflow caches that directory between
-# runs), a file already there under its sum is used instead, and a
+# With DOWNLOAD_CACHE set (CI keeps that directory between runs, and
+# other jobs can write it), a file already there under its sum is
+# copied to out and, once that copy is checked, used instead; a
 # download is kept there once checked. Maven Central and GitHub answer
 # a shared runner address 429 when it asks too often, so a failed
 # download is tried again after 30, 60 and 120 seconds.
@@ -148,8 +149,9 @@ fetch() {
   mkdir -p "$(dirname "$out")"
   if [[ -n "${DOWNLOAD_CACHE:-}" ]]; then
     cached="$DOWNLOAD_CACHE/$sum"
-    if [[ -f "$cached" && "$(openssl dgst -sha256 -r "$cached" | cut -d' ' -f1)" == "$sum" ]]; then
-      cp "$cached" "$out"
+    # The copy checked is the copy used.
+    if cp "$cached" "$out" 2>/dev/null \
+        && [[ "$(openssl dgst -sha256 -r "$out" | cut -d' ' -f1)" == "$sum" ]]; then
       return
     fi
   fi

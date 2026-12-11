@@ -84,9 +84,14 @@ variables:
   # a container can delete, which .interop's before_script does.
   GIT_CLEAN_FLAGS: -ffdx -e interop-work
   # The runner's /cache volume outlives each job's container; Go's caches
-  # are safe to share between concurrent jobs.
-  GOMODCACHE: /cache/go/mod
-  GOCACHE: /cache/go/build
+  # are safe to share between concurrent jobs. It is outside GitLab's
+  # cache separation, so it is split here instead: jobs on protected refs
+  # (main, its schedules) don't read what a merge request's jobs wrote,
+  # since Go doesn't re-verify extracted modules or build results. The
+  # jobs that publish, and those running another party's code, use caches
+  # of their own (.private-caches).
+  GOMODCACHE: /cache/protected-$CI_COMMIT_REF_PROTECTED/go/mod
+  GOCACHE: /cache/protected-$CI_COMMIT_REF_PROTECTED/go/build
   GOWORK: "off"
   GOLANGCI_LINT_VERSION: v2.15.0
   # The scanner only (go run verifies it against the checksum database);
@@ -98,6 +103,15 @@ variables:
   PROD_PKGS: ./cmd/conformance-issuer ./cmd/conformance-verifier ./internal/prodwallet ./internal/proddb ./interop/eudi/scripts/pidwallet ./interop/waltid/scripts/wallet
 
 stages: [check, test, report, release, badges]
+
+# Caches in the job's own container, discarded with it: Go's, and the
+# Gradle and npm caches the interop jobs use.
+.private-caches:
+  variables:
+    GOMODCACHE: /tmp/go/mod
+    GOCACHE: /tmp/go/build
+    GRADLE_USER_HOME: /tmp/gradle
+    npm_config_cache: /tmp/npm
 
 # Merge request and branch pipelines (and a manual one without SCHEDULE),
 # never a schedule or a SCHEDULE pipeline.
@@ -458,9 +472,15 @@ mobile-ios:
 # 5b48dd166df0f8c1fd468a2420f1b763df069a9c); sdkmanager installs the
 # rest. All of it, the AVDs and the Go and Gradle caches stay in the
 # build directory's .cache, kept between jobs, apart from the Mac's own
-# user's SDK and emulators. Each emulator port is a resource group: two
-# jobs on one port would share an emulator, each installing over the
-# other's tests.
+# user's SDK and emulators. That directory serves every ref, so they are
+# kept apart by whether the ref is protected, as the Linux runner's
+# /cache is (see GOMODCACHE): jobs on main, the releases' checks among
+# them, don't run a toolchain or SDK, or read a cache, that a merge
+# request's job installed or wrote. Every job here runs as the Mac's one
+# user, so this keeps them apart by default, not against a job that sets
+# out to cross over. Each emulator port is a resource group: two jobs on
+# one port would share an emulator, each installing over the other's
+# tests.
 .android-mac:
   tags: [idfoundry-macos]
   hooks:
@@ -482,14 +502,14 @@ mobile-ios:
     CMDLINE_TOOLS_URL: https://dl.google.com/android/repository/commandlinetools-mac_arm64-17093898_latest.zip
     CMDLINE_TOOLS_SHA256: ad8b5eb52d4c3138caa7cc23533d6ac2fb2768276c4c2ccf903965e89a39bb9a
     NDK_VERSION: "30.0.16248370"
-    TOOLS: $CI_PROJECT_DIR/.cache/tools
-    GOMODCACHE: $CI_PROJECT_DIR/.cache/go/mod
-    GOCACHE: $CI_PROJECT_DIR/.cache/go/build
-    GRADLE_USER_HOME: $CI_PROJECT_DIR/.cache/gradle
-    ANDROID_HOME: $CI_PROJECT_DIR/.cache/android-sdk
-    ANDROID_USER_HOME: $CI_PROJECT_DIR/.cache/android-user
-    ANDROID_EMULATOR_HOME: $CI_PROJECT_DIR/.cache/android-user
-    ANDROID_AVD_HOME: $CI_PROJECT_DIR/.cache/avd
+    TOOLS: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/tools
+    GOMODCACHE: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/go/mod
+    GOCACHE: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/go/build
+    GRADLE_USER_HOME: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/gradle
+    ANDROID_HOME: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/android-sdk
+    ANDROID_USER_HOME: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/android-user
+    ANDROID_EMULATOR_HOME: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/android-user
+    ANDROID_AVD_HOME: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/avd
   before_script:
     # Each tool is installed again only when its checksum changes.
     - |
@@ -516,7 +536,7 @@ mobile-ios:
     - '{ yes || true; } | sdkmanager "platform-tools" "emulator" "platforms;android-37.0" "ndk;$NDK_VERSION" >/dev/null'
     - go version && java -version 2>&1 | head -1 && emulator -version | head -1
   after_script:
-    - export PATH="$CI_PROJECT_DIR/.cache/android-sdk/platform-tools:$PATH"
+    - export PATH="$ANDROID_HOME/platform-tools:$PATH"
     - .gitlab/scripts/android-emulator.sh stop
   artifacts:
     when: on_failure
@@ -1312,15 +1332,30 @@ conformance-newer-suite:
 # its own Docker daemon in its container (ci-dockerd-start), so the
 # suites' containers, networks and fixed ports are the job's own, and
 # jobs from different pipelines and projects run side by side. Paths,
-# 127.0.0.1 and host-gateway behave as on a plain Linux host, and the
-# runner's /cache volume keeps Go's caches.
+# 127.0.0.1 and host-gateway behave as on a plain Linux host.
+#
+# These jobs run other parties' code: the conformance suite, and the
+# interop counterparts, their newest releases weekly. So their caches are
+# their own (.private-caches), not the runner's /cache that main's jobs
+# read, and they drop the job's credentials before fetching that code
+# (.drop-credentials).
 #
 # after_script runs in a new container, without the job's Docker daemon
 # (which goes, with everything it ran, when the job ends): what needs
 # Docker at the end of a job runs from an EXIT trap set in before_script.
 .dind:
+  extends: .private-caches
   tags: [idfoundry-linux-dind]
   image: registry.gitlab.com/idfoundry/ci-images/dind@sha256:c6d43449e8bba070c693df7dee9aa585282833b658ed852b860f2849ca01cf08
+
+# From here on without the job token (before_script and script run in one
+# shell, so the unset holds; the registry, dependency proxy and clone URL
+# variables carry it too), and with no credentials left in the checkout.
+.drop-credentials:
+  script:
+    - unset CI_JOB_TOKEN CI_REGISTRY_PASSWORD CI_DEPENDENCY_PROXY_PASSWORD CI_REPOSITORY_URL
+    - git -C "$CI_PROJECT_DIR" remote set-url origin "$CI_PROJECT_URL.git"
+    - git -C "$CI_PROJECT_DIR" config --unset-all http.extraHeader || true
 
 # The suite checkout's directory name makes Docker Compose's network
 # conformance-suite_default, the harnesses' default SUITE_NETWORK.
@@ -1333,6 +1368,7 @@ conformance-newer-suite:
     SUITE_DIR: /tmp/conformance-suite
     WORKDIR: $CI_PROJECT_DIR/conformance-results
   before_script:
+    - !reference [.drop-credentials, script]
     - ci-dockerd-start
     - unset GOWORK
     - go version
@@ -1401,6 +1437,7 @@ conformance-oid4vp:
 # every push to main and does nothing when there's nothing new.
 # Authenticates with CI_JOB_TOKEN only.
 release:
+  extends: .private-caches
   stage: release
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule" || $SCHEDULE
@@ -1479,6 +1516,7 @@ polaris-mdoc-vectors:
   variables:
     INTEROP_KEEP: "*.log *.json *.html"
   before_script:
+    - !reference [.drop-credentials, script]
     - ci-dockerd-start
     - unset GOWORK
     - go version
@@ -1589,8 +1627,9 @@ interop-eudiplo:
       bash interop/eudiplo/run.sh 2>&1 | tee "$WORK/eudiplo-interop.log"
 
 # ProtocolSoup (interop/protocolsoup/run.sh), built from source at the
-# pinned commit (master weekly). The images it builds are kept per
-# commit in the runner's /cache volume, as GitHub's actions/cache kept them.
+# pinned commit (master weekly). Its images are built on every run, not
+# kept in the runner's /cache volume, where a merge request's job could
+# leave images for a run on main to load.
 interop-protocolsoup:
   extends: .interop
   script:
@@ -1601,18 +1640,17 @@ interop-protocolsoup:
       if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then sha="$ref"
       else sha="$(git ls-remote https://github.com/ParleSec/ProtocolSoup.git "$ref" "refs/tags/$ref^{}" | tail -1 | cut -f1)"; fi
       [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "can't resolve $ref"; exit 1; }
-      export PROTOCOLSOUP_REF="$sha" PROTOCOLSOUP_IMAGE_CACHE="/cache/oid4vcgo-ci/protocolsoup-images-$sha"
-      mkdir -p "$PROTOCOLSOUP_IMAGE_CACHE"
+      export PROTOCOLSOUP_REF="$sha"
       bash interop/protocolsoup/run.sh 2>&1 | tee "$WORK/protocolsoup-interop.log"
 
 # A JDK for the interop jobs that build a JVM driver with Gradle (or need
-# keytool): Eclipse Temurin, pinned by version and SHA-256 and kept in
-# the runner's /cache volume, checked when downloaded. Each committed
-# gradle-wrapper.jar must be the one Gradle publishes for its version
-# before anything runs it, as GitHub's wrapper-validation checked.
-# GRADLE_USER_HOME is shared between runs of the pinned versions (their
-# dependencies are checked against the drivers' verification metadata);
-# a run of another version sets its own first.
+# keytool): Eclipse Temurin, pinned by version and SHA-256. Its archive is
+# kept in the runner's /cache volume, and copied out before it is checked
+# and unpacked, so the copy checked is the copy used; one that fails the
+# check is downloaded again. Each committed gradle-wrapper.jar must be the
+# one Gradle publishes for its version before anything runs it, as
+# GitHub's wrapper-validation checked. GRADLE_USER_HOME is the job's own
+# (.private-caches): these jobs run the counterparts' libraries.
 .jdk:
   variables:
     JDK_VERSION: 21.0.13.1+2
@@ -1623,21 +1661,23 @@ interop-protocolsoup:
         x86_64)  a=x64     sum=bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e ;;
         *) echo "no JDK pinned for $(uname -m)"; exit 1 ;;
       esac
-      jdk="/cache/oid4vcgo-ci/jdk/temurin-$JDK_VERSION-$a"
-      if [ ! -x "$jdk/bin/java" ]; then
-        mkdir -p /cache/oid4vcgo-ci/jdk
-        tmp="$(mktemp -d /cache/oid4vcgo-ci/jdk/.download.XXXXXX)"
-        curl --proto '=https' --proto-redir '=https' -fsSLo "$tmp/jdk.tar.gz" "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-${JDK_VERSION/+/%2B}/OpenJDK21U-jdk_${a}_linux_hotspot_${JDK_VERSION/+/_}.tar.gz"
-        echo "$sum  $tmp/jdk.tar.gz" | sha256sum -c -
-        mkdir "$tmp/jdk"
-        tar -xzf "$tmp/jdk.tar.gz" -C "$tmp/jdk" --strip-components=1
-        # Another job may have put it there meanwhile.
-        mv -T "$tmp/jdk" "$jdk" 2>/dev/null || true
-        rm -rf "$tmp"
+      dl=/cache/oid4vcgo-ci/downloads
+      name="OpenJDK21U-jdk_${a}_linux_hotspot_${JDK_VERSION/+/_}.tar.gz"
+      archive=/tmp/jdk.tar.gz jdk=/tmp/jdk
+      mkdir -p "$dl"
+      cp "$dl/$name" "$archive" 2>/dev/null || true
+      if ! echo "$sum  $archive" | sha256sum -c - >/dev/null 2>&1; then
+        curl --proto '=https' --proto-redir '=https' -fsSLo "$archive" "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-${JDK_VERSION/+/%2B}/$name"
+        echo "$sum  $archive" | sha256sum -c -
+        # Kept for the next job, which checks its own copy.
+        tmp="$(mktemp "$dl/.download.XXXXXX")"
+        cp "$archive" "$tmp" && mv -f "$tmp" "$dl/$name"
       fi
+      mkdir -p "$jdk"
+      tar -xzf "$archive" -C "$jdk" --strip-components=1
+      rm "$archive"
       export JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH"
       java -version 2>&1 | head -1
-      export GRADLE_USER_HOME="${GRADLE_USER_HOME:-/cache/oid4vcgo-ci/gradle}"
       for props in interop/*/*/gradle/wrapper/gradle-wrapper.properties; do
         dir="$(dirname "$props")"
         version="$(sed -n 's|^distributionUrl=.*/gradle-\(.*\)-bin\.zip$|\1|p' "$props")"
@@ -1703,8 +1743,8 @@ interop-eudi-issuer:
 # The PID Issuer (run-pid-issuer.sh), as its own docker-compose stack,
 # issuing to OID4VCgo's wallet (keytool builds its keystore); the weekly
 # run tests its latest image. The stack's downloads are kept in /cache
-# under their pinned SHA-256s, checked again on use. Its -production job
-# runs the wallet at production assurance.
+# under their pinned SHA-256s, copied out and checked again before use.
+# Its -production job runs the wallet at production assurance.
 .interop-eudi-pid-issuer:
   extends: [.interop, .jdk]
   variables:
@@ -1727,7 +1767,8 @@ interop-eudi-pid-issuer-production:
 
 # Multipaz (interop/multipaz/run.sh), from its published library, pinned
 # by version, lock and checksum; the weekly run tests its newest release
-# on Maven Central, without them, and with its own Gradle home.
+# on Maven Central, without them. Every run has its own Gradle home
+# (.private-caches).
 interop-multipaz:
   extends: [.interop, .jdk]
   variables:
@@ -1736,14 +1777,13 @@ interop-multipaz:
     - |
       [ "$SCHEDULE" = "interop-latest" ] && export MULTIPAZ_VERSION=latest
       [ -n "${MULTIPAZ_VERSION:-}" ] || unset MULTIPAZ_VERSION
-      [ -z "${MULTIPAZ_VERSION:-}" ] || export GRADLE_USER_HOME="$WORK/gradle"
     - !reference [.jdk, script]
     - python3 .github/scripts/test-apple-mdoc.py
     - bash interop/multipaz/run.sh 2>&1 | tee "$WORK/multipaz-interop.log"
 
 # Credo (interop/credo/run.sh), from its npm packages, pinned by version
 # and lock; the weekly run tests its newest release on npm, without the
-# lock, and with its own npm cache.
+# lock. Every run has its own npm cache (.private-caches).
 interop-credo:
   extends: .interop
   variables:
@@ -1752,8 +1792,6 @@ interop-credo:
     - |
       [ "$SCHEDULE" = "interop-latest" ] && export CREDO_VERSION=latest
       [ -n "${CREDO_VERSION:-}" ] || unset CREDO_VERSION
-      if [ -n "${CREDO_VERSION:-}" ]; then export npm_config_cache="$WORK/npm"
-      else export npm_config_cache=/cache/oid4vcgo-ci/npm; fi
       bash interop/credo/run.sh 2>&1 | tee "$WORK/credo-interop.log"
 
 # Publishes the README's status badges (CI, and the BADGES_JOBS and
@@ -1764,6 +1802,7 @@ interop-credo:
 # script runs it as a dry run. Reads the job list from the public API
 # and uploads with CI_JOB_TOKEN only.
 badges:
+  extends: .private-caches
   stage: badges
   rules:
     - if: $SCHEDULE == "interop-latest"
