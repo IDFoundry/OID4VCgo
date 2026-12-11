@@ -57,6 +57,7 @@ func (env *environment) newWalletflow() (*walletflow.Wallet, error) {
 		StatusIssuers:               map[string][]string{o.issuer: {env.statusIssuer}},
 		RequireIssuerName:           true,
 		IssuerMetadataRoots:         env.metadataRoots,
+		MaxIssuerMetadataAge:        maxIssuerMetadataAge,
 		RequireSignedIssuerMetadata: true,
 		RequireIssuerMetadataName:   true,
 		IssuanceProfile:             walletflow.ProfileHAIP,
