@@ -1091,9 +1091,6 @@ wallet-kotlin-release-publish:
         chmod +x cosign
         command -v python3 >/dev/null || { apt-get update -qq && apt-get install -y -qq --no-install-recommends python3; }
         python3 .gitlab/scripts/wallet-inventory.py --verify "$B/assets/oid4vcwallet-$V.aar" "$V"
-        for f in "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar"; do
-          cmp "$B/maven/$f" "$B/assets/$f"
-        done
         for f in "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar" "oid4vcwallet-$V.aar.cdx.json"; do
           # Each signature differs, and the registry keeps the first: a
           # rerun verifies the published bundle instead of signing again.
@@ -1103,6 +1100,10 @@ wallet-kotlin-release-publish:
           fi
           ./cosign verify-blob --bundle "$B/assets/$f.sigstore.json" \
             --certificate-identity "$SIGNER_IDENTITY" --certificate-oidc-issuer https://gitlab.com "$B/assets/$f"
+        done
+
+        for f in "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar"; do
+          cmp "$B/maven/$f" "$B/assets/$f"
         done
 
         if [ "$DRY" = 1 ]; then
