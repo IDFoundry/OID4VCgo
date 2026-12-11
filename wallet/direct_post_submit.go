@@ -38,7 +38,12 @@ type DirectPostResult struct {
 	// haip-vci, mdoc-openid4vp, eudi-openid4vp, itms-services, itms-apps,
 	// itms-appss, market, ms-appinstaller, ms-windows-store, tel, facetime,
 	// facetime-audio, sms, smsto, mms, mmsto, mailto, ms-settings,
-	// shortcuts, geo, maps.
+	// shortcuts, geo, maps,
+	// googlechrome, googlechromes, x-safari-http, x-safari-https,
+	// microsoft-edge-http, microsoft-edge-https, opera-http, opera-https, firefox, brave,
+	// prefs, app-prefs, app-settings, x-apple.systempreferences, workflow, webcal,
+	// itms-beta, itms, itmss, macappstore, macappstores, callto, sip, sips, skype,
+	// search, search-ms, ms-msdt, ms-officecmd, ms-word, ms-excel, ms-powerpoint.
 	// Other schemes pass by default. A Wallet with Config.VerifierRedirectSchemes
 	// set accepts only https and the schemes it names. Open a non-https one only through the platform's
 	// handling of app links, never in a web view.
@@ -279,6 +284,11 @@ var unsafeRedirectSchemes = map[string]bool{
 	"tel": true, "facetime": true, "facetime-audio": true,
 	"sms": true, "smsto": true, "mms": true, "mmsto": true, "mailto": true,
 	"ms-settings": true, "shortcuts": true, "geo": true, "maps": true,
+	"googlechrome": true, "googlechromes": true, "x-safari-http": true, "x-safari-https": true,
+	"microsoft-edge-http": true, "microsoft-edge-https": true, "opera-http": true, "opera-https": true, "firefox": true, "brave": true,
+	"prefs": true, "app-prefs": true, "app-settings": true, "x-apple.systempreferences": true, "workflow": true, "webcal": true,
+	"itms-beta": true, "itms": true, "itmss": true, "macappstore": true, "macappstores": true, "callto": true, "sip": true, "sips": true, "skype": true,
+	"search": true, "search-ms": true, "ms-msdt": true, "ms-officecmd": true, "ms-word": true, "ms-excel": true, "ms-powerpoint": true,
 }
 
 // checkVerifierRedirectSchemes refuses a Config.VerifierRedirectSchemes
