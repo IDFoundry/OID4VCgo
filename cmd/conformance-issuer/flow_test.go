@@ -441,10 +441,24 @@ func TestFullFlow_ParAuthorizeTokenNonceCredential(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildCredentialProofJWT: %v", err)
 	}
-	credentialResp := postCredentialRequest(t, client, cfg, clientKey, accessToken, now, map[string]any{
+	body := map[string]any{
 		"credential_configuration_id": cfg.CredentialConfigurationID,
 		"proofs":                      map[string][]string{"jwt": {proofJWT}},
-	})
+	}
+	wire, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Holding the credential proof key also does not confer ownership of the access token.
+	other, err := client.Do(buildCredentialRequest(t, cfg, holderKey, accessToken, "application/json", wire, now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = other.Body.Close()
+	if other.StatusCode != http.StatusUnauthorized || !strings.Contains(other.Header.Get("WWW-Authenticate"), `error="invalid_token"`) {
+		t.Fatalf("credential endpoint with a different token key: status %d, challenge %q", other.StatusCode, other.Header.Get("WWW-Authenticate"))
+	}
+	credentialResp := postCredentialRequest(t, client, cfg, clientKey, accessToken, now, body)
 	credentials, _ := credentialResp["credentials"].([]any)
 	if len(credentials) != 1 {
 		t.Fatalf("credential response has %d credentials, want 1: %+v", len(credentials), credentialResp)
