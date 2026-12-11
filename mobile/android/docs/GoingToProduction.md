@@ -14,7 +14,11 @@ services on loopback addresses are refused. The rest is the app's.
 Use a minimum SDK of 28 if keys or encrypted records must become unavailable
 when the screen locks. On API 26–27 the Keystore cannot enforce
 `setUnlockedDeviceRequired`: keys can remain usable after the first unlock
-until reboot. Per-use holder authentication has a separate API 30 requirement.
+until reboot. Apps supporting both OS ranges can check
+`AndroidKeystoreKeyStore.supportsUnlockedDeviceRequired` before creating
+a holder key or a `FileCredentialStore` with `Protection.WHEN_UNLOCKED`.
+This reports OS support for new keys. Check the device's lock state separately
+when an operation requires it. Per-use holder authentication has a separate API 30 requirement.
 
 - Keep `AndroidKeystoreKeyStore`'s defaults: keys in StrongBox where the
   device has it, else the TEE, unlock-bound on API 28 and later,

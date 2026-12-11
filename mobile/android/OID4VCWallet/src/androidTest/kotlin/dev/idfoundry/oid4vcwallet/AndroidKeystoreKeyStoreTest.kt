@@ -40,6 +40,10 @@ import javax.crypto.KeyAgreement
  */
 @RunWith(AndroidJUnit4::class)
 class AndroidKeystoreKeyStoreTest {
+    @Test fun unlockedDeviceRequirementIsAvailableFromApi28() {
+        assertEquals(Build.VERSION.SDK_INT >= 28, AndroidKeystoreKeyStore.supportsUnlockedDeviceRequired)
+    }
+
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private val prefix = "org.idfoundry.oid4vcgo.test.${System.nanoTime()}."
 

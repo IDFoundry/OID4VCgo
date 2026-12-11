@@ -12,6 +12,7 @@ import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
 import android.security.keystore.UserNotAuthenticatedException
 import android.util.Log
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -424,7 +425,7 @@ public class AndroidKeystoreKeyStore(
             .setDigests(*digests)
         // API 28's: below it, a key works while the device is locked,
         // once unlocked since boot.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) spec.setUnlockedDeviceRequired(true)
+        if (supportsUnlockedDeviceRequired) spec.setUnlockedDeviceRequired(true)
         // Only holder keys can require the holder: instance and DPoP keys
         // sign protocol messages silently (a Client Attestation PoP at PAR
         // and the token endpoint, a DPoP proof on every protocol request),
@@ -619,13 +620,22 @@ public class AndroidKeystoreKeyStore(
         return ByteArray(32 - b.size) + b
     }
 
-    private companion object {
-        const val PROVIDER = "AndroidKeyStore"
+    public companion object {
+        /**
+         * Whether this Android version supports requiring an unlocked device for
+         * newly generated Keystore keys. Both this store and [FileCredentialStore]
+         * use this capability. Existing keys retain the policy set at creation.
+         */
+        @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.P)
+        public val supportsUnlockedDeviceRequired: Boolean
+            get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
 
-        const val TAG = "OID4VCWallet"
+        private const val PROVIDER = "AndroidKeyStore"
+
+        private const val TAG = "OID4VCWallet"
 
         // The Android Key Attestation extension.
-        const val KEY_ATTESTATION_OID = "1.3.6.1.4.1.11129.2.1.17"
+        private const val KEY_ATTESTATION_OID = "1.3.6.1.4.1.11129.2.1.17"
     }
 }
 
