@@ -120,6 +120,7 @@ config = {
         "development": True,
         # Credentials from a passport kept for refresh come with a
         # refresh token, so the app can fetch fresh copies.
+        "batch_size": 1,
         "request_refresh": True,
         # The demo's CAs publish CRLs at the distribution points their
         # certificates name, on the public URLs: the app fetches them

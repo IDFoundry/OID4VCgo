@@ -26,7 +26,8 @@ func TestRegistrations(t *testing.T) {
 	registrars := x509.NewCertPool()
 	registrars.AddCert(env.Verifier.RegistrarCACertificate())
 	w, err := walletflow.New(walletflow.Config{
-		ClientID: cfg.ClientID, RedirectURI: cfg.RedirectURI, IssuerRoots: cfg.IssuerRoots, Development: true,
+		BatchSize: 1, // The example provider verifies one holder key per attestation.
+		ClientID:  cfg.ClientID, RedirectURI: cfg.RedirectURI, IssuerRoots: cfg.IssuerRoots, Development: true,
 		CredentialIssuers: cfg.CredentialIssuers,
 		VerifierTrust:     env.VerifierTrust(), RegistrarRoots: registrars,
 	}, walletflow.Dependencies{

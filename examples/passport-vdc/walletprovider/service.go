@@ -68,7 +68,9 @@ const (
 	// maxRequestBytes fits maxAttestedKeys keys with their attestation
 	// chains.
 	maxRequestBytes = 256 * 1024
-	maxAttestedKeys = wp.DefaultMaxKeys
+	// The example verifies evidence per key. Each attestation needs its
+	// own key and fresh provider challenge.
+	maxAttestedKeys = 1
 	maxNonceLength  = 256
 )
 
@@ -730,8 +732,8 @@ func (s *service) keyAttestation(w http.ResponseWriter, r *http.Request) {
 // count and nonce, writing the error and returning false for one out
 // of bounds.
 func checkKeyAttestationRequest(w http.ResponseWriter, req *KeyAttestationRequest) bool {
-	if len(req.Keys) == 0 || len(req.Keys) > maxAttestedKeys {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("keys must hold 1 to %d keys", maxAttestedKeys))
+	if len(req.Keys) != maxAttestedKeys {
+		writeError(w, http.StatusBadRequest, "provide one holder key and request a fresh challenge for each key")
 		return false
 	}
 	if req.CertificateChains != nil && len(req.CertificateChains) != len(req.Keys) {

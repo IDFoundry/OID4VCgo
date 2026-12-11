@@ -205,10 +205,17 @@ func TestEvidence_VerifiesChains(t *testing.T) {
 	c1 := chainFor(k1, f.challenge(PurposeHolder), androidattest.StrongBox)
 	c2 := chainFor(k2, f.challenge(PurposeHolder), androidattest.TrustedEnvironment)
 	req := KeyAttestationRequest{Keys: []json.RawMessage{jwkOf(t, k1), jwkOf(t, k2)}, Nonce: "n", CertificateChains: [][]string{b64(c1), b64(c2)}}
-	if code, body := f.post(f.s.keyAttestation, req); code != http.StatusOK {
-		t.Errorf("Key Attestation with chains: %d %s", code, body)
+	if code, _ := f.post(f.s.keyAttestation, req); code != http.StatusBadRequest {
+		t.Fatalf("two independently attested keys: %d", code)
 	}
-	req.CertificateChains = req.CertificateChains[:1]
+	for i := range req.Keys {
+		single := KeyAttestationRequest{Keys: req.Keys[i : i+1], Nonce: "n", CertificateChains: req.CertificateChains[i : i+1]}
+		if code, body := f.post(f.s.keyAttestation, single); code != http.StatusOK {
+			t.Fatalf("individual key %d: %d %s", i, code, body)
+		}
+	}
+
+	req.Keys = req.Keys[:1]
 	if code, _ := f.post(f.s.keyAttestation, req); code != http.StatusBadRequest {
 		t.Errorf("one chain for two keys: status %d, want 400", code)
 	}
