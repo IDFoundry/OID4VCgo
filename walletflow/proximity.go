@@ -89,20 +89,20 @@ func (w *Wallet) StartNFCNegotiatedProximityPresentation(modes ...proximity.BLEM
 // StartNFCDataProximityPresentation starts static NFC engagement with classic
 // NFC-only retrieval. Native code implements APDU I/O; consent remains here.
 func (w *Wallet) StartNFCDataProximityPresentation(parameters proximity.NFCDataParameters) (*ProximityPresentation, error) {
-	return w.startProximityPresentation(func(random io.Reader, _ ...proximity.DeviceOption) (*proximity.DeviceSession, error) {
-		return proximity.NewNFCDataDeviceSession(random, parameters)
+	return w.startProximityPresentation(func(random io.Reader, opts ...proximity.DeviceOption) (*proximity.DeviceSession, error) {
+		return proximity.NewNFCDataDeviceSessionWithOptions(random, parameters, false, opts...)
 	})
 }
 
 // StartNFCNegotiatedDataProximityPresentation negotiates classic NFC-only retrieval.
 func (w *Wallet) StartNFCNegotiatedDataProximityPresentation(parameters proximity.NFCDataParameters) (*ProximityPresentation, error) {
-	return w.startProximityPresentation(func(random io.Reader, _ ...proximity.DeviceOption) (*proximity.DeviceSession, error) {
-		return proximity.NewNFCNegotiatedDataDeviceSession(random, parameters)
+	return w.startProximityPresentation(func(random io.Reader, opts ...proximity.DeviceOption) (*proximity.DeviceSession, error) {
+		return proximity.NewNFCDataDeviceSessionWithOptions(random, parameters, true, opts...)
 	})
 }
 
 func (w *Wallet) startProximityPresentation(create func(io.Reader, ...proximity.DeviceOption) (*proximity.DeviceSession, error), modes ...proximity.BLEMode) (*ProximityPresentation, error) {
-	var opts []proximity.DeviceOption
+	opts := []proximity.DeviceOption{proximity.WithReaderAuthAll()}
 	if len(modes) > 0 {
 		opts = append(opts, proximity.WithBLEModes(modes...))
 	}
@@ -313,6 +313,7 @@ func (p *ProximityPresentation) establish(ctx context.Context, msg []byte) Proxi
 	// Published only with the accepted request, its coverage settled.
 	if info := req.RequestInfo(); info != nil {
 		info.Signed = authn.RequestInfoSigned
+		info.SignedByTrustedReader = authn.RequestInfoTrusted
 		p.info = info
 	}
 	p.state = proximityRequested
@@ -405,7 +406,7 @@ func (p *ProximityPresentation) RequestInfo() *proximity.RequestInfo {
 
 // copyRequestInfo is a deep copy of info.
 func copyRequestInfo(info *proximity.RequestInfo) *proximity.RequestInfo {
-	out := &proximity.RequestInfo{UseCases: make([]proximity.UseCase, len(info.UseCases)), Signed: info.Signed}
+	out := &proximity.RequestInfo{UseCases: make([]proximity.UseCase, len(info.UseCases)), Signed: info.Signed, SignedByTrustedReader: info.SignedByTrustedReader}
 	for i, uc := range info.UseCases {
 		c := proximity.UseCase{Mandatory: uc.Mandatory, DocumentSets: make([][]int, len(uc.DocumentSets)), PurposeHints: make(map[string]int32, len(uc.PurposeHints))}
 		for j, set := range uc.DocumentSets {

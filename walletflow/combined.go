@@ -8,7 +8,7 @@ import (
 // StartCombinedProximityPresentation owns QR and NFC offers with one consent
 // flow. Native transport code must call SelectEngagement before HandleMessage.
 func (w *Wallet) StartCombinedProximityPresentation(options proximity.CombinedOptions, modes ...proximity.BLEMode) (*ProximityPresentation, error) {
-	var opts []proximity.DeviceOption
+	opts := []proximity.DeviceOption{proximity.WithReaderAuthAll()}
 	if len(modes) > 0 {
 		opts = append(opts, proximity.WithBLEModes(modes...))
 	}

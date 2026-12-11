@@ -246,7 +246,7 @@ func TestVerifyDeviceRequest_Repeatable(t *testing.T) {
 		{ReaderTrust{Roots: signer.roots, Now: time.Now()}, ReaderTrusted},
 	} {
 		got := VerifyDeviceRequest(req, transcript, tc.trust)
-		if got.Reader.Status != tc.want || !got.RequestInfoSigned {
+		if got.Reader.Status != tc.want || !got.RequestInfoSigned || got.RequestInfoTrusted != (tc.want == ReaderTrusted) {
 			t.Errorf("call %d: %v (%v), signed %v; want %v, signed", i, got.Reader.Status, got.Reader.Err, got.RequestInfoSigned, tc.want)
 		}
 		if req.RequestInfo().Signed {

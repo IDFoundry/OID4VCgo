@@ -24,18 +24,11 @@ const engagementVersion = "1.1"
 // readers send only to an mdoc that advertises it.
 const capabilityExtendedRequestSupport = 4
 
-// engagementOriginInfos and engagementCapabilities are the version 1.1
-// members every engagement this package writes carries. originInfos
-// (key 5) is an empty array, written even with nothing in it as
-// Multipaz writes it, for readers following ISO/IEC TS 18013-7:2024,
-// which has it in a version 1.1 engagement.
-// capabilities (key 6) is {4: true}: this package parses
-// deviceRequestInfo (DeviceRequest.RequestInfo) and each document
-// request's requestInfo (DocRequest.RequestInfo) on every engagement.
-var (
-	engagementOriginInfos  = cbor.RawMessage{0x80}
-	engagementCapabilities = cbor.RawMessage{0xa1, capabilityExtendedRequestSupport, 0xf5}
-)
+// Capability 3 is ReaderAuthAllSupport (ISO/IEC 18013-5 second edition).
+const capabilityReaderAuthAllSupport = 3
+
+// A version 1.1 engagement includes originInfos even when it is empty.
+var engagementOriginInfos = cbor.RawMessage{0x80}
 
 // cipherSuite1 is the only cipher suite ISO/IEC 18013-5 defines
 // (§9.1.5.2): ECDH over one of its curves, HKDF-SHA256, AES-256-GCM.
@@ -91,13 +84,17 @@ type deviceEngagement struct {
 
 // newDeviceEngagement is the DeviceEngagement this package writes for
 // security and methods, with the version 1.1 members.
-func newDeviceEngagement(security cbor.RawMessage, methods []cbor.RawMessage) deviceEngagement {
+func newDeviceEngagement(security cbor.RawMessage, methods []cbor.RawMessage, wholeRequest bool) deviceEngagement {
+	capabilities := cbor.RawMessage{0xa0}
+	if wholeRequest {
+		capabilities = cbor.RawMessage{0xa1, capabilityReaderAuthAllSupport, 0xf5}
+	}
 	return deviceEngagement{
 		Version:          engagementVersion,
 		Security:         security,
 		RetrievalMethods: methods,
 		OriginInfos:      engagementOriginInfos,
-		Capabilities:     engagementCapabilities,
+		Capabilities:     capabilities,
 	}
 }
 
@@ -114,7 +111,7 @@ type bleOptions struct {
 // that has a UUID: peripheralUUID for mdoc peripheral server mode,
 // centralUUID for mdoc central client mode (§8.3.3.1.1.2: one UUID per
 // mode offered).
-func encodeDeviceEngagement(eDeviceKey *ecdsa.PublicKey, peripheralUUID, centralUUID []byte) ([]byte, error) {
+func encodeDeviceEngagement(eDeviceKey *ecdsa.PublicKey, peripheralUUID, centralUUID []byte, wholeRequest bool) ([]byte, error) {
 	if peripheralUUID == nil && centralUUID == nil {
 		return nil, fmt.Errorf("proximity: no BLE mode offered")
 	}
@@ -122,7 +119,7 @@ func encodeDeviceEngagement(eDeviceKey *ecdsa.PublicKey, peripheralUUID, central
 	if err != nil {
 		return nil, err
 	}
-	return encodeQREngagement(security, peripheralUUID, centralUUID)
+	return encodeQREngagement(security, peripheralUUID, centralUUID, wholeRequest)
 }
 
 func encodeEngagementSecurity(eDeviceKey *ecdsa.PublicKey) (cbor.RawMessage, error) {
@@ -141,7 +138,7 @@ func encodeEngagementSecurity(eDeviceKey *ecdsa.PublicKey) (cbor.RawMessage, err
 	return security, nil
 }
 
-func encodeQREngagement(security cbor.RawMessage, peripheralUUID, centralUUID []byte) ([]byte, error) {
+func encodeQREngagement(security cbor.RawMessage, peripheralUUID, centralUUID []byte, wholeRequest bool) ([]byte, error) {
 	opts := bleOptions{
 		PeripheralServer: peripheralUUID != nil, PeripheralUUID: peripheralUUID,
 		CentralClient: centralUUID != nil, CentralUUID: centralUUID,
@@ -151,7 +148,7 @@ func encodeQREngagement(security cbor.RawMessage, peripheralUUID, centralUUID []
 		return nil, fmt.Errorf("proximity: encode DeviceRetrievalMethod: %w", err)
 	}
 
-	b, err := encMode.Marshal(newDeviceEngagement(security, []cbor.RawMessage{method}))
+	b, err := encMode.Marshal(newDeviceEngagement(security, []cbor.RawMessage{method}, wholeRequest))
 	if err != nil {
 		return nil, fmt.Errorf("proximity: encode DeviceEngagement: %w", err)
 	}

@@ -98,6 +98,8 @@ type RequestAuthentication struct {
 	// signature it carries verified. It is independent of whether the
 	// signer is trusted, and never set by per-document signatures.
 	RequestInfoSigned bool
+	// RequestInfoTrusted reports that a trusted whole-request signer covered the information.
+	RequestInfoTrusted bool
 }
 
 // VerifyDeviceRequest is the package's VerifyDeviceRequest for this
@@ -199,7 +201,7 @@ func VerifyDeviceRequestContext(ctx context.Context, req *DeviceRequest, session
 			}
 			continue
 		}
-		return RequestAuthentication{Reader: ReaderAuthentication{Status: ReaderTrusted, Chain: s.chain}, RequestInfoSigned: signed}
+		return RequestAuthentication{Reader: ReaderAuthentication{Status: ReaderTrusted, Chain: s.chain}, RequestInfoSigned: signed, RequestInfoTrusted: signed}
 	}
 	return RequestAuthentication{
 		Reader:            ReaderAuthentication{Status: ReaderUntrusted, Chain: signers[0].chain, Err: firstErr},

@@ -33,11 +33,27 @@ type DeviceSession struct {
 }
 
 type deviceConfig struct {
-	bleModes []BLEMode
+	bleModes     []BLEMode
+	wholeRequest bool
 }
 
 // DeviceOption configures NewDeviceSession.
 type DeviceOption func(*deviceConfig)
+
+// WithReaderAuthAll advertises whole-request reader authentication. Use it when
+// the application calls DecodeDeviceRequest and VerifyDeviceRequest before
+// consent. The per-document ParseDeviceRequest path does not perform this check.
+func WithReaderAuthAll() DeviceOption {
+	return func(c *deviceConfig) { c.wholeRequest = true }
+}
+
+func configureDevice(opts []DeviceOption) deviceConfig {
+	cfg := deviceConfig{bleModes: []BLEMode{PeripheralServer}}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	return cfg
+}
 
 // WithBLEMode sets the one BLE mode the engagement offers. The default
 // is PeripheralServer.
@@ -60,10 +76,7 @@ func WithBLEModes(modes ...BLEMode) DeviceOption {
 // crypto/rand. Key generation always uses the crypto package's own
 // source.
 func NewDeviceSession(random io.Reader, opts ...DeviceOption) (*DeviceSession, error) {
-	cfg := deviceConfig{bleModes: []BLEMode{PeripheralServer}}
-	for _, opt := range opts {
-		opt(&cfg)
-	}
+	cfg := configureDevice(opts)
 	peripheral, central, err := offeredModes(cfg.bleModes)
 	if err != nil {
 		return nil, err
@@ -84,7 +97,7 @@ func NewDeviceSession(random io.Reader, opts ...DeviceOption) (*DeviceSession, e
 		uuid = centralUUID
 	}
 
-	de, err := encodeDeviceEngagement(&key.PublicKey, peripheralUUID, centralUUID)
+	de, err := encodeDeviceEngagement(&key.PublicKey, peripheralUUID, centralUUID, cfg.wholeRequest)
 	if err != nil {
 		return nil, err
 	}

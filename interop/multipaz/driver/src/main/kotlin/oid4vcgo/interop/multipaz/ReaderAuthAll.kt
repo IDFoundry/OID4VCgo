@@ -171,10 +171,10 @@ class ReaderAuthAllCases(private val peer: Peer, private val pki: Pki) : Checks(
         start.error?.let { return "holder_start: $it" }
         val engagement = start.string("qr")!!.removePrefix("mdoc:").fromBase64Url()
         val deviceEngagement = DeviceEngagement.fromDataItem(Cbor.decode(engagement))
-        // Multipaz's readers send deviceRequestInfo only to an mdoc
-        // whose engagement advertises it.
-        if (deviceEngagement.capabilities[Capability.EXTENDED_REQUEST_SUPPORT]?.asBoolean != true) {
-            return "the engagement (version ${deviceEngagement.version}) doesn't advertise EXTENDED_REQUEST_SUPPORT"
+        // Exercise optional request information even on this holder's narrower document profile.
+        if (deviceEngagement.capabilities[Capability.EXTENDED_REQUEST_SUPPORT]?.asBoolean == true ||
+            deviceEngagement.capabilities[Capability.READER_AUTH_ALL_SUPPORT]?.asBoolean != true) {
+            return "unexpected whole-request or extended-document capability"
         }
         val eReaderKey = Crypto.createEcPrivateKey(deviceEngagement.eDeviceKey.curve)
         val transcript = sessionTranscript(engagement, eReaderKey.publicKey)

@@ -428,8 +428,9 @@ func docRequestInfoOf(info *proximity.DocRequestInfo) *docRequestInfoJSON {
 
 // requestInfoJSON is Request's request_info.
 type requestInfoJSON struct {
-	UseCases []useCaseJSON `json:"use_cases"`
-	Signed   bool          `json:"signed"`
+	UseCases              []useCaseJSON `json:"use_cases"`
+	Signed                bool          `json:"signed"`
+	SignedByTrustedReader bool          `json:"signed_by_trusted_reader"`
 }
 
 type useCaseJSON struct {
@@ -444,7 +445,7 @@ func requestInfoOf(info *proximity.RequestInfo) *requestInfoJSON {
 	if info == nil {
 		return nil
 	}
-	out := &requestInfoJSON{UseCases: make([]useCaseJSON, 0, len(info.UseCases)), Signed: info.Signed}
+	out := &requestInfoJSON{UseCases: make([]useCaseJSON, 0, len(info.UseCases)), Signed: info.Signed, SignedByTrustedReader: info.SignedByTrustedReader}
 	for _, uc := range info.UseCases {
 		c := useCaseJSON{Mandatory: uc.Mandatory, DocumentSets: make([][]int, 0, len(uc.DocumentSets)), PurposeHints: map[string]int32{}}
 		for _, set := range uc.DocumentSets {

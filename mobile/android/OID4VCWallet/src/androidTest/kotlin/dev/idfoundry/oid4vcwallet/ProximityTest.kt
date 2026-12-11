@@ -171,6 +171,11 @@ class ProximityTest {
         val explicitNull = decodeProximityRequest("""{"abi":15,"reader":$reader,"documents":$documents,"request_info":null}""")
         assertEquals(null, explicitNull.requestInfo)
 
+        val trusted = decodeProximityRequest(
+            """{"abi":16,"reader":{"status":"trusted","name":"Shop","chain":[]},"documents":$documents,"request_info":{"use_cases":[],"signed":true,"signed_by_trusted_reader":true}}""",
+        )
+        assertEquals(true, trusted.requestInfo?.signedByTrustedReader)
+
         val empty = decodeProximityRequest("""{"abi":15,"reader":$reader,"documents":$documents,"request_info":{"use_cases":[],"signed":false}}""")
         assertEquals(ProximityPresentation.RequestInfo(emptyList(), signed = false), empty.requestInfo)
 
@@ -182,6 +187,7 @@ class ProximityTest {
         )
         val info = present.requestInfo ?: throw AssertionError("no requestInfo")
         assertTrue(info.signed)
+        assertEquals(false, info.signedByTrustedReader)
         // Signed coverage, yet the reader stays untrusted: the two are separate.
         assertEquals(ProximityReaderIdentity.Status.Untrusted, present.reader.status)
         assertEquals(

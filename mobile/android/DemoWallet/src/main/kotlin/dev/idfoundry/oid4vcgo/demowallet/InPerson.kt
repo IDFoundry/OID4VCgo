@@ -307,6 +307,9 @@ private fun InPersonConsent(model: WalletModel, request: ProximityPresentation.R
     }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         item { ReaderCard(request.reader, onCertificates) }
+        request.requestInfo?.let { info ->
+            item { ReaderSignatureLabel(info.signedByTrustedReader) }
+        }
         model.notice?.let { item { Text(it, Modifier.padding(vertical = 8.dp), color = Color(0xFFE65100)) } }
         if (answerable.isEmpty()) {
             item {
@@ -369,6 +372,11 @@ private fun InPersonConsent(model: WalletModel, request: ProximityPresentation.R
 }
 
 /** The consent screen's key for element [e] of document number [document]. */
+@Composable
+internal fun ReaderSignatureLabel(signedByTrustedReader: Boolean) {
+    Text(if (signedByTrustedReader) "A trusted reader signed the request details." else "The request details have no trusted reader signature.")
+}
+
 private fun choiceKey(document: Int, e: MdocPresentation.Element): String = "$document/${e.namespace}/${e.identifier}"
 
 /** The reader as the wallet knows it: its name and how far it's verified. */

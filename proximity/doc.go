@@ -47,17 +47,13 @@
 //
 //   - DeviceEngagement (§8.2.1.1), carried in the QR code (§8.2.2.3):
 //     {0: "1.1", 1: [1, EDeviceKeyBytes], 2: [[2, 1, BleOptions]],
-//     5: [], 6: {4: true}}, with one BLE retrieval method in mdoc
+//     5: [], 6: capabilities}, with one BLE retrieval method in mdoc
 //     peripheral server mode (the default) or central client mode
 //     (WithBLEMode). A reader offered both selects central client mode
-//     (§8.3.3.1.1.1). Version 1.1's originInfos (5) is empty, and its
-//     capabilities (6) advertise the second edition's
-//     ExtendedRequestSupport (4), as the ISO/IEC 18013-5 second-edition
-//     draft (CD ballot resolution) §9.1 has an mdoc that parses
-//     useCases, alternativeDataElements and issuerIdentifiers do; this
-//     package parses all three. Readers that check it send
-//     deviceRequestInfo only to an mdoc that advertises it. NFC
-//     engagements carry the same members without the BLE method. A
+//     (§8.3.3.1.1.1). Version 1.1's originInfos (5) is empty. WithReaderAuthAll
+//     advertises whole-request verification (capability 3). The single-document-
+//     per-type response path omits ExtendedRequestSupport (4). NFC engagements
+//     carry the same members without the BLE method. A
 //     reader reads any 1.x engagement, with or without them.
 //   - SessionTranscript (§9.1.5.1): [DeviceEngagementBytes,
 //     EReaderKeyBytes, Handover], Handover null for QR engagement.

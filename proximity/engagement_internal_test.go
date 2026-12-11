@@ -10,10 +10,9 @@ import (
 	"github.com/fxamacker/cbor/v2"
 )
 
-// Every engagement a holder writes, QR or NFC, is version 1.1 with
-// originInfos 5: [] and capabilities 6: {4: true}, and parses back to
-// extended request support.
-func TestDeviceEngagement_AdvertisesExtendedRequestSupport(t *testing.T) {
+// A low-level session has no implicit whole-request verifier. Every transport
+// starts with an empty capability map.
+func TestDeviceEngagement_DefaultCapabilities(t *testing.T) {
 	data := NFCDataParameters{MaxCommand: 255, MaxResponse: 256}
 	for name, start := range map[string]func() (*DeviceSession, error){
 		"QR": func() (*DeviceSession, error) { return NewDeviceSession(nil) },
@@ -43,15 +42,44 @@ func TestDeviceEngagement_AdvertisesExtendedRequestSupport(t *testing.T) {
 				t.Errorf("originInfos %x, want 80 (an empty array)", got)
 			}
 			var capabilities map[int]any
-			if err := cbor.Unmarshal(members[6], &capabilities); err != nil || len(capabilities) != 1 || capabilities[4] != true {
-				t.Errorf("capabilities %v (%v), want {4: true}", capabilities, err)
+			if err := cbor.Unmarshal(members[6], &capabilities); err != nil || len(capabilities) != 0 {
+				t.Errorf("capabilities %v (%v), want no optional request capabilities", capabilities, err)
 			}
 			pe, err := parseDeviceEngagement(de)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !pe.extendedRequestSupport {
-				t.Error("parsed back without extended request support")
+			if pe.extendedRequestSupport {
+				t.Error("unexpected extended request support")
+			}
+		})
+	}
+}
+
+func TestDeviceEngagement_ReaderAuthAll(t *testing.T) {
+	data := NFCDataParameters{MaxCommand: 255, MaxResponse: 256}
+	for _, tc := range []struct {
+		name string
+		opts CombinedOptions
+	}{
+		{"static BLE", CombinedOptions{}}, {"negotiated BLE", CombinedOptions{Negotiated: true}},
+		{"static NFC data", CombinedOptions{NFCData: &data}}, {"negotiated NFC data", CombinedOptions{NFCData: &data, Negotiated: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := NewCombinedDeviceSession(nil, tc.opts, WithReaderAuthAll())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			for transport, offer := range map[string]*DeviceSession{"QR": s.QROffer(), "NFC": s.NFCOffer()} {
+				var engagement map[int]cbor.RawMessage
+				if err := cbor.Unmarshal(offer.DeviceEngagementBytes(), &engagement); err != nil {
+					t.Fatal(err)
+				}
+				var caps map[int]bool
+				if err := cbor.Unmarshal(engagement[6], &caps); err != nil || !caps[3] || len(caps) != 1 {
+					t.Errorf("%s capabilities = %v, %v; want only ReaderAuthAll", transport, caps, err)
+				}
 			}
 		})
 	}

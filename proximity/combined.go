@@ -36,10 +36,8 @@ func NewCombinedDeviceSession(random io.Reader, options CombinedOptions, opts ..
 		}
 	}
 	switch {
-	case options.NFCData != nil && options.Negotiated:
-		s.nfc, err = NewNFCNegotiatedDataDeviceSession(random, *options.NFCData)
 	case options.NFCData != nil:
-		s.nfc, err = NewNFCDataDeviceSession(random, *options.NFCData)
+		s.nfc, err = NewNFCDataDeviceSessionWithOptions(random, *options.NFCData, options.Negotiated, opts...)
 	case options.Negotiated:
 		s.nfc, err = NewNFCNegotiatedDeviceSession(random, opts...)
 	default:

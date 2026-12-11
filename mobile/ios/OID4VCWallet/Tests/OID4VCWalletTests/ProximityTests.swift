@@ -304,6 +304,9 @@ final class ProximityTests: XCTestCase {
                 + #""signed":true,"future_member":"x"}"#)
         let info = try XCTUnwrap(present.requestInfo)
         XCTAssertTrue(info.signed)
+        XCTAssertFalse(info.signedByTrustedReader)
+        let covered = try XCTUnwrap(try request(#"{"use_cases":[],"signed":true,"signed_by_trusted_reader":true}"#).requestInfo)
+        XCTAssertTrue(covered.signedByTrustedReader)
         // Signed coverage, yet the reader stays untrusted: the two are separate.
         XCTAssertEqual(present.reader.status, .untrusted)
         XCTAssertEqual(info.useCases, [

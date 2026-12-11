@@ -14,6 +14,7 @@
 		5E60F5A86802823A73C2F455 /* BoundedImagesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 350C73794B311F2BB1266332 /* BoundedImagesTests.swift */; };
 		608C57FB8EB3DF21655FD11C /* DocumentProvider.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = 00AB5B3A9BC06AF71B88B018 /* DocumentProvider.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6BDA4B0484E846748B5C2344 /* HTTPWalletProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F0E54791828D5171B822733 /* HTTPWalletProvider.swift */; };
+		6E53D3C4AB6A5ABE13582248 /* ReaderSignatureLabelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC129286F943E2B76BA1FC50 /* ReaderSignatureLabelTests.swift */; };
 		740398C88A86C498E1A00531 /* BoundedImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B8226D37B48F9ADA90BB1B0 /* BoundedImages.swift */; };
 		7C33F773F766F688BFD56D9A /* OID4VCWallet in Frameworks */ = {isa = PBXBuildFile; productRef = 4AB71DB27554C3B1CA809FA4 /* OID4VCWallet */; };
 		7EE6AF1D034D088AFEBE5CE1 /* DemoConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53476392F3D2B71F29355950 /* DemoConfiguration.swift */; };
@@ -95,6 +96,7 @@
 		D184EF34000B5B3027A6A9DF /* DemoWallet.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DemoWallet.entitlements; sourceTree = "<group>"; };
 		DE034FF24178F629F3A024CC /* DemoWallet.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = DemoWallet.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		DF70DC76B16FF1F1DC92A09E /* DemoWalletUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DemoWalletUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		EC129286F943E2B76BA1FC50 /* ReaderSignatureLabelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderSignatureLabelTests.swift; sourceTree = "<group>"; };
 		F292551970CC3EDAA1E075E4 /* InPerson.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InPerson.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -143,6 +145,7 @@
 				350C73794B311F2BB1266332 /* BoundedImagesTests.swift */,
 				6530A4490018FE2D1A353CC1 /* InstanceKeyProofTests.swift */,
 				2AFFCD3CFCF56E0310DC8DD0 /* QRCodeTests.swift */,
+				EC129286F943E2B76BA1FC50 /* ReaderSignatureLabelTests.swift */,
 			);
 			path = DemoWalletTests;
 			sourceTree = "<group>";
@@ -383,6 +386,7 @@
 				5E60F5A86802823A73C2F455 /* BoundedImagesTests.swift in Sources */,
 				947EC0EDDBD9F7B9BC632B0D /* InstanceKeyProofTests.swift in Sources */,
 				8DD8D2D0F238F9CE3210FE0B /* QRCodeTests.swift in Sources */,
+				6E53D3C4AB6A5ABE13582248 /* ReaderSignatureLabelTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
