@@ -20,6 +20,21 @@ func (c countingRevocation) CheckRevocation(context.Context, certrevocation.Chec
 	return nil
 }
 
+func TestVerify_ProtectedReaderChain(t *testing.T) {
+	ca, caKey := testcert.CA(t, "reader CA")
+	leaf, key := testcert.Leaf(t, "reader", ca, caKey)
+	roots := x509.NewCertPool()
+	roots.AddCert(ca)
+	data := []byte("request")
+	sig, err := cose.SignDetached(cose.ES256, key, cose.Headers{X5Chain: [][]byte{leaf.Raw}}, cose.Headers{}, data, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Verify(t.Context(), sig, data, Trust{Roots: roots}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A reader signature is checked with its presented leaf before its
 // chain is verified: one that fails costs no path building.
 func TestVerify_SignatureBeforeChain(t *testing.T) {

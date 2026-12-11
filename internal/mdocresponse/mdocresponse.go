@@ -14,7 +14,7 @@ package mdocresponse
 import (
 	"errors"
 	"fmt"
-	"strings"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocversion"
 
 	"github.com/fxamacker/cbor/v2"
 
@@ -40,7 +40,7 @@ type wireDeviceResponse struct {
 	Version        string             `cbor:"version"`
 	Documents      []wireDocument     `cbor:"documents,omitempty"`
 	DocumentErrors []map[string]int64 `cbor:"documentErrors,omitempty"`
-	Status         uint64             `cbor:"status"`
+	Status         *uint64            `cbor:"status"`
 }
 
 // ErrDecoding is the error, wrapped, for a DeviceResponse over its size
@@ -62,7 +62,7 @@ func Marshal(docs ...oid4vpmdoc.Document) ([]byte, error) {
 	if len(docs) == 0 {
 		return nil, errors.New("mdocresponse: a DeviceResponse needs a document")
 	}
-	wire := wireDeviceResponse{Version: version, Status: statusOK, Documents: make([]wireDocument, 0, len(docs))}
+	wire := wireDeviceResponse{Version: version, Status: new(uint64(statusOK)), Documents: make([]wireDocument, 0, len(docs))}
 	for i, d := range docs {
 		if d.DocType == "" {
 			return nil, fmt.Errorf("mdocresponse: document %d has no docType", i)
@@ -116,13 +116,16 @@ func Decode(data []byte, maxBytes, maxDocuments int) (Response, error) {
 	if err := decMode.Unmarshal(data, &wire); err != nil {
 		return Response{}, fmt.Errorf("%w: %w", ErrDecoding, err)
 	}
-	if !strings.HasPrefix(wire.Version, "1.") {
+	if !mdocversion.Supported(wire.Version) {
 		return Response{}, fmt.Errorf("mdocresponse: DeviceResponse version %q, want 1.x", wire.Version)
 	}
 	if len(wire.Documents) > maxDocuments {
 		return Response{}, fmt.Errorf("mdocresponse: DeviceResponse has %d documents, over %d", len(wire.Documents), maxDocuments)
 	}
-	out := Response{DocumentErrors: wire.DocumentErrors, Status: wire.Status}
+	if wire.Status == nil {
+		return Response{}, fmt.Errorf("%w: DeviceResponse requires status", ErrDecoding)
+	}
+	out := Response{DocumentErrors: wire.DocumentErrors, Status: *wire.Status}
 	seen := map[string]bool{}
 	for i, d := range wire.Documents {
 		if d.DocType == "" || d.IssuerSigned == nil || d.DeviceSigned == nil {

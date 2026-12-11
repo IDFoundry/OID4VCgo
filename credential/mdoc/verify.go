@@ -10,6 +10,7 @@ import (
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocversion"
 )
 
 // VerifyOptions configures Verify.
@@ -93,8 +94,8 @@ func Verify(signed IssuerSigned, docType string, issuerPub crypto.PublicKey, alg
 	if err := unwrapTag24(payload, &mso); err != nil {
 		return VerifiedMSO{}, fmt.Errorf("mdoc: decode MobileSecurityObject: %w", err)
 	}
-	if mso.Version != mobileSecurityObjectVersion {
-		return VerifiedMSO{}, fmt.Errorf("mdoc: MSO version %q, want %q", mso.Version, mobileSecurityObjectVersion)
+	if !mdocversion.Supported(mso.Version) {
+		return VerifiedMSO{}, fmt.Errorf("mdoc: MSO version %q, want 1.x", mso.Version)
 	}
 	if mso.DocType != docType {
 		return VerifiedMSO{}, fmt.Errorf("mdoc: docType %q does not match the MSO's own docType %q", docType, mso.DocType)

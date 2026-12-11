@@ -1738,6 +1738,7 @@ interop-multipaz:
       [ -n "${MULTIPAZ_VERSION:-}" ] || unset MULTIPAZ_VERSION
       [ -z "${MULTIPAZ_VERSION:-}" ] || export GRADLE_USER_HOME="$WORK/gradle"
     - !reference [.jdk, script]
+    - python3 .github/scripts/test-apple-mdoc.py
     - bash interop/multipaz/run.sh 2>&1 | tee "$WORK/multipaz-interop.log"
 
 # Credo (interop/credo/run.sh), from its npm packages, pinned by version

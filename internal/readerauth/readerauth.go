@@ -91,20 +91,21 @@ func KeyAlg(pub crypto.PublicKey) (cose.Alg, error) {
 // Chain is the certificate chain in sig's x5chain header, leaf first,
 // unverified: both its DER encodings and the parsed certificates.
 func Chain(sig []byte) ([][]byte, []*x509.Certificate, error) {
-	_, unprotected, _, err := cose.DecodeUnverified(sig)
+	protected, unprotected, _, err := cose.DecodeUnverified(sig)
 	if err != nil {
 		return nil, nil, fmt.Errorf("decode reader signature: %w", err)
 	}
-	if len(unprotected.X5Chain) == 0 {
+	chain := cose.X5ChainOf(protected, unprotected)
+	if len(chain) == 0 {
 		return nil, nil, errors.New("the reader signature carries no x5chain")
 	}
-	certs := make([]*x509.Certificate, len(unprotected.X5Chain))
-	for i, der := range unprotected.X5Chain {
+	certs := make([]*x509.Certificate, len(chain))
+	for i, der := range chain {
 		if certs[i], err = x509.ParseCertificate(der); err != nil {
 			return nil, nil, fmt.Errorf("reader certificate %d: %w", i, err)
 		}
 	}
-	return unprotected.X5Chain, certs, nil
+	return chain, certs, nil
 }
 
 // VerifySignature checks sig over detached by leaf's key, the algorithm

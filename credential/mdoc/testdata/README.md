@@ -1,0 +1,3 @@
+The IssuerAuth bytes in `tsl14-issuerauth.hex` come from the non-normative example in section 6.3.2 of the IETF Token Status List draft. The test checks its document signature with the included document signer certificate and reads the MSO status reference. The example supplies no IACA or disclosed elements. [Draft 14](https://www.ietf.org/archive/id/draft-ietf-oauth-status-list-14.html#section-6.3.2)
+
+Copyright © 2025 IETF Trust and the persons identified as the document authors. The IETF Trust licenses code components under the Revised BSD License in section 4.e of the [IETF Trust Legal Provisions](https://trustee.ietf.org/license-info/).

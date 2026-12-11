@@ -1675,8 +1675,9 @@ The configuration is `{"issuer_roots", "issuer_roots_by_doctype",
 "trust_anchor", "valid_from", "valid_until", "device_auth", "status",
 "issuer_chain"}`. It means the issuer's chain reaches `issuer_roots`
 (with §9.3.3's country checks), and the digests, validity and device
-authentication over this session all verified. The disclosed elements
-are only ones the request asked for. `claims` is `{namespace:
+authentication over this session all verified. The issuer signs the elements in `claims`. The holder's device signs
+`device_signed_claims` under the issuer's key authorizations. Each requested
+namespace and element can appear in only one of the two maps. `claims` is `{namespace:
 {identifier: value}}` with values as a wallet's claims (byte strings as
 base64, dates as their text). The holder may withhold elements, so check
 that each one needed is there. `device_auth` is `signature` or `mac`.

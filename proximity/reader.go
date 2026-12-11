@@ -846,6 +846,13 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 	if extra := req.requested.unrequested(verified.NameSpaces, age); len(extra) > 0 {
 		return Verified{}, fmt.Errorf("proximity: response carries unrequested elements %v", extra)
 	}
+	for namespace, elements := range doc.deviceSigned.NameSpaces {
+		for name := range elements {
+			if _, exists := verified.NameSpaces[namespace][name]; exists {
+				return Verified{}, fmt.Errorf("proximity: element %q in %q has both issuer and device signatures", name, namespace)
+			}
+		}
+	}
 	if extra := req.requested.unrequested(doc.deviceSigned.NameSpaces, nil); len(extra) > 0 {
 		return Verified{}, fmt.Errorf("proximity: response carries unrequested device-signed elements %v", extra)
 	}

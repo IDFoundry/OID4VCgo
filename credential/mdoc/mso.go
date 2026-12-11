@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/url"
 	"time"
+
+	"github.com/fxamacker/cbor/v2"
 )
 
 // DigestAlg identifies an MSO digest algorithm (Table 16).
@@ -228,6 +230,32 @@ type ValidityInfo struct {
 	ValidFrom      time.Time  `cbor:"validFrom"`
 	ValidUntil     time.Time  `cbor:"validUntil"`
 	ExpectedUpdate *time.Time `cbor:"expectedUpdate,omitempty"`
+}
+
+// UnmarshalCBOR requires the tdate tag on each validity time. The reader
+// accepts RFC 3339 offsets and fractional seconds as documented in SPECIFICATIONS.md.
+func (v *ValidityInfo) UnmarshalCBOR(data []byte) error {
+	var fields map[string]cbor.RawMessage
+	if err := decMode.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	for _, name := range []string{"signed", "validFrom", "validUntil", "expectedUpdate"} {
+		raw, ok := fields[name]
+		if !ok {
+			continue
+		}
+		var tag cbor.RawTag
+		if err := decMode.Unmarshal(raw, &tag); err != nil || tag.Number != 0 || len(tag.Content) == 0 {
+			return fmt.Errorf("mdoc: validityInfo %s must be a tag 0 timestamp", name)
+		}
+	}
+	type times ValidityInfo
+	var decoded times
+	if err := decMode.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*v = ValidityInfo(decoded)
+	return nil
 }
 
 // check requires signed, validFrom and validUntil, and checks that
