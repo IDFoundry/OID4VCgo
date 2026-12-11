@@ -155,7 +155,7 @@ func TestNewTransactions_ProductionRequiresSDJWTVCChainResolver(t *testing.T) {
 		} {
 			cfg := flow.cfg
 			cfg.NoStatusCheck = true
-			cfg.Verify = verifier.VerifyResponseRequest{IssuerKeys: tc.keys, AllowUnanchoredSDJWTVCIssuers: tc.unanchored, AnyIssuerForAnyType: true}
+			cfg.Verify = verifier.VerifyResponseRequest{IssuerKeys: tc.keys, MaxKeyBindingAge: time.Minute, AllowUnanchoredSDJWTVCIssuers: tc.unanchored, AnyIssuerForAnyType: true}
 			_, err := verifier.NewTransactions(prod, assured, cfg)
 			switch {
 			case tc.refused && (err == nil || !strings.Contains(err.Error(), "issuer_keys must verify issuer chains")):

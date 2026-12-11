@@ -82,7 +82,7 @@ func (f VPFormat) acceptsSDJWTVC(held HeldCredential) bool {
 			return false
 		}
 		alg, _ := header["alg"].(string)
-		if !slices.Contains(f.SDJWTAlgValues, alg) {
+		if !jose.ListsSignatureAlg(f.SDJWTAlgValues, jose.Alg(alg)) {
 			return false
 		}
 	}
@@ -91,7 +91,7 @@ func (f VPFormat) acceptsSDJWTVC(held HeldCredential) bool {
 		if alg == "" {
 			alg = string(jose.ES256)
 		}
-		return slices.Contains(f.KBJWTAlgValues, alg)
+		return jose.ListsSignatureAlg(f.KBJWTAlgValues, jose.Alg(alg))
 	}
 	return true
 }
@@ -124,7 +124,7 @@ func (f VPFormat) acceptsIssuerAuth(signed mdoc.IssuerSigned) bool {
 	}
 	// An alias also requires the issuer's signing curve (OpenID4VP B.2.2).
 	chain := cose.X5ChainOf(protected, unprotected)
-	if len(chain) == 0 || !listsFullySpecifiedAlg(f.IssuerAuthAlgValues, protected.Alg) {
+	if len(chain) == 0 || !cose.ListsFullySpecifiedAlg(f.IssuerAuthAlgValues, protected.Alg) {
 		return false
 	}
 	leaf, err := x509.ParseCertificate(chain[0])
@@ -151,15 +151,5 @@ func (f VPFormat) acceptsDeviceAuth(signed mdoc.IssuerSigned, signer crypto.Sign
 	if err != nil {
 		return false
 	}
-	return slices.Contains(f.DeviceAuthAlgValues, int64(alg)) || listsFullySpecifiedAlg(f.DeviceAuthAlgValues, alg)
-}
-
-// RFC 9864 identifies each algorithm together with the signing curve.
-var fullySpecifiedAlgs = map[cose.Alg]int64{
-	cose.ES256: -9, cose.ES384: -51, cose.ES512: -52, cose.EdDSA: -19,
-}
-
-func listsFullySpecifiedAlg(allowed []int64, alg cose.Alg) bool {
-	value, ok := fullySpecifiedAlgs[alg]
-	return ok && slices.Contains(allowed, value)
+	return slices.Contains(f.DeviceAuthAlgValues, int64(alg)) || cose.ListsFullySpecifiedAlg(f.DeviceAuthAlgValues, alg)
 }

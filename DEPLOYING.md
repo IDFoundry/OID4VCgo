@@ -636,6 +636,11 @@ it from every replica immediately and have holders restart affected requests.
   identifiers as ineligible for account lookup. The same subject from a different issuer then
   identifies a different account. See OpenID4VP 1.0 §14.4.
 
+- [ ] Set `Verify.MaxKeyBindingAge` when installing SD-JWT VC issuer keys on a
+  transaction verifier that advertises this format. To enforce your published
+  issuer and holder signature lists on incoming OpenID4VP presentations, set
+  `Config.EnforceVPFormatAlgorithms`. `MdocFormatSupportWithAlgorithms` publishes
+  the issuer and device COSE algorithms for an mdoc.
 - [ ] **Transactions:** `verifier.NewTransactions(v,
   db.Transactions(verifier.TransactionCodec{Sealer: sealer}), cfg)`, so
   a wallet's response can reach any replica.

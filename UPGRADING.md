@@ -54,6 +54,14 @@ responses) follows FAPIgo's v0.92.0 notes: `AlgorithmPolicy.IDToken`,
 `JARM` and `UserInfo` are now `server.AlgorithmSet`s, so
 `IDToken: fapi.ES256` becomes `IDToken: server.AlgorithmSet{fapi.ES256}`.
 
+## SD-JWT VC transaction verification after v0.102.0
+
+When a verifier advertises `dc+sd-jwt` and configures `Verify.IssuerKeys`,
+set `TransactionsConfig.Verify.MaxKeyBindingAge` to a positive duration.
+`NewTransactions` now checks this at startup. Choose the maximum age of a
+holder's key-binding proof that your deployment accepts. An mdoc-only
+verifier can keep the zero value.
+
 ## Wallets with retained deferred credentials
 
 Deferred records now count toward both storage limits until collected or
