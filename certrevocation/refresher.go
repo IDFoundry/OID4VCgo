@@ -69,6 +69,10 @@ const (
 
 // RefresherConfig configures a Refresher.
 type RefresherConfig struct {
+	// RequireStrongAlgorithms checks configured CA keys at construction and
+	// requires modern signatures for refreshed lists and the returned Checker.
+	RequireStrongAlgorithms bool
+
 	// URLs are the CRL distribution points to fetch, http or https:
 	// those named by the CRLDistributionPoints of the CA certificates
 	// whose issued certificates are checked, configured here by the
@@ -210,15 +214,16 @@ type RefresherConfig struct {
 //
 // A Refresher is safe for concurrent use.
 type Refresher struct {
-	urls        []string
-	issuers     []*x509.Certificate
-	bound       map[string]*x509.Certificate
-	client      http.Client
-	maxBytes    int64
-	maxInterval time.Duration
-	onError     func(string, error)
-	onAccept    func(string, *x509.RevocationList)
-	now         func() time.Time
+	urls                    []string
+	requireStrongAlgorithms bool
+	issuers                 []*x509.Certificate
+	bound                   map[string]*x509.Certificate
+	client                  http.Client
+	maxBytes                int64
+	maxInterval             time.Duration
+	onError                 func(string, error)
+	onAccept                func(string, *x509.RevocationList)
+	now                     func() time.Time
 
 	// wait sleeps for d, returning false when ctx ends first, and
 	// jitter returns a random duration in [0, n); tests replace them.
@@ -312,7 +317,12 @@ func NewRefresher(cfg RefresherConfig) (*Refresher, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &Refresher{
+	if cfg.RequireStrongAlgorithms {
+		if err := CheckCAKeyStrength(cfg.Issuers...); err != nil {
+			return nil, err
+		}
+	}
+	r := &Refresher{requireStrongAlgorithms: cfg.RequireStrongAlgorithms,
 		urls:        slices.Clone(cfg.URLs),
 		issuers:     slices.Clone(cfg.Issuers),
 		bound:       maps.Clone(cfg.URLIssuers),
@@ -330,7 +340,13 @@ func NewRefresher(cfg RefresherConfig) (*Refresher, error) {
 	if r.now == nil {
 		r.now = time.Now
 	}
-	for _, list := range cfg.Floors {
+	for _, floor := range cfg.Floors {
+		// A persisted floor comes from the same signed representation as a
+		// fetched CRL. Nothing derived by a previous decoder is authoritative.
+		list, err := x509.ParseRevocationList(floor.Raw)
+		if err != nil || (r.requireStrongAlgorithms && !strongCRLAlgorithm(list.SignatureAlgorithm)) {
+			continue
+		}
 		if signer := signerOf(list, r.issuers); signer != nil {
 			r.raiseFloor(floorKeyOf(signer), list)
 		}
@@ -458,7 +474,7 @@ func (r *Refresher) Lists(context.Context) ([]*x509.RevocationList, error) {
 // Checker returns CRLs checking against r's held lists, with r's
 // Issuers as its own, for a pinned certificate one of them issued.
 func (r *Refresher) Checker() CRLs {
-	return CRLs{Lists: r.Lists, Issuers: slices.Clone(r.issuers)}
+	return CRLs{RequireStrongAlgorithms: r.requireStrongAlgorithms, Lists: r.Lists, Issuers: slices.Clone(r.issuers)}
 }
 
 // Refresh fetches every URL once, in turn, and returns the failures
@@ -551,6 +567,8 @@ func (r *Refresher) keep(u string, fetched *x509.RevocationList, v validators, f
 // held yet) at now, and otherwise returns the floorKey of its issuer.
 func (r *Refresher) acceptable(u string, list, held *x509.RevocationList, now time.Time) (floorKey, error) {
 	switch {
+	case r.requireStrongAlgorithms && !strongCRLAlgorithm(list.SignatureAlgorithm):
+		return floorKey{}, x509.InsecureAlgorithmError(list.SignatureAlgorithm)
 	case !completeAndDirect(list):
 		return floorKey{}, errors.New("a delta or scoped CRL (issuing distribution point), not a complete one")
 	case !criticalUnderstood(list):

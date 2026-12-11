@@ -753,8 +753,8 @@ func checkProductionTransactions(store TransactionStore, cfg TransactionsConfig)
 	if err := checkProductionKeySources(cfg.Verify); err != nil {
 		return fmt.Errorf("verifier: transactions: %w", err)
 	}
-	if cfg.Verify.IssuerAuthorized == nil && !cfg.Verify.AnyIssuerForAnyType {
-		return errors.New("verifier: transactions: under AssuranceProduction, set verify.issuer_authorized (which issuers may issue which types) or verify.any_issuer_for_any_type: without either, any trusted issuer is accepted for any type")
+	if cfg.Verify.IssuerAuthorized == nil && !cfg.Verify.AnyIssuerForAnyType && !IssuerRootsConfinedToTypes(cfg.Verify.IssuerKeys, cfg.Verify.MdocIssuerKeys) {
+		return errors.New("verifier: transactions: under AssuranceProduction, set verify.issuer_authorized (which issuers may issue which types) or verify.any_issuer_for_any_type: required for issuer resolvers with fallback roots or without per-type roots")
 	}
 	switch {
 	case cfg.RequestURIBase == "" && len(cfg.Origins) == 0:

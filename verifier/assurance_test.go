@@ -296,6 +296,16 @@ func TestVerifyResponse_ProductionDecisions(t *testing.T) {
 		// A business-rules Accept doesn't decide revocation.
 		"IssuerAuthorized and Accept": {func(r *verifier.VerifyResponseRequest) { r.IssuerAuthorized, r.Accept = authorized, accept }, "NoStatusCheck"},
 		"IssuerAuthorized and Status": {func(r *verifier.VerifyResponseRequest) { r.IssuerAuthorized, r.Status = authorized, status }, ""},
+		"type-specific roots for both formats": {func(r *verifier.VerifyResponseRequest) {
+			roots := map[string]*x509.CertPool{"identity": x509.NewCertPool()}
+			r.IssuerKeys = sdJWTVCWrapper{inner: verifier.X5CIssuerKeyResolver{RootsByVCT: roots, Revocation: certrevocation.NoCheck{}}}
+			r.MdocIssuerKeys = wrappingResolver{inner: verifier.X5ChainIssuerKeyResolver{RootsByDocType: roots, Revocation: certrevocation.NoCheck{}}}
+			r.NoStatusCheck = true
+		}, ""},
+		"one format still has fallback": {func(r *verifier.VerifyResponseRequest) {
+			r.MdocIssuerKeys = verifier.X5ChainIssuerKeyResolver{RootsByDocType: map[string]*x509.CertPool{"identity": x509.NewCertPool()}, Revocation: certrevocation.NoCheck{}}
+			r.NoStatusCheck = true
+		}, "any_issuer_for_any_type"},
 		"Status and NoStatusCheck": {func(r *verifier.VerifyResponseRequest) {
 			r.AnyIssuerForAnyType, r.Status, r.NoStatusCheck = true, status, true
 		}, "not both"},
