@@ -106,6 +106,21 @@ func TestSubmitDirectPostResponse_RefusesSystemHandlers(t *testing.T) {
 	}
 }
 
+func TestVerifierRedirectSystemSchemes(t *testing.T) {
+	for _, scheme := range strings.Fields(
+		"googlechrome googlechromes x-safari-http x-safari-https " +
+			"microsoft-edge-http microsoft-edge-https opera-http opera-https firefox brave " +
+			"prefs app-prefs app-settings x-apple.systempreferences workflow webcal " +
+			"itms-beta itms itmss macappstore macappstores callto sip sips skype " +
+			"search search-ms ms-msdt ms-officecmd ms-word ms-excel ms-powerpoint ") {
+		srv := verifierReply(t, http.StatusOK, "application/json", `{"redirect_uri":"`+strings.ToUpper(scheme)+`:example"}`)
+		got, err := wallet.SubmitDirectPostResponse(context.Background(), srv.Client(), srv.URL, "the-jwe")
+		if !errors.Is(err, wallet.ErrResponseDelivered) || got.RedirectURI != "" {
+			t.Errorf("%s: redirect %q, error %v", scheme, got.RedirectURI, err)
+		}
+	}
+}
+
 func TestSubmitDirectPostResponse_Rejected(t *testing.T) {
 	srv := verifierReply(t, http.StatusBadRequest, "application/json", `{"error":"invalid_request","error_description":"nonce mismatch"}`)
 	_, err := wallet.SubmitDirectPostResponse(context.Background(), srv.Client(), srv.URL, "the-jwe")

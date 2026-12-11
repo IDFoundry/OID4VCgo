@@ -719,7 +719,12 @@ fixed list (case-insensitive):
 `eudi-openid4vp`, `itms-services`, `itms-apps`, `itms-appss`,
 `market`, `ms-appinstaller`, `ms-windows-store`, `tel`, `facetime`,
 `facetime-audio`, `sms`, `smsto`, `mms`, `mmsto`, `mailto`,
-`ms-settings`, `shortcuts`, `geo`, `maps`. `Respond` and `Decline` then fail
+`ms-settings`, `shortcuts`, `geo`, `maps`,
+`googlechrome`, `googlechromes`, `x-safari-http`, `x-safari-https`,
+`microsoft-edge-http`, `microsoft-edge-https`, `opera-http`, `opera-https`, `firefox`, `brave`,
+`prefs`, `app-prefs`, `app-settings`, `x-apple.systempreferences`, `workflow`, `webcal`,
+`itms-beta`, `itms`, `itmss`, `macappstore`, `macappstores`, `callto`, `sip`, `sips`, `skype`,
+`search`, `search-ms`, `ms-msdt`, `ms-officecmd`, `ms-word`, `ms-excel`, `ms-powerpoint`. `Respond` and `Decline` then fail
 with `protocol`, the presentation answered, and `TakeRefusalRedirect`
 returns `""`. Unset, a Verifier under `verifier_roots` can send the
 holder to whichever app handles the scheme it names. Schemes compare
