@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.104.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.103.0...v0.104.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* **wallet:** Production wallets with signed issuer metadata roots must configure MaxIssuerMetadataAge or IssuerMetadataAnyAge. Rebuild both native wrappers for ABI 17. Default metadata and reader certificate policies now check the signing purpose. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.104.0/UPGRADING.md)
+* **verifier:** Set a positive TransactionsConfig.Verify.MaxKeyBindingAge when advertising SD-JWT VC and configuring issuer keys. Opt into EnforceVPFormatAlgorithms to accept signatures using the algorithms in verifier metadata. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.104.0/UPGRADING.md)
+* **sdjwtvc:** Provide display properties for multiple SVG templates and resolve inherited claim requirements before issuing credentials. A claim path that traverses the wrong JSON type is refused. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.104.0/UPGRADING.md)
+
+
+### Features
+
+* expose production assurance and check proof-type policy ([a0815bc](https://gitlab.com/idfoundry/oid4vcgo/-/commit/a0815bc94296e8338e525fcfc5f4fdba916dedaa))
+* **mdoc:** expose the signed answers to requested age thresholds ([f1ec17a](https://gitlab.com/idfoundry/oid4vcgo/-/commit/f1ec17a09db2601d2e232b468aac57e22b577eb1))
+
+
+### Bug Fixes
+
+* **wallet:** require a metadata freshness decision and check certificate roles ([6508fbe](https://gitlab.com/idfoundry/oid4vcgo/-/commit/6508fbe1a2b459ba2fac62a9de45392fc70d0d04))
+* **verifier:** align advertised algorithms and transaction policy ([f826bf3](https://gitlab.com/idfoundry/oid4vcgo/-/commit/f826bf370700b3df86a6b2184b5930757733745b))
+* **wallet:** refuse browser and system handler returns ([4583516](https://gitlab.com/idfoundry/oid4vcgo/-/commit/4583516cc5d837972d8138ff121265520fa79243))
+* **sdjwtvc:** validate display templates and resolved claim paths ([b56e321](https://gitlab.com/idfoundry/oid4vcgo/-/commit/b56e321482c9fb04e35eaa7ad257f5f29f6ab93c))
+
 ## [0.103.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.102.0...v0.103.0) (2026-12-11)
 
 
