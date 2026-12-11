@@ -19,6 +19,7 @@ import (
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/audittrail"
 	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/sealing"
@@ -365,6 +366,10 @@ type Config struct {
 
 // Dependencies are a Provider's collaborators.
 type Dependencies struct {
+	// Audit observes completed operations and refusals outside store locks.
+	// It is optional. Use its Reference callback for role-scoped pseudonyms.
+	Audit audittrail.Recorder
+
 	// Signer signs every attestation and the status list. Its key is
 	// P-256 (ES256) or Ed25519 (EdDSA). REQUIRED.
 	Signer crypto.Signer

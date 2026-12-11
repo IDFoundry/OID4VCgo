@@ -261,6 +261,24 @@ func TestCredentialHandler_ReleasesReservationOnPanic(t *testing.T) {
 
 // TestCredentialHandler_OnError: OnError gets the cause of the error
 // response, once that response is written as it would be without it.
+func TestCredentialHandlerRecordsEarlyRefusals(t *testing.T) {
+	sink := newFakeAuditSink()
+	f := newCredentialEndpointFixture(t, func(_ *issuer.Config, d *issuer.Dependencies) { d.Audit = sink })
+	h, run := newCredentialHandler(t, f, nil)
+	postCredentialRequest(t, h, "{")
+	run.tokens.err = errors.New("dependency failure")
+	postCredentialRequest(t, h, "{}")
+	events := sink.recorded()
+	if len(events) != 2 {
+		t.Fatalf("got %d events for two refusals", len(events))
+	}
+	for _, e := range events {
+		if e.Type != issuer.AuditEventRequestCredential || e.Outcome != issuer.AuditOutcomeFailure {
+			t.Fatalf("early refusal: %+v", e)
+		}
+	}
+}
+
 func TestCredentialHandler_OnError(t *testing.T) {
 	t.Run("verifier refusal", func(t *testing.T) {
 		f := newCredentialEndpointFixture(t)

@@ -463,12 +463,10 @@ Use each detail's `Type` to select its profile before reading its fields.
   keep the authorized claims: store them with the business process your
   `Deferral.Reference` names, and narrow the `DeferredIssuance`'s
   claims in `Resolve`.
-- [ ] **Audit: `Dependencies.Audit`**, an `issuer.AuditSink` recording
-  the outcome of every pre-authorized code exchange, Credential Request
-  and deferred credential, to a log kept apart from the service.
-  Required under `AssuranceProduction`. Recording is best-effort: a
-  sink that fails doesn't fail the request, so alert on its own
-  failures.
+- [ ] Configure `Dependencies.Audit` for production. Record offer creation,
+  lookup and withdrawal, code issuance and exchange, credential and deferred
+  requests, notification outcomes and HTTP refusals. Connect
+  `Dependencies.OnAuditError` to a delivery-failure counter.
 - [ ] **Correlate wallet notifications with issuance.** In
   `CredentialHandlerConfig.Prepare`, set `req.NotificationReference` to an
   opaque key for the application's issuance record or batch. For a deferred
@@ -1273,3 +1271,74 @@ go daily(func() {
 	}
 })
 ```
+
+## Operation history
+
+Attach `audittrail.WithMetadata` at the authenticated service boundary.
+Generate a fresh 16-byte random correlation ID for each interaction. Derive
+the actor pseudonym from the authenticated operator or service principal
+with a tenant-scoped HMAC key, taking 16 bytes. Leave it zero for an unknown
+actor. Assign background jobs their own service identity. Accept trace
+context from another service only across an authenticated boundary.
+
+The issuer writes `issuer.AuditEvent` to `Dependencies.Audit`. The Wallet
+Provider's `Dependencies.Audit` and verifier's `TransactionsConfig.Audit`
+take an `audittrail.Recorder`. Set `Record` to write to a restricted log.
+Set `Reference` to a role-scoped HMAC of the instance or transaction ID
+when operators need to follow one resource between operations. Rotate
+this key at the retention boundary. Set and enforce a retention period
+for incident response, with restricted read access and deletion of expired
+logs and backups. Keep consent claims, raw identifiers, free-text reasons,
+protocol messages, tokens and signing material out of the log.
+
+Registration, both attestation calls, operator transitions and bulk
+cleanup have separate operation names. A bulk event's count includes
+completed work before a failure. Resume from the returned cursor.
+A verifier `verifier.presentation` success follows the accepted answer's
+store update. A same-device flow still needs `verifier.redeem` from the
+bound browser. A refusal leaves a pending transaction available for a
+valid answer. Observe its configured expiry from the transaction store
+when counting abandoned interactions.
+
+Delivery is best-effort. Alert on `OnError` on each recorder and
+`OnAuditError` on the issuer. Bound synchronous sink latency. Recover
+a failed destination by replaying a durable logging queue. Repeating
+issuance can issue a second credential. A deployment requiring atomic
+business-state and event delivery must implement a transactional outbox
+in its own persistence layer.
+
+## Signing incidents and dependency outages
+
+| Role or dependency | Effective time bound | Operator action |
+| --- | --- | --- |
+| Issuer and Authorization Server | Authorization codes, access tokens, offers and deferred requests expire at their recorded expiry. Production bounds `CredentialOfferLifetime` to one week and `DeferredTransactionLifetime` to 30 days. Issuer-minted access tokens are capped at 10 minutes. | Restore the grant store, signer and authorization service before resuming. Check a fresh consented issuance and a still-valid deferred record. Reoffering an expired grant requires a new authorization. |
+| Verifier | `TransactionsConfig.Lifetime` bounds a pending request. A completed result can be collected for one further lifetime after the original expiry. | Restore the store, its sealing keys and the signer registered for the outstanding request. Expired requests need a new transaction and nonce. |
+| Wallet Provider | Attestations expire at their issued `exp`, capped by the signing certificate. Outstanding attestations can remain usable until the relying party next checks status or they expire. | Restore instance and status stores together. Resume paged revocation and transition repair. Check the published list at an independent relying party. |
+| Status list service | `CacheOptions.MaxAge` defaults to 5 minutes. Signed `exp`, `iat + ttl` and configured signed-age limits can shorten usability. A failed fetch is cached for `MaxFailureAge`, by default 30 seconds, bounded by `MaxAge`. | Restore publishing and fetch a newly signed list. A failure-cache period is a retry delay. Keep refusing a check that requires a fresh list until verification succeeds. |
+| CRL distribution | The last accepted CRL is usable only through its signed freshness window, strictly before `nextUpdate`. `RefresherConfig.MaxInterval` defaults to one hour between passes. | Fetch once at startup, monitor refresh errors and time to expiry, and persist accepted rollback floors. On recovery, verify the expected CA, a current CRL and the retained floor before restoring traffic. |
+| Server-side wallet | Issuer metadata and status obey their configured signed-age and expiry limits. The consented request, nonce and credential must all remain valid when the response is produced. | Isolate tenant credential stores, holder keys and consent sessions. Require holder authorization for signing. Restore the same key handles and sealed state before resuming. Restart expired interactions with holder consent. |
+
+For planned rotation, provision the replacement in the signing service,
+distribute the matching public certificate and trust policy to every
+replica, and exercise issuance and verification with both generations.
+Switch new signatures to the replacement. Keep public verification
+material for the documented overlap of outstanding requests, attestations
+and credentials. Remove old private signing access once new issuance works
+on every replica. Follow the Verifier and Wallet Provider sections above
+for their request-signer and status-list overlap rules.
+
+For suspected compromise, disable the affected signing key and stop new
+issuance first. Remove trust for the compromised key where the deployment
+controls it, publish the corresponding revocation information, and start
+the provider's incident rule and paged revocation sweep for affected
+instances. Save progress on partial failure. Restore service with an
+independently provisioned key and validate both the new credential and
+the expected refusal for a retired one. Reissue affected credentials
+through the deployment's recovery and holder-consent process.
+
+Give the pre-authorized grant at the Authorization Server's Token Endpoint
+its own admission budget before proof verification and code redemption.
+Combine per-client and network limits with an atomic per-code attempt
+limit for Transaction Codes across replicas. Track aggregate refusals
+without retaining submitted codes. Exercise a successful redemption and
+a bounded refusal after restoring the token service.

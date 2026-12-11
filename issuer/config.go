@@ -885,13 +885,14 @@ type Dependencies struct {
 	// token itself redeems codes with RedeemPreAuthorizedCode instead.
 	AccessTokens AccessTokenIssuer
 
-	// Audit records the outcome of every ExchangePreAuthorizedCode/
-	// RequestCredential/RequestDeferredCredential call — see
-	// AuditSink's own doc comment. Optional under AssuranceDevelopment
-	// (nil disables auditing entirely); REQUIRED under
-	// AssuranceProduction, the same requirement FAPIgo's own
-	// server.AssuranceProduction places on server.Dependencies.Audit.
+	// Audit records issuer operations, including early HTTP refusals.
+	// Production assurance requires it. See AuditEventType for the events.
 	Audit AuditSink
+
+	// OnAuditError receives a delivery failure after the audited outcome is
+	// known. Keep error details in restricted monitoring. Without a hook the
+	// issuer logs the operation type.
+	OnAuditError func(context.Context, AuditEvent, error)
 }
 
 // Issuer is this Credential Issuer's own role implementation — the

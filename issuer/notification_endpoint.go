@@ -120,7 +120,8 @@ func (iss *Issuer) issueNotificationID(ctx context.Context, record NotificationR
 // NotificationHandler implementations are themselves responsible for
 // idempotent handling of a repeated (notificationID, Event) pair, if
 // that matters to their own side effects.
-func (iss *Issuer) RequestNotification(ctx context.Context, auth AuthorizedRequest, req NotificationRequest) error {
+func (iss *Issuer) RequestNotification(ctx context.Context, auth AuthorizedRequest, req NotificationRequest) (err error) {
+	defer func() { iss.audit(ctx, AuditEventRequestNotification, auth.ClientID(), err) }()
 	if iss.deps.Notifications == nil {
 		return fmt.Errorf("issuer: request notification: notifications are not configured")
 	}

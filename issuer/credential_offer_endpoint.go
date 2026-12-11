@@ -136,7 +136,8 @@ func (r CredentialOfferResult) LogValue() slog.Value {
 // redemption checks the one the stored record holds, so the two must
 // agree. Under AssuranceProduction it refuses a pre-authorized code
 // grant: use CreatePreAuthorizedOffer.
-func (iss *Issuer) CreateCredentialOffer(ctx context.Context, req CreateCredentialOfferRequest) (CredentialOfferResult, error) {
+func (iss *Issuer) CreateCredentialOffer(ctx context.Context, req CreateCredentialOfferRequest) (out CredentialOfferResult, err error) {
+	defer func() { iss.audit(ctx, AuditEventCreateCredentialOffer, "", err) }()
 	if iss.cfg.Assurance == AssuranceProduction && req.Grants != nil && req.Grants.PreAuthorizedCode != nil {
 		return CredentialOfferResult{}, fmt.Errorf("issuer: create credential offer: a pre-authorized code grant needs CreatePreAuthorizedOffer under AssuranceProduction, so the offer's tx_code and the stored record's agree")
 	}
@@ -223,7 +224,8 @@ func (iss *Issuer) generateCredentialOfferReference() (string, error) {
 // — the domain logic behind the HTTP GET request §4.1.3 has the Wallet
 // make when dereferencing a by-reference offer. Returns an error if
 // reference is unknown or has expired.
-func (iss *Issuer) GetCredentialOffer(ctx context.Context, reference string) (oid4vci.CredentialOffer, error) {
+func (iss *Issuer) GetCredentialOffer(ctx context.Context, reference string) (out oid4vci.CredentialOffer, err error) {
+	defer func() { iss.audit(ctx, AuditEventGetCredentialOffer, "", err) }()
 	if iss.deps.CredentialOffers == nil {
 		return oid4vci.CredentialOffer{}, fmt.Errorf("issuer: get credential offer: credential offers are not configured")
 	}
@@ -244,7 +246,8 @@ func (iss *Issuer) GetCredentialOffer(ctx context.Context, reference string) (oi
 // store, even if its fetch lifetime has ended. Repeating the call is safe.
 // Fetches can still return the offer until it expires. Tokens already issued
 // have their own revocation lifecycle at the Authorization Server.
-func (iss *Issuer) RevokeCredentialOffer(ctx context.Context, reference string) error {
+func (iss *Issuer) RevokeCredentialOffer(ctx context.Context, reference string) (err error) {
+	defer func() { iss.audit(ctx, AuditEventRevokeCredentialOffer, "", err) }()
 	if iss.deps.CredentialOffers == nil || iss.deps.PreAuthorizedCodes == nil {
 		return fmt.Errorf("issuer: revoke credential offer: offer and pre-authorized code stores are required")
 	}

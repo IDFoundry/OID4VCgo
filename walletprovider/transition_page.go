@@ -25,7 +25,8 @@ type TransitionPage struct {
 // On error the page stops at the first unfinished instance. Resume using
 // the returned After. Once Done, start the next periodic sweep with an empty
 // cursor to revisit instances whose state changed behind it.
-func (p *Provider) FinishTransitionsPage(ctx context.Context, after string, limit int) (TransitionPage, error) {
+func (p *Provider) FinishTransitionsPage(ctx context.Context, after string, limit int) (out TransitionPage, outcomeErr error) {
+	defer func() { p.deps.Audit.Emit(ctx, "provider.finish_page", "", p.now(), out.Finished, outcomeErr == nil) }()
 	result := TransitionPage{After: after}
 	if limit == 0 {
 		limit = listPageSize
@@ -58,7 +59,12 @@ func (p *Provider) listInstancePage(ctx context.Context, after string, limit int
 	})
 }
 
-func (p *Provider) finishTransition(ctx context.Context, in Instance, now time.Time) (bool, error) {
+func (p *Provider) finishTransition(ctx context.Context, in Instance, now time.Time) (out bool, outcomeErr error) {
+	defer func() {
+		if out || outcomeErr != nil {
+			p.deps.Audit.Emit(ctx, "provider.finish_transition", in.ID, p.now(), 0, outcomeErr == nil)
+		}
+	}()
 	return retryCleanupStore(ctx, func() (bool, error) {
 		if in.State == StateActive || p.statusesFinished(ctx, in, now) {
 			return false, nil

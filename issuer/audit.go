@@ -3,18 +3,13 @@ package issuer
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
+
+	"go.idfoundry.dev/oid4vcgo/audittrail"
 )
 
-// AuditEventType is a closed set of security-significant events this
-// issuer can record — the token/credential-issuance boundary
-// operations, mirroring FAPIgo's own server.AuditEventType's own
-// choice to audit authorization/token exchange rather than every
-// endpoint (this package has no equivalent of PAR/BeginAuthorization
-// to audit in the first place — RequestNonce/RequestNotification/
-// CreateCredentialOffer hand out or acknowledge values, they don't
-// cross a trust boundary the way exchanging a code for a token, or
-// handing out a Credential, does).
+// AuditEventType identifies an issuer operation. Its numeric values are stable.
 type AuditEventType uint8
 
 const (
@@ -45,6 +40,13 @@ const (
 	// Reserved: an event type OID4VCgo v0.83.0 alone recorded, so that
 	// no other takes its value in a log kept from then.
 	_
+
+	AuditEventCreateCredentialOffer
+	AuditEventGetCredentialOffer
+	AuditEventRevokeCredentialOffer
+	AuditEventCreatePreAuthorizedOffer
+	AuditEventIssuePreAuthorizedCode
+	AuditEventRequestNotification
 )
 
 // AuditOutcome is a closed set of outcomes for an AuditEvent.
@@ -61,6 +63,7 @@ const (
 // internal error or anything that could carry a token, key or proof
 // value.
 type AuditEvent struct {
+	audittrail.Metadata
 	Type        AuditEventType
 	Time        time.Time
 	ClientID    string // "" if the client could not be identified — see AuthorizedRequest.ClientIdentity's own doc comment
@@ -91,13 +94,21 @@ func (iss *Issuer) audit(ctx context.Context, eventType AuditEventType, clientID
 		outcome = AuditOutcomeFailure
 		description = auditDescription(err)
 	}
-	_ = iss.deps.Audit.Record(ctx, AuditEvent{
+	event := AuditEvent{
+		Metadata:    audittrail.FromContext(ctx),
 		Type:        eventType,
 		Time:        iss.deps.Clock.Now(),
 		ClientID:    clientID,
 		Outcome:     outcome,
 		Description: description,
-	})
+	}
+	if sinkErr := iss.deps.Audit.Record(ctx, event); sinkErr != nil {
+		if iss.deps.OnAuditError != nil {
+			iss.deps.OnAuditError(ctx, event, sinkErr)
+		} else {
+			slog.ErrorContext(ctx, "issuer audit delivery failed", "event_type", event.Type)
+		}
+	}
 }
 
 // auditDescription maps err to a short, safe summary: this package's
