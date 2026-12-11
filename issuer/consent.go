@@ -18,8 +18,8 @@ type ConsentDatasets func(ctx context.Context, issuerID, subject, configurationI
 // GrantAuthorizationDetails builds the openid_credential objects for an
 // approved authorization-code interaction (OpenID4VCI §§5.1.1 and 6.2).
 // Authenticate the subject and obtain consent to the objects, including
-// their claims and extensions, before calling. Check AuthorizationResources
-// and grant UndetailedScopes independently. Other RAR types require their
+// their claims and extensions, and check AuthorizationResources before calling.
+// Grant UndetailedScopes independently. Other RAR types require their
 // own consent decision. A scope-only request produces no detail objects.
 func (iss *Issuer) GrantAuthorizationDetails(ctx context.Context, subject string, requested extension.RARValues, datasets ConsentDatasets) ([]json.RawMessage, error) {
 	entries, err := extension.RARGet(requested, authorizationDetailForm)

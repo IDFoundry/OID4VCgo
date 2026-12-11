@@ -151,15 +151,15 @@ func (h *consentHandler) handleDecision(w http.ResponseWriter, r *http.Request) 
 	var result server.InteractionResult
 	switch r.FormValue("decision") {
 	case "approve":
-		details, err := h.iss.GrantAuthorizationDetails(r.Context(), subjectID.String(), pending.details, consentDataset)
-		if err != nil {
-			writeLocalHTMLErrorRaw(w, http.StatusBadRequest, "invalid_request", "malformed authorization_details")
-			return
-		}
 		resources, err := h.iss.AuthorizationResources(pending.resources)
 		if err != nil {
 			result = server.Deny("the request names a resource other than this Credential Issuer")
 			break
+		}
+		details, err := h.iss.GrantAuthorizationDetails(r.Context(), subjectID.String(), pending.details, consentDataset)
+		if err != nil {
+			writeLocalHTMLErrorRaw(w, http.StatusBadRequest, "invalid_request", "malformed authorization_details")
+			return
 		}
 		result = server.Authorize(subject, authCtx, server.GrantedAuthorization{Scope: r.Form["scope"], AuthorizationDetails: details, Resources: resources})
 	case "deny":
