@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.28.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.27.0...sqlstore/v0.28.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** OID4VCgo requires FAPIgo v0.93.0 and its SQL module FAPIgo SQL v0.16.0. FAPIgo v0.93.0 changes how OpenID Federation automatic registration chooses each Relying Party's signing algorithms, which OID4VCgo doesn't use; code that builds a `federation.AutomaticClientRepository` itself follows FAPIgo's UPGRADING.md. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.103.0/UPGRADING.md)
+
+
+### Bug Fixes
+
+* **sqlstore:** require OID4VCgo v0.102.0 for standalone installs ([8433a0a](https://gitlab.com/idfoundry/oid4vcgo/-/commit/8433a0a3ffbc55d3d27d8836a7f9ee225ef6c1f6))
+* **deps:** pin FAPIgo v0.93.0 and FAPIgo SQL v0.16.0 ([a088af2](https://gitlab.com/idfoundry/oid4vcgo/-/commit/a088af2a1fbb9c0d894b51d0a95812021f3198aa))
+
 ## [0.27.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.26.0...sqlstore/v0.27.0) (2026-12-10)
 
 

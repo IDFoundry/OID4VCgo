@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.103.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.102.0...v0.103.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** OID4VCgo requires FAPIgo v0.93.0 and its SQL module FAPIgo SQL v0.16.0. FAPIgo v0.93.0 changes how OpenID Federation automatic registration chooses each Relying Party's signing algorithms, which OID4VCgo doesn't use; code that builds a `federation.AutomaticClientRepository` itself follows FAPIgo's UPGRADING.md. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.103.0/UPGRADING.md)
+
+
+### Features
+
+* **issuer:** constrain pre-authorized offer grants and lifetimes ([cc9f99c](https://gitlab.com/idfoundry/oid4vcgo/-/commit/cc9f99cd5a6401c8001d9f33c4e22778bc87e254))
+
+
+### Bug Fixes
+
+* preserve credential offer text and deferred polling delays ([37fda36](https://gitlab.com/idfoundry/oid4vcgo/-/commit/37fda367eef7695d3bca24495594a422befb16ab))
+* **walletflow:** handle invalid saved polling delays per credential ([8ee1922](https://gitlab.com/idfoundry/oid4vcgo/-/commit/8ee1922c111d440aeab9762da0619d7eb302055c))
+* **wallet:** select compatible grant servers and retain token endpoint nonces ([2beed40](https://gitlab.com/idfoundry/oid4vcgo/-/commit/2beed40985566d0a49deae2da8d3741cc5311958))
+* **sqlstore:** require OID4VCgo v0.102.0 for standalone installs ([8433a0a](https://gitlab.com/idfoundry/oid4vcgo/-/commit/8433a0a3ffbc55d3d27d8836a7f9ee225ef6c1f6))
+* **mdoc:** validate response structure and preserve claim origins ([e092ade](https://gitlab.com/idfoundry/oid4vcgo/-/commit/e092aded7d71356445050196e79994630dc43324))
+* **verifier:** validate DCQL requests and match encoded mdoc values ([663c9d7](https://gitlab.com/idfoundry/oid4vcgo/-/commit/663c9d794fe834e781e9266d3b83bc9a0daabf08))
+* **proximity:** advertise supported reader authentication and identify trusted requests ([2571515](https://gitlab.com/idfoundry/oid4vcgo/-/commit/25715152c6db54d44222984cab22caf6a16fdf4f))
+* **deps:** pin FAPIgo v0.93.0 and FAPIgo SQL v0.16.0 ([a088af2](https://gitlab.com/idfoundry/oid4vcgo/-/commit/a088af2a1fbb9c0d894b51d0a95812021f3198aa))
+
 ## [0.102.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.101.0...v0.102.0) (2026-12-10)
 
 
