@@ -1446,6 +1446,8 @@ public struct VerifiedMdoc: Sendable {
     public let claims: [String: JSONValue]
     /// Any device-signed elements.
     public let deviceSignedClaims: [String: JSONValue]?
+    /// Each answered mDL age question and the signed claim that answers it.
+    public let ageAnswers: [String: String]
     /// The document signer certificate's subject common name, for display:
     /// any document signer under a trusted IACA can choose it, so decide
     /// on `issuerChain`.
@@ -1508,6 +1510,7 @@ struct VerifiedJSON: Decodable {
     let doctype: String
     let claims: [String: JSONValue]
     let deviceSignedClaims: [String: JSONValue]?
+    let ageAnswers: [String: String]?
     let issuer: String
     let trustAnchor: String
     let validFrom: Date
@@ -1532,7 +1535,7 @@ struct VerifiedJSON: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case doctype, claims, issuer, status
-        case deviceSignedClaims = "device_signed_claims", trustAnchor = "trust_anchor"
+        case deviceSignedClaims = "device_signed_claims", trustAnchor = "trust_anchor", ageAnswers = "age_answers"
         case validFrom = "valid_from", validUntil = "valid_until", deviceAuth = "device_auth"
         case issuerChain = "issuer_chain"
     }
@@ -1543,7 +1546,7 @@ struct VerifiedJSON: Decodable {
             if s.type == "identifier_list", let id = s.id { return .init(uri: s.uri, id: id) }
             return s.identifierList.map { .init(uri: $0.uri, id: $0.id) }
         }
-        return VerifiedMdoc(doctype: doctype, claims: claims, deviceSignedClaims: deviceSignedClaims, issuer: issuer,
+        return VerifiedMdoc(doctype: doctype, claims: claims, deviceSignedClaims: deviceSignedClaims, ageAnswers: ageAnswers ?? [:], issuer: issuer,
                             trustAnchor: trustAnchor, validFrom: validFrom, validUntil: validUntil, deviceAuth: deviceAuth,
                             statusList: list.map { VerifiedMdoc.StatusListReference(uri: $0.uri, index: $0.idx ?? 0) },
                             identifierList: identifiers,

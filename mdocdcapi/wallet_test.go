@@ -117,6 +117,29 @@ func TestWalletRoundTrip(t *testing.T) {
 	}
 }
 
+func TestAgeQuestionLimitAtBothRoles(t *testing.T) {
+	questions := map[string]bool{"age_over_16": false, "age_over_18": false, "age_over_21": false}
+	for _, tc := range []struct {
+		doc, namespace string
+		allowed        bool
+	}{
+		{testmdoc.DocType, isoNS, false},
+		{"org.example.other", isoNS, true},
+		{testmdoc.DocType, "org.example.other", true},
+	} {
+		elements := map[string]map[string]bool{tc.namespace: questions}
+		_, err := BuildRequest(RequestParams{Origin: testOrigin, DocType: tc.doc, Elements: elements})
+		if (err == nil) != tc.allowed {
+			t.Errorf("reader %s/%s: %v", tc.doc, tc.namespace, err)
+		}
+		items := itemsRequest{DocType: tc.doc, NameSpaces: elements}
+		_, err = parseItemsRequest(mustCBOR(t, cbor.Tag{Number: tag24, Content: mustCBOR(t, items)}))
+		if (err == nil) != tc.allowed {
+			t.Errorf("holder %s/%s: %v", tc.doc, tc.namespace, err)
+		}
+	}
+}
+
 func TestAgeAttestationConsentAndVerification(t *testing.T) {
 	h := newWalletHarness(t, map[string]map[string]bool{isoNS: {"age_over_20": true, "age_over_28": false}})
 	h.f = testmdoc.IssueWith(t, func(c *mdoc.Claims) {
@@ -136,6 +159,9 @@ func TestAgeAttestationConsentAndVerification(t *testing.T) {
 	got, err := verify(t, h.harness, base64.RawURLEncoding.EncodeToString(data), nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(got.AgeAnswers) != 2 || len(got.Credential().AgeAnswers) != 2 {
+		t.Fatalf("age answers: %v", got.AgeAnswers)
 	}
 	if len(got.Missing) != 0 || len(got.NameSpaces[isoNS]) != 2 || got.NameSpaces[isoNS]["age_over_21"] != true || got.NameSpaces[isoNS]["age_over_25"] != false {
 		t.Fatalf("verified namespaces %v, missing %v", got.NameSpaces, got.Missing)

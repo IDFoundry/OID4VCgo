@@ -322,6 +322,10 @@ type TransactionsConfig struct {
 	// failed verification: recorded as LastError, with the request left
 	// open for another answer.
 	//
+	// For an org-iso-mdoc mDL answer, Accept can require an exact age
+	// threshold by checking the credential's AgeAnswers for the requested
+	// identifier and comparing the signed identifier to it.
+	//
 	// Accept runs before the request completes atomically, so when two
 	// answers to one request arrive together, both can be accepted and
 	// only one completes it. Keep it free of side effects, or tie what

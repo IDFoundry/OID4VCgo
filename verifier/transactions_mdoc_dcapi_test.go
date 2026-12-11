@@ -329,6 +329,9 @@ func TestTransactionsMdocAgeAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	vc := view.Result.Credentials[0]
+	if vc.AgeAnswers["age_over_17"] != "age_over_18" {
+		t.Fatalf("age answers: %v", vc.AgeAnswers)
+	}
 	if len(vc.Withheld) != 0 || vc.Claims[mdocNS].(map[string]any)["age_over_18"] != true {
 		t.Fatalf("claims %v, withheld %v", vc.Claims, vc.Withheld)
 	}

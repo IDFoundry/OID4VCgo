@@ -364,7 +364,10 @@ func (t *Transactions) verifyMdocDCAPI(ctx context.Context, tx Transaction, data
 	vc.CredentialQueryID = cq
 	// What was withheld is read from the claims, not taken from the
 	// protocol.
-	vc.Withheld = withheldElements(docType, vc.Claims, elements)
+	values, _ := vc.Claims[mdlage.Namespace].(map[string]any)
+	age := mdlage.Resolve(docType, elements[mdlage.Namespace], values)
+	vc.AgeAnswers = age.Disclosed()
+	vc.Withheld = withheldElements(vc.Claims, elements, age)
 	if vc.Withheld != nil && !tx.MdocAllowWithheld {
 		return VerifyResponseResult{}, newError(ReasonNotAnswered, "the org-iso-mdoc response withholds requested data elements", errors.New(describeWithheld(vc.Withheld)))
 	}
@@ -374,10 +377,8 @@ func (t *Transactions) verifyMdocDCAPI(ctx context.Context, tx Transaction, data
 // withheldElements are the elements of requested that claims, a
 // verified document's namespaces, doesn't have, by namespace, each
 // sorted; nil when it has them all.
-func withheldElements(docType string, claims map[string]any, requested map[string]map[string]bool) map[string][]string {
+func withheldElements(claims map[string]any, requested map[string]map[string]bool, age mdlage.Answers) map[string][]string {
 	var out map[string][]string
-	values, _ := claims[mdlage.Namespace].(map[string]any)
-	age := mdlage.Resolve(docType, requested[mdlage.Namespace], values)
 	for ns, elements := range requested {
 		disclosed, _ := claims[ns].(map[string]any)
 		for el := range elements {

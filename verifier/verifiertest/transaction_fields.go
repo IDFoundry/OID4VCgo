@@ -112,6 +112,7 @@ func populatedTransaction(t *testing.T, id string) verifier.Transaction {
 				}},
 				MdocStatus:  &mdoc.Status{StatusList: &mdoc.StatusListRef{Idx: 7, URI: "https://issuer.example.com/sl"}},
 				IssuerChain: [][]byte{[]byte("document-signer")},
+				AgeAnswers:  map[string]string{"age_over_17": "age_over_18"},
 				Withheld:    map[string][]string{"org.iso.18013.5.1": {"family_name", "portrait"}},
 			}},
 			Discarded: []verifier.DiscardedPresentation{{CredentialQueryID: "pid", Reason: "holder binding failed"}},

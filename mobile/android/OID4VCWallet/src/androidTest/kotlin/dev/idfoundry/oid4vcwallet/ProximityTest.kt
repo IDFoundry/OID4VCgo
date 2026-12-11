@@ -87,6 +87,16 @@ internal class PipeTransport : ProximityTransport {
  */
 @RunWith(AndroidJUnit4::class)
 class ProximityTest {
+    @Test fun verifiedAgeAnswers() {
+        fun result(member: String): VerifiedMdoc = json.decodeFromString(
+            VerifiedJSON.serializer(),
+            """{"doctype":"org.iso.18013.5.1.mDL","claims":{},"valid_from":"2026-10-01T00:00:00Z","valid_until":"2027-10-01T00:00:00Z","device_auth":"signature"$member}""",
+        ).toVerified()
+
+        assertEquals(emptyMap<String, String>(), result("").ageAnswers)
+        assertEquals(mapOf("age_over_17" to "age_over_18"), result(""","age_answers":{"age_over_17":"age_over_18"}""").ageAnswers)
+    }
+
     private val prefix = "org.idfoundry.oid4vcgo.proximity.${System.nanoTime()}."
     private val envs = mutableListOf<TestEnv>()
     private val keys = AndroidKeystoreKeyStore(AndroidKeystoreKeyStore.Options(holderUserAuthentication = false, aliasPrefix = prefix))

@@ -1681,7 +1681,7 @@ The configuration is `{"issuer_roots", "issuer_roots_by_doctype",
 | `Terminate()` | `{"send"}`: the reader cancelled or timed out. Send `send` (status 20) if connected, then disconnect |
 | `CheckStatus(op)` | `{"status", "statuses"}`: the revocation status of the mdoc `HandleMessage` verified, fetched from the network (see below). With several documents it checks each: `statuses` are theirs, in `documents` order, and `status` is the first that is neither `valid` nor `none`, else `valid` if any is (`statuses` additive within ABI 15). With `require_reference`, each status must be `valid`. The first other status is the detail of `document_not_valid`. `wrong_step` before a verified mdoc |
 
-`verified` is `{"doctype", "claims", "device_signed_claims", "issuer",
+`verified` is `{"doctype", "claims", "device_signed_claims", "age_answers", "issuer",
 "trust_anchor", "valid_from", "valid_until", "device_auth", "status",
 "issuer_chain"}`. It means the issuer's chain reaches `issuer_roots`
 (with §9.3.3's country checks), and the digests, validity and device
@@ -1689,7 +1689,10 @@ authentication over this session all verified. The issuer signs the elements in 
 `device_signed_claims` under the issuer's key authorizations. Each requested
 namespace and element can appear in only one of the two maps. `claims` is `{namespace:
 {identifier: value}}` with values as a wallet's claims (byte strings as
-base64, dates as their text). The holder may withhold elements, so check
+base64, dates as their text). For an mDL age question, optional `age_answers`
+maps the requested identifier to the issuer-signed identifier in `claims`,
+for example `{"age_over_17":"age_over_18"}`. Missing answers have no entry.
+The holder may withhold elements, so check
 that each one needed is there. `device_auth` is `signature` or `mac`.
 `issuer_chain` is the document signer's verified certificate path, leaf
 first, ending at the root in `issuer_roots` it chained to, as base64
