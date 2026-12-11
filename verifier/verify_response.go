@@ -1206,7 +1206,11 @@ func (v *Verifier) verifyMdocPresentation(ctx context.Context, cq dcql.Credentia
 		return nil, nil, nil, newError(ReasonHolderBinding, "check key authorizations", err)
 	}
 
-	allowed, err := cq.SatisfiedMdocClaimPaths(verified.DocType, verified.NameSpaces)
+	values, err := doc.IssuerSigned.ClaimValuesForMatching()
+	if err != nil {
+		return nil, nil, nil, newError(ReasonNotAnswered, "mdoc claim values", err)
+	}
+	allowed, err := cq.SatisfiedMdocClaimPaths(verified.DocType, values)
 	if err != nil {
 		return nil, nil, nil, newError(ReasonNotAnswered, "satisfied by mdoc claims", err)
 	}

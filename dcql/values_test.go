@@ -8,6 +8,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 )
 
@@ -217,6 +218,43 @@ func TestSatisfiedBySDJWTVCPresentation_IndexSkipsWhatItCantWalk(t *testing.T) {
 	held := dcql.Path{dcql.PathKey("c"), dcql.PathIndex(1), dcql.PathKey("p")}
 	if err := sdjwtQuery(t, []dcql.ClaimsQuery{{Path: held}}, nil).SatisfiedBySDJWTVCClaims(presented); err != nil {
 		t.Errorf("held credential: %v", err)
+	}
+}
+
+func TestMdocEncodedTagValues(t *testing.T) {
+	meta, err := dcql.NewMdocMeta(dcql.MdocMeta{DoctypeValue: "org.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id          string
+		tag         cbor.Tag
+		want, other any
+	}{
+		{"offset", cbor.Tag{Number: 0, Content: "2024-01-02T12:00:00+01:00"}, "2024-01-02T12:00:00+01:00", "2024-01-02T11:00:00Z"},
+		{"epoch", cbor.Tag{Number: 1, Content: 3600}, 3600, "1970-01-01T01:00:00Z"},
+		{"positive", cbor.Tag{Number: 2, Content: []byte{1, 2}}, "AQI", 258},
+		{"negative", cbor.Tag{Number: 3, Content: []byte{1, 2}}, "~AQI", "AQI"},
+	} {
+		s := mdoc.IssuerSigned{NameSpaces: map[string][]mdoc.IssuerSignedItem{"ns": {{ElementIdentifier: tc.id, ElementValue: tc.tag}}}}
+		raw, err := s.Marshal()
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := mdoc.UnmarshalIssuerSigned(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		values, err := parsed.ClaimValuesForMatching()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []any{tc.want, tc.other} {
+			q := dcql.CredentialQuery{ID: "q", Format: "mso_mdoc", Meta: meta, Claims: []dcql.ClaimsQuery{{Path: key("ns", tc.id), Values: []any{want}}}}
+			if err := q.SatisfiedByMdocClaims("org.test", values); (err == nil) != (want == tc.want) {
+				t.Errorf("%s, %v: %v", tc.id, want, err)
+			}
+		}
 	}
 }
 

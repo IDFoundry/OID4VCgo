@@ -3,9 +3,11 @@ package verifier
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"time"
+	"unicode/utf8"
 
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -17,6 +19,8 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/jwe"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 )
+
+var errInvalidWalletNonce = errors.New("wallet_nonce must be valid UTF-8")
 
 // checkQueryFormats refuses a query asking for a credential format this
 // package doesn't verify, or one Config.VPFormatsSupported doesn't
@@ -210,6 +214,9 @@ func (t requestObjectTimes) addTo(payload map[string]any) {
 // with its response encryption key's kid. req's query and state must
 // already have been checked, as BuildAuthorizationRequest checks them.
 func (v *Verifier) signAuthorizationRequest(req authorizationRequest) (requestObject, kid string, err error) {
+	if !utf8.ValidString(req.walletNonce) {
+		return "", "", errInvalidWalletNonce
+	}
 	clientMetadata, kid, err := v.responseEncryptionMetadata(req.encKey, req.fit)
 	if err != nil {
 		return "", "", err

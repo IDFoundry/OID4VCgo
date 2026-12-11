@@ -1018,6 +1018,8 @@ func (t *Transactions) signRequestObject(tx Transaction, post RequestURIPost) (s
 	fetch.times = requestObjectTimes{issuedAt: t.now(), expiresAt: tx.ExpiresAt}
 	object, kid, err := v.signAuthorizationRequest(fetch)
 	switch {
+	case errors.Is(err, errInvalidWalletNonce):
+		return "", err
 	case err != nil:
 		return "", &serverFault{fmt.Errorf("verifier: transactions: %w", err)}
 	case kid != tx.KeyID:

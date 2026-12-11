@@ -93,6 +93,9 @@ func (t *Transactions) requestObjectFor(w http.ResponseWriter, r *http.Request, 
 	}
 	var metadataErr *WalletMetadataError
 	switch {
+	case errors.Is(err, errInvalidWalletNonce):
+		writeRequestURIPostError(w, http.StatusBadRequest, err.Error())
+		return "", false
 	case errors.As(err, &metadataErr):
 		writeRequestURIPostError(w, http.StatusBadRequest, metadataErr.Reason)
 		return "", false

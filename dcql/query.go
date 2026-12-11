@@ -35,6 +35,9 @@ func (q Query) Validate() error {
 	if len(q.Credentials) == 0 {
 		return fmt.Errorf("dcql: query: credentials must be non-empty")
 	}
+	if q.CredentialSets != nil && len(q.CredentialSets) == 0 {
+		return fmt.Errorf("dcql: query: credential_sets must be non-empty when present")
+	}
 	if err := q.checkSize(); err != nil {
 		return err
 	}
@@ -327,6 +330,9 @@ func (c CredentialQuery) validateClaimSets(claimIDs map[string]bool) error {
 }
 
 func (c CredentialQuery) validateTrustedAuthorities() error {
+	if c.TrustedAuthorities != nil && len(c.TrustedAuthorities) == 0 {
+		return fmt.Errorf("dcql: credential query %q: trusted_authorities must be non-empty when present", c.ID)
+	}
 	for i, ta := range c.TrustedAuthorities {
 		if err := ta.Validate(); err != nil {
 			return fmt.Errorf("dcql: credential query %q: trusted_authorities[%d]: %w", c.ID, i, err)

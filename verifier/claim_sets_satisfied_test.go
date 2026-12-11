@@ -3,6 +3,7 @@ package verifier_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -25,12 +26,16 @@ func TestVerifyResponse_ClaimSetsKeepOnlySatisfiedOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	held := func(country string) wallet.HeldCredential {
+	held := func(country string, plaintext bool) wallet.HeldCredential {
+		address := sdjwtvc.SD(map[string]any{"country": sdjwtvc.SD(country), "street_address": sdjwtvc.SD("1 rue de la Paix")})
+		if plaintext {
+			address = map[string]any{"country": country, "street_address": "1 rue de la Paix"}
+		}
 		cred, _, err := sdjwtvc.Issue(issuerKey, jose.ES256, sdjwtvc.Claims{
 			VCT: testVCT, CNF: map[string]any{"jwk": holderJWK},
 			Additional: map[string]any{
 				"given_name": sdjwtvc.SD("Jean"),
-				"address":    sdjwtvc.SD(map[string]any{"country": sdjwtvc.SD(country), "street_address": sdjwtvc.SD("1 rue de la Paix")}),
+				"address":    address,
 			},
 		}, sdjwtvc.IssueOptions{})
 		if err != nil {
@@ -59,7 +64,7 @@ func TestVerifyResponse_ClaimSetsKeepOnlySatisfiedOptions(t *testing.T) {
 	name := []dcql.Path{path("given_name")}
 	verify := func(country string, paths []dcql.Path, allowUnrequested bool) error {
 		t.Helper()
-		presented, err := wallet.PresentSDJWTVCSelective(held(country), v.ClientID(), "n-1", paths)
+		presented, err := wallet.PresentSDJWTVCSelective(held(country, false), v.ClientID(), "n-1", paths)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -84,6 +89,27 @@ func TestVerifyResponse_ClaimSetsKeepOnlySatisfiedOptions(t *testing.T) {
 	if err := verify("FR", append(name, address...), true); err != nil {
 		t.Errorf("a name and a French address with AllowUnrequestedClaims: %v", err)
 	}
+	presented, err := wallet.PresentSDJWTVCSelective(held("FR", true), v.ClientID(), "n-1", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := v.VerifyResponse(t.Context(), verifier.VerifyResponseRequest{
+		Query: query, Response: verifier.ParsedResponse{VPToken: map[string][]string{"pid": {presented}}},
+		ExpectedNonce: "n-1", IssuerKeys: fixedSDJWTVCIssuerKeyResolver{pub: &issuerKey.PublicKey, alg: jose.ES256},
+		MaxKeyBindingAge: time.Hour, NoStatusCheck: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims := res.Credentials[0].Claims
+	if claims["address"] == nil {
+		t.Fatal("missing always-visible address")
+	}
+	paths, err := query.Credentials[0].SatisfiedSDJWTVCPresentationPaths(claims)
+	if err != nil || !reflect.DeepEqual(paths, name) {
+		t.Errorf("satisfied paths = %v, %v; want only given_name", paths, err)
+	}
+
 	// A German address satisfies the first option, the name the second.
 	if err := verify("DE", append(name, address...), false); err != nil {
 		t.Errorf("a name and a German address: %v", err)
