@@ -75,6 +75,56 @@ func TestCredentialConfigurationAtPAR(t *testing.T) {
 	}
 }
 
+func TestConsentDatasetsBelongToSubjectAndIssuer(t *testing.T) {
+	cfg := validConfig(t)
+	iss := newTestIssuer(t, cfg, validDependencies(t))
+	registry, err := extension.NewRARRegistry(8192, 6, issuer.AuthorizationDetailRARDefinition(cfg, 2, 4096))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parse := func(locations []string) extension.RARValues {
+		t.Helper()
+		raw, err := json.Marshal([]oid4vci.AuthorizationDetail{{Type: oid4vci.AuthorizationDetailsTypeOpenIDCredential, CredentialConfigurationID: testSDJWTConfigID, Locations: locations}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := registry.ParseRequest(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	called := 0
+	selectDataset := func(_ context.Context, issuerID, subject, config string) ([]string, error) {
+		called++
+		if issuerID != cfg.Issuer.String() || subject != "holder" || config != testSDJWTConfigID {
+			return nil, errors.New("no approved dataset")
+		}
+		return []string{"record-42"}, nil
+	}
+	requested := parse([]string{testIssuer, "https://other.example"})
+	raw, err := iss.GrantAuthorizationDetails(t.Context(), "holder", requested, selectDataset)
+	if err != nil || len(raw) != 1 {
+		t.Fatalf("consent: %s, %v", raw, err)
+	}
+	var d oid4vci.AuthorizationDetail
+	if err := json.Unmarshal(raw[0], &d); err != nil || len(d.Locations) != 1 || d.Locations[0] != testIssuer || len(d.CredentialIdentifiers) != 1 || d.CredentialIdentifiers[0] != "record-42" {
+		t.Fatalf("grant: %v %v", d, err)
+	}
+	if _, err := iss.GrantAuthorizationDetails(t.Context(), "another", requested, selectDataset); err == nil {
+		t.Fatal("granted a dataset for another subject")
+	}
+	if _, err := iss.GrantAuthorizationDetails(t.Context(), "holder", parse([]string{"https://other.example"}), selectDataset); err == nil {
+		t.Fatal("granted a foreign credential configuration")
+	}
+	if raw, err := iss.GrantAuthorizationDetails(t.Context(), "holder", extension.RARValues{}, selectDataset); err != nil || len(raw) != 0 {
+		t.Fatalf("scope-only: %s, %v", raw, err)
+	}
+	if called != 2 {
+		t.Fatalf("dataset lookups = %d, want 2", called)
+	}
+}
+
 // credentialASFlow is one authorization at a test Authorization Server
 // taking openid_credential authorization_details.
 type credentialASFlow struct {
@@ -164,6 +214,14 @@ func authorizeCredentialDetailsGranting(t *testing.T, mint []string, grantScope 
 	raw, err := json.Marshal(granted)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(mint) > 0 {
+		iss := newTestIssuer(t, validConfig(t), validDependencies(t))
+		details, err := iss.GrantAuthorizationDetails(ctx, "holder", interaction.Interaction.AuthorizationDetails, func(context.Context, string, string, string) ([]string, error) { return mint, nil })
+		if err != nil || len(details) != 1 {
+			t.Fatalf("credential consent: %s, %v", details, err)
+		}
+		raw = details[0]
 	}
 	subjectID, err := server.NewSubjectID("holder")
 	if err != nil {

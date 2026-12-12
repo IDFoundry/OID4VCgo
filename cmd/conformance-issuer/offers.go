@@ -54,10 +54,6 @@ const (
 	maxAuthorizationDetailsDepth      = 6
 )
 
-// credentialAuthorizationDetail is the openid_credential
-// authorization_details type (§5.1.1), for reading objects.
-var credentialAuthorizationDetail = oid4vci.AuthorizationDetailRARDefinition(maxCredentialAuthorizationDetails, maxAuthorizationDetailBytes)
-
 // credentialAuthorizationDetails registers openid_credential
 // authorization_details with the Authorization Server, for the tokens
 // that carry them (§6.2): a pre-authorized code's, minted with
@@ -78,35 +74,6 @@ func credentialAuthorizationDetails(cfg Config, issuerURL fapi.URL) (*extension.
 	}
 	return extension.NewRARRegistry(maxAuthorizationDetailsBytes, maxAuthorizationDetailsDepth,
 		issuer.AuthorizationDetailRARDefinition(scopes, maxCredentialAuthorizationDetails, maxAuthorizationDetailBytes))
-}
-
-// grantCredentialAuthorizationDetails grants each openid_credential
-// object an authorization request carried, with a credential_identifier
-// the consent mints for it (§6.2): the type's ValidateGrant allows that
-// addition, and its ValidateRequest refused a Wallet's own. The
-// identifier names the configuration's dataset for the token's subject;
-// this binary issues one fixed dataset per configuration.
-func grantCredentialAuthorizationDetails(requested extension.RARValues) ([]json.RawMessage, error) {
-	details, err := extension.RARGet(requested, credentialAuthorizationDetail)
-	if err != nil {
-		return nil, err
-	}
-	granted := make([]json.RawMessage, 0, len(details))
-	for _, d := range details {
-		detail := d.Fields
-		id, err := randomValue()
-		if err != nil {
-			return nil, err
-		}
-		detail.Type = oid4vci.AuthorizationDetailsTypeOpenIDCredential
-		detail.CredentialIdentifiers = []string{id}
-		raw, err := json.Marshal(detail)
-		if err != nil {
-			return nil, err
-		}
-		granted = append(granted, raw)
-	}
-	return granted, nil
 }
 
 // preAuthorizedTokenHandler redeems a pre-authorized code and its
