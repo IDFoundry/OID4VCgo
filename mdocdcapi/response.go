@@ -108,6 +108,9 @@ type VerifyParams struct {
 	// Verified.Credential, and id is "".
 	Accept func(ctx context.Context, id string, result verifier.VerifyResponseResult) error
 
+	// MinimizeResult omits each MSO status reference after Status and Accept run.
+	MinimizeResult bool
+
 	// credentialQueryID, when set (ForTransactions), is the
 	// CredentialQueryID IssuerAuthorized gets in place of the document's
 	// type: the one Transactions gives the verified document.
@@ -211,6 +214,9 @@ func VerifyResponse(ctx context.Context, p VerifyParams) (Verified, error) {
 			return Verified{}, err
 		}
 	}
+	if p.MinimizeResult {
+		verified.Status = nil
+	}
 	return verified, nil
 }
 
@@ -271,6 +277,11 @@ func VerifyResponseDocuments(ctx context.Context, p VerifyParams) ([]Verified, e
 	if p.Accept != nil {
 		if err := p.Accept(ctx, "", verifier.VerifyResponseResult{Credentials: credentials}); err != nil {
 			return nil, err
+		}
+	}
+	if p.MinimizeResult {
+		for i := range out {
+			out[i].Status = nil
 		}
 	}
 	return out, nil

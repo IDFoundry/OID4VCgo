@@ -10,6 +10,76 @@ import (
 	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
+func TestTransactionsMinimizeResultAfterAccept(t *testing.T) {
+	var accepted map[string]any
+	f := newTxFixture(t, func(c *verifier.TransactionsConfig) {
+		c.Verify.MinimizeResult = true
+		c.Accept = func(_ context.Context, _ string, result verifier.VerifyResponseResult) error {
+			accepted = result.Credentials[0].Claims
+			return nil
+		}
+	})
+	begun := f.begin("browser-binding-A", false)
+	if _, err := f.txs.HandleResponse(t.Context(), f.answer(begun, nil)); err != nil {
+		t.Fatal(err)
+	}
+	if accepted["cnf"] == nil {
+		t.Fatal("accept hook needs holder confirmation")
+	}
+	view, err := f.txs.Lookup(t.Context(), begun.ID, "browser-binding-A")
+	if err != nil || view.Result == nil {
+		t.Fatalf("lookup: %v", err)
+	}
+	claims := view.Result.Credentials[0].Claims
+	if _, kept := claims["cnf"]; kept || claims["given_name"] != accepted["given_name"] {
+		t.Fatalf("minimized claims %v", claims)
+	}
+}
+
+func TestTransactionsMinimizeSealedResults(t *testing.T) {
+	for _, minimizeAtWrite := range []bool{false, true} {
+		name := "legacy complete record"
+		if minimizeAtWrite {
+			name = "minimized on write"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newTxFixture(t, nil)
+			store := newCodecStore(verifier.TransactionCodec{Sealer: testSealer(t)})
+			cfg := verifier.TransactionsConfig{RequestURIBase: txBase, Verify: f.verify}
+			cfg.Verify.MinimizeResult = minimizeAtWrite
+			var err error
+			f.txs, err = verifier.NewTransactions(f.v, store, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			begun := f.begin("browser-binding-A", false)
+			if _, err := f.txs.HandleResponse(t.Context(), f.answer(begun, nil)); err != nil {
+				t.Fatal(err)
+			}
+			stored, err := store.Get(t.Context(), begun.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, present := stored.Result.Credentials[0].Claims["cnf"]; present == minimizeAtWrite {
+				t.Fatalf("sealed record contains holder confirmation = %v", present)
+			}
+			cfg.Verify.MinimizeResult = true
+			reader, err := verifier.NewTransactions(f.v, store, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			view, err := reader.Lookup(t.Context(), begun.ID, "browser-binding-A")
+			if err != nil || view.Result == nil {
+				t.Fatalf("lookup = %v, %v", view, err)
+			}
+			claims := view.Result.Credentials[0].Claims
+			if _, present := claims["cnf"]; present || claims["given_name"] == nil {
+				t.Fatalf("claims after sealed round trip = %v", claims)
+			}
+		})
+	}
+}
+
 // TestTransactions_ResultRetention: a completed request's result is
 // reported for one Lifetime past the request's expiry and not after.
 func TestTransactions_ResultRetention(t *testing.T) {
