@@ -109,7 +109,12 @@
 // checks (Chain composes several). Under AssuranceProduction, Status or
 // an explicit NoStatusCheck is required: an Accept checking business
 // rules alone would otherwise accept revoked credentials. A policy
-// passes a credential with no status reference unless its
+// runs before result minimization. Set VerifyResponseRequest.MinimizeResult
+// (TransactionsConfig.Verify.MinimizeResult for transactions) to omit the
+// verified credentials' status references and SD-JWT cnf from published and
+// stored results. Use Accept for any separately authorized status recheck.
+// Records written before enabling it expire under their original retention.
+// A status policy passes a credential with no status reference unless its
 // RequireReference is set. RequireValidStatus and
 // RequireStatusReference do the same as Accepts.
 //

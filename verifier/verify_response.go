@@ -200,6 +200,12 @@ type VerifyResponseRequest struct {
 	// VerifyResponse's. Nothing else checks revocation.
 	Status *StatusPolicy
 
+	// MinimizeResult removes SD-JWT status and cnf claims and mdoc MSO status
+	// from the returned result after status verification and Accept. Transactions
+	// also apply this setting before storing or returning a completed result.
+	// A caller that needs later status checks can retain the reference in Accept.
+	MinimizeResult bool
+
 	// AllowUnrequestedClaims accepts a presentation that discloses
 	// claims its Credential Query didn't ask for. Without it, such a
 	// presentation is discarded as ReasonUnrequestedClaims, as
@@ -613,7 +619,7 @@ func (v *Verifier) VerifyResponse(ctx context.Context, req VerifyResponseRequest
 			return VerifyResponseResult{}, err
 		}
 	}
-	return result, nil
+	return result.forRetention(req.MinimizeResult), nil
 }
 
 // MaxAllowedClockSkew and MaxAllowedKeyBindingAge bound

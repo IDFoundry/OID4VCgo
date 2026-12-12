@@ -1229,7 +1229,7 @@ func (t *Transactions) acceptVerified(ctx context.Context, tx Transaction, resul
 			return VerifyResponseResult{}, &acceptError{err}
 		}
 	}
-	return result, nil
+	return result.forRetention(t.cfg.Verify.MinimizeResult), nil
 }
 
 // acceptError is TransactionsConfig.Status's or Accept's refusal of an
@@ -1465,7 +1465,7 @@ func (t *Transactions) Lookup(ctx context.Context, id, browserBinding string) (T
 	if status == TransactionDone && t.cfg.ForgetResultOnRead {
 		return t.takeResult(ctx, id)
 	}
-	return viewOf(tx, status), nil
+	return t.viewOf(tx, status), nil
 }
 
 // takeResult is Lookup's view of the completed request id under
@@ -1475,7 +1475,7 @@ func (t *Transactions) takeResult(ctx context.Context, id string) (TransactionVi
 	var view TransactionView
 	err := t.update(ctx, id, func(cur *Transaction) error {
 		if cur.Status != TransactionDone {
-			view = viewOf(*cur, cur.Status)
+			view = t.viewOf(*cur, cur.Status)
 			return nil
 		}
 		view = t.release(cur)
@@ -1491,7 +1491,7 @@ func (t *Transactions) takeResult(ctx context.Context, id string) (TransactionVi
 // completed, with its result; under ForgetResultOnRead, cur's result is
 // then dropped, as Forget does.
 func (t *Transactions) release(cur *Transaction) TransactionView {
-	view := viewOf(*cur, TransactionDone)
+	view := t.viewOf(*cur, TransactionDone)
 	if t.cfg.ForgetResultOnRead {
 		forget(cur)
 	}
@@ -1537,10 +1537,14 @@ func (t *Transactions) Forget(ctx context.Context, id string) (outcomeErr error)
 	})
 }
 
-func viewOf(tx Transaction, status TransactionStatus) TransactionView {
+func (t *Transactions) viewOf(tx Transaction, status TransactionStatus) TransactionView {
 	view := TransactionView{ID: tx.ID, Status: status, LastError: tx.LastError}
 	if status == TransactionDone {
 		view.Result = tx.Result
+		if tx.Result != nil && t.cfg.Verify.MinimizeResult {
+			result := tx.Result.forRetention(true)
+			view.Result = &result
+		}
 	}
 	return view
 }
