@@ -741,7 +741,13 @@ internal object WalletConfigurationSerializer : KSerializer<WalletConfiguration>
  * @property altText Text describing the image, for accessibility.
  */
 @Serializable
-public data class Logo(val uri: String, @SerialName("alt_text") val altText: String? = null)
+public data class Logo(val uri: String, @SerialName("alt_text") val altText: String? = null) {
+    /** Image preparation for logos downloaded from issuer metadata. */
+    public companion object {
+        /** Prepares downloaded logo bytes for a bounded image decoder. Static SVG becomes PNG. */
+        public fun imageData(data: ByteArray): ByteArray? = Mobile.logoImage(data)
+    }
+}
 
 /**
  * How to show a credential, from the issuer's metadata (OpenID4VCI 1.0

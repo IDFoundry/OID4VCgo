@@ -875,7 +875,7 @@ enum LogoStore {
         let path = uri.hasPrefix("data:") ? nil : file(for: uri)
         let image = await Task.detached(priority: .utility) { () -> UIImage? in
             let data = uri.hasPrefix("data:") ? decodeDataURL(uri) : path.flatMap { try? Data(contentsOf: $0) }
-            return data.flatMap { BoundedImages.thumbnail($0, pixels: pixels) }
+            return data.flatMap(Logo.imageData).flatMap { BoundedImages.thumbnail($0, pixels: pixels) }
         }.value
         if let image { images[uri] = image }
         return image
@@ -891,9 +891,12 @@ enum LogoStore {
             guard let path = file(for: uri), !FileManager.default.fileExists(atPath: path.path) else { continue }
             guard let url = URL(string: uri), let host = url.host() else { continue }
             if !development, await Task.detached(operation: { resolvesLocal(host) }).value { continue }
-            guard let data = await download(url),
-                  await Task.detached(priority: .utility, operation: { BoundedImages.thumbnail(data, pixels: checkPixels) != nil }).value
-            else { continue }
+            guard let downloaded = await download(url),
+                  let data = await Task.detached(priority: .utility, operation: { () -> Data? in
+                      guard let image = Logo.imageData(downloaded),
+                            BoundedImages.thumbnail(image, pixels: checkPixels) != nil else { return nil }
+                      return image
+                  }).value else { continue }
             try? FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: path, options: [.atomic, .completeFileProtection])
         }

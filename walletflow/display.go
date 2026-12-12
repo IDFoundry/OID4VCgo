@@ -27,8 +27,9 @@ import (
 )
 
 // Logo is an image the issuer names for display: its URI, https or a
-// data: image, and alternative text. An https URI naming an IP address
-// or a local name (a single label, or one under localhost, local,
+// data: image, and alternative text. Static SVG data URLs are rendered to PNG
+// before display. For an HTTPS logo, pass downloaded bytes through LogoImage.
+// An HTTPS URI naming an IP address or a local name (a single label, or one under localhost, local,
 // home.arpa, internal or lan) is dropped: loading it would have the
 // phone reach into its own network for whoever wrote the metadata. So
 // is one whose host isn't ASCII in its last label (or, under arpa, the
@@ -154,10 +155,14 @@ func logoOf(l *oid4vci.Logo) *Logo {
 	switch {
 	case err != nil:
 		return nil
+	case u.Scheme == "data" && strings.HasPrefix(strings.ToLower(u.Opaque), "image/svg"):
+		uri, err := svgLogoURI(u.Opaque)
+		if err != nil {
+			return nil
+		}
+		return &Logo{URI: uri, AltText: displayText(l.AltText, maxDisplayName)}
 	case u.Scheme == "https" && u.Host != "" && !localLogoHost(u.Hostname()),
-		// A raster image only: SVG can carry script, which a web view
-		// showing the logo would run.
-		u.Scheme == "data" && strings.HasPrefix(u.Opaque, "image/") && !strings.HasPrefix(strings.ToLower(u.Opaque), "image/svg"):
+		u.Scheme == "data" && strings.HasPrefix(u.Opaque, "image/"):
 		return &Logo{URI: l.URI, AltText: displayText(l.AltText, maxDisplayName)}
 	}
 	return nil

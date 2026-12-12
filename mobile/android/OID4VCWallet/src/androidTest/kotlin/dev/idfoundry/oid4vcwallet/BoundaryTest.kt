@@ -37,6 +37,16 @@ import kotlin.time.TimeSource
 @RunWith(AndroidJUnit4::class)
 class BoundaryTest {
     @Test
+    fun staticCredentialLogo() {
+        val svg = """<svg viewBox="30 10 12 6"><rect x="30" y="10" width="12" height="6" fill="blue"/></svg>"""
+        val png = requireNotNull(Logo.imageData(svg.toByteArray()))
+        val image = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.size)
+        assertEquals(256, image.width)
+        assertEquals(128, image.height)
+        assertEquals(android.graphics.Color.BLUE, image.getPixel(100, 50))
+    }
+
+    @Test
     fun offerHostBeforeResolution() = runBlocking {
         val preview = OID4VC.previewOfferLink("openid-credential-offer://?credential_offer_uri=https%3A%2F%2Fissuer.example%2Foffer")
         assertEquals("issuer.example", preview.host)

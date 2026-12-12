@@ -7,12 +7,23 @@ import (
 	"time"
 
 	"go.idfoundry.dev/oid4vcgo/wallet"
+	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
 // ABIVersion is the version of this package's API across the gomobile
 // boundary: its functions, objects, JSON results and error codes. It
 // changes whenever any of them changes incompatibly.
 const ABIVersion = 18
+
+// LogoImage prepares downloaded display metadata images for a bounded native
+// image decoder. Static SVG is returned as PNG. An unsupported image returns nil.
+func LogoImage(data []byte) []byte {
+	image, err := walletflow.LogoImage(data)
+	if err != nil {
+		return nil
+	}
+	return image
+}
 
 // Error codes, at the start of every error's text in brackets.
 const (

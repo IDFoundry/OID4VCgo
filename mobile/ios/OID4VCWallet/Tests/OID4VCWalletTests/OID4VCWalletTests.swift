@@ -7,6 +7,12 @@ import XCTest
 @testable import OID4VCWallet
 
 final class OID4VCWalletTests: XCTestCase {
+    func testStaticCredentialLogo() throws {
+        let svg = #"<svg viewBox="30 10 12 6"><rect x="30" y="10" width="12" height="6" fill="blue"/></svg>"#
+        let png = try XCTUnwrap(Logo.imageData(Data(svg.utf8)))
+        XCTAssertEqual(Array(png.prefix(8)), [137, 80, 78, 71, 13, 10, 26, 10])
+    }
+
     func testDisclosureDecodesRegisteredMetadataFromCurrentAndOlderCores() throws {
         var json: [String: Any] = ["query_id": "q", "credential_id": "c", "claims": [], "always_disclosed": [], "retained": []]
         func decode() throws -> Presentation.Disclosure {

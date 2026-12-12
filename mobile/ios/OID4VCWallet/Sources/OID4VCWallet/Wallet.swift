@@ -592,6 +592,8 @@ public struct Logo: Decodable, Equatable, Sendable {
     public let uri: String
     /// Text describing the image, for accessibility.
     public let altText: String?
+    /// Prepares downloaded logo bytes for a bounded image decoder. Static SVG becomes PNG.
+    public static func imageData(_ data: Data) -> Data? { MobileLogoImage(data) }
     /// `uri` as a URL, to load as ``Logo`` says.
     public var url: URL? { URL(string: uri) }
     enum CodingKeys: String, CodingKey { case uri, altText = "alt_text" }
