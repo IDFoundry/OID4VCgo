@@ -107,6 +107,7 @@ func newPublishedList(uri string, key crypto.Signer, cert *x509.Certificate, for
 	publisher := &statuslist.Publisher{
 		URI: uri, Signer: key, Chain: []*x509.Certificate{cert}, Bits: bits,
 		Statuses: allocator.Statuses(uri), DefaultForm: form, Lifetime: publishedTokenLifetime,
+		TTL:     -1, // The paired controls require each presentation to fetch the current list.
 		OnError: func(_ *http.Request, err error) { log.Printf("status list %s: %v", uri, err) },
 	}
 	if _, err := publisher.Token(context.Background(), form == statuslist.FormCWT); err != nil {

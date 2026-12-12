@@ -80,6 +80,7 @@ func (p *peer) allocateStatus(format string, key crypto.Signer, chain []*x509.Ce
 	}
 	publisher := &statuslist.Publisher{
 		URI: uri, Signer: key, Chain: chain, Statuses: allocator.Statuses(uri), DefaultForm: form, Lifetime: time.Hour,
+		TTL:     -1, // The paired controls require each presentation to fetch the current list.
 		OnError: func(_ *http.Request, err error) { log.Printf("status list %s: %v", path, err) },
 	}
 	ctx := context.Background()

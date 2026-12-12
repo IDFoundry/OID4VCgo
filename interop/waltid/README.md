@@ -130,7 +130,9 @@ provider's own TLS certificate, so the issuer's
 `attestation_status_tls_trust_anchors_pem` are set, the one setting a
 deployment wouldn't make ([`../eudi`](../eudi/README.md)'s issuer
 `production` profile says why, and has the provider's revocation
-controls). Each control has the issuer revoke the credentials the wallet
+controls). The issuer advertises a two-second signed list cache lifetime. After
+Verifier2 accepts the valid credential, the run waits for that lifetime to
+expire. Each control then has the issuer revoke the credentials the wallet
 received (the wallet's `-revoke`, the issuer's `POST /status`,
 `Allocator.SetStatus`) before it presents one: it differs from the case
 before it in that status alone. The positive cases are graded by the
@@ -141,8 +143,8 @@ Verifier2 asks for both forms at once (`Accept:
 application/statuslist+jwt, application/statuslist+cwt, …`), and the
 issuer's Publisher serves the CWT on a tie, so Verifier2 reads the
 SD-JWT VC's list as a CWT too, and verifies it. Its status reader
-caches a list only for an HTTP `max-age`, which the issuer's tokens,
-with no `ttl`, don't set.
+caches the list for the HTTP `max-age` that the issuer derives from the
+remaining signed `ttl`.
 
 ## What walt.id sends
 

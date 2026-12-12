@@ -548,6 +548,8 @@ Use each detail's `Type` to select its profile before reading its fields.
   the replicas' clocks synchronised, or one whose clock runs ahead can
   hold a revocation `Invalidate` was called for back by up to
   `CacheFor` plus the skew.
+  Relying parties can keep an earlier list until its signed `ttl` expires.
+  Include that interval in the revocation window when choosing a publisher TTL.
   For a slow or unavailable signer, `statuslist.Publisher.MaxStale` and
   `identifierlist.Publisher.MaxStale` allow the previous signed list to
   cover one refresh. Set the grace period to fit the acceptable delay

@@ -84,7 +84,7 @@ func TestStatusLists(t *testing.T) {
 	mdocCfg := mdocTestConfig(t).Mdoc
 	e := startOffersTestServer(t, func(c *Config) {
 		c.Mdoc = mdocCfg
-		c.StatusLists = &StatusListsConfig{}
+		c.StatusLists = &StatusListsConfig{TTLSeconds: 2}
 	})
 
 	sdjwt := e.issuePreAuthorized(t, e.cfg.CredentialConfigurationID)
@@ -138,19 +138,23 @@ func TestStatusLists(t *testing.T) {
 		t.Helper()
 		token, mediaType := e.fetchStatusList(t, ref.URI, "")
 		var status statuslist.StatusType
+		var tokenClaims statuslist.TokenClaims
 		if cwt {
 			if mediaType != statuslist.CWTTokenMediaType {
 				t.Fatalf("GET %s served %q, want a CWT", ref.URI, mediaType)
 			}
-			status, _, err = statuslist.CheckCWT(token, dsCert.PublicKey, oid4vci.COSEES256, ref, statuslist.VerifyOptions{})
+			status, tokenClaims, err = statuslist.CheckCWT(token, dsCert.PublicKey, oid4vci.COSEES256, ref, statuslist.VerifyOptions{})
 		} else {
 			if mediaType != statuslist.TokenMediaType {
 				t.Fatalf("GET %s served %q, want a JWT", ref.URI, mediaType)
 			}
-			status, _, err = statuslist.Check(string(token), issuerCert.PublicKey, oid4vci.ES256, ref, statuslist.VerifyOptions{})
+			status, tokenClaims, err = statuslist.Check(string(token), issuerCert.PublicKey, oid4vci.ES256, ref, statuslist.VerifyOptions{})
 		}
 		if err != nil {
 			t.Fatalf("check %s index %d: %v", ref.URI, ref.Idx, err)
+		}
+		if tokenClaims.TTL == nil || *tokenClaims.TTL != int64(e.cfg.StatusLists.TTLSeconds) {
+			t.Fatalf("GET %s signed ttl = %v", ref.URI, tokenClaims.TTL)
 		}
 		return status
 	}
@@ -196,6 +200,7 @@ func TestValidateStatusLists(t *testing.T) {
 	}{
 		"empty":                 {cfg: mdocCfg},
 		"https origin":          {cfg: mdocCfg, lists: StatusListsConfig{BaseURL: "https://lists.example.com:8443"}},
+		"ttl exceeds expiry":    {cfg: mdocCfg, lists: StatusListsConfig{TTLSeconds: 3601}, wantErr: true},
 		"base_url with a path":  {cfg: mdocCfg, lists: StatusListsConfig{BaseURL: "https://lists.example.com/x"}, wantErr: true},
 		"http base_url":         {cfg: mdocCfg, lists: StatusListsConfig{BaseURL: "http://lists.example.com"}, wantErr: true},
 		"mdoc signer key alone": {cfg: mdocCfg, lists: StatusListsConfig{MdocSignerKeyPEM: "x"}, wantErr: true},
