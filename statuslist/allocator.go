@@ -22,6 +22,10 @@ var ErrIndexTaken = errors.New("statuslist: the index is already reserved")
 // possibly wrapped, for an index never reserved in that list.
 var ErrIndexNotReserved = errors.New("statuslist: the index is not reserved")
 
+// ErrPermanentlyRevoked reports an attempt to restore an invalid index on a
+// list configured for permanent revocation.
+var ErrPermanentlyRevoked = errors.New("statuslist: the entry was permanently revoked")
+
 // ErrListsFull is what Allocator.Allocate returns when every list has
 // reached its fill limit: provision a new list and append it to
 // Allocator.Lists.
@@ -172,6 +176,11 @@ type Allocator struct {
 	// Publisher.Bits; zero means Bits1. SetStatus refuses a status
 	// that doesn't fit: StatusSuspended needs Bits2.
 	Bits Bits
+
+	// PermanentRevocation selects the ISO/IEC 18013-5 second-edition CD
+	// §12.3.6.1 mdoc lifecycle. All writers for these list URIs must select
+	// this option. Reserve creates a valid entry and INVALID is final.
+	PermanentRevocation bool
 
 	// Rand is where random indices are drawn from; nil means
 	// crypto/rand.Reader. Set it only in tests: an index an observer
@@ -439,6 +448,18 @@ func (a *Allocator) SetStatus(ctx context.Context, ref StatusListRef, status Sta
 	if uint8(status) > a.bits().mask() {
 		return fmt.Errorf("statuslist: status %v doesn't fit in %d bits (Allocator.Bits)", status, a.bits())
 	}
+	if a.PermanentRevocation && status == StatusValid {
+		// Reserve already created a valid entry. A read can confirm it but
+		// must never write VALID over a concurrent revocation.
+		current, err := a.Store.Status(ctx, ref.URI, ref.Idx)
+		if err != nil {
+			return err
+		}
+		if current != StatusValid {
+			return ErrPermanentlyRevoked
+		}
+		return nil
+	}
 	if err := a.Store.SetStatus(ctx, ref.URI, ref.Idx, status); err != nil {
 		return fmt.Errorf("statuslist: setting the status of index %d of %s: %w", ref.Idx, ref.URI, err)
 	}
@@ -548,6 +569,9 @@ func (a *Allocator) listFor(ref StatusListRef) (AllocatorList, error) {
 func (a *Allocator) check() (*allocatorCheck, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.PermanentRevocation && a.bits() != Bits1 {
+		return nil, errors.New("statuslist: PermanentRevocation requires Bits1")
+	}
 	if c := a.checked; c != nil && a.Store != nil && a.Bits == c.bits && a.FillLimit == c.fillLimit && slices.Equal(a.Lists, c.lists) {
 		return c, nil
 	}

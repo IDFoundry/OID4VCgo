@@ -532,6 +532,9 @@ Use each detail's `Type` to select its profile before reading its fields.
   its list's URI, about 2 bytes per character with its index, so a
   25-character URI in place of a 51-character one makes the status
   index table about a quarter smaller.
+- [ ] For lists referenced by mdocs, configure every writer with
+  `Allocator.PermanentRevocation = true` and one bit per status. Keep
+  the entry on its list until the last referencing MSO expires.
 - [ ] **Publish with `statuslist.Publisher`, sharing tokens:**
   `Publisher.Tokens = db.StatusListTokens()` (and
   `identifierlist.Publisher.Tokens`), so one replica signs each list's

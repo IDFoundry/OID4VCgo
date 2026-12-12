@@ -567,7 +567,7 @@ func (p *Provider) setStatus(ctx context.Context, ref statuslist.StatusListRef, 
 	}
 	err := p.allocator(start, 0, MaxStatusListsPerPeriod).SetStatus(ctx, ref, status)
 	// The store can commit the change and then lose the acknowledgement.
-	p.lists.invalidate(ref.URI)
+	p.lists.statusChanged(ctx, ref.URI)
 	if err != nil {
 		if p.alreadyRetired(ctx, ref.URI, start, now, err) {
 			return nil
@@ -696,7 +696,8 @@ func (p *Provider) deleteLists(ctx context.Context, start int64) (int, error) {
 // before the current one to the next, that have an index handed out,
 // and answers 404 for any other: for a second without counting its
 // indices again, for a list it found with none handed out. The provider
-// invalidates a list's cached token whenever it changes a status on it.
+// invalidates immediately on a single status change. Bulk revocation groups
+// invalidations by list for up to statuslist.DefaultTokensCheck, flushing on return.
 func (p *Provider) StatusLists() http.Handler { return p.lists.handler }
 
 func (p *Provider) serveStatusList(w http.ResponseWriter, r *http.Request) {
