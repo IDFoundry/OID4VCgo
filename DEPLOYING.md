@@ -407,8 +407,8 @@ Use each detail's `Type` to select its profile before reading its fields.
   Authorization Server's `MaxClientAttestationLifetime` where a tighter
   bound is needed. For a provider signing every five minutes, 15 minutes
   allows two missed refreshes. Use `AnyListAge: true` to record a decision
-  to rely on the token's validity window. Existing configurations with
-  neither setting use that same window.
+  to rely on the token's validity window. Both production constructors
+  require an explicit choice.
 - [ ] **Lifetimes within production's bounds.** Under
   `AssuranceProduction`, `New` refuses a
   `Limits.CredentialOfferLifetime` over

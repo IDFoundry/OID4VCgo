@@ -735,6 +735,20 @@ func TestFetcher_DerivedTransportsDropped(t *testing.T) {
 	}
 }
 
+func TestLegacyCacheChecksPersistentKey(t *testing.T) {
+	s := newCacheServer(t)
+	store, err := NewDirCacheStore(t.TempDir(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := s.checker(NewCache(CacheOptions{Store: store, StoreKey: []byte("short")}))
+	_, _, err = c.Check(t.Context(), StatusListRef{URI: s.uri("/list")}, false)
+	if err == nil || !strings.Contains(err.Error(), "StoreKey") {
+		t.Fatalf("Check error = %v, want invalid StoreKey", err)
+	}
+	s.wantFetches(t, 0, "invalid persistent key")
+}
+
 func TestNewCacheCheckedStoreKey(t *testing.T) {
 	for _, key := range [][]byte{[]byte("short"), bytes.Repeat([]byte{0, 1, 2}, 12), bytes.Repeat([]byte("example-"), 5)} {
 		if _, err := NewCacheChecked(CacheOptions{StoreKey: key}); err == nil {

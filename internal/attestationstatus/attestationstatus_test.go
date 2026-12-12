@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/attestationstatus"
@@ -211,7 +212,7 @@ func TestCheck_Cache(t *testing.T) {
 func TestValidate(t *testing.T) {
 	k := newPKI(t)
 	production := statuslist.Checker{
-		Roots: k.roots, Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}},
+		Roots: k.roots, Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}, MaxAge: time.Hour},
 		Cache: statuslist.NewCache(statuslist.CacheOptions{}),
 	}
 	for name, tc := range map[string]struct {

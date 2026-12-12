@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -191,7 +192,8 @@ type flight struct {
 
 // Cache is safe for concurrent use.
 type Cache struct {
-	opts Options
+	opts        Options
+	storeKeyErr error
 
 	mu       sync.Mutex
 	entries  map[key]*entry
@@ -207,8 +209,8 @@ func (c *Cache) ValidateForProduction(allowClockOffset bool) error {
 	if c == nil {
 		return errors.New("status cache must be initialized")
 	}
-	if err := ValidateStoreKey(c.opts.StoreKey); err != nil {
-		return err
+	if c.storeKeyErr != nil {
+		return c.storeKeyErr
 	}
 	_, err := assurancecheck.Clock(c.opts.Now, true, allowClockOffset)
 	return err
@@ -247,8 +249,9 @@ func New(opts Options) *Cache {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
+	opts.StoreKey = slices.Clone(opts.StoreKey)
 	return &Cache{
-		opts: opts, entries: map[key]*entry{}, failures: map[flightKey]*entry{},
+		opts: opts, storeKeyErr: ValidateStoreKey(opts.StoreKey), entries: map[key]*entry{}, failures: map[flightKey]*entry{},
 		lru: list.New(), flights: map[flightKey]*flight{},
 	}
 }
@@ -294,6 +297,9 @@ func (c *Cache) Check(ctx context.Context, uri, mediaType, policy string, fetch 
 	// when the token is cached.
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if c.opts.Store != nil && c.storeKeyErr != nil {
+		return c.storeKeyErr
 	}
 	k := key{uri, mediaType}
 	fk := flightKey{k, policy}

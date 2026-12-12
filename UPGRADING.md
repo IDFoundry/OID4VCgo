@@ -7,6 +7,18 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Attestation status after v0.104.0
+
+The production issuer's `StatusListAttestationStatus` and the authorization
+server's `WalletAttestationStatusList` now require an explicit freshness
+policy. Set `Checker.Options.MaxAge` above the provider's normal re-signing
+interval. To continue relying on signed expiry alone, set `AnyListAge: true`.
+
+For internal status services, pass exact DNS names to
+`statuslist.NewPrivateStatusHosts` and assign its result to
+`Fetcher.AllowedPrivateHosts`. Link-local destinations are now refused
+with every address policy, including the development `AllowPrivate` setting.
+
 ## Wallet consent after v0.104.0
 
 Implicit presentations and their previews choose one credential per query.

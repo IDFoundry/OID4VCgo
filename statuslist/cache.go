@@ -65,7 +65,8 @@ type CacheOptions struct {
 	// dropped, not used. Keep it where Store's records aren't, and the
 	// same across processes: the platform's keychain or keystore, say.
 	// Without it, a kept token is used on a 304 only within MaxAge of
-	// its iat (CacheStore). Ignored without Store.
+	// its iat (CacheStore). With Store, an invalid supplied key returns a
+	// configuration error on every check before the store is accessed.
 	StoreKey []byte
 }
 
@@ -185,7 +186,7 @@ func NewCache(opts CacheOptions) *Cache {
 	return &Cache{engine: statuscache.New(statuscache.Options{
 		MaxEntries: opts.MaxEntries, MaxBytes: opts.MaxBytes, MaxAge: opts.MaxAge,
 		MaxFailureAge: opts.MaxFailureAge, Now: opts.Now, Store: opts.Store,
-		StoreKey: slices.Clone(opts.StoreKey),
+		StoreKey: opts.StoreKey,
 	})}
 }
 

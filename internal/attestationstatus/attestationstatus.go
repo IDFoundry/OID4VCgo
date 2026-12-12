@@ -78,6 +78,8 @@ func (p Policy) Validate(production bool) error {
 		return fmt.Errorf("under production assurance, %s.Fetcher must be HardenedForProduction: none of AllowLoopback, AllowPrivate, AllowProxy and UncheckedTransport", prefix)
 	case o.Revocation == nil:
 		return fmt.Errorf("under production assurance, %s.Options.Revocation is required: pass certrevocation.CRLs{...}, your own certrevocation.Checker, or certrevocation.NoCheck{} to decline", prefix)
+	case o.MaxAge == 0 && !p.AnyListAge:
+		return fmt.Errorf("under production assurance, set %s.Options.MaxAge or explicitly select AnyListAge", prefix)
 	case p.Checker.Cache == nil:
 		return fmt.Errorf("under production assurance, %s.Cache is required (statuslist.NewCache): without one every request fetches the attester's status list again, ignoring its ttl", prefix)
 	}
