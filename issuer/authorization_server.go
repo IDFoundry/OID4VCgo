@@ -12,23 +12,13 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
-// This file is mostly documentation: its one function,
-// AuthorizationResources, is the consent step's resource decision (see
-// "Restricting access tokens to this Credential Issuer" below). See the
-// package doc comment's own "Status" section for why: this
-// package deliberately doesn't wrap fapigo/server's own Authorization/
-// Token Endpoints (mirrors wallet's own "never wraps fapigo/client's
-// BeginAuthorization/ExchangeCode" stance — see wallet/authorization.go's
-// doc comment). A deployment that wants its Credential Issuer to also
-// act as the FAPI 2.0 Authorization Server OID4VCI 1.0 §5/HAIP 1.0 §4
-// describe constructs and drives a *fapigo/server.Server directly,
-// using its own public API exactly as any other fapigo/server caller
-// would. What follows is the integration recipe for doing that
-// alongside an *Issuer, not new production code.
+// [Issuer.AuthorizationServerHandlers] pairs the issuer with a FAPIgo
+// authorization server for discovery and token requests. The server owns
+// PAR, authorization, client authentication, replay state and access-token
+// issuance. The application authenticates the end-user and supplies the
+// consent decision. AuthorizationResources selects the credential resource
+// for that consent. Serve AS discovery at the RFC 8414 URL.
 //
-// Publish the AS metadata using Metadata.WriteJSON at the RFC 8414 URL.
-// Drop a trailing slash from the AS identifier's path and insert
-// /.well-known/oauth-authorization-server between the host and the path.
 // Mount [NewMetadataHandler] separately for the Credential Issuer, whose
 // discovery route keeps its identifier's trailing slash (§12.2.2).
 //

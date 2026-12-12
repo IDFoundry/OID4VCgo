@@ -50,21 +50,18 @@
 // see their own doc comments, and Config.RequestEncryption/
 // Config.ResponseEncryption for how an issuer opts in (published in
 // Metadata's own credential_request_encryption/credential_response_encryption).
-// CreateCredentialOffer's own doc comment for what the Credential
-// Offer doesn't cover yet (issuing a pre-authorized_code or
-// issuer_state remains caller-supplied — this package treats offer
-// construction and pre-authorized_code redemption as two separate
-// steps; see PreAuthorizedCodeStore's own doc comment for the split),
+// CreatePreAuthorizedOffer generates the pre-authorized code and stores its
+// grant. IssuePreAuthorizedCode accepts a caller-chosen code in development
+// and tests. For authorization-code offers, the caller supplies issuer_state
+// to CreateCredentialOffer and binds it to the end-user at consent. See
 // CredentialRequest.Defer and DeferredTransactionRecord's own doc
 // comment for deferring a request (RequestCredential creates the
 // transaction; the deployment resolves it with IssueDeferredCredential
-// or DenyDeferredCredential), and NotificationHandler's own doc comment for why reacting to a
-// Notification Request's event is entirely the caller's business
-// logic. authorization_server.go documents the recipe for pairing
-// this package with a real fapigo/server.Server for the Authorization
-// Code Flow's own Authorization/Token Endpoints — see its own doc
-// comment, and oid4vci.IssuerStateExtension for the shared §4.1.1
-// issuer_state parameter registration both sides need.
+// or DenyDeferredCredential). NotificationHandler delegates the reaction to
+// each notification event to the application. [Issuer.AuthorizationServerHandlers]
+// pairs the issuer with FAPIgo for discovery and token exchange. The application
+// supplies login and consent at the authorization endpoint. Register
+// oid4vci.IssuerStateExtension for the shared §4.1.1 issuer_state parameter.
 // ExchangePreAuthorizedCode is the one grant entirely outside
 // fapigo/server's own scope (the same way it's outside
 // fapigo/client's own scope on the wallet side) — it's this package's

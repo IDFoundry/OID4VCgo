@@ -123,7 +123,8 @@ func (iss *Issuer) CreatePreAuthorizedOffer(ctx context.Context, req CreatePreAu
 		return CredentialOfferResult{}, fmt.Errorf("issuer: create pre-authorized offer: %w", err)
 	}
 	record := PreAuthorizedCodeRecord{
-		Scopes: req.Scopes, Subject: req.Subject,
+		AuthorizationServer: req.AuthorizationServer,
+		Scopes:              req.Scopes, Subject: req.Subject,
 		ExpiresAt: iss.deps.Clock.Now().Add(req.Lifetime),
 	}
 	if req.CredentialIdentifiers {
@@ -182,6 +183,10 @@ func (iss *Issuer) IssuePreAuthorizedCode(ctx context.Context, code, txCode stri
 // returns the exact storage key for rollback if offer publication fails.
 func (iss *Issuer) storePreAuthorizedCode(ctx context.Context, code, txCode string, record PreAuthorizedCodeRecord) (string, error) {
 	record.Owner = iss.storeOwner()
+	record.AuthorizationServer = iss.authorizationServerID(record.AuthorizationServer)
+	if record.AuthorizationServer == "" {
+		return "", fmt.Errorf("issuer: a pre-authorized code requires its selected authorization server")
+	}
 	legacy, err := iss.legacyOfferWrite(record.ExpiresAt)
 	if err != nil {
 		return "", err
@@ -190,7 +195,7 @@ func (iss *Issuer) storePreAuthorizedCode(ctx context.Context, code, txCode stri
 	if len(iss.deps.OfferStorageKeys) != 0 && !legacy {
 		secret = iss.deps.OfferStorageKeys[0]
 	}
-	key, verifier, err := iss.offerCodeKeys(secret, code, txCode)
+	key, verifier, err := iss.offerCodeKeys(secret, record.AuthorizationServer, code, txCode)
 	if err != nil {
 		return "", err
 	}

@@ -58,6 +58,10 @@ var ErrTxCodeUnexpected = errors.New("issuer: tx_code was not expected")
 // Transaction Code. Protected records use an issuer-held secret for both.
 // An unsealed CredentialOfferStore record includes the grant itself.
 type PreAuthorizedCodeRecord struct {
+	// AuthorizationServer is the AS selected for the offer. A legacy empty
+	// value can be resolved by a handler paired with a single AS.
+	AuthorizationServer string
+
 	// Owner is the Credential Issuer that issued the code, its
 	// Config.Issuer: only that Issuer redeems it, so Credential Issuers
 	// sharing a store each redeem only their own codes. The issuer sets

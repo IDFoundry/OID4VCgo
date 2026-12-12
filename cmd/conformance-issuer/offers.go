@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -14,8 +13,6 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/extension"
-	"go.idfoundry.dev/fapigo/server"
-	"go.idfoundry.dev/fapigo/storage"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
@@ -24,10 +21,6 @@ import (
 
 // The Pre-Authorized Code Flow (OID4VCI 1.0 §3.5) and Credential Offers
 // (§4.1), on when Config.Offers is set: see its doc comment.
-
-// preAuthorizedCodeGrantType is the pre-authorized code grant's
-// grant_type (OID4VCI 1.0 §3.5).
-const preAuthorizedCodeGrantType = "urn:ietf:params:oauth:grant-type:pre-authorized_code"
 
 // credentialOfferPath is the Credential Offer Endpoint (§4.1.3) under
 // the Credential Issuer's identifier: a by-reference offer's
@@ -74,115 +67,6 @@ func credentialAuthorizationDetails(cfg Config, issuerURL fapi.URL) (*extension.
 	}
 	return extension.NewRARRegistry(maxAuthorizationDetailsBytes, maxAuthorizationDetailsDepth,
 		issuer.AuthorizationDetailRARDefinition(scopes, maxCredentialAuthorizationDetails, maxAuthorizationDetailBytes))
-}
-
-// preAuthorizedTokenHandler redeems a pre-authorized code and its
-// Transaction Code. The Authorization Server authenticates the Wallet by
-// its Wallet Attestation (HAIP 1.0 §4.4.1) and verifies the DPoP proof
-// under the same replay record and nonce policy as its own grants
-// (issuer.VerifiedPreAuthorizedCode); the issuer then redeems the code,
-// and the Authorization Server issues the access token, so the
-// Credential Endpoint verifies it as it does any other.
-func preAuthorizedTokenHandler(srv *server.Server, iss *issuer.Issuer) func(http.ResponseWriter, *http.Request, server.TokenEndpointRequest) {
-	return func(w http.ResponseWriter, r *http.Request, req server.TokenEndpointRequest) {
-		ctx := r.Context()
-		params, err := req.Parameters()
-		if err != nil {
-			writeOAuthJSONError(w, err)
-			return
-		}
-		attested, binding, err := verifyPreAuthorizedClient(ctx, srv, req)
-		if err != nil {
-			writeOAuthJSONError(w, err)
-			return
-		}
-		details, err := issuer.ParseAuthorizationDetails(params["authorization_details"])
-		if err != nil {
-			writeIssuerTokenError(w, err)
-			return
-		}
-		redeemed, err := iss.RedeemPreAuthorizedCode(ctx, issuer.ExchangePreAuthorizedCodeRequest{
-			PreAuthorizedCode: params["pre-authorized_code"], TxCode: params["tx_code"], AuthorizationDetails: details,
-			Resources: req.Resources(),
-			Verified:  &issuer.VerifiedTokenRequest{ClientID: attested.Client.ID().String(), DPoPThumbprint: binding.Thumbprint},
-		})
-		if err != nil {
-			writeIssuerTokenError(w, err)
-			return
-		}
-		grant, err := preAuthorizedGrant(attested, binding, redeemed)
-		if err != nil {
-			writeOAuthJSONError(w, err)
-			return
-		}
-		result, err := srv.IssueAccessToken(ctx, grant)
-		if err != nil {
-			writeOAuthJSONError(w, err)
-			return
-		}
-		result.WriteJSON(w)
-	}
-}
-
-// verifyPreAuthorizedClient has the Authorization Server authenticate
-// the Token Request's client by its Wallet Attestation and verify its
-// DPoP proof, which must bind the token.
-func verifyPreAuthorizedClient(ctx context.Context, srv *server.Server, req server.TokenEndpointRequest) (server.AttestedClient, server.TokenBinding, error) {
-	attested, err := srv.AuthenticateAttestedClient(ctx, req.AttestedClientAuthentication())
-	if err != nil {
-		return server.AttestedClient{}, server.TokenBinding{}, err
-	}
-	binding, err := srv.VerifyTokenRequestBinding(ctx, attested.Client, req)
-	if err != nil {
-		return server.AttestedClient{}, server.TokenBinding{}, err
-	}
-	if binding.SenderConstrain != storage.SenderConstrainDPoP {
-		return server.AttestedClient{}, server.TokenBinding{}, server.NewError(server.ErrorInvalidRequest, http.StatusBadRequest, "this grant issues DPoP-bound tokens only")
-	}
-	return attested, binding, nil
-}
-
-// preAuthorizedGrant is a redeemed pre-authorized code's grant: what the
-// code granted, to the client and DPoP key the Token Request verified,
-// restricted to the Credential Issuer that redeemed it.
-func preAuthorizedGrant(attested server.AttestedClient, binding server.TokenBinding, redeemed issuer.RedeemedPreAuthorizedCode) (server.IssueAccessTokenRequest, error) {
-	subject, err := server.NewSubjectID(redeemed.Subject)
-	if err != nil {
-		return server.IssueAccessTokenRequest{}, err
-	}
-	details := make([]json.RawMessage, 0, len(redeemed.AuthorizationDetails))
-	for _, d := range redeemed.AuthorizationDetails {
-		raw, err := json.Marshal(d)
-		if err != nil {
-			return server.IssueAccessTokenRequest{}, err
-		}
-		details = append(details, raw)
-	}
-	return server.IssueAccessTokenRequest{
-		GrantType: preAuthorizedCodeGrantType, Client: attested, Binding: binding, Subject: subject,
-		Scope: redeemed.Scope, AuthorizationDetails: details, Resources: []string{redeemed.Resource},
-	}, nil
-}
-
-// writeIssuerTokenError writes an issuer Token Endpoint error (an
-// *issuer.Error writes its own OAuth error), or a 500 for anything else.
-func writeIssuerTokenError(w http.ResponseWriter, err error) {
-	w.Header().Set("Cache-Control", "no-store")
-	issuer.WriteError(w, err)
-}
-
-// credentialOfferHandler serves the Credential Offer Endpoint (§4.1.3):
-// GET credentialOfferPath/{reference} answers with the offer it
-// references, while it hasn't expired.
-func credentialOfferHandler(iss *issuer.Issuer) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		offer, err := iss.GetCredentialOffer(r.Context(), r.PathValue("reference"))
-		if err != nil {
-			http.Error(w, "unknown or expired credential offer", http.StatusNotFound)
-			return
-		}
-		issuer.WriteCredentialOfferJSON(w, offer)
-	}
 }
 
 // offerRequest is what POST /offers takes.

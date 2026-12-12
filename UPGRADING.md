@@ -28,6 +28,22 @@ For internal status services, pass exact DNS names to
 `Fetcher.AllowedPrivateHosts`. Link-local destinations are now refused
 with every address policy, including the development `AllowPrivate` setting.
 
+## Issuer status references and token handlers after v0.104.0
+
+Issue SD-JWT credentials with an absolute HTTPS `status_list.uri` that has a
+hostname and contains no user information or fragment. Update claim builders
+before rollout. Issuance validates this before signing.
+
+For a Credential Issuer listing several authorization servers, drain or
+reissue outstanding pre-authorized offers before upgrading. New lookup
+keys isolate each server's codes and Transaction Code retry counts. During
+rollout, route creation and redemption of new offers to upgraded replicas. A single-AS deployment can
+redeem existing records. Custom stores should preserve the
+`PreAuthorizedCodeRecord.AuthorizationServer` field. Custom token
+endpoints serving a multi-AS issuer must supply the trusted serving AS in
+`VerifiedTokenRequest.AuthorizationServer`. Drain outstanding offers before
+switching between a single-AS and a multi-AS configuration.
+
 ## Wallet consent after v0.104.0
 
 Implicit presentations and their previews choose one credential per query.

@@ -176,7 +176,7 @@ func newServers(cfg Config) (servers, error) {
 	if cfg.Offers != nil {
 		// The Token Endpoint also serves the pre-authorized code grant,
 		// so its metadata lists it.
-		srvCfg.AdditionalGrantTypes = []string{preAuthorizedCodeGrantType}
+		srvCfg.AdditionalGrantTypes = []string{oid4vci.PreAuthorizedCodeGrantType}
 	}
 	if cfg.usesAuthorizationDetails() {
 		// The authorization_details its tokens may carry.

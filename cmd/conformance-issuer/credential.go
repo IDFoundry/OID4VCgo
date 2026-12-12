@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"time"
@@ -27,24 +26,6 @@ import (
 // sdjwtvc.RoundedExp's own doc comment for why the actual exp value is
 // day-rounded, not this value added to the raw issuance instant.
 const issuedCredentialLifetime = 365 * 24 * time.Hour
-
-// nonceHandler serves the OID4VCI Nonce Endpoint (§7) with
-// requestNonce, an issuer's RequestNonce — not a protected resource
-// (issuer.RequestNonce's own doc comment), so no resource.Verifier
-// check here. Its callers are anonymous: an error is logged, and they
-// get only server_error, never its text (a store's error can name its
-// database, host or user).
-func nonceHandler(requestNonce func(context.Context) (issuer.NonceResult, error)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		result, err := requestNonce(r.Context())
-		if err != nil {
-			log.Printf("nonce endpoint: %v", err)
-			issuer.WriteError(w, err)
-			return
-		}
-		result.WriteJSON(w)
-	}
-}
 
 // mdocClaimsForRequest builds this request's own *mdoc.Claims from
 // nameSpaces (cfg.Mdoc.Claims, precomputed once by credentialHandler —

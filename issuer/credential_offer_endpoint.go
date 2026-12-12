@@ -84,6 +84,10 @@ func (r CredentialOfferResult) OfferID() string {
 // Credential Offer Endpoint. It returns "" for other paths and malformed
 // references. It uses only the URL path and does not look up the offer.
 func (iss *Issuer) CredentialOfferIDFromRequest(r *http.Request) string {
+	return CredentialOfferResult{Reference: iss.offerReferenceFromRequest(r)}.OfferID()
+}
+
+func (iss *Issuer) offerReferenceFromRequest(r *http.Request) string {
 	if r == nil || r.URL == nil || iss.cfg.CredentialOfferEndpoint.IsZero() {
 		return ""
 	}
@@ -98,7 +102,7 @@ func (iss *Issuer) CredentialOfferIDFromRequest(r *http.Request) string {
 	if err != nil || !validOfferReference(reference) {
 		return ""
 	}
-	return CredentialOfferResult{Reference: reference}.OfferID()
+	return reference
 }
 
 // String renders a credential offer for logs.
@@ -262,7 +266,7 @@ func (iss *Issuer) RevokeCredentialOffer(ctx context.Context, reference string) 
 	if grants == nil || grants.AuthorizationCode != nil || grants.PreAuthorizedCode == nil || grants.PreAuthorizedCode.PreAuthorizedCode == "" {
 		return fmt.Errorf("issuer: revoke credential offer: a pre-authorized code must be the only grant")
 	}
-	if err := iss.invalidateOfferCode(ctx, grants.PreAuthorizedCode.PreAuthorizedCode); err != nil {
+	if err := iss.invalidateOfferCode(ctx, grants.PreAuthorizedCode.AuthorizationServer, grants.PreAuthorizedCode.PreAuthorizedCode); err != nil {
 		return fmt.Errorf("issuer: revoke credential offer: %w", err)
 	}
 	return nil

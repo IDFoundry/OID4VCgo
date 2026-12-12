@@ -708,3 +708,29 @@ func TestExchangePreAuthorizedCodeResult_WriteJSON_SetsDPoPNonceHeader(t *testin
 		t.Errorf("DPoP-Nonce header = %q, want %q", got, "fresh-nonce")
 	}
 }
+
+func TestPreAuthorizedCodePairedAuthorizationServer(t *testing.T) {
+	first, second := mustIssuerURL(t, "https://as-one.example"), mustIssuerURL(t, "https://as-two.example")
+	f := newPreAuthorizedCodeFixtureWith(t, func(cfg *issuer.Config, _ *issuer.Dependencies) {
+		cfg.AuthorizationServers = []fapi.URL{first, second}
+	})
+	offer, err := f.iss.CreatePreAuthorizedOffer(t.Context(), issuer.CreatePreAuthorizedOfferRequest{
+		CredentialConfigurationIDs: []string{"IdentityCredential"}, Subject: "holder", Lifetime: time.Minute, TxCode: "123456",
+		Scopes: []string{"identity_credential"}, AuthorizationServer: first.String(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := issuer.ExchangePreAuthorizedCodeRequest{PreAuthorizedCode: offer.Offer.Grants.PreAuthorizedCode.PreAuthorizedCode,
+		Verified: &issuer.VerifiedTokenRequest{DPoPThumbprint: "verified-key", AuthorizationServer: second.String()}}
+	req.TxCode = "000000"
+	for range 4 {
+		_, err = f.iss.ExchangePreAuthorizedCode(t.Context(), req)
+		requireIssuerErrorCode(t, err, issuer.ErrorInvalidGrant)
+	}
+	req.TxCode = "123456"
+	req.Verified.AuthorizationServer = first.String()
+	if _, err := f.iss.ExchangePreAuthorizedCode(t.Context(), req); err != nil {
+		t.Fatalf("redeem at selected AS: %v", err)
+	}
+}

@@ -196,48 +196,12 @@ type PreAuthorizedCodeClientAuthentication interface {
 // has one of each whichever grant a request uses, and passes the key in
 // ExchangePreAuthorizedCodeRequest.Verified, with no ClientID.
 // ExchangePreAuthorizedCode then issues the access token through
-// Dependencies.AccessTokens, bound to that key. With fapigo/server
-// (Server.VerifyTokenRequestDPoP), the Token Endpoint handler refuses a
-// request that also authenticates a client, which this grant doesn't
-// expect, before verifying the proof:
-//
-//	tr, err := server.TokenEndpointRequestFromHTTP(r)
-//	if err != nil {
-//		return err // answer with the token error
-//	}
-//	params, err := tr.Parameters()
-//	if err != nil {
-//		return err
-//	}
-//	auth := tr.AttestedClientAuthentication()
-//	if len(auth.ClientAttestations) > 0 || len(auth.ClientAttestationPoPs) > 0 ||
-//		params["client_assertion"] != "" || params["client_assertion_type"] != "" ||
-//		params["client_secret"] != "" || (r.TLS != nil && len(r.TLS.PeerCertificates) > 0) {
-//		return server.NewError(server.ErrorInvalidRequest, http.StatusBadRequest,
-//			"this grant takes no client authentication")
-//	}
-//	// An *server.Error, use_dpop_nonce with the next nonce included:
-//	// server.WriteError answers it with its DPoP-Nonce header.
-//	b, err := srv.VerifyTokenRequestDPoP(ctx, tr)
-//	if err != nil {
-//		return err
-//	}
-//	details, err := issuer.ParseAuthorizationDetails(params["authorization_details"])
-//	if err != nil {
-//		return err
-//	}
-//	res, err := iss.ExchangePreAuthorizedCode(ctx, issuer.ExchangePreAuthorizedCodeRequest{
-//		PreAuthorizedCode: params["pre-authorized_code"], TxCode: params["tx_code"], AuthorizationDetails: details,
-//		Resources: tr.Resources(),
-//		Verified:  &issuer.VerifiedTokenRequest{DPoPThumbprint: b.Thumbprint, NextDPoPNonce: b.NextDPoPNonce},
-//	})
-//
-// and lists the grant in fapigo/server's Config.AdditionalGrantTypes.
-// Behind a proxy that terminates TLS, test for the client certificate
-// the proxy forwards instead of r.TLS.
-// Advertise pre-authorized_grant_anonymous_access_supported: true in AS metadata.
-// The access-token adapter must accept an empty client ID, as opaque access tokens
-// can. FAPIgo JWT access tokens require a client ID and subject.
+// Dependencies.AccessTokens, bound to that key. [Issuer.AuthorizationServerHandlers]
+// serves the grant, sets the serving AS identity and advertises anonymous access
+// in discovery. Register oid4vci.PreAuthorizedCodeGrantType in the FAPIgo
+// server's AdditionalGrantTypes. The access-token adapter must accept an
+// empty client ID, as opaque access tokens can. FAPIgo JWT access tokens
+// require a client ID and subject.
 type AnonymousPreAuthorizedCode struct{}
 
 func (AnonymousPreAuthorizedCode) isPreAuthorizedCodeClientAuthentication() {
@@ -297,6 +261,7 @@ func (AnonymousPreAuthorizedCode) isPreAuthorizedCodeClientAuthentication() {
 //		PreAuthorizedCode: params["pre-authorized_code"], TxCode: params["tx_code"], AuthorizationDetails: details,
 //		Resources: tr.Resources(),
 //		Verified: &issuer.VerifiedTokenRequest{
+//			AuthorizationServer: srv.Metadata(ctx).Issuer.String(),
 //			ClientID: c.Client.ID().String(), DPoPThumbprint: b.Thumbprint, NextDPoPNonce: b.NextDPoPNonce,
 //		},
 //	})
@@ -322,6 +287,10 @@ func (VerifiedPreAuthorizedCode) isPreAuthorizedCodeClientAuthentication() {
 // Token Request, under either PreAuthorizedCodeClientAuthentication:
 // VerifiedPreAuthorizedCode or AnonymousPreAuthorizedCode.
 type VerifiedTokenRequest struct {
+	// AuthorizationServer identifies the trusted AS serving this token
+	// endpoint. Supply it when several servers redeem this issuer's codes.
+	AuthorizationServer string
+
 	// ClientID is the authenticated client. REQUIRED under
 	// VerifiedPreAuthorizedCode; under AnonymousPreAuthorizedCode, which
 	// authenticates no client, it must be "".
@@ -620,11 +589,15 @@ func (iss *Issuer) preAuthorizedBinding(req ExchangePreAuthorizedCodeRequest) (V
 func (iss *Issuer) consumePreAuthorizedCode(ctx context.Context, req ExchangePreAuthorizedCodeRequest, accept func(PreAuthorizedCodeRecord) error) (PreAuthorizedCodeRecord, error) {
 	var refused error
 	accepted := false
-	record, wrongAttempts, key, err := iss.consumeOfferCode(ctx, req.PreAuthorizedCode, req.TxCode, func(r PreAuthorizedCodeRecord) error {
+	record, wrongAttempts, key, err := iss.consumeOfferCode(ctx, req.Verified.AuthorizationServer, req.PreAuthorizedCode, req.TxCode, func(r PreAuthorizedCodeRecord) error {
 		if !iss.owns(r.Owner) {
 			// The key is bound to this Issuer, so only a store that
 			// changed or dropped Owner gets here.
 			refused = newError(ErrorInvalidGrant, 400, "pre-authorized_code is unknown or already used", errors.New("the code's record isn't this Credential Issuer's"))
+			return refused
+		}
+		if iss.authorizationServerID(r.AuthorizationServer) != iss.authorizationServerID(req.Verified.AuthorizationServer) {
+			refused = newError(ErrorInvalidGrant, http.StatusBadRequest, "pre-authorized_code is unknown or already used", nil)
 			return refused
 		}
 		refused = accept(r)

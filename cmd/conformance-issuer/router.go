@@ -31,8 +31,11 @@ type metadataSigningIdentity struct {
 // stance.
 func newRouter(srv *server.Server, iss *issuer.Issuer, resourceVerifier *fapires.Verifier, consent *consentHandler, credentialURL *url.URL, cfg Config, metadataKey metadataSigningIdentity) (*http.ServeMux, error) {
 	mux := http.NewServeMux()
-	metadataHandler := authorizationServerMetadataHandler(srv)
-	mux.HandleFunc("GET /.well-known/openid-configuration", metadataHandler)
+	as, err := iss.AuthorizationServerHandlers(srv)
+	if err != nil {
+		return nil, err
+	}
+	mux.Handle("GET /.well-known/openid-configuration", as.Metadata)
 	// cfg.OAuthOnly means this AS implements no OIDC surface at all
 	// (see wiring.go), so RFC 8414 §3.1's own plain-OAuth well-known
 	// path is the more accurate identity — serve the same document
@@ -44,24 +47,30 @@ func newRouter(srv *server.Server, iss *issuer.Issuer, resourceVerifier *fapires
 	// oid4vci-1_0-issuer-haip-test-plan metadata-test module, whose
 	// plain_oauth-profiled variant fetches exactly this path and 404s
 	// without it.
-	mux.HandleFunc("GET /.well-known/oauth-authorization-server", metadataHandler)
+	mux.Handle("GET /.well-known/oauth-authorization-server", as.Metadata)
 	mux.HandleFunc("GET /jwks", jwksHandler(srv))
 	mux.HandleFunc("POST /par", parHandler(srv))
 	mux.HandleFunc("GET /authorize", consent.handleBegin)
 	mux.HandleFunc("POST /authorize/decision", consent.handleDecision)
-	var preAuthorized func(http.ResponseWriter, *http.Request, server.TokenEndpointRequest)
 	if cfg.Offers != nil {
-		preAuthorized = preAuthorizedTokenHandler(srv, iss)
-		mux.HandleFunc("GET "+credentialOfferPath+"/{reference}", credentialOfferHandler(iss))
+		offers, err := iss.CredentialOfferHandler()
+		if err != nil {
+			return nil, err
+		}
+		mux.Handle(credentialOfferPath+"/{reference}", offers)
 	}
-	mux.HandleFunc("POST /token", tokenHandler(srv, preAuthorized))
+	mux.Handle("/token", as.Token)
 
 	metadata, err := issuer.NewMetadataHandler(iss, &issuer.MetadataSigner{Signer: metadataKey.Signer, Alg: jose.ES256, Certificate: metadataKey.Cert})
 	if err != nil {
 		return nil, err
 	}
 	mux.Handle("GET /.well-known/openid-credential-issuer", metadata)
-	mux.HandleFunc("POST /nonce", nonceHandler(iss.RequestNonce))
+	nonce, err := iss.NonceHandler()
+	if err != nil {
+		return nil, err
+	}
+	mux.Handle("/nonce", nonce)
 	credHandler, err := credentialHandler(iss, resourceVerifier, credentialURL, cfg)
 	if err != nil {
 		return nil, err

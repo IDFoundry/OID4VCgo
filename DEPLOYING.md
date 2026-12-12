@@ -332,8 +332,23 @@ Use each detail's `Type` to select its profile before reading its fields.
   refreshes even while the endpoint can still serve the cached signature.
   The handler retries on demand after five seconds, or after `Refresh`
   when that interval is shorter.
-- [ ] **Publish Authorization Server metadata.** Serve its `Metadata.WriteJSON`
-  response at the RFC 8414 URL. Insert `/.well-known/oauth-authorization-server`
+- [ ] **Mount the issuer and Authorization Server handlers.** Pair the issuer
+  with its FAPIgo server using `iss.AuthorizationServerHandlers(srv)`.
+  Mount `Token` at the AS token URL and `Metadata` at its RFC 8414 discovery
+  URL. Mount `iss.NonceHandler()` at the advertised nonce URL and
+  `iss.CredentialOfferHandler()` under the configured offer path. See the
+  [executed issuer example](issuer/example_test.go). For several AS replicas,
+  set `server.Config.Deployment` to `server.DeploymentHorizontallyScaled`
+  and use consistent signing keys and shared stores. Configure registered
+  redirect URIs and the authorization and PAR endpoints even when a client
+  uses pre-authorized offers. Give the Credential Endpoint its own
+  resource-server DPoP nonce store and pass its issuer as
+  `issuer.Dependencies.CredentialDPoPNonces`.
+
+  Register `oid4vci.PreAuthorizedCodeGrantType` in `AdditionalGrantTypes`
+  when the issuer has a pre-authorized code store. The handlers publish the
+  anonymous-access flag only for the anonymous grant. The HAIP profile uses
+  `issuer.VerifiedPreAuthorizedCode{}`. Insert `/.well-known/oauth-authorization-server`
   between the host and the AS identifier's path after removing a trailing
   slash from that path. Configure
   `server.Dependencies.PushedRequestLookup` from the same AS store. Rate-limit

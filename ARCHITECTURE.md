@@ -861,18 +861,13 @@ changes whether *every* bullet below is `(done)`.
   unregistered value fails validation at `RequestNotification`.
   `Endpoints.Notification` is advertised in Metadata's own
   `notification_endpoint`. With this, every OID4VCI 1.0 Credential
-  Issuer endpoint this repo scoped in exists. `issuer/authorization_server.go`
-  is documentation only (no exported types/functions): this package
-  deliberately doesn't wrap `fapigo/server`'s own Authorization/Token
-  Endpoints — the same "never wraps the core FAPI/OAuth flow" stance
-  `wallet` already takes on `fapigo/client`'s `BeginAuthorization`/
-  `ExchangeCode` — so a deployment pairing `issuer` with a real FAPI 2.0
-  Authorization Server constructs and drives a `*fapigo/server.Server`
-  directly, using `oid4vci.IssuerStateExtension` to register OID4VCI
-  1.0 §4.1.1's own `issuer_state` parameter in that Server's own
-  `Config.Extensions` (see that file's doc comment for the full recipe,
-  including reading `issuer_state` back at the consent step from
-  `BeginAuthorization`'s `InteractionRequest.Extensions`).
+  Issuer endpoint this repo scoped in exists. An issuer can pair with a
+  FAPIgo Authorization Server.
+  `Issuer.AuthorizationServerHandlers` serves discovery and token requests.
+  FAPIgo owns PAR, authorization, client authentication, DPoP and its OAuth
+  grants. The issuer owns pre-authorized code redemption. Register
+  `oid4vci.IssuerStateParameter()` on the server and read the offer's
+  `issuer_state` at the application's consent step.
   `issuer/resource_verifier.go` is the matching documentation-only
   recipe for the other side of that same handshake: adapting
   `fapigo/resource.Verifier.Verify`'s own `AuthorizationContext` — not

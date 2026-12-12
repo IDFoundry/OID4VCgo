@@ -1107,10 +1107,8 @@ func checkInstanceType(cc CredentialConfiguration, instance CredentialInstance) 
 	return checkMandatoryClaims(cc, instance)
 }
 
-// checkStatusClaim refuses a status claim a Wallet or Verifier would
-// refuse: HAIP 1.0 §6.1 "The status claim, if present, MUST contain
-// status_list", with the idx and uri a Token Status List reference
-// requires (draft-14 §6.2). It's read back from JSON, as they'd read it.
+// checkStatusClaim checks the optional HAIP status_list reference (§6.1).
+// This issuer publishes HTTPS references that its relying parties can fetch.
 func checkStatusClaim(status map[string]any) error {
 	if status == nil {
 		return nil
@@ -1123,8 +1121,14 @@ func checkStatusClaim(status map[string]any) error {
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		return fmt.Errorf("status claim: %w", err)
 	}
-	if _, err := statuslist.ParseStatusClaim(decoded); err != nil {
+	ref, err := statuslist.ParseStatusClaim(decoded)
+	if err != nil {
 		return fmt.Errorf("status claim: %w", err)
+	}
+	u, err := fapi.ParseEndpointURL(ref.URI)
+	parsed := u.URL()
+	if err != nil || parsed.Hostname() == "" {
+		return fmt.Errorf("status claim: status_list.uri must be an absolute HTTPS URL without user information or a fragment")
 	}
 	return nil
 }
