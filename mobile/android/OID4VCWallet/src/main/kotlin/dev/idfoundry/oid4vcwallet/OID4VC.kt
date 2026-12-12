@@ -284,6 +284,15 @@ public class WalletException internal constructor(
     }
 }
 
+/** The first network destination of an external offer. */
+@Serializable
+public data class OfferLinkPreview(
+    /** The host and optional port to show for consent. */
+    public val host: String,
+    /** Whether the offer will be retrieved by reference. */
+    public val referenced: Boolean,
+)
+
 /** An OpenID4VP request link's parts. */
 @Serializable
 public data class RequestLink(
@@ -312,7 +321,7 @@ public object OID4VC {
      * side changed without these sources — rather than misreading its
      * JSON. The Go tests keep it equal to the mobile package's.
      */
-    public const val expectedABIVersion: Int = 17
+    public const val expectedABIVersion: Int = 18
 
     /**
      * Whether the linked Go library is the test build, carrying an
@@ -350,6 +359,10 @@ public object OID4VC {
             )
         }
     }
+
+    /** Inspects an offer without contacting the issuer or reference host. */
+    public suspend fun previewOfferLink(link: String): OfferLinkPreview =
+        decode(offMain { Mobile.previewOfferLink(link) })
 
     /**
      * Parses an OpenID4VP request link (`openid4vp://…`) into its parts, without fetching

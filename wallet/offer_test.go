@@ -211,3 +211,18 @@ func TestResolveCredentialOffer_EmptyGrantsAreAbsent(t *testing.T) {
 		}
 	}
 }
+
+func TestOfflineOfferPreview(t *testing.T) {
+	ref, err := wallet.ParseCredentialOfferLink("openid-credential-offer://?credential_offer_uri=https%3A%2F%2Foffers.example%3A8443%2Fopaque")
+	if err != nil || ref.Host != "offers.example:8443" || ref.Reference == nil || ref.Offer != nil {
+		t.Fatalf("reference preview: %v, %v", ref, err)
+	}
+	b, err := json.Marshal(testOffer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := wallet.ParseCredentialOfferLink("openid-credential-offer://?credential_offer=" + url.QueryEscape(string(b)))
+	if err != nil || value.Host == "" || value.Reference != nil || value.Offer == nil {
+		t.Fatalf("embedded preview: %v", err)
+	}
+}

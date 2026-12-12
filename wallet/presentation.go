@@ -154,6 +154,7 @@ func resolveHeldSDJWTVC(credential string) (sdjwtvc.Presentation, sdjwtvc.HashAl
 // verifier.VerifyResponseRequest.TrustedAuthorities for that side of
 // the same restriction). trustedAuthorities is REQUIRED whenever any
 // Credential Query in query declares TrustedAuthorities — see
+// dcql.AKITrustedAuthoritiesChecker implements HAIP's aki constraint. See
 // dcql.TrustedAuthoritiesChecker's own doc comment for why this is a
 // separate, per-query dependency.
 func MatchDCQLQuery(ctx context.Context, query dcql.Query, candidates []HeldCredential, trustedAuthorities dcql.TrustedAuthoritiesChecker) (map[string][]HeldCredential, error) {
@@ -953,7 +954,7 @@ type PresentationRequest struct {
 }
 
 // PresentCredentials matches req.Query against req.Credentials
-// (MatchDCQLQuery) and builds a VP Token entry for each match — see
+// (DefaultSelection) and builds one entry per query unless Selection is explicit — see
 // MatchDCQLQuery's own doc comment for this phase's scope. Each
 // Presentation is built via presentSDJWTVCSelectively/presentMdocSelectively
 // rather than PresentSDJWTVC/PresentMdoc directly, so it's trimmed to
@@ -978,7 +979,7 @@ func PresentCredentials(ctx context.Context, req PresentationRequest) (map[strin
 			return nil, fmt.Errorf("wallet: present credentials: %w", err)
 		}
 	} else {
-		m, err := MatchDCQLQuery(ctx, req.Query, req.Credentials, req.TrustedAuthorities)
+		m, err := DefaultSelection(ctx, req.Query, req.Credentials, req.TrustedAuthorities)
 		if err != nil {
 			return nil, fmt.Errorf("wallet: present credentials: %w", err)
 		}

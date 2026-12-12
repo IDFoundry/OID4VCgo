@@ -509,3 +509,5 @@ within the following timeframes, measured in calendar days.
 
 If a coordinated release needs longer, give the reporter an updated timeline
 and any available mitigation.
+
+Use `wallet.ParseCredentialOfferLink` or the native `previewOfferLink` and show the host before opening external offers (OpenID4VCI §15.6). The host is supplied by the link and has not been authenticated.

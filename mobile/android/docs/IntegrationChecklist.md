@@ -149,14 +149,15 @@ is a complete, working app on this library to compare against.
   from Google's list, as the demo's `res/raw/privileged_browsers.json`.
 - [ ] In the activity, `DigitalCredentials.request(activity,
   privilegedBrowsers)`; null, or `isMdoc`, answers
-  `DigitalCredentials.failure()`. Then `request.startPresentation(wallet)`:
+  `DigitalCredentials.cancelled()`. Then `request.startPresentation(wallet)`:
   an error (`untrustedVerifier`, `requestRefused`) is a failure to the
   page, and the holder is told the request wasn't answered.
 - [ ] The consent screen shows `request.origin` alongside the Verifier,
   starts from `request.selectedCredentialID`, and shows what `preview`
   says the selection would disclose. Respond with that selection, or
-  `decline()`; return `DigitalCredentials.response(request,
-  dcapiResponse)` with `setResult(RESULT_OK, …)`, and finish.
+  `decline()`. Return `DigitalCredentials.response(request, dcapiResponse)`
+  when data is present and `DigitalCredentials.cancelled()` otherwise.
+  Use `setResult(RESULT_OK, …)` and finish.
 - [ ] Decide `WalletConfiguration.verifiers.requireSignedDCAPIRequests`: on, an
   unsigned request is refused before the holder sees it; set it only
   where every Verifier must be a known one.
@@ -285,3 +286,5 @@ is a complete, working app on this library to compare against.
   supports only static handover needs your holder in static mode.
 - [ ] `ProximityDiagnostics.enabled` is off in release builds. It logs
   lifecycle events, never credentials, under the `OID4VCProximity` tag.
+
+For external offer links, call `OID4VC.previewOfferLink` and ask permission to contact its host before starting issuance. Show the resolved offer for consent before redeeming it.

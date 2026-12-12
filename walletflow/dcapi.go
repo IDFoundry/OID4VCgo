@@ -25,7 +25,8 @@ import (
 // Queries and CredentialSets, Preview a Selection, then Respond or
 // Decline. Hand Presented.DCAPIResponse back to the platform for delivery.
 // Respond returns an encrypted presentation. Decline returns the Appendix A.4
-// JSON error with code access_denied. Presentations are bound to
+// JSON error with code access_denied for unconstrained queries. For a value or
+// trusted-authority query, decline cancels the platform call without response data. Presentations are bound to
 // "origin:" + origin. A copy presented counts as shown to that origin,
 // for an unsigned request, or for a signed one to its client_id at that
 // origin: two Verifiers whose requests come from one page are two
@@ -49,6 +50,9 @@ func (w *Wallet) StartDCAPIPresentation(ctx context.Context, protocol string, da
 	req, err := w.core.ParseDCAPIRequestDataContext(ctx, protocol, data, origin)
 	var rejected *wallet.RequestRejectedError
 	if errors.As(err, &rejected) {
+		if rejected.CancelDCAPI {
+			return nil, wallet.ErrDCAPICancelled
+		}
 		// Returned to the page through the platform, in Appendix A.4's
 		// error shape, as Decline's: "a single property with the name
 		// error".
@@ -59,7 +63,7 @@ func (w *Wallet) StartDCAPIPresentation(ctx context.Context, protocol string, da
 		return nil, &RequestRefusedError{Code: rejected.Code, Description: rejected.Description, DCAPIResponse: response}
 	}
 	if err != nil {
-		if errors.Is(err, wallet.ErrUntrustedVerifier) || ctx.Err() != nil {
+		if errors.Is(err, wallet.ErrUntrustedVerifier) || errors.Is(err, wallet.ErrDCAPICancelled) || ctx.Err() != nil {
 			return nil, fmt.Errorf("walletflow: dc api request: %w", err)
 		}
 		return nil, fmt.Errorf("walletflow: dc api request: %w: %w", ErrMalformedRequest, err)
@@ -135,12 +139,14 @@ func (p *Presentation) answerDCAPI(ctx context.Context, held map[string][]wallet
 	return presented, nil
 }
 
-// declineDCAPI answers a DC API request with the holder's refusal, as
-// OpenID4VP Appendix A.4's protocol error: {"error": "access_denied"}
-// in the data the platform hands back, not encrypted, since it carries
-// nothing about the holder. Respond is refused after it.
+// declineDCAPI ends the presentation. Queries with a value or authority
+// constraint require platform cancellation (OpenID4VP §15.9.2). Other queries
+// can return the Appendix A.4 access_denied response.
 func (p *Presentation) declineDCAPI() (Presented, error) {
 	p.declined = "access_denied"
+	if p.req.Query.HasValueOrAuthorityConstraints() {
+		return Presented{}, nil
+	}
 	data, err := json.Marshal(map[string]string{"error": p.declined})
 	if err != nil {
 		return Presented{}, fmt.Errorf("walletflow: decline: %w", err)

@@ -95,7 +95,7 @@ func classifyCode(err error) error {
 		// it as it was sent, so it's never reported as nothing sent, and
 		// sending again could present twice.
 		return newError(CodeDeliveryUnknown, walletflow.ErrDeliveryUnknown)
-	case errors.Is(err, context.Canceled):
+	case errors.Is(err, context.Canceled), errors.Is(err, wallet.ErrDCAPICancelled):
 		return newError(CodeCancelled, errors.New("cancelled"))
 	case errors.Is(err, context.DeadlineExceeded):
 		// A request's own timeout, or the Operation's: either way, the

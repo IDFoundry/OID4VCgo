@@ -215,3 +215,5 @@ is a complete, working app on this package to compare against.
   "The Wallet Provider" there).
 - Interop beyond your own app: test your holder against at least one
   independent reader, and your reader against an independent holder.
+
+For external offer links, call `OID4VC.previewOfferLink` and ask permission to contact its host before starting issuance. Show the resolved offer for consent before redeeming it.

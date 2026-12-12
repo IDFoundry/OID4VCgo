@@ -398,25 +398,22 @@ func TestPresentCredentialsDCAPI(t *testing.T) {
 	assertPresentedSDJWTVC(t, vpToken["identity_credential"][0], fixture, "origin:https://verifier.example.com", "nonce-1")
 }
 
-// TestPresentCredentialsMultiple mirrors §6.1's own "multiple" field
-// on the full PresentCredentials pipeline: a Multiple Credential
-// Query with two satisfying candidates yields two Presentations in
-// the vp_token's own array, §8.1's own "an array of one or more
-// Presentations".
 func TestPresentCredentialsMultiple(t *testing.T) {
-	fixtureA := newHeldSDJWTVC(t)
-	fixtureB := newHeldSDJWTVC(t)
-	vpToken, err := wallet.PresentCredentials(context.Background(), wallet.PresentationRequest{
-		Query:       multipleIdentityCredentialQuery(t),
-		Credentials: []wallet.HeldCredential{fixtureA.held, fixtureB.held},
-		Audience:    "x509_hash:verifier",
-		Nonce:       "nonce-1",
-	})
-	if err != nil {
-		t.Fatalf("PresentCredentials: %v", err)
+	ctx := t.Context()
+	held := []wallet.HeldCredential{newHeldSDJWTVC(t).held, newHeldSDJWTVC(t).held}
+	req := wallet.PresentationRequest{Query: multipleIdentityCredentialQuery(t), Credentials: held, Audience: "x509_hash:verifier", Nonce: "nonce-1"}
+	preview, err := wallet.PreviewPresentation(ctx, req.Query, held, nil)
+	if err != nil || len(preview) != 1 {
+		t.Fatalf("preview: %d credentials, %v", len(preview), err)
 	}
-	if len(vpToken["identity_credential"]) != 2 {
-		t.Fatalf("vp_token = %v", vpToken)
+	for count := 1; count <= 2; count++ {
+		if count == 2 {
+			req.Selection = map[string][]wallet.HeldCredential{"identity_credential": held}
+		}
+		token, err := wallet.PresentCredentials(ctx, req)
+		if err != nil || len(token["identity_credential"]) != count {
+			t.Fatalf("selection of %d: %v, %v", count, token, err)
+		}
 	}
 }
 

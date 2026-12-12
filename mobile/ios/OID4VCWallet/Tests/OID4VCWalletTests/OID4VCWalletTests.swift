@@ -17,8 +17,14 @@ final class OID4VCWalletTests: XCTestCase {
         XCTAssertEqual(try decode().alwaysSentRegistered, ["jti", "status"])
     }
 
+    func testOfferHostBeforeResolution() async throws {
+        let preview = try await OID4VC.previewOfferLink("openid-credential-offer://?credential_offer_uri=https%3A%2F%2Fissuer.example%2Foffer")
+        XCTAssertEqual(preview.host, "issuer.example")
+        XCTAssertTrue(preview.referenced)
+    }
+
     func testABIVersion() {
-        XCTAssertEqual(OID4VC.abiVersion, 17)
+        XCTAssertEqual(OID4VC.abiVersion, 18)
         XCTAssertTrue(OID4VC.isTestBuild, "the tests run on the mobiletest build")
     }
 

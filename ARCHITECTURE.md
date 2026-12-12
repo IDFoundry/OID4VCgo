@@ -2045,7 +2045,7 @@ changes whether *every* bullet below is `(done)`.
   end-to-end tests of walletflow and the mobile module. See
   [mobile/MOBILE.md](mobile/MOBILE.md).
 - **`mobile`** (done; its own Go module) — the gomobile façade over
-  `walletflow`: JSON in and out across the boundary, `ABIVersion` 17
+  `walletflow`: JSON in and out across the boundary, `ABIVersion` 18
   ([`mobile/ABI.md`](mobile/ABI.md)), with the platform's keys and
   stores called back through interfaces, plus `ProximityPresentation`
   and `ProximityReader` sessions whose BLE and NFC transports the

@@ -240,6 +240,14 @@ public struct WalletError: Error, Equatable, CustomStringConvertible, LocalizedE
     }
 }
 
+/// The first network destination of an external offer.
+public struct OfferLinkPreview: Decodable, Equatable, Sendable {
+    /// The host and optional port to show for consent.
+    public let host: String
+    /// Whether the link refers to an offer held on a server.
+    public let referenced: Bool
+}
+
 /// An OpenID4VP request link's parts.
 public struct RequestLink: Decodable, Equatable, Sendable {
     /// The Verifier's client ID.
@@ -267,7 +275,7 @@ public enum OID4VC {
     /// isn't made on a framework of another — a stale build, or the Go
     /// side changed without these sources — rather than misreading its
     /// JSON. The Go tests keep it equal to the mobile package's.
-    public static let expectedABIVersion = 17
+    public static let expectedABIVersion = 18
 
     /// Whether the linked framework is the test build, carrying an
     /// in-process test issuer and Verifier (`-tags mobiletest`): an app
@@ -306,6 +314,12 @@ public enum OID4VC {
         guard development, release, !isTestBuild, !developmentInRelease.withLock({ $0 }) else { return }
         throw WalletError(code: .invalidInput,
                           message: "development is set in a release build: never ship a development configuration (OID4VC.allowDevelopmentInRelease() allows one in an internal build)")
+    }
+
+    /// Inspects an offer link without contacting its issuer or reference host.
+    public static func previewOfferLink(_ link: String) async throws -> OfferLinkPreview {
+        let json = try await offMain { try call { MobilePreviewOfferLink(link, $0) } }
+        return try decode(OfferLinkPreview.self, json)
     }
 
     /// Parses an OpenID4VP request link (`openid4vp://…`) into its parts,

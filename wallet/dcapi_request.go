@@ -222,6 +222,20 @@ func checkExpectedOrigins(expected []string, origin string) error {
 // dc_api.jwt, a nonce and a response encryption key. An unsigned
 // request's expected_origins is ignored (Appendix A.2).
 func finishDCAPIRequest(ctx context.Context, wire wireRequestObjectPayload, origin string, cert *x509.Certificate, clientID string, signed bool) (AuthorizationRequest, error) {
+	privateQuery := wire.DCQLQuery.HasValueOrAuthorityConstraints()
+	req, err := validateDCAPIRequest(ctx, wire, origin, cert, clientID, signed)
+	var rejected *RequestRejectedError
+	if privateQuery && errors.As(err, &rejected) {
+		rejected.CancelDCAPI = true
+	}
+	return req, err
+}
+
+// ErrDCAPICancelled tells the platform to cancel without returning protocol
+// data. A refusal before consent must not identify a value or an issuer.
+var ErrDCAPICancelled = errors.New("wallet: Digital Credentials API request cancelled")
+
+func validateDCAPIRequest(ctx context.Context, wire wireRequestObjectPayload, origin string, cert *x509.Certificate, clientID string, signed bool) (AuthorizationRequest, error) {
 	// A request from another origin, perhaps replayed by another page,
 	// is refused with no answer for that page before anything that
 	// would answer it: whether this Wallet would have answered it from
