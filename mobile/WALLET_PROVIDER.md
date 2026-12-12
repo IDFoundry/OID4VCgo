@@ -168,8 +168,8 @@ app's own attestation key (`setAttestKeyAlias`) are refused.
   over a `registration` challenge.
 - For an instance key's first Wallet Attestation, the evidence is the
   **instance key's** chain, over an `instance` challenge.
-- For a Key Attestation, the evidence is one chain **per holder key**,
-  each over the same `holder` challenge.
+- For a Key Attestation, send one holder key and its chain over a fresh `holder`
+  challenge. Repeat for each additional key.
 
 Evidence after registration must be of the same kind (`android-key`
 or `apple-app-attest`) and come from the same platform and app as the
@@ -470,9 +470,14 @@ unknown_instance_key`). The Key Attestation's `status` is that key's
 entry (in a new period, its new one, as for a Wallet Attestation), so
 it's withdrawn with the issuance's Wallet Attestations.
 `keys` are the holder keys, each once, at most the provider's limit
-(by default 10). `evidence` vouches for them over `challenge`: one per
-key for `android-key`, at most one per key; one assertion for all of
-them for `apple-app-attest`. `nonce`, optional, is the
+(by default 10). A provider can attest several keys together only when its
+verifier establishes that they share a physical storage component and security
+level. The built-in `android-key` and `apple-app-attest` verifiers handle one
+holder key per attestation. For each key, obtain a fresh `holder` challenge
+and send its Android chain or its iOS assertion in `evidence`. Configure the
+mobile wallet with `batch_size` set to 1 when using these verifiers.
+
+`nonce`, optional, is the
 issuer's `c_nonce`, carried as the attestation's `nonce`. The
 challenge in the body (`holder`) and the one in the signed request
 (`request`) are two different challenges. The answer, `200`:
@@ -520,13 +525,12 @@ Credential Issuer fetches it from every attestation's `status` claim.
    Attestation PoP signed by the instance key. If it expires before
    the issuance ends, ask again for the same instance key, without
    evidence.
-3. When the issuer asks for key attestation: `POST /v1/challenge`
-   `{"purpose": "holder"}`; generate the holder keys over it
-   (Android), or generate them and make one assertion over the client
-   data (iOS); `POST
-   /v1/challenge` `{"purpose": "request"}`; a signed `POST
-   /v1/key-attestation` with the issuance's instance key, the holder
-   keys, their evidence and the issuer's `c_nonce`.
+3. For each holder key, request a `holder` challenge from `POST /v1/challenge`.
+   Generate the key over that challenge on Android, or generate it and make
+   an assertion over the client data on iOS. Request a separate `request`
+   challenge and sign `POST /v1/key-attestation` with the registration key.
+   Include the issuance's instance key, the holder key, its evidence and the
+   issuer's `c_nonce`.
 4. Once the issuance is over, the instance key may be deleted: never
    use it with another issuer.
 5. On `instance_revoked`, discard the instance, its registration key
