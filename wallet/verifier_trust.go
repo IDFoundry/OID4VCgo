@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"fmt"
+	"reflect"
 	"time"
 
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
@@ -120,56 +121,107 @@ func (v X5CVerifierRoots) verifyChain(ctx context.Context, chain [][]byte, now t
 	return leaf, nil
 }
 
-// validateVerifierTrust refuses a nil *X5CVerifierRoots or
-// *NoVerifierTrust, whose value-receiver VerifyVerifierChain would
-// panic at the first request; an X5CVerifierRoots, by value or by
-// pointer, whose Revocation reports itself incomplete
-// (certrevocation.CRLs.Validate), so New refuses it rather than every
-// request afterwards; and under AssuranceProduction one with no
-// Revocation, which must be an explicit choice there.
-func validateVerifierTrust(cfg Config) error {
-	var revocation certrevocation.Checker
-	var x5c *X5CVerifierRoots
-	switch v := cfg.VerifierTrust.(type) {
-	case X5CVerifierRoots:
-		x5c = &v
-	case *X5CVerifierRoots:
-		if v == nil {
-			return fmt.Errorf("wallet: config: verifier_trust is a nil *X5CVerifierRoots")
-		}
-		x5c = v
-	case *NoVerifierTrust:
-		if v == nil {
-			return fmt.Errorf("wallet: config: verifier_trust is a nil *NoVerifierTrust")
-		}
-	}
-	if x5c != nil {
-		revocation = x5c.Revocation
-	}
-	if x5c != nil && revocation == nil && cfg.Assurance == AssuranceProduction {
-		return fmt.Errorf("wallet: config: verifier_trust: X5CVerifierRoots.Revocation is required under AssuranceProduction: %s", certchain.RevocationChoices)
-	}
-	if err := certchain.ValidateRevocation(revocation); err != nil {
-		return fmt.Errorf("wallet: config: verifier_trust: Revocation: %w", err)
-	}
-	if err := checkAcceptX509SANDNS(cfg); err != nil {
-		return err
-	}
-	if x5c != nil && x5c.Roots == nil {
-		return fmt.Errorf("wallet: config: verifier_trust: X5CVerifierRoots.Roots is required")
-	}
-	return nil
+// VerifierTrustWrapper exposes the trust a decorator delegates to. Its
+// Unwrap result and policy must remain stable for the wallet's lifetime.
+// In production a wrapper also implements ContextVerifierTrust and forwards
+// the verification context and time. Requests still call the outer wrapper.
+type VerifierTrustWrapper interface {
+	VerifierTrust
+	Unwrap() VerifierTrust
 }
 
-// nilVerifierTrustPointer reports whether t is a nil *X5CVerifierRoots
-// or *NoVerifierTrust, whose value-receiver VerifyVerifierChain would
-// panic.
-func nilVerifierTrustPointer(t VerifierTrust) bool {
-	switch v := t.(type) {
+// VerifierTrustPolicy describes a custom trust's actual anchors, leaf policy
+// and revocation decision. A production wallet uses this declaration at
+// construction. The implementation enforces it on each verified chain.
+type VerifierTrustPolicy interface {
+	ContextVerifierTrust
+	VerifierTrustPolicy() X5CVerifierRoots
+}
+
+// ProductionVerifierTrust returns the certificate policy a production wallet
+// should inspect, including through decorators. A receive-only wallet can
+// leave trust nil. A custom implementation owns its policy and anchors.
+func ProductionVerifierTrust(trust VerifierTrust) (*X5CVerifierRoots, error) {
+	return configuredVerifierTrust(Config{VerifierTrust: trust, Assurance: AssuranceProduction})
+}
+
+func configuredVerifierTrust(cfg Config) (*X5CVerifierRoots, error) {
+	production := cfg.Assurance == AssuranceProduction
+	base, err := verifierTrustBase(cfg.VerifierTrust, production)
+	if err != nil {
+		return nil, err
+	}
+	cfg.VerifierTrust = base
+	if err := checkAcceptX509SANDNS(cfg); err != nil {
+		return nil, err
+	}
+	var policy X5CVerifierRoots
+	switch v := base.(type) {
+	case nil:
+		return nil, nil
+	case NoVerifierTrust, *NoVerifierTrust:
+		if production {
+			return nil, fmt.Errorf("wallet: config: verifier_trust NoVerifierTrust is not permitted under AssuranceProduction")
+		}
+		return nil, nil
+	case X5CVerifierRoots:
+		policy = v
 	case *X5CVerifierRoots:
-		return v == nil
-	case *NoVerifierTrust:
-		return v == nil
+		policy = *v
+	case VerifierTrustPolicy:
+		policy = v.VerifierTrustPolicy()
+	default:
+		if production {
+			return nil, fmt.Errorf("wallet: config: custom VerifierTrust must implement VerifierTrustPolicy or unwrap to a declared policy under AssuranceProduction")
+		}
+		return nil, nil
+	}
+	if production && policy.Revocation == nil {
+		return nil, fmt.Errorf("wallet: config: verifier_trust: X5CVerifierRoots.Revocation is required under AssuranceProduction: %s", certchain.RevocationChoices)
+	}
+	if err := certchain.ValidateRevocation(policy.Revocation); err != nil {
+		return nil, fmt.Errorf("wallet: config: verifier_trust: Revocation: %w", err)
+	}
+	if policy.Roots == nil {
+		return nil, fmt.Errorf("wallet: config: verifier_trust: X5CVerifierRoots.Roots is required")
+	}
+	return &policy, nil
+}
+
+func verifierTrustBase(trust VerifierTrust, production bool) (VerifierTrust, error) {
+	if trust == nil {
+		return nil, nil
+	}
+	for range 16 {
+		if nilVerifierTrustPointer(trust) {
+			switch trust.(type) {
+			case *X5CVerifierRoots:
+				return nil, fmt.Errorf("wallet: config: verifier_trust is a nil *X5CVerifierRoots")
+			case *NoVerifierTrust:
+				return nil, fmt.Errorf("wallet: config: verifier_trust is a nil *NoVerifierTrust")
+			}
+			return nil, fmt.Errorf("wallet: config: verifier_trust holds a nil %T", trust)
+		}
+		wrapper, ok := trust.(VerifierTrustWrapper)
+		if !ok {
+			return trust, nil
+		}
+		if _, ok := wrapper.(ContextVerifierTrust); production && !ok {
+			return nil, fmt.Errorf("wallet: config: wrapped VerifierTrust must implement ContextVerifierTrust under AssuranceProduction")
+		}
+		trust = wrapper.Unwrap()
+		if trust == nil {
+			return nil, fmt.Errorf("wallet: config: VerifierTrust wrapper returned nil")
+		}
+	}
+	return nil, fmt.Errorf("wallet: config: VerifierTrust wrapper chain exceeds 16 levels")
+}
+
+func nilVerifierTrustPointer(t VerifierTrust) bool {
+	v := reflect.ValueOf(t)
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Func, reflect.Map, reflect.Slice, reflect.Chan:
+		return v.IsNil()
 	}
 	return false
 }
@@ -210,7 +262,11 @@ func (NoVerifierTrust) VerifyVerifierChain(chain [][]byte) (*x509.Certificate, e
 
 // isNoVerifierTrust reports whether t is the NoVerifierTrust opt-out.
 func isNoVerifierTrust(t VerifierTrust) bool {
-	switch t.(type) {
+	base, err := verifierTrustBase(t, false)
+	if err != nil {
+		return true
+	}
+	switch base.(type) {
 	case NoVerifierTrust, *NoVerifierTrust:
 		return true
 	}

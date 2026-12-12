@@ -34,11 +34,23 @@ import (
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
+// RoleSeparation declares which custom leaf policies distinguish their
+// certificate role under a shared trust anchor. Set a field only when its
+// configured callback enforces a role-specific EKU or certificate policy.
+// Built-in role-specific policies are recognized automatically.
+type RoleSeparation struct {
+	Issuer, MdocIssuer, IssuerMetadata, Registrar, MdocReader, Verifier bool
+}
+
 // Config configures a Wallet. New takes a snapshot of its trust pools,
 // maps and slices. Construct a new wallet to apply a change of trust.
 // Callbacks, custom VerifierTrust implementations and revocation checkers
 // remain live and must support concurrent calls.
 type Config struct {
+	// RoleSeparation describes custom leaf policies on shared trust anchors.
+	// Each field applies to the corresponding role's LeafPolicy.
+	RoleSeparation RoleSeparation
+
 	// ClientID and RedirectURI are the wallet's registration with
 	// Authorization Servers: the client_id its Wallet Attestations
 	// name, and where the authorization code grant redirects back to.
@@ -103,14 +115,8 @@ type Config struct {
 	// (verifier.DefaultSDJWTIssuerLeafPolicy), refusing one whose key
 	// usage clearly denotes another role, a TLS server's say, and an
 	// mdoc's mdoc.DefaultDocumentSignerPolicy. A policy that's set
-	// replaces those; verifier.AnyIssuerLeaf opts out of them. Only a
-	// policy that's set, other than verifier.AnyIssuerLeaf or
-	// verifier.DefaultSDJWTIssuerLeafPolicy (which is also what
-	// wallet.IssuerLeafPolicyFor returns for an SD-JWT VC without a
-	// policy), tells IssuerRoots apart from another role's pool sharing
-	// an anchor with them (see New): neither the defaults nor the
-	// opt-out can tell an issuer's certificate from a Verifier's without
-	// an extended key usage.
+	// replaces those; verifier.AnyIssuerLeaf opts out of them. With shared anchors,
+	// declare a custom role-specific check in RoleSeparation.Issuer.
 	IssuerLeafPolicy func(leaf *x509.Certificate, chains [][]*x509.Certificate) error
 
 	// MdocIssuerRoots, if set, are the trust anchors for mdoc document
@@ -314,7 +320,9 @@ type Config struct {
 	// signed request to StartDCAPIPresentation. A
 	// wallet.X5CVerifierRoots checks its Verifiers' certificates for
 	// revocation with its own Revocation, which New requires outside
-	// Development: certrevocation.NoCheck{} declines.
+	// Development: certrevocation.NoCheck{} declines. Decorators expose their
+	// delegate through wallet.VerifierTrustWrapper. A custom production policy
+	// implements wallet.VerifierTrustPolicy and enforces the policy it declares.
 	VerifierTrust wallet.VerifierTrust
 
 	// AcceptX509SANDNS also answers Verifiers whose client_id has the
@@ -777,13 +785,17 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		return nil, err
 	}
 	if !cfg.Development {
+		verifier, err := wallet.ProductionVerifierTrust(cfg.VerifierTrust)
+		if err != nil {
+			return nil, fmt.Errorf("walletflow: %w", err)
+		}
 		if err := cfg.checkRevocationChosen(); err != nil {
 			return nil, err
 		}
 		if err := cfg.checkStatusMaxAgeChosen(); err != nil {
 			return nil, err
 		}
-		if err := checkRoleSeparation(cfg); err != nil {
+		if err := checkRoleSeparation(cfg, verifier); err != nil {
 			return nil, err
 		}
 	}
@@ -1131,7 +1143,6 @@ func (c Config) checkStatusMaxAgeChosen() error {
 func (c Config) checkRevocationChosen() error {
 	const issuerRoots = "IssuerRoots, IssuerRootsByVCT, MdocIssuerRoots or MdocIssuerRootsByDocType"
 	receives := c.receivesCredentials()
-	verifier, hasVerifier := x5cVerifierRoots(c.VerifierTrust)
 	for _, r := range []struct {
 		inUse   bool
 		field   string
@@ -1141,7 +1152,6 @@ func (c Config) checkRevocationChosen() error {
 		{receives, "IssuerRevocation", issuerRoots, c.IssuerRevocation},
 		{receives, "StatusRevocation", issuerRoots, c.StatusRevocation},
 		{c.IssuerMetadataRoots != nil, "IssuerMetadataRevocation", "IssuerMetadataRoots", c.IssuerMetadataRevocation},
-		{hasVerifier, "VerifierTrust's wallet.X5CVerifierRoots.Revocation", "VerifierTrust", verifier.Revocation},
 		{c.RegistrarRoots != nil, "RegistrarRevocation", "RegistrarRoots", c.RegistrarRevocation},
 		{c.MdocReaderRoots != nil, "MdocReaderRevocation", "MdocReaderRoots", c.MdocReaderRevocation},
 	} {
@@ -1160,57 +1170,35 @@ func (c Config) checkRevocationChosen() error {
 // pass for a trusted Verifier or mdoc reader, or a Verifier register
 // itself. mayShareAnchor says what it can see of a pool.
 //
-// Only a leaf policy that's set counts, and not every one: the
-// library's policies that can't tell two roles' certificates apart
-// count as unset (certchain.SeparatesRoles). Those are the role
-// defaults that refuse only certificates whose key usage clearly
-// denotes another role, so accept two roles' certificates alike when
-// neither carries an extended key usage
-// (verifier.DefaultSDJWTIssuerLeafPolicy,
-// registration.DefaultRegistrarLeafPolicy,
-// issuer.DefaultAttestationLeafPolicy), and the opt-outs that accept
-// every leaf, for pools that anchor only their own role's certificates
-// (verifier.AnyIssuerLeaf, registration.AnyRegistrarLeaf,
-// proximity.AnyDocumentSigner, issuer.AnyAttestationLeaf,
-// statuslist.AnyListSigner, identifierlist.AnyListSigner), and
-// mdoc.LenientDocumentSignerPolicy, which accepts any certificate
-// without an extended key usage. mdoc.DefaultDocumentSignerPolicy,
-// which requires the mDL document signer's extended key usage, does
-// count. They're recognised as those
-// functions themselves: a closure or function wrapping one, or an
-// application's own policy that accepts as much, counts as one that
-// separates roles, so don't set one on a pool that shares an anchor
-// with another role's.
+// Custom leaf policies are declared per role. The library recognizes its
+// own role-specific policies and its permissive defaults.
 //
-// The credential issuers' pools, IssuerRoots, IssuerRootsByVCT's and
-// the mdoc ones, are one role: an ecosystem's CA may certify both its
-// SD-JWT VC issuers and its document signers, and what tells those
-// apart is their leaf policies, not their anchors. With MdocIssuerRoots unset and
+// When MdocIssuerRoots is nil and there is a separate
 // MdocIssuerLeafPolicy set, mdocs are received under IssuerRoots with
 // MdocIssuerLeafPolicy, so that pair is checked against the other
 // roles as well as IssuerRoots with IssuerLeafPolicy.
-func checkRoleSeparation(c Config) error {
+func checkRoleSeparation(c Config, verifier *wallet.X5CVerifierRoots) error {
 	roles := []trustRole{
-		{"IssuerRoots", c.IssuerRoots, certchain.SeparatesRoles(c.IssuerLeafPolicy), roleIssuer},
-		{"MdocIssuerRoots", c.MdocIssuerRoots, certchain.SeparatesRoles(c.MdocIssuerLeafPolicy), roleIssuer},
-		{"IssuerMetadataRoots", c.IssuerMetadataRoots, certchain.SeparatesRoles(c.IssuerMetadataLeafPolicy), ""},
-		{"RegistrarRoots", c.RegistrarRoots, certchain.SeparatesRoles(c.RegistrarLeafPolicy), ""},
-		{"MdocReaderRoots", c.MdocReaderRoots, certchain.SeparatesRoles(c.MdocReaderLeafPolicy), ""},
+		{"IssuerRoots", c.IssuerRoots, certchain.SeparatesRoles(c.IssuerLeafPolicy, c.RoleSeparation.Issuer), roleIssuer},
+		{"MdocIssuerRoots", c.MdocIssuerRoots, certchain.SeparatesRoles(c.MdocIssuerLeafPolicy, c.RoleSeparation.MdocIssuer), roleIssuer},
+		{"IssuerMetadataRoots", c.IssuerMetadataRoots, certchain.SeparatesRoles(c.IssuerMetadataLeafPolicy, c.RoleSeparation.IssuerMetadata), ""},
+		{"RegistrarRoots", c.RegistrarRoots, certchain.SeparatesRoles(c.RegistrarLeafPolicy, c.RoleSeparation.Registrar), ""},
+		{"MdocReaderRoots", c.MdocReaderRoots, certchain.SeparatesRoles(c.MdocReaderLeafPolicy, c.RoleSeparation.MdocReader), ""},
 	}
 	if c.MdocIssuerRoots == nil && c.MdocIssuerLeafPolicy != nil {
 		// Then mdocs are received under IssuerRoots, checked with
 		// MdocIssuerLeafPolicy (issuerTrust): that pair must be told
 		// apart from the other roles too, beside IssuerRoots' own.
-		roles = append(roles, trustRole{"IssuerRoots for mdocs (MdocIssuerLeafPolicy)", c.IssuerRoots, certchain.SeparatesRoles(c.MdocIssuerLeafPolicy), roleIssuer})
+		roles = append(roles, trustRole{"IssuerRoots for mdocs (MdocIssuerLeafPolicy)", c.IssuerRoots, certchain.SeparatesRoles(c.MdocIssuerLeafPolicy, c.RoleSeparation.MdocIssuer), roleIssuer})
 	}
 	for _, vct := range slices.Sorted(maps.Keys(c.IssuerRootsByVCT)) {
-		roles = append(roles, trustRole{fmt.Sprintf("IssuerRootsByVCT[%q]", vct), c.IssuerRootsByVCT[vct], certchain.SeparatesRoles(c.IssuerLeafPolicy), roleIssuer})
+		roles = append(roles, trustRole{fmt.Sprintf("IssuerRootsByVCT[%q]", vct), c.IssuerRootsByVCT[vct], certchain.SeparatesRoles(c.IssuerLeafPolicy, c.RoleSeparation.Issuer), roleIssuer})
 	}
 	for _, docType := range slices.Sorted(maps.Keys(c.MdocIssuerRootsByDocType)) {
-		roles = append(roles, trustRole{fmt.Sprintf("MdocIssuerRootsByDocType[%q]", docType), c.MdocIssuerRootsByDocType[docType], certchain.SeparatesRoles(c.MdocIssuerLeafPolicy), roleIssuer})
+		roles = append(roles, trustRole{fmt.Sprintf("MdocIssuerRootsByDocType[%q]", docType), c.MdocIssuerRootsByDocType[docType], certchain.SeparatesRoles(c.MdocIssuerLeafPolicy, c.RoleSeparation.MdocIssuer), roleIssuer})
 	}
-	if r, ok := verifierTrustRole(c.VerifierTrust); ok {
-		roles = append(roles, r)
+	if verifier != nil {
+		roles = append(roles, trustRole{"VerifierTrust", verifier.Roots, certchain.SeparatesRoles(verifier.LeafPolicy, c.RoleSeparation.Verifier), ""})
 	}
 	for i, a := range roles {
 		for _, b := range roles[i+1:] {
@@ -1238,16 +1226,6 @@ type trustRole struct {
 	family    string
 }
 
-// verifierTrustRole is VerifierTrust's pool, by value or by pointer;
-// false for a VerifierTrust without one.
-func verifierTrustRole(t wallet.VerifierTrust) (trustRole, bool) {
-	v, ok := x5cVerifierRoots(t)
-	if !ok {
-		return trustRole{}, false
-	}
-	return trustRole{"VerifierTrust", v.Roots, certchain.SeparatesRoles(v.LeafPolicy), ""}, true
-}
-
 // x5cVerifierRoots is t as a wallet.X5CVerifierRoots, by value or by
 // pointer; false for any other VerifierTrust, or a nil pointer.
 func x5cVerifierRoots(t wallet.VerifierTrust) (wallet.X5CVerifierRoots, bool) {
@@ -1270,7 +1248,7 @@ func separated(a, b trustRole) error {
 	}
 	for _, r := range []trustRole{a, b} {
 		if !r.hasPolicy {
-			return fmt.Errorf("walletflow: %s and %s may share a trust anchor: give %s a leaf policy (an extended key usage) to tell its certificates apart, or use pools with no certificate subject in common", a.name, b.name, r.name)
+			return fmt.Errorf("walletflow: %s and %s may share a trust anchor: configure a role-specific leaf policy for %s and declare custom policies in RoleSeparation, or use pools with no certificate subject in common", a.name, b.name, r.name)
 		}
 	}
 	return nil

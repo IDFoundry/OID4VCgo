@@ -449,7 +449,7 @@ func checkAttestationRolesSeparate(deps Dependencies) error {
 		return nil
 	}
 	anchors, policy := attester.signerTrust()
-	if certchain.SeparatesRoles(policy) || !mayShareAnchor(anchors, proofKeys.proofKeyAnchors()) {
+	if certchain.SeparatesRoles(policy, true) || !mayShareAnchor(anchors, proofKeys.proofKeyAnchors()) {
 		return nil
 	}
 	return errors.New("attestation_verifier and proof_binding_keys may share a trust anchor, so a certificate a Wallet holds for its own proof key could sign key attestations, claiming any key_storage for any key: set X5CAttestationVerifier.LeafPolicy to one requiring what only a Wallet Provider's signing certificates carry (an extended key usage or a certificate policy), or give it roots or anchors with no certificate subject in common with X5CProofBindingKeyResolver.Roots")

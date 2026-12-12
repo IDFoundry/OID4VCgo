@@ -33,6 +33,7 @@ const FakePlatform walletprovider.Platform = "fake"
 // whatever Result and the key fields say, so a provider configured with
 // it attests any key for anyone. walletprovider.New refuses it, and a
 // type embedding it, under walletprovider.AssuranceProduction. It
+// marks its results DevelopmentOnly, including through wrappers. It
 // exists so tests can drive registration and attestation without a
 // device, while the provider itself keeps refusing requests with no
 // evidence.
@@ -123,6 +124,7 @@ func (v FakeVerifier) Verify(_ context.Context, in walletprovider.EvidenceInput)
 		return walletprovider.VerifiedEvidence{}, errors.New("walletprovidertest: fake evidence for another challenge")
 	}
 	out := v.Result
+	out.DevelopmentOnly = true
 	out.Keys, out.Credential, out.Counter = nil, nil, ev.Counter
 	if out.Platform == "" {
 		out.Platform = FakePlatform

@@ -222,6 +222,8 @@ func init() { certchain.RegisterNonSeparating(AnyDocumentSigner) }
 // 1.0.18013.5.1.2): mdoc.MDLDocumentSignerEKU.
 var MDLDocumentSignerEKU = certchain.MDLDocumentSignerEKU()
 
+func init() { certchain.RegisterSeparating(RequireMDLDocumentSignerEKU) }
+
 // RequireMDLDocumentSignerEKU is a WithDocumentSignerPolicy policy
 // refusing a document signer certificate without MDLDocumentSignerEKU,
 // or whose every verified path has an intermediate CA whose own

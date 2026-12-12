@@ -61,7 +61,8 @@ type Config struct {
 	// comment. Required by FetchAuthorizationRequest, so optional for a
 	// Wallet that only receives credentials. NoVerifierTrust{} is
 	// rejected under AssuranceProduction, and a nil *X5CVerifierRoots or
-	// *NoVerifierTrust always.
+	// *NoVerifierTrust always. Production custom trust implements VerifierTrustPolicy
+	// or exposes its delegate through VerifierTrustWrapper.
 	VerifierTrust VerifierTrust
 
 	// AcceptX509SANDNS also accepts Request Objects whose client_id has
@@ -264,9 +265,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 	if err := checkIssuerMetadataConfig(cfg); err != nil {
 		return nil, err
 	}
-	if err := validateVerifierTrust(cfg); err != nil {
-		return nil, err
-	}
+
 	if cfg.VerifierRedirectSchemes, err = checkVerifierRedirectSchemes(cfg.VerifierRedirectSchemes); err != nil {
 		return nil, err
 	}
@@ -309,10 +308,9 @@ func checkAssuranceConfig(cfg Config) error {
 	if cfg.Assurance == AssuranceProduction && cfg.Fetch.AllowsLoopback() {
 		return fmt.Errorf("wallet: config: fetch.allowed_loopback_hosts is not permitted under AssuranceProduction")
 	}
-	if cfg.Assurance == AssuranceProduction && isNoVerifierTrust(cfg.VerifierTrust) {
-		return fmt.Errorf("wallet: config: verifier_trust NoVerifierTrust is not permitted under AssuranceProduction")
-	}
-	return nil
+
+	_, err := configuredVerifierTrust(cfg)
+	return err
 }
 
 // checkIssuerMetadataConfig refuses an issuer metadata requirement

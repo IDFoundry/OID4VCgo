@@ -161,6 +161,10 @@ type AttestedKey struct {
 // VerifiedEvidence is what an EvidenceVerifier proved. Every field is
 // from the evidence, never from what the app reports alongside it.
 type VerifiedEvidence struct {
+	// DevelopmentOnly marks evidence produced by a simulator or test double.
+	// A production provider refuses it, including through verifier decorators.
+	DevelopmentOnly bool `json:"-"`
+
 	// Platform is the platform the evidence is from. REQUIRED.
 	Platform Platform
 

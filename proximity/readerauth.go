@@ -41,6 +41,8 @@ type ReaderTrust struct {
 // authentication certificate (OID 1.0.18013.5.1.6, ISO/IEC 18013-5:2021 Annex B.1.7).
 var ReaderAuthenticationEKU = certchain.ReaderAuthenticationEKU()
 
+func init() { certchain.RegisterSeparating(RequireReaderAuthenticationEKU) }
+
 // RequireReaderAuthenticationEKU is a ReaderTrust.LeafPolicy refusing a
 // reader certificate without ReaderAuthenticationEKU.
 func RequireReaderAuthenticationEKU(leaf *x509.Certificate, chains [][]*x509.Certificate) error {
