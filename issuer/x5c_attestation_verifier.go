@@ -88,6 +88,21 @@ type VerifiedKeyAttestation struct {
 	SignerCertificates []*x509.Certificate
 }
 
+// CheckX5CSigner checks the presented signer certificates of a verified
+// Appendix D attestation. Its resolver must separately verify the path to
+// the configured trust anchor and reject an included cross-certified anchor.
+func (a VerifiedKeyAttestation) CheckX5CSigner() error {
+	if len(a.SignerCertificates) == 0 || a.SignerCertificates[0] == nil || !certchain.SameKey(a.SignerCertificates[0].PublicKey, a.SignerKey) {
+		return errors.New("issuer: Appendix D key attestation needs an x5c leaf matching the signing key")
+	}
+	for _, c := range a.SignerCertificates {
+		if c == nil || certchain.IsSelfSigned(c) {
+			return errors.New("issuer: key attestation x5c must carry a CA-issued leaf and omit the trust anchor")
+		}
+	}
+	return nil
+}
+
 // signerCertificates is a's x5c chain, leaf first, if its leaf holds
 // signer; nil if it has none, or another.
 func signerCertificates(a attestation.KeyAttestation, signer crypto.PublicKey) []*x509.Certificate {
@@ -545,6 +560,10 @@ func attestationLeafPolicy(policy func(*x509.Certificate, [][]*x509.Certificate)
 	}
 	return DefaultAttestationLeafPolicy
 }
+
+// VerifiesKeyAttestationX5C reports that ResolveAttestationKey requires a
+// trusted x5c chain with its signing leaf present and trust anchor omitted.
+func (X5CAttestationVerifier) VerifiesKeyAttestationX5C() bool { return true }
 
 // Capabilities implements KeySourceAssurance: validating an
 // already-presented x5c chain against an in-memory Roots pool never

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -115,6 +116,20 @@ func (p IssuerProfile) CheckIssuer(cfg issuer.Config, deps issuer.Dependencies) 
 	return err
 }
 
+// CheckAttestationSigner applies the Appendix D certificate rules to a verified
+// key attestation in both immediate issuance and deferred revalidation.
+func (IssuerProfile) CheckAttestationSigner(a issuer.VerifiedKeyAttestation) error {
+	return a.CheckX5CSigner()
+}
+
+// X5CKeyAttestationVerifier identifies a verifier that authenticates the
+// Appendix D x5c chain and rejects a presented trust anchor, including a
+// cross-certified anchor. A wrapper must uphold its delegate's restrictions.
+type X5CKeyAttestationVerifier interface {
+	issuer.AttestationVerifier
+	VerifiesKeyAttestationX5C() bool
+}
+
 // ValidateIssuerConfig checks cfg and deps against HAIP 1.0's own
 // additional requirements on an issuer on top of plain OID4VCI, and
 // reports every one they miss (errors.Join):
@@ -152,6 +167,12 @@ func (p IssuerProfile) CheckIssuer(cfg issuer.Config, deps issuer.Dependencies) 
 // the Config and Dependencies passed to issuer.New.
 func ValidateIssuerConfig(cfg issuer.Config, deps issuer.Dependencies) error {
 	var errs []error
+	if deps.AttestationVerifier != nil {
+		v, ok := deps.AttestationVerifier.(X5CKeyAttestationVerifier)
+		if !ok || (reflect.ValueOf(v).Kind() == reflect.Pointer && reflect.ValueOf(v).IsNil()) || !v.VerifiesKeyAttestationX5C() {
+			errs = append(errs, errors.New("haip: AttestationVerifier must verify Appendix D x5c certificates and omit the trust anchor (HAIP §4.5.1)"))
+		}
+	}
 	if err := checkPreAuthorizedCodeClientAuthentication(cfg, deps); err != nil {
 		errs = append(errs, err)
 	}

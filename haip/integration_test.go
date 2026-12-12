@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/x509"
 	"net/http"
 	"testing"
 	"time"
@@ -53,8 +54,34 @@ func TestRecommendedIssuerConfigWorksWithIssuerNew(t *testing.T) {
 	}
 }
 
-// recommendedIssuer is a development issuer built from
-// RecommendedIssuerConfig, which meets HAIP.
+func TestIssuerProfileRequiresCertificateAttestation(t *testing.T) {
+	cfg, deps := recommendedIssuer(t)
+	cfg.Profile = haip.IssuerProfile{}
+	deps.AttestationVerifier = fixedAttestationVerifier{}
+	if _, err := issuer.New(cfg, deps); err == nil {
+		t.Fatal("HAIP profile accepted a key-only attestation resolver")
+	}
+	ca, caKey := testcert.CA(t, "attester CA")
+	leaf, _ := testcert.Leaf(t, "attester", ca, caKey)
+	profile := haip.IssuerProfile{}
+	if err := profile.CheckAttestationSigner(issuer.VerifiedKeyAttestation{SignerKey: leaf.PublicKey, SignerCertificates: []*x509.Certificate{leaf}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := profile.CheckAttestationSigner(issuer.VerifiedKeyAttestation{SignerKey: ca.PublicKey, SignerCertificates: []*x509.Certificate{leaf}}); err == nil {
+		t.Fatal("accepted a leaf for a different signing key")
+	}
+	deps.AttestationVerifier = (*issuer.X5CAttestationVerifier)(nil)
+	if err := haip.ValidateIssuerConfig(cfg, deps); err == nil {
+		t.Fatal("accepted a nil verifier")
+	}
+	for _, chain := range [][]*x509.Certificate{nil, {ca}, {leaf, ca}} {
+		if err := profile.CheckAttestationSigner(issuer.VerifiedKeyAttestation{SignerKey: leaf.PublicKey, SignerCertificates: chain}); err == nil {
+			t.Fatal("invalid Appendix D signer chain accepted")
+		}
+	}
+}
+
+// recommendedIssuer is a development issuer built from RecommendedIssuerConfig.
 func recommendedIssuer(t *testing.T) (issuer.Config, issuer.Dependencies) {
 	t.Helper()
 	issuerURL, err := fapi.ParseIssuerURL("https://issuer.example.com")
@@ -96,12 +123,10 @@ func recommendedIssuer(t *testing.T) (issuer.Config, issuer.Dependencies) {
 	}
 
 	deps := issuer.Dependencies{
-		Nonces:      storage.NewNonceStore(),
-		Random:      rand.Reader,
-		SDJWTSigner: &issuer.SDJWTSigner{Signer: signer, Alg: haip.RecommendedJOSEAlgorithm},
-		AttestationVerifier: fixedAttestationVerifier{
-			pub: &signer.PublicKey, alg: haip.RecommendedJOSEAlgorithm,
-		},
+		Nonces:              storage.NewNonceStore(),
+		Random:              rand.Reader,
+		SDJWTSigner:         &issuer.SDJWTSigner{Signer: signer, Alg: haip.RecommendedJOSEAlgorithm},
+		AttestationVerifier: issuer.X5CAttestationVerifier{Roots: x509.NewCertPool()},
 	}
 	return cfg, deps
 }

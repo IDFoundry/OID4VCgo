@@ -328,6 +328,12 @@ type Profile interface {
 	CheckIssuer(cfg Config, deps Dependencies) error
 }
 
+// AttestationSignerProfile optionally checks a verified Appendix D signer in
+// immediate and deferred issuance after resolution and signature verification.
+type AttestationSignerProfile interface {
+	CheckAttestationSigner(VerifiedKeyAttestation) error
+}
+
 // Clock supplies the current time — a plain function value satisfies
 // it (e.g. ClockFunc(time.Now)), or a fixed-time fake in tests.
 // Dependencies.Clock left nil is the system clock.

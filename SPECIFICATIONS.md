@@ -69,6 +69,11 @@ IdentityDocumentServices (an iOS document provider for `org-iso-mdoc`)
 and Android's Credential Manager (`androidx.credentials` registry
 providers for OpenID4VP). See [mobile/MOBILE.md](mobile/MOBILE.md).
 
+OID4VCgo maps HAIP §4.3 credential scopes by format and type identifier.
+An SD-JWT VC's `vct` and an mdoc's `doctype` identify separate credential
+configurations even when both represent the same document. Configure
+distinct scopes and include both in one authorization request when needed.
+
 ## Attestation
 
 | Spec | Pinned by | Draft |

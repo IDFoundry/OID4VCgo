@@ -36,6 +36,14 @@ requests through the DC API flow. Rebuild the Swift and Kotlin wrappers for
 ABI 18 and cancel the platform request when a refusal or decline has no
 response data. Inspect an offer link before asking to contact its host.
 
+## HAIP issuer key attestation after v0.104.0
+
+A custom `AttestationVerifier` used with `haip.IssuerProfile` must
+verify the Appendix D certificate path and omit the trust anchor. Use
+`issuer.X5CAttestationVerifier` or implement `haip.X5CKeyAttestationVerifier`
+after enforcing the same chain rules. The profile checks that the leaf
+holds the actual signing key at issuance and during deferred revalidation.
+
 ## Wallet trust after v0.103.0
 
 When a production wallet configures signed issuer metadata roots, set a positive

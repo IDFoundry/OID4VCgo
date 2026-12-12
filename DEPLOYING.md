@@ -396,6 +396,18 @@ Use each detail's `Type` to select its profile before reading its fields.
   from `haip.RecommendedIssuerConfig` (jwt proofs carrying a key
   attestation) and the Authorization Server's settings from
   `haip.RecommendedAuthorizationServerConfig`.
+  The profile validates the local Credential Issuer configuration. Check the
+  rest of the deployment against the following responsibilities.
+
+  | Component | Deployment check |
+  | --- | --- |
+  | Authorization Server | Verify RFC 8414 discovery, authorization code, PAR, PKCE S256, authorization response `iss`, DPoP and Wallet Attestation at the applicable OAuth endpoints. Run the paired issuer conformance flow against this server. |
+  | Credential Issuer | Exercise same-device and cross-device credential offers and signed metadata where the ecosystem requires it. For Appendix D Key Attestation, use `issuer.X5CAttestationVerifier` or a custom verifier implementing `haip.X5CKeyAttestationVerifier`. |
+  | Issuer and Authorization Server | Register distinct scopes for the same logical credential in different formats, such as `pid_sdjwt` and `pid_mdoc`. A wallet may request both with `scope=pid_sdjwt%20pid_mdoc`. |
+- [ ] Review the scheduled `attestation-roots` job for Google hardware
+  attestation and Apple App Attest. Verify any changed fingerprint through
+  the publisher, deploy overlapping old and new roots during the rollover,
+  then remove the retired roots after the affected evidence has aged out.
 - [ ] **Agree on attestation status with every Wallet Provider.** Set
   `RequireStatus: true` on both `issuer.StatusListAttestationStatus` and
   `haip.WalletAttestationStatusList` if revocation is part of the trust
