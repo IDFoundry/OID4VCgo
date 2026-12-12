@@ -208,7 +208,7 @@ func (iss *Issuer) Metadata() oid4vci.Metadata {
 		jwks := make([]oid4vci.JWK, len(rs.Keys))
 		for i, k := range rs.Keys {
 			// New validated each recipient's identifier and P-256 key.
-			jwks[i], _ = oid4vci.NewEncryptionJWK(&k.PrivateKey.PublicKey, k.KeyID, jwe.ECDHES)
+			jwks[i], _ = oid4vci.NewEncryptionJWK(k.publicKey(), k.KeyID, jwe.ECDHES)
 		}
 		md.CredentialRequestEncryption = &oid4vci.RequestEncryptionMetadata{
 			JWKS: oid4vci.JWKSet{Keys: jwks}, EncValuesSupported: slices.Clone(rs.EncValuesSupported),

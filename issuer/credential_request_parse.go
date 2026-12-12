@@ -1,6 +1,7 @@
 package issuer
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -42,11 +43,16 @@ type wireResponseEncryption struct {
 // response. Unrecognized members are ignored. Errors are *Error, ready
 // for WriteError.
 func (iss *Issuer) ParseCredentialRequest(body []byte, contentType string) (CredentialRequest, error) {
+	return iss.ParseCredentialRequestContext(context.Background(), body, contentType)
+}
+
+// ParseCredentialRequestContext is ParseCredentialRequest with a context for request decryption.
+func (iss *Issuer) ParseCredentialRequestContext(ctx context.Context, body []byte, contentType string) (CredentialRequest, error) {
 	if len(body) > MaxCredentialRequestBytes {
 		return CredentialRequest{}, newError(ErrorInvalidCredentialRequest, http.StatusBadRequest,
 			fmt.Sprintf("credential request exceeds %d bytes", MaxCredentialRequestBytes), nil)
 	}
-	plaintext, wasEncrypted, err := iss.DecryptRequestBody(body, contentType)
+	plaintext, wasEncrypted, err := iss.DecryptRequestBodyContext(ctx, body, contentType)
 	if err != nil {
 		return CredentialRequest{}, err
 	}

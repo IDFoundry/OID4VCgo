@@ -199,6 +199,22 @@ func DecryptMax(priv *ecdsa.PrivateKey, compact string, maxBytes int) ([]byte, e
 // whose plaintext can't legitimately exceed a known size, so a small
 // compressed payload can't make it allocate far more.
 func DecryptLimits(priv *ecdsa.PrivateKey, compact string, maxBytes, maxInflated int) ([]byte, error) {
+	return DecryptWithAgreement(compact, maxBytes, maxInflated, func(peer *ecdh.PublicKey) ([]byte, error) {
+		if priv == nil {
+			return nil, errors.New("jwe: missing recipient private key")
+		}
+		key, err := priv.ECDH()
+		if err != nil {
+			return nil, err
+		}
+		return key.ECDH(peer)
+	})
+}
+
+// DecryptWithAgreement verifies a compact JWE using the recipient's P-256
+// agreement operation. Header, KDF, AEAD and inflation rules are common to
+// software and opaque keys.
+func DecryptWithAgreement(compact string, maxBytes, maxInflated int, agree func(*ecdh.PublicKey) ([]byte, error)) ([]byte, error) {
 	if len(compact) > maxBytes {
 		return nil, fmt.Errorf("jwe: compact JWE is %d bytes, exceeds the %d byte limit", len(compact), maxBytes)
 	}
@@ -228,19 +244,6 @@ func DecryptLimits(priv *ecdsa.PrivateKey, compact string, maxBytes, maxInflated
 	if err != nil {
 		return nil, err
 	}
-	privECDH, err := priv.ECDH()
-	if err != nil {
-		return nil, fmt.Errorf("jwe: recipient private key: %w", err)
-	}
-	z, err := privECDH.ECDH(senderPub)
-	if err != nil {
-		return nil, fmt.Errorf("jwe: ecdh: %w", err)
-	}
-	cek, err := concatKDF(z, encStr, apu, apv, keyLen)
-	if err != nil {
-		return nil, err
-	}
-
 	iv, err := b64.DecodeString(ivB64)
 	if err != nil {
 		return nil, fmt.Errorf("jwe: decode iv: %w", err)
@@ -258,6 +261,17 @@ func DecryptLimits(priv *ecdsa.PrivateKey, compact string, maxBytes, maxInflated
 	}
 	if len(tag) != gcmTagSize {
 		return nil, fmt.Errorf("jwe: tag has unexpected length %d, want %d", len(tag), gcmTagSize)
+	}
+	z, err := agree(senderPub)
+	if err != nil {
+		return nil, fmt.Errorf("jwe: ecdh: %w", err)
+	}
+	if len(z) != 32 {
+		return nil, errors.New("jwe: P-256 agreement must return 32 bytes")
+	}
+	cek, err := concatKDF(z, encStr, apu, apv, keyLen)
+	if err != nil {
+		return nil, err
 	}
 
 	gcm, err := newGCM(cek)

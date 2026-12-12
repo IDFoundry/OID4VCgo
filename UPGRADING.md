@@ -57,6 +57,23 @@ The default certificate policies for signed issuer metadata and authenticated
 mdoc readers check the certificate's signing purpose. Deployments with a
 dedicated certificate profile can continue to supply their own leaf policy.
 
+## Moving issuer decryption and nonce keys to a key service
+
+Use `issuer.NewRequestDecryptionKey(ctx, provider)` for each P-256 recipient.
+Publish old and new key IDs together through the request-decryption window.
+HTTP handlers pass their request contexts through to the provider. Custom
+handlers can use the context-taking request parsing and decryption methods.
+
+`Dependencies.NonceMACs` holds HMAC-SHA256 handles in rotation order.
+Keep the previous handle after switching the issuing key until outstanding
+nonces expire. Software and opaque keys use the same nonce format. Before
+moving an issuer that derives pre-authorized offer keys from `NonceKeys`,
+set `OfferStorageKeys` on every replica to the previous derived keys, in the
+same order. Each key is the 32-byte HMAC-SHA256 of the ASCII string
+`oid4vcgo/issuer/offer-storage-key/v1`, keyed by the corresponding original
+nonce key. Confirm that outstanding offers can still be redeemed before
+removing the software keys.
+
 ## SD-JWT VC type metadata after v0.103.0
 
 For multiple SVG templates, provide display properties on each template.
