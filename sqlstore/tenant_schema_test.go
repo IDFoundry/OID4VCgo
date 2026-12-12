@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/issuer"
 	"go.idfoundry.dev/oid4vcgo/sqlstore"
@@ -53,6 +54,7 @@ func TestPostgresTenantSchema(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer raw.Close()
+			raw.SetMaxOpenConns(1)
 			checkTenantSchemas(t, raw)
 		})
 	}
@@ -77,6 +79,15 @@ func checkTenantSchemas(t *testing.T, raw *sql.DB) {
 			t.Fatal(err)
 		}
 		before := open(schema, "", false)
+		// Replicas may check a new schema repeatedly before the migrator runs.
+		// Each check must report the missing table on the same pooled connection.
+		for attempt := 1; attempt <= 2; attempt++ {
+			err := before.CheckSchema(ctx)
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "42P01" {
+				t.Fatalf("CheckSchema before migration, attempt %d: got %v, want undefined_table (42P01)", attempt, err)
+			}
+		}
 		// Upgrade existing tables, triggers and legacy records.
 		if err := sqlstore.MigrateTo(ctx, before, 14); err != nil {
 			t.Fatal(err)

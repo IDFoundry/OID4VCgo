@@ -3335,6 +3335,12 @@ passport-vdc fapigo/sqlstore v0.7.0; see FAPIgo's UPGRADING.md.
   with a `UNIQUE` index. Run `Migrate` before deploying: `CheckSchema`
   fails without it. A replica from before, running beside, inserts
   `NULL` and so skips the check for the instances it registers.
+  On PostgreSQL, adding the column takes an `ACCESS EXCLUSIVE` lock on
+  `oid4vc_walletprovider_instances`. Reads and writes to that table wait
+  until the unique index has been built and migration 0014 commits.
+  On idle local tables with 100,000 rows and 256-byte records, the DDL
+  took 76 ms on PostgreSQL 17.12 and 71 ms on 18.7, before commit.
+  Rehearse with your own table size and allow for the wait to acquire the lock.
 
 ## v0.72.0 → v0.72.1
 
@@ -3625,6 +3631,12 @@ instance keys used in a period, not every one ever recorded.
   from before is at revision 1. `CheckSchema` fails until it has run.
   A release before it still runs against the migrated schema, so
   migrate first, then roll out.
+  PostgreSQL takes an `ACCESS EXCLUSIVE` lock on
+  `oid4vc_walletprovider_instance_keys` and scans the existing rows to
+  validate the new `CHECK` constraint. Reads and writes to that table
+  wait until migration 0008 commits. With 100,000 rows and 256-byte records
+  on an idle local database, the DDL took 28 ms on PostgreSQL 17.12 and
+  62 ms on 18.7, before commit.
 
 ## v0.66.0 → v0.67.0
 
