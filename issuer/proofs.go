@@ -580,7 +580,13 @@ func (iss *Issuer) verifyOneAttestation(ctx context.Context, raw string, i int, 
 	if err != nil {
 		return VerifiedKeyAttestation{}, newError(ErrorInvalidProof, 400, fmt.Sprintf("attestation %d: verification failed", i), err)
 	}
-	return VerifiedKeyAttestation{Claims: verified, SignerKey: pub, SignerCertificates: signerCertificates(parsed, pub)}, nil
+	result := VerifiedKeyAttestation{Claims: verified, SignerKey: pub, SignerCertificates: signerCertificates(parsed, pub)}
+	if p, ok := iss.cfg.Profile.(AttestationSignerProfile); ok {
+		if err := p.CheckAttestationSigner(result); err != nil {
+			return VerifiedKeyAttestation{}, newError(ErrorInvalidProof, 400, fmt.Sprintf("attestation %d: signer profile", i), err)
+		}
+	}
+	return result, nil
 }
 
 // meetsKeyAttestationRequirement checks a key attestation asserts at

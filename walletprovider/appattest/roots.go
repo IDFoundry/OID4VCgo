@@ -32,5 +32,6 @@ var appleRoots = sync.OnceValue(func() []*x509.Certificate {
 
 // AppleRoots returns the Apple App Attestation Root CA, the default
 // Verifier.Roots. The slice is the caller's own; the certificate is
-// shared and must not be modified.
+// shared and must not be modified. Review scheduled vendor fingerprint
+// comparisons before adding, overlapping or removing trust anchors.
 func AppleRoots() []*x509.Certificate { return slices.Clone(appleRoots()) }

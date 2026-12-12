@@ -1323,6 +1323,15 @@ fuzz:
 # its images by digest; move them together), so only reviewed suite code
 # runs on this runner. conformance-newer-suite fails while a newer
 # release is out, without holding back the suites' own results.
+attestation-roots:
+  stage: test
+  extends: .min-go
+  rules:
+    - if: $SCHEDULE == "conformance" || $SCHEDULE == "attestation-roots"
+  script:
+    - go test ./.gitlab/scripts/attestationroots
+    - go run ./.gitlab/scripts/attestationroots
+
 conformance-newer-suite:
   stage: test
   rules:
