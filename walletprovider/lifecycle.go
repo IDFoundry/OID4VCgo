@@ -400,6 +400,9 @@ func (p *Provider) eachInstance(ctx context.Context, act func(Instance, time.Tim
 				if acted {
 					n++
 				}
+				if err := ctx.Err(); err != nil {
+					return n, failed, err
+				}
 				continue
 			}
 			failed = append(failed, InstanceError{ID: in.ID, Err: err})

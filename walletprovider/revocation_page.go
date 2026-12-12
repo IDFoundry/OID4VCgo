@@ -61,6 +61,9 @@ func (p *Provider) RevokeWherePage(ctx context.Context, batch RevocationBatch, m
 		if match(in) {
 			jobs <- i
 		}
+		if err := ctx.Err(); err != nil {
+			return result, err
+		}
 	}
 	close(jobs)
 	now := p.now()

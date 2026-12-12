@@ -29,6 +29,68 @@ func (h *harness) replica(c *clock) *harness {
 	return &peer
 }
 
+// A cancelled bulk walk must publish the changes it committed. Other
+// replicas observe those changes through the shared token store on its next check.
+func TestCancelledBulkRevocationReachesReplicas(t *testing.T) {
+	tokens := statuslisttest.NewMemoryTokenStore()
+	writer := newHarness(t, func(_ *walletprovider.Config, d *walletprovider.Dependencies) {
+		d.StatusListTokens = tokens
+	})
+	reader := writer.replica(writer.clock)
+	keys := make(map[string]*ecdsa.PrivateKey)
+	for range 3 {
+		instance, _ := writer.register(kindStrongBox)
+		keys[instance.ID] = writer.newInstanceKey(instance.ID, kindStrongBox)
+	}
+	for _, key := range keys {
+		writer.expectStatus(statuslist.StatusValid, key)
+		reader.expectStatus(statuslist.StatusValid, key)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var first string
+	n, err := writer.p.RevokeWhere(ctx, func(instance walletprovider.Instance) bool {
+		if first == "" {
+			first = instance.ID
+			return true
+		}
+		// The SQL index store advances this version in the transaction that
+		// wrote the first revocation. The in-memory token store models it here.
+		tokens.Bump(writer.instanceKey(&keys[first].PublicKey).Status.URI)
+		cancel()
+		return false
+	}, "retired")
+	if n != 1 || !errors.Is(err, context.Canceled) {
+		t.Fatalf("bulk revocation = %d, %v", n, err)
+	}
+	writer.expectStatus(statuslist.StatusInvalid, keys[first])
+	reader.clock.advance(statuslist.DefaultTokensCheck + time.Second)
+	for id, key := range keys {
+		want := statuslist.StatusValid
+		if id == first {
+			want = statuslist.StatusInvalid
+		}
+		reader.expectStatus(want, key)
+	}
+}
+
+func TestBulkPageCancelledDuringSelection(t *testing.T) {
+	h := newHarness(t, nil)
+	in, _ := h.register(kindStrongBox)
+	key := h.newInstanceKey(in.ID, kindStrongBox)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	page, err := h.p.RevokeWherePage(ctx, walletprovider.RevocationBatch{}, func(walletprovider.Instance) bool {
+		cancel()
+		return false
+	}, "retired")
+	if !errors.Is(err, context.Canceled) || page != (walletprovider.RevocationPage{}) {
+		t.Fatalf("cancelled page = %+v, %v", page, err)
+	}
+	h.expectStatus(statuslist.StatusValid, key)
+}
+
 // TestStatusListsSharedTokens: two providers over one set of stores,
 // sharing a TokenStore, serve the one token either signs, and a
 // revocation through one is served by the other from its next check.
