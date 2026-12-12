@@ -742,6 +742,7 @@ internal object WalletConfigurationSerializer : KSerializer<WalletConfiguration>
  */
 @Serializable
 public data class Logo(val uri: String, @SerialName("alt_text") val altText: String? = null) {
+    /** Image preparation for logos downloaded from issuer metadata. */
     public companion object {
         /** Prepares downloaded logo bytes for a bounded image decoder. Static SVG becomes PNG. */
         public fun imageData(data: ByteArray): ByteArray? = Mobile.logoImage(data)
