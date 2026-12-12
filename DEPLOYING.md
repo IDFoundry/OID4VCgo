@@ -81,8 +81,8 @@ configuration](https://go.dev/doc/security/fips140)
   new release starts: one `Migrate` applies every pending migration in
   order (on PostgreSQL under an advisory lock, so two at once wait).
   Replicas then call `db.CheckSchema(ctx)` at start, which fails while
-  the schema is behind. Each release's [UPGRADING.md](UPGRADING.md)
-  entry says what its migrations lock, and for how long.
+  the schema is behind. Check the migration notes in [UPGRADING.md](UPGRADING.md)
+  and the [rollback procedure](#rolling-back-a-sqlstore-deployment).
 - [ ] **Seal records at rest.** `Options.Sealer` encrypts every issuer,
   verifier transaction, walletflow and Wallet Provider record
   (`sealing.AESGCMSealer` makes one from a 32-byte key; the verifier's
@@ -196,6 +196,26 @@ configuration](https://go.dev/doc/security/fips140)
   that buffers each request body before forwarding it. Either way,
   apply a concurrency cap to requests whose body has been read, so slow
   senders don't hold its slots.
+
+### Rolling back a sqlstore deployment
+
+Before upgrading, record the running binary and schema versions and check
+the migration notes for every version you will cross. Rehearse on a copy
+with representative row counts. On PostgreSQL, `Migrate` commits each
+migration separately. Allow for both the wait to acquire its strongest
+lock and the time it holds that lock. Set `lock_timeout` on the migration
+connection if it should give up waiting. The setting only bounds acquisition.
+[PostgreSQL table-level locks](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-TABLES)
+and [lock timeout](https://www.postgresql.org/docs/current/runtime-config-client.html#GUC-LOCK-TIMEOUT).
+
+If a rollout stops, check which migrations committed. Retrying `Migrate`
+skips those versions. Roll the application back against the migrated schema
+only to a release that can read and write it and the records the new release
+has already written. For example, migration 0013 removes the status-count
+view used by releases before v0.69.0. Keep every replica at v0.69.0 or later
+once 0013 has committed. If recovery requires a database restore, follow the
+database recovery procedure above to reconcile reservations and revocations
+before reopening traffic.
 
 ## HTTP deployment
 

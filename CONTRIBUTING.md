@@ -99,6 +99,10 @@ by role.
   `go test -race ./...` there, with `SQLSTORE_POSTGRES_DSN` set to
   test against PostgreSQL too (see [`sqlstore/README.md`](sqlstore/README.md);
   CI's `sqlstore` job).
+- For a schema migration, include its strongest PostgreSQL table lock in
+  the upgrade notes. Record the row count and elapsed time of a representative
+  rehearsal for a scan or index build. State which earlier release can still
+  run after the migration commits.
 - A protocol change also runs the interop workflows on its PR
   (`polaris-interop.yml`, `eudi-interop.yml`, `waltid-interop.yml`,
   `multipaz-interop.yml`, `credo-interop.yml`, `eudiplo-interop.yml`,
