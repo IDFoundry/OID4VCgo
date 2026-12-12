@@ -69,6 +69,10 @@ const (
 
 // RefresherConfig configures a Refresher.
 type RefresherConfig struct {
+	// RequireStrongAlgorithms checks configured CA keys at construction and
+	// requires modern signatures for refreshed lists and the returned Checker.
+	RequireStrongAlgorithms bool
+
 	// URLs are the CRL distribution points to fetch, http or https:
 	// those named by the CRLDistributionPoints of the CA certificates
 	// whose issued certificates are checked, configured here by the
@@ -131,7 +135,9 @@ type RefresherConfig struct {
 	// thisUpdate and CRL number are used, so an expired list does as
 	// well as a current one. Each is a floor for the one of Issuers
 	// whose key verifies its signature, by that issuer's name and key,
-	// never for another by the same name. A list none of Issuers signed
+	// never for another by the same name. Under RequireStrongAlgorithms a
+	// malformed or legacy-signed floor must be replaced before startup.
+	// A list none of Issuers signed
 	// is ignored, so lists persisted from an issuer since removed from
 	// Issuers don't stop a Refresher being built. They aren't held or
 	// served.
@@ -210,15 +216,16 @@ type RefresherConfig struct {
 //
 // A Refresher is safe for concurrent use.
 type Refresher struct {
-	urls        []string
-	issuers     []*x509.Certificate
-	bound       map[string]*x509.Certificate
-	client      http.Client
-	maxBytes    int64
-	maxInterval time.Duration
-	onError     func(string, error)
-	onAccept    func(string, *x509.RevocationList)
-	now         func() time.Time
+	urls                    []string
+	requireStrongAlgorithms bool
+	issuers                 []*x509.Certificate
+	bound                   map[string]*x509.Certificate
+	client                  http.Client
+	maxBytes                int64
+	maxInterval             time.Duration
+	onError                 func(string, error)
+	onAccept                func(string, *x509.RevocationList)
+	now                     func() time.Time
 
 	// wait sleeps for d, returning false when ctx ends first, and
 	// jitter returns a random duration in [0, n); tests replace them.
@@ -312,7 +319,12 @@ func NewRefresher(cfg RefresherConfig) (*Refresher, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &Refresher{
+	if cfg.RequireStrongAlgorithms {
+		if err := CheckCAKeyStrength(cfg.Issuers...); err != nil {
+			return nil, err
+		}
+	}
+	r := &Refresher{requireStrongAlgorithms: cfg.RequireStrongAlgorithms,
 		urls:        slices.Clone(cfg.URLs),
 		issuers:     slices.Clone(cfg.Issuers),
 		bound:       maps.Clone(cfg.URLIssuers),
@@ -330,7 +342,19 @@ func NewRefresher(cfg RefresherConfig) (*Refresher, error) {
 	if r.now == nil {
 		r.now = time.Now
 	}
-	for _, list := range cfg.Floors {
+	for _, floor := range cfg.Floors {
+		// A persisted floor comes from the same signed representation as a
+		// fetched CRL. Nothing derived by a previous decoder is authoritative.
+		list, err := x509.ParseRevocationList(floor.Raw)
+		if err != nil {
+			if r.requireStrongAlgorithms {
+				return nil, fmt.Errorf("certrevocation: persisted CRL floor must contain signed DER: %w", err)
+			}
+			continue
+		}
+		if r.requireStrongAlgorithms && !strongCRLAlgorithm(list.SignatureAlgorithm) {
+			return nil, errors.New("certrevocation: migrate the persisted CRL floor to a current signature algorithm before enabling RequireStrongAlgorithms")
+		}
 		if signer := signerOf(list, r.issuers); signer != nil {
 			r.raiseFloor(floorKeyOf(signer), list)
 		}
@@ -458,7 +482,7 @@ func (r *Refresher) Lists(context.Context) ([]*x509.RevocationList, error) {
 // Checker returns CRLs checking against r's held lists, with r's
 // Issuers as its own, for a pinned certificate one of them issued.
 func (r *Refresher) Checker() CRLs {
-	return CRLs{Lists: r.Lists, Issuers: slices.Clone(r.issuers)}
+	return CRLs{RequireStrongAlgorithms: r.requireStrongAlgorithms, Lists: r.Lists, Issuers: slices.Clone(r.issuers)}
 }
 
 // Refresh fetches every URL once, in turn, and returns the failures
@@ -551,6 +575,8 @@ func (r *Refresher) keep(u string, fetched *x509.RevocationList, v validators, f
 // held yet) at now, and otherwise returns the floorKey of its issuer.
 func (r *Refresher) acceptable(u string, list, held *x509.RevocationList, now time.Time) (floorKey, error) {
 	switch {
+	case r.requireStrongAlgorithms && !strongCRLAlgorithm(list.SignatureAlgorithm):
+		return floorKey{}, x509.InsecureAlgorithmError(list.SignatureAlgorithm)
 	case !completeAndDirect(list):
 		return floorKey{}, errors.New("a delta or scoped CRL (issuing distribution point), not a complete one")
 	case !criticalUnderstood(list):

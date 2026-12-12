@@ -350,8 +350,8 @@ func checkAssurance(p VerifyParams) error {
 	if anchoredBySystemPool(p.IssuerKeys) {
 		return errors.New("mdocdcapi: under AssuranceProduction, IssuerKeys' Roots or RootsByDocType holds the system root pool: it anchors every public CA's certificates; trust the IACAs")
 	}
-	if p.IssuerAuthorized == nil && !p.AnyIssuerForAnyType {
-		return errors.New("mdocdcapi: under AssuranceProduction, set IssuerAuthorized (which issuers may issue which doctypes) or AnyIssuerForAnyType: without either, any trusted issuer is accepted for any doctype")
+	if p.IssuerAuthorized == nil && !p.AnyIssuerForAnyType && !verifier.IssuerRootsConfinedToTypes(nil, p.IssuerKeys) {
+		return errors.New("mdocdcapi: under AssuranceProduction, set IssuerAuthorized (which issuers may issue which doctypes) or AnyIssuerForAnyType: required for issuer resolvers with fallback roots or without per-doctype roots")
 	}
 	if len(p.Origins) == 0 {
 		return errors.New("mdocdcapi: under AssuranceProduction, set Origins: the origins of the pages that make Digital Credentials API requests")

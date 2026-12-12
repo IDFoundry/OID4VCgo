@@ -3,11 +3,13 @@ package certrevocation_test
 import (
 	"context"
 	"crypto/ecdsa"
+	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"errors"
 	"math/big"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,6 +40,38 @@ func newPKI(t *testing.T) pki {
 	// CRLs name the right issuer, but the intermediate never signed them.
 	p.fakeInter, p.fakeKey = testcert.Intermediate(t, "intermediate", p.root, p.rootKey)
 	return p
+}
+
+func TestRefresherStrongAlgorithms(t *testing.T) {
+	p := newPKI(t)
+	const u = "https://ca.example/revocation"
+	cfg := certrevocation.RefresherConfig{URLs: []string{u}, Issuers: []*x509.Certificate{p.root}, RequireStrongAlgorithms: true}
+	r, err := certrevocation.NewRefresher(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := testcert.CRL(t, p.root, p.rootKey)
+	if err := r.AcceptForTest(u, list.Raw); err != nil || !r.Checker().RequireStrongAlgorithms {
+		t.Fatalf("strong signed CRL: %v", err)
+	}
+	cfg.Floors = []*x509.RevocationList{{}}
+	if _, err := certrevocation.NewRefresher(cfg); err == nil {
+		t.Fatal("lost persisted floor without its signed DER")
+	}
+	cfg.Floors = []*x509.RevocationList{list}
+	if _, err := certrevocation.NewRefresher(cfg); err != nil {
+		t.Fatalf("restart with signed floor: %v", err)
+	}
+	weak := *p.root
+	weak.PublicKey = &rsa.PublicKey{N: big.NewInt(17), E: 3}
+	cfg.Issuers = []*x509.Certificate{&weak}
+	if _, err := certrevocation.NewRefresher(cfg); err == nil {
+		t.Fatal("refresher accepted a CA below its chosen minimum")
+	}
+	checker := r.Checker()
+	if err := checker.CheckRevocation(t.Context(), certrevocation.Check{Chain: []*x509.Certificate{p.leaf, &weak}, Now: time.Now()}); err == nil || !strings.Contains(err.Error(), "2048") {
+		t.Fatalf("anchor key minimum: %v", err)
+	}
 }
 
 // withExtension is a CRL template carrying one critical extension.
@@ -205,5 +239,25 @@ func TestCRLs_AnchorNotSelfSigned(t *testing.T) {
 				t.Fatalf("CheckRevocation = %v, want %v", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestDecisionsUseSignedListEntries(t *testing.T) {
+	p := newPKI(t)
+	now := time.Now()
+	signed := testcert.CRL(t, p.inter, p.interKey, p.leaf.SerialNumber)
+	parent := testcert.CRL(t, p.root, p.rootKey)
+	view := *signed
+	view.RevokedCertificateEntries = nil
+	checker := certrevocation.CRLs{Lists: func(context.Context) ([]*x509.RevocationList, error) {
+		return []*x509.RevocationList{&view, parent}, nil
+	}}
+	check := certrevocation.Check{Chain: p.chain, Now: now}
+	if err := checker.CheckRevocation(t.Context(), check); !errors.Is(err, certrevocation.ErrRevoked) {
+		t.Fatalf("signed entries: %v", err)
+	}
+	view.Raw = nil
+	if err := checker.CheckRevocation(t.Context(), check); !errors.Is(err, certrevocation.ErrNoCurrentCRL) {
+		t.Fatalf("missing signed encoding: %v", err)
 	}
 }

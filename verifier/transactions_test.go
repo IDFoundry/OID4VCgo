@@ -499,6 +499,11 @@ func TestNewTransactions_Validates(t *testing.T) {
 	if _, err := verifier.NewTransactions(prod, assured, verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify, NoStatusCheck: true}); err == nil || !strings.Contains(err.Error(), "any_issuer_for_any_type") {
 		t.Errorf("no IssuerAuthorized and no AnyIssuerForAnyType under AssuranceProduction: %v", err)
 	}
+	scoped := verify
+	scoped.IssuerKeys = sdJWTVCWrapper{inner: verifier.X5CIssuerKeyResolver{RootsByVCT: map[string]*x509.CertPool{"identity": x509.NewCertPool()}, Revocation: certrevocation.NoCheck{}}}
+	if _, err := verifier.NewTransactions(prod, assured, verifier.TransactionsConfig{RequestURIBase: txBase, Verify: scoped, NoStatusCheck: true}); err != nil {
+		t.Fatalf("per-type issuer roots: %v", err)
+	}
 	verify.AnyIssuerForAnyType = true
 	for name, cfg := range map[string]verifier.TransactionsConfig{
 		"status":          {RequestURIBase: txBase, Verify: verify, Status: productionStatus(), Accept: businessOnly},

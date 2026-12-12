@@ -243,6 +243,19 @@ deployment. Upgrade every reader, writer and custom store before resuming
 traffic. Follow the same drain if changing the authorization-server set
 would make the origin of older records uncertain.
 
+## Certificate revocation after v0.104.0
+
+Supply CRLs parsed from their signed DER. A hand-built CRL without its
+original encoding cannot establish revocation status. To adopt the stronger
+algorithm policy, check configured anchors with `certrevocation.CheckCAKeyStrength`
+and set `RequireStrongAlgorithms` on the CRL refresher or static checker.
+Replace legacy CA keys and CRL signatures before enabling that setting.
+Persist a current, strongly signed list for each rollback floor before
+restarting the refresher in this mode.
+When a role has a custom certificate or revocation policy, apply
+`CheckCAKeyStrength` to each verified path considered for authorization,
+including its anchor, alongside the existing role and revocation checks.
+
 ## HAIP certificate senders after v0.95.0
 
 When constructing a JOSE `x5c` header, send the signing certificate and

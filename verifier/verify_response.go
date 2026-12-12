@@ -644,8 +644,8 @@ func checkTimeBounds(req VerifyResponseRequest) error {
 // silently accepts what it shouldn't. Its status decision is
 // CheckStatusDecision's.
 func checkProductionDecisions(req VerifyResponseRequest) error {
-	if req.IssuerAuthorized == nil && !req.AnyIssuerForAnyType {
-		return errors.New("under AssuranceProduction, set issuer_authorized (which issuers may issue which types) or any_issuer_for_any_type: without either, any trusted issuer is accepted for any type")
+	if req.IssuerAuthorized == nil && !req.AnyIssuerForAnyType && !IssuerRootsConfinedToTypes(req.IssuerKeys, req.MdocIssuerKeys) {
+		return errors.New("under AssuranceProduction, set issuer_authorized (which issuers may issue which types) or any_issuer_for_any_type: required for issuer resolvers with fallback roots or without per-type roots")
 	}
 	return nil
 }
@@ -990,6 +990,9 @@ func (v *Verifier) verifySDJWTVCPresentation(ctx context.Context, cq dcql.Creden
 			return nil, nil, newError(ReasonUntrustedIssuer, "resolve issuer chain", err)
 		}
 		chain, anchor = verifiedPath(chains, issuerPub)
+		if len(anchor) == 0 && IssuerRootsConfinedToTypes(req.IssuerKeys, nil) {
+			return nil, nil, newError(ReasonUntrustedIssuer, "resolved key does not match the type's verified issuer path", nil)
+		}
 	} else {
 		headerChain, _ := certchain.X5CDERsFromHeader(header)
 		chain = keyBoundChain(headerChain, issuerPub)

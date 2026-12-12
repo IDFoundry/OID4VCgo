@@ -63,3 +63,31 @@ func TestX5CVerifierRoots_LeafProfile(t *testing.T) {
 		t.Errorf("LeafPolicy refusal = %v, want it passed through", err)
 	}
 }
+
+func TestX5CVerifierRootsCrossCertified(t *testing.T) {
+	a, ak := testcert.CA(t, "wallet root A")
+	b, bk := testcert.CA(t, "wallet root B")
+	inter, ik := testcert.Intermediate(t, "verifier issuer", a, ak)
+	cross := testcert.CrossCertify(t, a, b, bk)
+	leaf, _ := testcert.Leaf(t, "verifier", inter, ik)
+	roots := x509.NewCertPool()
+	roots.AddCert(a)
+	roots.AddCert(b)
+	requested := b
+	trust := wallet.X5CVerifierRoots{Roots: roots, LeafPolicy: func(_ *x509.Certificate, paths [][]*x509.Certificate) error {
+		for _, path := range paths {
+			if path[len(path)-1].Equal(requested) {
+				return nil
+			}
+		}
+		return errors.New("no authorized path")
+	}}
+	ders := [][]byte{leaf.Raw, inter.Raw, cross.Raw}
+	if _, err := trust.VerifyVerifierChain(ders); err != nil {
+		t.Fatal(err)
+	}
+	requested, _ = testcert.CA(t, "outside roots")
+	if _, err := trust.VerifyVerifierChain(ders); err == nil {
+		t.Fatal("accepted a path outside the policy")
+	}
+}

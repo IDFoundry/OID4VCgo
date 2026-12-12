@@ -1,6 +1,7 @@
 package certrevocation
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"crypto/x509"
 	"math/big"
@@ -26,6 +27,7 @@ type listIndex struct {
 	raw     *byte
 	rawLen  int
 	once    sync.Once
+	parsed  *x509.RevocationList
 	usable  bool // completeAndDirect and criticalUnderstood
 	revoked map[string]struct{}
 
@@ -40,9 +42,9 @@ var (
 
 // indexOf is list's index, built on first use and dropped once list is
 // unreachable. A list without its DER, built by hand rather than
-// parsed, has none: it's checked as it stands each time.
+// parsed, has none and cannot authorize a revocation decision.
 func indexOf(list *x509.RevocationList) *listIndex {
-	if len(list.Raw) == 0 {
+	if list == nil || len(list.Raw) == 0 {
 		return nil
 	}
 	key := weak.Make(list)
@@ -57,15 +59,26 @@ func indexOf(list *x509.RevocationList) *listIndex {
 	}
 	listIndexesMu.Unlock()
 	idx.once.Do(func() {
-		idx.usable = completeAndDirect(list) && criticalUnderstood(list)
+		parsed, err := x509.ParseRevocationList(bytes.Clone(list.Raw))
+		if err != nil {
+			return
+		}
+		idx.usable = completeAndDirect(parsed) && criticalUnderstood(parsed)
 		if !idx.usable {
 			return
 		}
-		idx.revoked = make(map[string]struct{}, len(list.RevokedCertificateEntries))
-		for _, entry := range list.RevokedCertificateEntries {
+		idx.revoked = make(map[string]struct{}, len(parsed.RevokedCertificateEntries))
+		for _, entry := range parsed.RevokedCertificateEntries {
 			if entry.SerialNumber != nil {
 				idx.revoked[serialKey(entry.SerialNumber)] = struct{}{}
 			}
+		}
+		// Keep the signed fields used for issuer, time and signature checks.
+		// The serial index replaces both entry slices built by crypto/x509.
+		idx.parsed = &x509.RevocationList{
+			RawIssuer: parsed.RawIssuer, ThisUpdate: parsed.ThisUpdate, NextUpdate: parsed.NextUpdate,
+			RawTBSRevocationList: parsed.RawTBSRevocationList,
+			SignatureAlgorithm:   parsed.SignatureAlgorithm, Signature: parsed.Signature,
 		}
 	})
 	return idx

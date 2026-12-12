@@ -360,3 +360,25 @@ func verifiedPath(chains [][]*x509.Certificate, issuerPub crypto.PublicKey) (der
 	}
 	return nil, nil
 }
+
+// IssuerRootsConfinedToTypes reports whether every configured issuer resolver
+// uses only roots selected by credential type. Wrappers must expose the
+// resolver that verifies their chains. A fallback root pool requires a
+// separate issuer authorization decision.
+func IssuerRootsConfinedToTypes(sd SDJWTVCIssuerKeyResolver, md MdocIssuerKeyResolver) bool {
+	if sd != nil {
+		chain, _ := sdJWTVCChainResolver(sd)
+		r, ok := x5cResolver(chain)
+		if !ok || r.Roots != nil || len(r.RootsByVCT) == 0 {
+			return false
+		}
+	}
+	if md != nil {
+		chain, _ := mdocChainResolver(md)
+		r, ok := x5chainResolver(chain)
+		if !ok || r.Roots != nil || len(r.RootsByDocType) == 0 {
+			return false
+		}
+	}
+	return sd != nil || md != nil
+}

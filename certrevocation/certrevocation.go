@@ -7,7 +7,6 @@ import (
 	"encoding/asn1"
 	"errors"
 	"fmt"
-	"math/big"
 	"slices"
 	"time"
 
@@ -95,6 +94,10 @@ type Check struct {
 // roots, say) needs its own CA's certificate in Issuers and a current
 // CRL from it, or every path ending at it is refused.
 type CRLs struct {
+	// RequireStrongAlgorithms requires RSA CA keys of at least 2048 bits and
+	// modern CRL signatures throughout each verified path, including its anchor.
+	RequireStrongAlgorithms bool
+
 	// Lists returns the current CRLs: at least one from each CA that
 	// issues a certificate in a chain checked — the CA issuing leaf
 	// certificates, and the CA above each intermediate. It is called on
@@ -150,6 +153,9 @@ func (c CRLs) Validate() error {
 	if c.Lists == nil {
 		return errors.New("certrevocation: CRLs.Lists is required")
 	}
+	if c.RequireStrongAlgorithms {
+		return CheckCAKeyStrength(c.Issuers...)
+	}
 	return nil
 }
 
@@ -157,6 +163,11 @@ func (c CRLs) Validate() error {
 func (c CRLs) CheckRevocation(ctx context.Context, check Check) error {
 	if err := c.Validate(); err != nil {
 		return err
+	}
+	if c.RequireStrongAlgorithms {
+		if err := CheckCAKeyStrength(check.Chain...); err != nil {
+			return err
+		}
 	}
 	lists, err := c.Lists(ctx)
 	if err != nil {
@@ -167,7 +178,7 @@ func (c CRLs) CheckRevocation(ctx context.Context, check Check) error {
 		now = time.Now()
 	}
 	for i := 0; i+1 < len(check.Chain); i++ {
-		if err := checkAgainstCRLs(check.Chain[i], check.Chain[i+1], lists, now); err != nil {
+		if err := c.checkAgainstCRLs(check.Chain[i], check.Chain[i+1], lists, now); err != nil {
 			return err
 		}
 	}
@@ -185,7 +196,7 @@ func (c CRLs) CheckRevocation(ctx context.Context, check Check) error {
 func (c CRLs) checkAnchor(cert *x509.Certificate, lists []*x509.RevocationList, now time.Time) error {
 	for _, issuer := range c.Issuers {
 		if issuer != nil && bytes.Equal(cert.RawIssuer, issuer.RawSubject) && x509sig.CertificateFrom(cert, issuer) == nil {
-			return checkAgainstCRLs(cert, issuer, lists, now)
+			return c.checkAgainstCRLs(cert, issuer, lists, now)
 		}
 	}
 	return fmt.Errorf("%w: %q is a trust anchor that isn't self-signed, and the certificate of its issuer %q, to verify a CRL against, isn't among CRLs.Issuers", ErrNoCurrentCRL, cert.Subject, cert.Issuer)
@@ -200,14 +211,21 @@ func selfSigned(cert *x509.Certificate) bool {
 
 // checkAgainstCRLs refuses cert when a usable CRL from issuer names it,
 // or when issuer has no usable CRL.
-func checkAgainstCRLs(cert, issuer *x509.Certificate, lists []*x509.RevocationList, now time.Time) error {
+func (c CRLs) checkAgainstCRLs(cert, issuer *x509.Certificate, lists []*x509.RevocationList, now time.Time) error {
 	usable := false
 	for _, list := range lists {
-		if !crlUsableFor(list, issuer, now) {
+		idx := indexOf(list)
+		if idx == nil || !idx.usable {
+			continue
+		}
+		signed := idx.parsed
+		if !bytes.Equal(signed.RawIssuer, issuer.RawSubject) || signed.NextUpdate.IsZero() ||
+			notYetValid(signed, now) || !now.Before(signed.NextUpdate) ||
+			(c.RequireStrongAlgorithms && !strongCRLAlgorithm(signed.SignatureAlgorithm)) || !idx.signedBy(signed, issuer) {
 			continue
 		}
 		usable = true
-		if revokes(list, cert.SerialNumber) {
+		if _, revoked := idx.revoked[serialKey(cert.SerialNumber)]; revoked {
 			return fmt.Errorf("%w: %q (serial %s), by %q", ErrRevoked, cert.Subject, cert.SerialNumber, issuer.Subject)
 		}
 	}
@@ -215,36 +233,6 @@ func checkAgainstCRLs(cert, issuer *x509.Certificate, lists []*x509.RevocationLi
 		return fmt.Errorf("%w: %q, for %q", ErrNoCurrentCRL, issuer.Subject, cert.Subject)
 	}
 	return nil
-}
-
-// crlUsableFor reports whether list is a complete, current CRL issuer
-// signed.
-func crlUsableFor(list *x509.RevocationList, issuer *x509.Certificate, now time.Time) bool {
-	if list == nil || !bytes.Equal(list.RawIssuer, issuer.RawSubject) {
-		return false
-	}
-	if list.NextUpdate.IsZero() || notYetValid(list, now) || !now.Before(list.NextUpdate) {
-		return false
-	}
-	if idx := indexOf(list); idx != nil {
-		return idx.usable && idx.signedBy(list, issuer)
-	}
-	return completeAndDirect(list) && criticalUnderstood(list) && x509sig.CRLFrom(list, issuer) == nil
-}
-
-// revokes reports whether list, one crlUsableFor found usable, names
-// serial.
-func revokes(list *x509.RevocationList, serial *big.Int) bool {
-	if idx := indexOf(list); idx != nil {
-		_, ok := idx.revoked[serialKey(serial)]
-		return ok
-	}
-	for _, entry := range list.RevokedCertificateEntries {
-		if entry.SerialNumber != nil && entry.SerialNumber.Cmp(serial) == 0 {
-			return true
-		}
-	}
-	return false
 }
 
 // notYetValid reports whether list's thisUpdate is more than
