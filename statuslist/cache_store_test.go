@@ -218,7 +218,8 @@ func TestCache_DirStorePlantedRecord(t *testing.T) {
 			dir := t.TempDir()
 			var key []byte
 			if keyed {
-				key = bytes.Repeat([]byte{7}, 32)
+				sum := sha256.Sum256([]byte("cache authentication fixture 7"))
+				key = sum[:]
 			}
 			launch := func() Checker {
 				store, err := NewDirCacheStore(dir, 0)
@@ -262,7 +263,8 @@ func TestCache_DirStoreKeyedRecordRevalidates(t *testing.T) {
 			dir := t.TempDir()
 			var key []byte
 			if keyed {
-				key = bytes.Repeat([]byte{9}, 32)
+				sum := sha256.Sum256([]byte("cache authentication fixture 9"))
+				key = sum[:]
 			}
 			launch := func() Checker {
 				store, err := NewDirCacheStore(dir, 0)

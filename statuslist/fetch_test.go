@@ -205,15 +205,15 @@ func TestFetcher_AddressPolicy(t *testing.T) {
 		"10.1.2.3":         {false, false, true},
 		"192.168.0.1":      {false, false, true},
 		"172.16.0.1":       {false, false, true},
-		"169.254.169.254":  {false, false, true},
+		"169.254.169.254":  {false, false, false},
 		"100.64.0.1":       {false, false, true},
 		"fd00::1":          {false, false, true},
-		"fe80::1":          {false, false, true},
+		"fe80::1":          {false, false, false},
 		"0.0.0.0":          {false, false, false},
 		"224.0.0.1":        {false, false, false},
 		// IPv6 addresses embedding an IPv4 one are judged by it.
 		"64:ff9b::5db8:d70e": {true, true, true},
-		"64:ff9b::a9fe:a9fe": {false, false, true},
+		"64:ff9b::a9fe:a9fe": {false, false, false},
 		"64:ff9b::7f00:1":    {false, true, false},
 		"2002:a00:5::1":      {false, false, true},
 		"2002:5db8:d70e::1":  {true, true, true},
@@ -237,10 +237,10 @@ func TestFetcher_AddressPolicy(t *testing.T) {
 	for addr, want := range cases {
 		checkAddressVerdicts(t, netip.MustParseAddr(addr), want)
 	}
-	if err := (Fetcher{}).checkDial("tcp", "no-port", nil); err == nil {
+	if err := (Fetcher{}).policy().checkDial("tcp", "no-port", nil); err == nil {
 		t.Error("checkDial accepted an address without a port")
 	}
-	if err := (Fetcher{}).checkDial("tcp", "name.example:443", nil); err == nil {
+	if err := (Fetcher{}).policy().checkDial("tcp", "name.example:443", nil); err == nil {
 		t.Error("checkDial accepted an unresolved name")
 	}
 }
@@ -254,9 +254,9 @@ type addressVerdicts struct{ plain, loopback, private bool }
 func checkAddressVerdicts(t *testing.T, ip netip.Addr, want addressVerdicts) {
 	t.Helper()
 	got := addressVerdicts{
-		Fetcher{}.addressAllowed(ip),
-		Fetcher{AllowLoopback: true}.addressAllowed(ip),
-		Fetcher{AllowPrivate: true}.addressAllowed(ip),
+		Fetcher{}.policy().addressAllowed(ip),
+		Fetcher{AllowLoopback: true}.policy().addressAllowed(ip),
+		Fetcher{AllowPrivate: true}.policy().addressAllowed(ip),
 	}
 	if got != want {
 		t.Errorf("%s: allowed (default, loopback, private) = %v, want %v", ip, got, want)
@@ -296,7 +296,7 @@ func TestFetcher_AddressPolicyTranslatedIPv4(t *testing.T) {
 		{embed(isatap, loopback), addressVerdicts{false, true, false}},
 		{embed(isatapU, private), addressVerdicts{false, false, true}},
 		{embed(isatapU, public), addressVerdicts{true, true, true}},
-		{embed(isatapLink, public), addressVerdicts{false, false, true}},
+		{embed(isatapLink, public), addressVerdicts{false, false, false}},
 		{embed(siit, loopback).WithZone("lo0"), addressVerdicts{false, true, false}},
 		{embed(nat64, private).WithZone("eth0"), addressVerdicts{false, false, true}},
 		{documentation.WithZone("eth0"), addressVerdicts{false, false, false}},

@@ -88,7 +88,7 @@ type WalletAttestationStatusList struct {
 	// AnyListAge explicitly leaves freshness to the signed exp and the
 	// statuslist defaults. Set Checker.Options.MaxAge to limit time
 	// since signing, or set AnyListAge to accept that default policy.
-	// Existing configurations with both unset use the default policy.
+	// Production assurance requires one of these two settings.
 	AnyListAge bool
 
 	// ListSignerUnderAttesterCA also accepts a Status List Token whose

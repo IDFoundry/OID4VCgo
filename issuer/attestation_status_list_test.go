@@ -130,7 +130,7 @@ func TestRequestCredential_StatusListAttestationStatus(t *testing.T) {
 // every level.
 func TestNewChecksStatusListAttestationStatus(t *testing.T) {
 	adequate := statuslist.Checker{
-		Roots: x509.NewCertPool(), Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}},
+		Roots: x509.NewCertPool(), Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}, MaxAge: time.Hour},
 		Cache: statuslist.NewCache(statuslist.CacheOptions{}),
 	}
 	for name, tc := range map[string]struct {

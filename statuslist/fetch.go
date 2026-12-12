@@ -73,10 +73,15 @@ type Fetcher struct {
 	// for local development only.
 	AllowLoopback bool
 
-	// AllowPrivate permits private, shared, link-local and site-local
+	// AllowPrivate permits private, shared and site-local
 	// unicast addresses, and local-use NAT64 (64:ff9b:1::/48) — for a
 	// Status List served inside the deployment's own network.
 	AllowPrivate bool
+
+	// AllowedPrivateHosts permits private unicast addresses for the named HTTPS
+	// services. NewPrivateStatusHosts validates the names. Each redirect is
+	// checked independently. This setting can be used under production assurance.
+	AllowedPrivateHosts *PrivateStatusHosts
 
 	// AllowProxy keeps HTTP.Transport's Proxy, e.g. to honour
 	// HTTPS_PROXY. Only the proxy's address is then checked, not the
@@ -151,7 +156,7 @@ func (f Fetcher) fetch(ctx context.Context, uri, mediaType string, held statusca
 		}
 		return nil
 	}
-	if client.Transport, err = f.transport(client.Transport); err != nil {
+	if client.Transport, err = f.fetchTransport(client.Transport); err != nil {
 		return statuscache.Fetched{}, err
 	}
 	resp, err := client.Do(req)
@@ -350,14 +355,18 @@ func (c Checker) RequireValid(ctx context.Context, ref StatusListRef, cwt bool) 
 // built once per policy and base, and reused, so fetches keep their
 // connections and TLS sessions alive between them.
 func (f Fetcher) transport(rt http.RoundTripper) (http.RoundTripper, error) {
+	return f.transportFor(rt, f.policy())
+}
+
+func (f Fetcher) transportFor(rt http.RoundTripper, policy addressPolicy) (http.RoundTripper, error) {
 	switch t := rt.(type) {
 	case nil:
-		return f.policy().defaultTransport(), nil
+		return policy.defaultTransport(), nil
 	case *http.Transport:
 		if t == nil {
 			return nil, errors.New("statuslist: HTTP.Transport holds a nil *http.Transport")
 		}
-		return f.policy().derivedTransport(t), nil
+		return policy.derivedTransport(t), nil
 	default:
 		if !f.UncheckedTransport {
 			return nil, fmt.Errorf("statuslist: fetch: HTTP.Transport is a %T, which the address policy can't be applied to; set UncheckedTransport to use it anyway", rt)
@@ -367,16 +376,16 @@ func (f Fetcher) transport(rt http.RoundTripper) (http.RoundTripper, error) {
 }
 
 // addressPolicy is the part of a Fetcher its transport depends on.
-type addressPolicy struct{ loopback, private, proxy bool }
+type addressPolicy struct{ loopback, private, proxy, namedPrivate bool }
 
 func (f Fetcher) policy() addressPolicy {
-	return addressPolicy{f.AllowLoopback, f.AllowPrivate, f.AllowProxy}
+	return addressPolicy{loopback: f.AllowLoopback, private: f.AllowPrivate, proxy: f.AllowProxy}
 }
 
 // index is p's slot in defaultTransports.
 func (p addressPolicy) index() int {
 	i := 0
-	for bit, set := range [3]bool{p.loopback, p.private, p.proxy} {
+	for bit, set := range [4]bool{p.loopback, p.private, p.proxy, p.namedPrivate} {
 		if set {
 			i |= 1 << bit
 		}
@@ -391,8 +400,7 @@ func (p addressPolicy) apply(base *http.Transport) *http.Transport {
 	if !p.proxy {
 		t.Proxy = nil
 	}
-	checked := Fetcher{AllowLoopback: p.loopback, AllowPrivate: p.private}
-	dialer := &net.Dialer{Timeout: 30 * time.Second, Control: checked.checkDial}
+	dialer := &net.Dialer{Timeout: 30 * time.Second, Control: p.checkDial}
 	t.DialContext = dialer.DialContext
 	t.DialTLSContext = nil
 	// The deprecated hooks would bypass the checked dialer: DialTLS is
@@ -405,7 +413,7 @@ func (p addressPolicy) apply(base *http.Transport) *http.Transport {
 // has no Transport, one per policy, each built on first use from
 // http.DefaultTransport (defaulttransport.Clone) and shared by every
 // such Fetcher.
-var defaultTransports [8]defaultTransportSlot
+var defaultTransports [16]defaultTransportSlot
 
 // defaultTransportSlot is one of defaultTransports.
 type defaultTransportSlot struct {
@@ -468,7 +476,7 @@ func dropDerived(k derivedKey) {
 // checkDial refuses a connection to an address f's policy excludes.
 // It runs on the resolved address, so a public name that resolves to
 // an internal address is refused too.
-func (f Fetcher) checkDial(_, address string, _ syscall.RawConn) error {
+func (p addressPolicy) checkDial(_, address string, _ syscall.RawConn) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
 		return fmt.Errorf("statuslist: fetch: %w", err)
@@ -477,7 +485,7 @@ func (f Fetcher) checkDial(_, address string, _ syscall.RawConn) error {
 	if err != nil {
 		return fmt.Errorf("statuslist: fetch: %w", err)
 	}
-	if !f.addressAllowed(ip) {
+	if !p.addressAllowed(ip) {
 		return fmt.Errorf("statuslist: fetch: refusing to connect to %s: not a public address", ip)
 	}
 	return nil
@@ -562,21 +570,25 @@ func embeddedIPv4(ip netip.Addr) (netip.Addr, bool) {
 // addressAllowed reports whether f's policy allows a connection to ip:
 // to the address itself, whatever its zone, and to the IPv4 address it
 // embeds, if any (embeddedIPv4).
-func (f Fetcher) addressAllowed(ip netip.Addr) bool {
+func (p addressPolicy) addressAllowed(ip netip.Addr) bool {
 	ip = ip.WithZone("").Unmap()
-	if v4, ok := embeddedIPv4(ip); ok && !f.allows(v4) {
+	if v4, ok := embeddedIPv4(ip); ok && !p.allows(v4) {
 		return false
 	}
-	return f.allows(ip)
+	return p.allows(ip)
 }
 
 // allows is addressAllowed's verdict on ip alone.
-func (f Fetcher) allows(ip netip.Addr) bool {
+func (p addressPolicy) allows(ip netip.Addr) bool {
 	switch {
 	case ip.IsLoopback():
-		return f.AllowLoopback
-	case ip.IsPrivate(), ip.IsLinkLocalUnicast(), inAny(privatePrefixes, ip):
-		return f.AllowPrivate
+		return p.loopback
+	case ip.IsLinkLocalUnicast():
+		return false
+	case ip.IsPrivate():
+		return p.private || p.namedPrivate
+	case inAny(privatePrefixes, ip):
+		return p.private
 	case !ip.IsGlobalUnicast(), inAny(reservedPrefixes, ip):
 		return false
 	}

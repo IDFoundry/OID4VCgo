@@ -1,0 +1,69 @@
+package statuslist
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/netip"
+	"regexp"
+	"strings"
+)
+
+// PrivateStatusHosts is an immutable set of exact DNS names whose status lists
+// may be served from private unicast addresses. Its zero value permits none.
+type PrivateStatusHosts struct {
+	names map[string]struct{}
+}
+
+var dnsLabel = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// NewPrivateStatusHosts accepts exact ASCII DNS names, including A-labels.
+// A trailing dot and ASCII case are insignificant.
+func NewPrivateStatusHosts(names ...string) (*PrivateStatusHosts, error) {
+	set := &PrivateStatusHosts{names: make(map[string]struct{}, len(names))}
+	for _, name := range names {
+		host := strings.TrimSuffix(strings.ToLower(name), ".")
+		if _, err := netip.ParseAddr(host); err == nil || len(host) > 253 {
+			return nil, fmt.Errorf("statuslist: invalid private status host %q", name)
+		}
+		for label := range strings.SplitSeq(host, ".") {
+			if !dnsLabel.MatchString(label) {
+				return nil, fmt.Errorf("statuslist: invalid private status host %q", name)
+			}
+		}
+		set.names[host] = struct{}{}
+	}
+	return set, nil
+}
+
+type privateHostTransport struct {
+	hosts           *PrivateStatusHosts
+	public, private http.RoundTripper
+}
+
+func (t privateHostTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	host := strings.TrimSuffix(strings.ToLower(r.URL.Hostname()), ".")
+	if _, ok := t.hosts.names[host]; ok {
+		return t.private.RoundTrip(r)
+	}
+	return t.public.RoundTrip(r)
+}
+
+// Select the checked transport on every HTTP hop. Inside each pool the dial
+// control applies its policy after name resolution, including reused clients.
+func (f Fetcher) fetchTransport(rt http.RoundTripper) (http.RoundTripper, error) {
+	public, err := f.transport(rt)
+	if err != nil || f.AllowedPrivateHosts == nil || len(f.AllowedPrivateHosts.names) == 0 {
+		return public, err
+	}
+	if f.AllowProxy || f.UncheckedTransport {
+		return nil, errors.New("statuslist: AllowedPrivateHosts requires a direct, checked transport")
+	}
+	p := f.policy()
+	p.namedPrivate = true
+	private, err := f.transportFor(rt, p)
+	if err != nil {
+		return nil, err
+	}
+	return privateHostTransport{f.AllowedPrivateHosts, public, private}, nil
+}

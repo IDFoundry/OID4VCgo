@@ -185,7 +185,7 @@ func TestWalletAttestationStatusList_Claims(t *testing.T) {
 
 func TestWalletAttestationStatusList_CheckConfiguration(t *testing.T) {
 	adequate := statuslist.Checker{
-		Roots: x509.NewCertPool(), Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}},
+		Roots: x509.NewCertPool(), Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}, MaxAge: time.Hour},
 		Cache: statuslist.NewCache(statuslist.CacheOptions{}),
 	}
 	if err := (haip.WalletAttestationStatusList{Checker: adequate}).CheckConfiguration(server.AssuranceProduction); err != nil {
@@ -218,10 +218,15 @@ func TestAttestationStatusAgePolicy(t *testing.T) {
 				Options: statuslist.VerifyOptions{MaxAge: tc.maxAge, Revocation: certrevocation.NoCheck{}}}
 			k := issuer.StatusListAttestationStatus{Checker: c, AnyListAge: tc.anyAge}
 			w := haip.WalletAttestationStatusList{Checker: c, AnyListAge: tc.anyAge}
-			for _, err := range []error{k.CheckConfiguration(issuer.AssuranceDevelopment), k.CheckConfiguration(issuer.AssuranceProduction),
-				w.CheckConfiguration(server.AssuranceDevelopment), w.CheckConfiguration(server.AssuranceProduction)} {
+			for _, err := range []error{k.CheckConfiguration(issuer.AssuranceDevelopment), w.CheckConfiguration(server.AssuranceDevelopment)} {
 				if (err == nil) != tc.valid {
-					t.Errorf("CheckConfiguration = %v, want accepted %t", err, tc.valid)
+					t.Errorf("development CheckConfiguration = %v, want accepted %t", err, tc.valid)
+				}
+			}
+			want := tc.valid && (tc.maxAge > 0 || tc.anyAge)
+			for _, err := range []error{k.CheckConfiguration(issuer.AssuranceProduction), w.CheckConfiguration(server.AssuranceProduction)} {
+				if (err == nil) != want {
+					t.Errorf("production CheckConfiguration = %v, want accepted %t", err, want)
 				}
 			}
 		})
