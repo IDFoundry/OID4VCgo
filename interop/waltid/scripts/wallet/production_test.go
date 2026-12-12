@@ -8,6 +8,7 @@ import (
 
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/prodwallet"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
@@ -36,7 +37,14 @@ func TestCommonNamePolicy(t *testing.T) {
 }
 
 func TestProductionNeedsRevocationAndStores(t *testing.T) {
-	cfg := walletflow.Config{VerifierTrust: wallet.X5CVerifierRoots{Roots: x509.NewCertPool()}}
+	ca, _ := testcert.CA(t, "shared interop CA")
+	shared := x509.NewCertPool()
+	shared.AddCert(ca)
+	cfg := walletflow.Config{
+		AllowAnyCredentialIssuer: true,
+		IssuerRoots:              shared, IssuerRevocation: certrevocation.NoCheck{},
+		VerifierTrust: wallet.X5CVerifierRoots{Roots: shared, Revocation: certrevocation.NoCheck{}},
+	}
 	var deps walletflow.Dependencies
 	if _, err := production(&cfg, &deps, options{store: t.TempDir()}, nil); err == nil {
 		t.Error("production took no revocation check")
@@ -57,5 +65,8 @@ func TestProductionNeedsRevocationAndStores(t *testing.T) {
 	if cfg.Development || cfg.StatusRevocation == nil || cfg.StatusMaxAge == 0 || cfg.IssuerLeafPolicy == nil || roots.LeafPolicy == nil || deps.Keys == nil || deps.HTTP != nil ||
 		len(cfg.AllowedPrivateHosts) != 1 || cfg.AllowedPrivateHosts[0] != "issuer2.example" {
 		t.Fatalf("production left %+v, %+v", cfg, deps)
+	}
+	if _, err := walletflow.New(cfg, deps); err != nil {
+		t.Fatalf("production wallet with the shared CA: %v", err)
 	}
 }
