@@ -33,7 +33,9 @@
 // (Claims.Status/Claims.IdentifierList, MobileSecurityObject.Status,
 // VerifiedMSO.Status): status_list, the same scope
 // credential/sdjwtvc.Claims.Status already takes, and §12.3.6.4's own
-// ISO-specific identifier_list alternative — Issue rejects a Claims
+// ISO-specific identifier_list alternative. An mdoc status list uses one bit and
+// a revoked entry stays invalid until the MSO expires (§12.3.6.1, second-edition CD).
+// Configure statuslist.Allocator.PermanentRevocation on each writer. Issue rejects a Claims
 // value that sets both, this package's own conservative default (see
 // Status's own doc comment for why that's a choice, not a literal
 // §12.3.6 MUST). Either way this package never fetches or checks the

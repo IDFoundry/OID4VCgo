@@ -643,12 +643,14 @@ start_wallet_provider "$WORK/walletprovider" "$WORK/wallet-provider" "$WP_PORT" 
   -identifier "$(jq -r '.attester_issuer' issuer-files/driver.json)"
 PIDS+=($!)
 wait_ready "http://127.0.0.1:$WP_ADMIN_PORT/ready"
+# Verifier2 may reuse its positive result for the list's signed cache lifetime.
+STATUS_LIST_TTL_SECONDS=2
 # shellcheck disable=SC2016 # jq's variables, not the shell's
-jq --arg issuer "https://localhost:$STATUS_ISSUER_PORT" --arg addr "127.0.0.1:$STATUS_ISSUER_PORT" \
+jq --argjson ttl "$STATUS_LIST_TTL_SECONDS" --arg issuer "https://localhost:$STATUS_ISSUER_PORT" --arg addr "127.0.0.1:$STATUS_ISSUER_PORT" \
   --arg offers "127.0.0.1:$STATUS_OFFERS_PORT" --arg lists "https://$HOST:$STATUS_TAP_PORT" \
   --arg db "$WORK/issuer-status.db" --arg key "$(sealing_key)" --arg atk "$(access_token_key)" \
   --rawfile wpca wallet-provider/ca.pem --rawfile wptls wallet-provider/tls-cert.pem \
-  '.issuer = $issuer | .listen_addr = $addr | .offers.listen_addr = $offers | .status_lists.base_url = $lists
+  '.issuer = $issuer | .listen_addr = $addr | .offers.listen_addr = $offers | .status_lists.base_url = $lists | .status_lists.ttl_seconds = $ttl
     | .production = {database_path: $db, sealing_key: $key, access_token_signing_key_pem: $atk,
         attestation_status_tls_trust_anchors_pem: $wptls, attestation_status_allow_loopback: true}
     | .client.attester_trust_anchors_pem = $wpca | .key_attestation = {trust_anchor_pem: $wpca} | .dpop_nonces = true' \
@@ -722,6 +724,9 @@ for case in "pid eu.europa.ec.eudi.pid_vc_sd_jwt OUR_PID_QUERY issuer-ca.pem" "m
       && [[ "$(status_policy "$name")" == *'"success":true'* ]]; then
     ok "$name from OID4VCgo's issuer, its status list entry $(jq -r '.received[0].status_lists[0]' "status-$name.json" | sed 's|.*/statuslists|/statuslists|'): Verifier2's credential-status policy passed, and it accepted it"
   else bad "$name from OID4VCgo's issuer: wallet $(why "status-$name.json"), session $(jq -r '.status' "status-$name-info.json" 2>/dev/null), credential-status $(status_policy "$name")"; fi
+  # Let the previous signed list expire at the relying party before checking
+  # the revoked credential. Token timestamps have whole-second precision.
+  sleep "$((STATUS_LIST_TTL_SECONDS + 1))"
   status_present "$name-revoked" "$config" "${!query}" revoked "$root"
   if jq -e '(.revoked | length >= 1) and .stage != "done"' "status-$name-revoked.json" >/dev/null 2>&1 \
       && jq -e '.status == "FAILED"' "status-$name-revoked-info.json" >/dev/null 2>&1 \

@@ -532,6 +532,9 @@ Use each detail's `Type` to select its profile before reading its fields.
   its list's URI, about 2 bytes per character with its index, so a
   25-character URI in place of a 51-character one makes the status
   index table about a quarter smaller.
+- [ ] For lists referenced by mdocs, configure every writer with
+  `Allocator.PermanentRevocation = true` and one bit per status. Keep
+  the entry on its list until the last referencing MSO expires.
 - [ ] **Publish with `statuslist.Publisher`, sharing tokens:**
   `Publisher.Tokens = db.StatusListTokens()` (and
   `identifierlist.Publisher.Tokens`), so one replica signs each list's
@@ -545,6 +548,8 @@ Use each detail's `Type` to select its profile before reading its fields.
   the replicas' clocks synchronised, or one whose clock runs ahead can
   hold a revocation `Invalidate` was called for back by up to
   `CacheFor` plus the skew.
+  Relying parties can keep an earlier list until its signed `ttl` expires.
+  Include that interval in the revocation window when choosing a publisher TTL.
   For a slow or unavailable signer, `statuslist.Publisher.MaxStale` and
   `identifierlist.Publisher.MaxStale` allow the previous signed list to
   cover one refresh. Set the grace period to fit the acceptable delay

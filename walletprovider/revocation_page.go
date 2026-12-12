@@ -50,6 +50,8 @@ func (p *Provider) RevokeWherePage(ctx context.Context, batch RevocationBatch, m
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
+	ctx, finish := p.lists.batchInvalidations(ctx)
+	defer finish()
 	page, err := p.listInstancePage(ctx, batch.After, batch.Limit)
 	if err != nil {
 		return result, fmt.Errorf("walletprovider: listing instances: %w", err)
@@ -58,6 +60,9 @@ func (p *Provider) RevokeWherePage(ctx context.Context, batch RevocationBatch, m
 	for i, in := range page {
 		if match(in) {
 			jobs <- i
+		}
+		if err := ctx.Err(); err != nil {
+			return result, err
 		}
 	}
 	close(jobs)

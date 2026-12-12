@@ -25,7 +25,8 @@ settings exist only for the suite:
   `/statuslists/1/cwt` (CWT by default, for mdocs): one 1-bit list
   of 2^16 entries, its reservations and statuses in memory
   (`statuslist.MemoryIndexStore`) at development and in `sqlstore`
-  under the production setup, and its tokens carrying no `ttl`. Without
+  under the production setup, with a signed cache lifetime of five minutes
+  by default. Without
   it, credentials carry no `status` claim. A Credential Issuer keeps
   its reservations durably, sizes and rotates its lists, and sets an
   `exp` matching its own policy.
@@ -66,7 +67,9 @@ Every OIDF run (`run-fapi2sp-battery`'s `buildServerConfig`) sets
 `status_lists`, so every SD-JWT VC and mdoc the suite is issued names
 an entry in the issuer's Token Status List, each credential of a batch
 its own (`CredentialRequest.PerBatch`, one `Allocator.AllocateN`),
-deferred issuance included. The suite checks them on every issued
+deferred issuance included. Set `status_lists.ttl_seconds` to choose the signed
+list cache lifetime in seconds, up to the one-hour token lifetime. Its default
+is five minutes. The suite checks them on every issued
 credential, as of its 2026-11-13 `master`:
 
 - **SD-JWT VC** (`ValidateSdJwtVcCredentialClaims`): it fetches the

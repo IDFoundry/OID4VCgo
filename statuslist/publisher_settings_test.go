@@ -3,12 +3,58 @@ package statuslist
 import (
 	"context"
 	"crypto/x509"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
+
+func TestPublisherConsumerFreshness(t *testing.T) {
+	ca, caKey := testcert.CA(t, "status CA")
+	cert, key := testcert.Leaf(t, "status signer", ca, caKey)
+	for _, tc := range []struct {
+		name          string
+		lifetime, ttl time.Duration
+		want          int64
+		window        time.Duration
+	}{{"default", time.Hour, 0, 300, 30 * time.Second}, {"short lifetime", time.Minute, 0, 60, 30 * time.Second}, {"omitted", time.Hour, -1, 0, 30 * time.Second}, {"explicit", time.Hour, time.Minute, 60, time.Minute}} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &Publisher{URI: "https://issuer.example/list", Signer: key, Chain: []*x509.Certificate{cert}, Lifetime: tc.lifetime, TTL: tc.ttl, Statuses: func(context.Context) ([]uint8, error) { return []uint8{0}, nil }}
+			if p.cacheWindow() != tc.window {
+				t.Fatalf("signing window %v", p.cacheWindow())
+			}
+			for _, form := range []string{TokenMediaType, CWTTokenMediaType} {
+				r := httptest.NewRequest(http.MethodGet, "/list", nil)
+				r.Header.Set("Accept", form)
+				rec := httptest.NewRecorder()
+				p.ServeHTTP(rec, r)
+				if rec.Code != http.StatusOK {
+					t.Fatalf("status %d", rec.Code)
+				}
+				var c TokenClaims
+				var err error
+				if form == CWTTokenMediaType {
+					c, err = VerifyTokenCWT(rec.Body.Bytes(), &key.PublicKey, -7, VerifyOptions{})
+				} else {
+					c, err = VerifyToken(rec.Body.String(), &key.PublicKey, "ES256", VerifyOptions{})
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if tc.want == 0 {
+					if c.TTL != nil || rec.Header().Get("Cache-Control") != "" {
+						t.Fatal("unexpected cache lifetime")
+					}
+				} else if c.TTL == nil || *c.TTL != tc.want || rec.Header().Get("Cache-Control") == "" {
+					t.Fatalf("ttl=%v, cache policy %q", c.TTL, rec.Header().Get("Cache-Control"))
+				}
+			}
+		})
+	}
+}
 
 // Token refuses a TTL or Lifetime a token can't carry, and a TTL longer
 // than the token lives, rather than failing every request later.

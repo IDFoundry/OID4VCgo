@@ -7,6 +7,15 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Published status-list freshness after v0.104.0
+
+A zero `statuslist.Publisher.TTL` now advertises a signed cache lifetime of
+five minutes, capped by the token lifetime. Set a positive TTL that fits your
+revocation policy. A relying party can keep a previously valid result until
+its cached list expires, even after the issuer invalidates its signing cache.
+Set a negative TTL to preserve the earlier behavior of omitting the signed
+`ttl` and HTTP `max-age`. Check relying parties' own cache policies as well.
+
 ## Attestation status after v0.104.0
 
 The production issuer's `StatusListAttestationStatus` and the authorization

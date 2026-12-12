@@ -40,6 +40,10 @@ type StatusListsConfig struct {
 	// proxy at BaseURL to reach (interop/waltid/run.sh).
 	BaseURL string `json:"base_url,omitempty"`
 
+	// TTLSeconds is the signed relying-party cache lifetime in seconds. Zero
+	// uses the publisher default. Its maximum is the signed token lifetime.
+	TTLSeconds uint32 `json:"ttl_seconds,omitempty"`
+
 	// MdocSignerKeyPEM and MdocSignerCertificatePEM, if set, sign the
 	// list mdocs reference: an MSO revocation list signer (ISO/IEC
 	// 18013-5 Table B.9) under the mdoc's IACA. Set both or neither.
@@ -59,10 +63,7 @@ const (
 // than a conformance or interop run issues.
 const statusListSize = 1 << 16
 
-// statusTokenLifetime bounds a served Status List Token (its exp). No
-// ttl is set, so a Relying Party has no lifetime to cache the token
-// for: a status changed through statusHandler is what the next fetch
-// reads.
+// statusTokenLifetime bounds the signed expiry of a served Status List Token.
 const statusTokenLifetime = time.Hour
 
 // maxStatusRequestBytes bounds a statusHandler request.
@@ -105,6 +106,7 @@ func newStatusLists(cfg Config, store statuslist.IndexStore, sdjwt statusListSig
 			URI: uri, Signer: signer.key, Chain: signer.chain,
 			// Both URIs serve the one list the Allocator hands out.
 			Statuses: statuses, DefaultForm: form, Lifetime: statusTokenLifetime,
+			TTL:     time.Duration(cfg.StatusLists.TTLSeconds) * time.Second,
 			OnError: func(_ *http.Request, err error) { log.Printf("status list %s: %v", uri, err) },
 		}
 	}
@@ -155,6 +157,9 @@ func validateStatusLists(cfg Config) error {
 	sl := cfg.StatusLists
 	if sl == nil {
 		return nil
+	}
+	if time.Duration(sl.TTLSeconds)*time.Second > statusTokenLifetime {
+		return errors.New("config: status_lists.ttl_seconds exceeds the status token lifetime")
 	}
 	if (sl.MdocSignerKeyPEM == "") != (sl.MdocSignerCertificatePEM == "") {
 		return errors.New("config: status_lists.mdoc_signer_key_pem and status_lists.mdoc_signer_certificate_pem must be set together")

@@ -91,7 +91,8 @@ type Publisher struct {
 	// its ttl claim, and the bound on the response's Cache-Control
 	// max-age, which counts down the ttl left on the token served. It
 	// must be at least a second, which is what a ttl claim counts in,
-	// and no longer than Lifetime.
+	// and no longer than Lifetime. Zero uses five minutes, capped by Lifetime.
+	// Use a negative value to omit the signed ttl and its HTTP max-age.
 	TTL time.Duration
 
 	// MaxTokenBytes is the largest token Token signs; zero means
@@ -219,7 +220,7 @@ func (p *Publisher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Vary", "Accept, Accept-Encoding")
 	// Negotiate gzip with the caller (Token Status List draft-14 §8.2).
 	gz := acceptsGzip(r.Header.Values("Accept-Encoding"))
-	if err := listhttp.Write(w, r, served, mediaType, p.TTL, gz); err != nil {
+	if err := listhttp.Write(w, r, served, mediaType, p.freshness(), gz); err != nil {
 		http.Error(w, "the status list is unavailable", http.StatusInternalServerError)
 	}
 }
@@ -380,6 +381,14 @@ func (p *Publisher) cacheWindow() time.Duration {
 	return min(window, p.lifetime()/2)
 }
 
+// freshness is the consumer's signed and HTTP cache interval.
+func (p *Publisher) freshness() time.Duration {
+	if p.TTL == 0 {
+		return min(5*time.Minute, p.lifetime())
+	}
+	return p.TTL
+}
+
 func (p *Publisher) lifetime() time.Duration {
 	if p.Lifetime <= 0 {
 		return time.Hour
@@ -491,8 +500,8 @@ func (p *Publisher) sign(ctx context.Context, cwt bool, now time.Time, exp int64
 		return nil, err
 	}
 	claims := TokenClaims{Sub: p.URI, Iat: now.Unix(), Exp: &exp, StatusList: sl}
-	if p.TTL > 0 {
-		ttl := int64(p.TTL.Seconds())
+	if interval := p.freshness(); interval > 0 {
+		ttl := int64(interval.Seconds())
 		if p.BoundExpiryToCertificate {
 			ttl = min(ttl, exp-claims.Iat)
 		}

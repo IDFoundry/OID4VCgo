@@ -400,6 +400,9 @@ func (p *Provider) eachInstance(ctx context.Context, act func(Instance, time.Tim
 				if acted {
 					n++
 				}
+				if err := ctx.Err(); err != nil {
+					return n, failed, err
+				}
 				continue
 			}
 			failed = append(failed, InstanceError{ID: in.ID, Err: err})
@@ -459,6 +462,8 @@ func (p *Provider) RevokeWhere(ctx context.Context, match func(Instance) bool, r
 	if match == nil {
 		return 0, errors.New("walletprovider: RevokeWhere needs a match function")
 	}
+	ctx, finish := p.lists.batchInvalidations(ctx)
+	defer finish()
 	revoked, failed, stop := p.eachInstance(ctx, func(in Instance, now time.Time) (bool, error) {
 		if !match(in) {
 			return false, nil

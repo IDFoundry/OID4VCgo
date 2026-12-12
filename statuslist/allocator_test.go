@@ -254,9 +254,36 @@ func TestAllocator_StoreErrors(t *testing.T) {
 	}
 }
 
-// TestAllocator_StatusRoundTrip: a status SetStatus sets is what a
-// Publisher's token, read with Check, says; an index never handed out
-// reads VALID in the list but is refused by SetStatus.
+func TestAllocatorPermanentRevocation(t *testing.T) {
+	a := &Allocator{Lists: []AllocatorList{{URI: allocListA, Size: 1024}}, Store: &MemoryIndexStore{}, PermanentRevocation: true}
+	ctx := t.Context()
+	ref := ok(a.Allocate(ctx))(t)
+	if err := a.SetStatus(ctx, ref, StatusValid); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if err := a.SetStatus(ctx, ref, StatusInvalid); err != nil {
+				t.Error(err)
+			}
+			if err := a.SetStatus(ctx, ref, StatusValid); !errors.Is(err, ErrPermanentlyRevoked) {
+				t.Errorf("restore = %v", err)
+			}
+		})
+	}
+	wg.Wait()
+	if status, err := a.Status(ctx, ref); err != nil || status != StatusInvalid {
+		t.Fatalf("final status %v, %v", status, err)
+	}
+	a.Bits = Bits2
+	if _, err := a.Allocate(ctx); err == nil {
+		t.Fatal("permanent mdoc revocation requires one bit")
+	}
+}
+
+// A status set by the allocator is published by the same list. Unallocated
+// indices read as valid in the list and are refused by SetStatus.
 func TestAllocator_StatusRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	a := &Allocator{Lists: []AllocatorList{{URI: allocListA, Size: 1024}}, Store: &MemoryIndexStore{}, Bits: Bits2}
