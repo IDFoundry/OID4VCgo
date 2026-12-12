@@ -117,6 +117,15 @@ type EvidenceInput struct {
 	Instance *Instance
 }
 
+// AuthenticationMethods is the set of hardware-enforced authenticators
+// permitted to unlock a key. Zero means the evidence does not establish it.
+type AuthenticationMethods uint8
+
+const (
+	AuthenticationDeviceCredential AuthenticationMethods = 1 << iota
+	AuthenticationBiometric
+)
+
 // AttestedKey is one key verified evidence vouches for, and what it
 // proves of it.
 type AttestedKey struct {
@@ -131,6 +140,18 @@ type AttestedKey struct {
 	// provider refuses evidence that leaves it empty, so a verifier
 	// can't claim a key attested by forgetting to say otherwise.
 	Binding KeyBinding
+
+	// StorageComponent is an opaque identity established by the evidence
+	// verifier for this physical key-storage component. Leave it empty when
+	// evidence identifies only a device class, app, or security level.
+	// It is compared within a request and is never included in the JWT.
+	StorageComponent string
+
+	// AuthenticationMethods and AuthenticationTimeoutSeconds describe the
+	// hardware-enforced key policy. When methods are known, zero timeout
+	// means per-operation authentication.
+	AuthenticationMethods        AuthenticationMethods
+	AuthenticationTimeoutSeconds int64
 
 	// UserAuthentication is what the evidence proves gates the key's
 	// use; empty when it doesn't say.

@@ -179,12 +179,14 @@ func (e EvidenceVerifier) Verify(ctx context.Context, in walletprovider.Evidence
 	if err != nil {
 		return walletprovider.VerifiedEvidence{}, fmt.Errorf("androidkey: encoding the chain's facts: %w", err)
 	}
+	methods, timeout := authenticationPolicy(r.Enforced)
 	out := walletprovider.VerifiedEvidence{
 		Facts:    facts,
 		Platform: walletprovider.PlatformAndroid,
 		AppID:    pkg.Name,
 		Keys: []walletprovider.AttestedKey{{
 			Key: in.Keys[i], SecurityLevel: evidenceSecurityLevel(r), Binding: walletprovider.KeyBindingAttested,
+			AuthenticationMethods: methods, AuthenticationTimeoutSeconds: timeout,
 			UserAuthentication: userAuthentication(r.Enforced, e.maxAuthTimeout()),
 		}},
 	}
@@ -252,6 +254,28 @@ func (e EvidenceVerifier) maxAuthTimeout() time.Duration {
 		return DefaultMaxAuthTimeout
 	}
 	return e.MaxAuthTimeout
+}
+
+// authenticationPolicy reports only methods enforced by KeyMint's hardware.
+func authenticationPolicy(l *AuthorizationList) (walletprovider.AuthenticationMethods, int64) {
+	if l == nil || l.NoAuthRequired || l.UserAuthType == nil || *l.UserAuthType == 0 ||
+		*l.UserAuthType & ^(AuthenticatorPassword|AuthenticatorFingerprint) != 0 {
+		return 0, 0
+	}
+	var methods walletprovider.AuthenticationMethods
+	if *l.UserAuthType&AuthenticatorPassword != 0 {
+		methods |= walletprovider.AuthenticationDeviceCredential
+	}
+	if *l.UserAuthType&AuthenticatorFingerprint != 0 {
+		methods |= walletprovider.AuthenticationBiometric
+	}
+	if l.AuthTimeout == nil {
+		return methods, 0
+	}
+	if *l.AuthTimeout < 0 {
+		return 0, 0
+	}
+	return methods, *l.AuthTimeout
 }
 
 // userAuthentication is what l shows gates the key's use: none, the

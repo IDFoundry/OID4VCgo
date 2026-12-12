@@ -53,6 +53,7 @@ config = {
         "mdoc_reader_roots": (state / "mdoc-reader-ca.pem").read_text(),
         "mdoc_reader_require_eku": True,
         "development": True,
+        "batch_size": 1,
         "request_refresh": True,
         # The demo's CAs publish CRLs at the https distribution points
         # their certificates name, on the forwarded 127.0.0.1 ports. The

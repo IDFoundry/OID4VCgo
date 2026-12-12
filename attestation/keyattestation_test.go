@@ -520,3 +520,20 @@ func TestIssue_ChecksX5C(t *testing.T) {
 		}
 	}
 }
+
+func TestKeyAttestationStatusPresence(t *testing.T) {
+	for _, tc := range []struct {
+		member string
+		valid  bool
+	}{{"", true}, {`,"status":{"status_list":{"idx":1,"uri":"https://example.org/list"}}`, true}, {`,"status":null`, false}, {`,"status":[]`, false}} {
+		claims := []byte(`{"iat":1,"attested_keys":[{}]` + tc.member + "}")
+		token, err := jose.Sign(jose.ES256, testKey(t), map[string]any{"typ": TypHeader}, claims)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = Parse(token)
+		if (err == nil) != tc.valid {
+			t.Errorf("status %q: %v", tc.member, err)
+		}
+	}
+}

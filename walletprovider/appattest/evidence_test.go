@@ -139,19 +139,25 @@ func TestEvidenceVerifierProvider(t *testing.T) {
 
 		holder := []crypto.PublicKey{&newKey(t, elliptic.P256()).PublicKey, &newKey(t, elliptic.P256()).PublicKey}
 		ch = challenge(walletprovider.PurposeHolder)
-		res, err := client.KeyAttestation(ctx, a.registrationKey, walletprovider.KeyAttestationRequest{
+		_, err = client.KeyAttestation(ctx, a.registrationKey, walletprovider.KeyAttestationRequest{
 			InstanceID: instanceID, InstanceKey: &instanceKey.PublicKey, Challenge: ch, Nonce: "c-nonce",
 			Keys: holder, Evidence: []walletprovider.Evidence{a.assert(walletprovider.PurposeHolder, ch, holder...)},
+		})
+		wantRefused("batch without component identity", err, "invalid_request")
+		ch = challenge(walletprovider.PurposeHolder)
+		res, err := client.KeyAttestation(ctx, a.registrationKey, walletprovider.KeyAttestationRequest{
+			InstanceID: instanceID, InstanceKey: &instanceKey.PublicKey, Challenge: ch, Nonce: "c-nonce",
+			Keys: holder[:1], Evidence: []walletprovider.Evidence{a.assert(walletprovider.PurposeHolder, ch, holder[0])},
 		})
 		if err != nil {
 			t.Fatalf("KeyAttestation: %v", err)
 		}
-		if len(res.AttestedKeys) != 2 || len(res.KeyStorage) != 1 || res.KeyStorage[0] != attestation.ISO18045High {
+		if len(res.AttestedKeys) != 1 || len(res.KeyStorage) != 1 || res.KeyStorage[0] != attestation.ISO18045High {
 			t.Fatalf("Key Attestation %+v", res)
 		}
 		in, err := instances.Get(ctx, instanceID)
-		if err != nil || in.Counter != 2 {
-			t.Fatalf("counter %d, %v; want 2", in.Counter, err)
+		if err != nil || in.Counter != uint64(a.counter) {
+			t.Fatalf("counter %d, %v; want last accepted counter", in.Counter, err)
 		}
 
 		// An assertion over the holder keys in another order is over

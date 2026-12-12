@@ -100,12 +100,12 @@ func TestService_Attests(t *testing.T) {
 		t.Errorf("Wallet Attestation claims = %v", waClaims)
 	}
 
-	ka, err := c.ProvenKeyAttestation(ctx, instance, []*ecdsa.PublicKey{&p256(t).PublicKey, &p256(t).PublicKey}, "c-nonce-1")
+	ka, err := c.ProvenKeyAttestation(ctx, instance, []*ecdsa.PublicKey{&p256(t).PublicKey}, "c-nonce-1")
 	if err != nil {
 		t.Fatalf("KeyAttestation: %v", err)
 	}
 	claims := jwtClaims(t, ka)
-	if keys, _ := claims["attested_keys"].([]any); claims["iss"] != testIssuer || claims["nonce"] != "c-nonce-1" || claims["iat"] == nil || len(keys) != 2 {
+	if keys, _ := claims["attested_keys"].([]any); claims["iss"] != testIssuer || claims["nonce"] != "c-nonce-1" || claims["iat"] == nil || len(keys) != 1 {
 		t.Errorf("Key Attestation claims = %v", claims)
 	}
 	if got, want := fmt.Sprint(claims["status"]), fmt.Sprint(waClaims["status"]); got != want || waClaims["status"] == nil {

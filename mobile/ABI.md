@@ -875,7 +875,10 @@ preferred languages (BCP 47, most preferred first) for issuers' display
 metadata. Without them, the issuer's entry without a locale is used,
 else its first. `batch_size` is how many copies of each credential to
 request when an issuer offers batches: 0 means 5, and it's capped at
-the issuer's `batch_size`. `request_refresh` asks Authorization Servers,
+the issuer's `batch_size`. Set `batch_size` to 1 for key attestation with the
+Wallet Provider's built-in Android Key Attestation or Apple App Attest verifier.
+Each key needs its own provider challenge and attestation.
+`request_refresh` asks Authorization Servers,
 in the authorization code grant, for a refresh token (the
 `offline_access` scope), so `RefreshCredential` can later replace a
 credential's copies without the holder signing in (OpenID4VCI 1.0

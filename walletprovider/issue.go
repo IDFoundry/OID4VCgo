@@ -548,7 +548,21 @@ func (p *Provider) verifyHolderKeys(ctx context.Context, in Instance, challenge 
 		}
 		return nil, nil, ErrNoKeyAttested
 	}
+	if !commonStorageComponent(attested) {
+		return nil, nil, fmt.Errorf("%w: a common storage component is required for a batch; request one key per fresh challenge", ErrInvalidRequest)
+	}
 	return attested, counter, nil
+}
+
+// A single key needs no cross-key evidence.
+func commonStorageComponent(keys []AttestedKey) bool {
+	if len(keys) < 2 {
+		return true
+	}
+	first := keys[0]
+	return first.StorageComponent != "" && !slices.ContainsFunc(keys[1:], func(k AttestedKey) bool {
+		return k.StorageComponent != first.StorageComponent || k.SecurityLevel != first.SecurityLevel
+	})
 }
 
 // checkEvidenceFrom refuses evidence of kind sent after registration —
