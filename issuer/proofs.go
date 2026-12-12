@@ -727,7 +727,7 @@ const unknownNonce = "nonce is unknown or already used"
 // error, a 500.
 func (iss *Issuer) consumeNonce(ctx context.Context, nonce string) error {
 	if isStatelessNonce(nonce) {
-		if len(iss.deps.NonceKeys) == 0 {
+		if iss.deps.nonceKeyCount() == 0 {
 			// Another replica's, issued with NonceKeys, or forged: this
 			// one can't check it, and a record the store holds under it
 			// marks it spent, never issued.

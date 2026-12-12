@@ -39,7 +39,7 @@ func configureOfferStorage(cfg Config, deps *Dependencies) error {
 		keys = deps.NonceKeys
 	}
 	if deps.PreAuthorizedCodes != nil && len(keys) == 0 && (cfg.Assurance == AssuranceProduction || deps.LegacyOfferStorage != nil) {
-		return errors.New("issuer: dependencies: pre_authorized_codes requires offer_storage_keys or nonce_keys for production and for legacy storage migration")
+		return errors.New("issuer: dependencies: pre_authorized_codes requires offer_storage_keys or nonce_keys for production and for legacy storage migration; configure offer_storage_keys explicitly with nonce_macs")
 	}
 	if len(keys) > MaxNonceKeys {
 		return fmt.Errorf("issuer: dependencies: offer storage accepts at most %d keys", MaxNonceKeys)

@@ -76,15 +76,33 @@ const (
 // be used for.
 const statelessNonceDomain = "oid4vcgo issuer c_nonce s1\x00"
 
+// NonceMAC supplies HMAC-SHA256 under one non-exportable key. MAC receives
+// the complete domain-separated message and must honor ctx and return 32 bytes.
+type NonceMAC interface {
+	MAC(ctx context.Context, message []byte) ([]byte, error)
+}
+
+func (d Dependencies) nonceKeyCount() int { return len(d.NonceKeys) + len(d.NonceMACs) }
+
+var errNonceProvider = errors.New("issuer: nonce MAC provider unavailable")
+
 // validateNonceKeys checks Dependencies.NonceKeys: at most MaxNonceKeys
 // keys of at least MinNonceKeyBytes, with a Nonces store that can
 // spend.
 func validateNonceKeys(deps Dependencies) error {
-	if len(deps.NonceKeys) == 0 {
+	if deps.nonceKeyCount() == 0 {
 		return nil
 	}
-	if len(deps.NonceKeys) > MaxNonceKeys {
-		return fmt.Errorf("issuer: dependencies: nonce_keys has %d keys, more than %d", len(deps.NonceKeys), MaxNonceKeys)
+	if len(deps.NonceKeys) != 0 && len(deps.NonceMACs) != 0 {
+		return errors.New("issuer: choose nonce_keys or nonce_macs")
+	}
+	if deps.nonceKeyCount() > MaxNonceKeys {
+		return fmt.Errorf("issuer: dependencies: nonce_keys or nonce_macs has %d keys, more than %d", deps.nonceKeyCount(), MaxNonceKeys)
+	}
+	for i, source := range deps.NonceMACs {
+		if source == nil || isNilPointer(source) {
+			return fmt.Errorf("issuer: dependencies: nonce_macs[%d] is nil", i)
+		}
 	}
 	for i, key := range deps.NonceKeys {
 		if len(key) < MinNonceKeyBytes {
@@ -109,23 +127,43 @@ func checkProductionNonceKeys(keys [][]byte) error {
 
 // statelessNonce is a c_nonce for owner expiring at exp, tagged with
 // key: its expiry and randomness, and an HMAC binding both to owner.
-func statelessNonce(random io.Reader, key []byte, owner string, exp time.Time) (string, error) {
+func (iss *Issuer) statelessNonce(ctx context.Context, exp time.Time) (string, error) {
 	raw := make([]byte, statelessNonceBytes)
 	binary.BigEndian.PutUint64(raw, uint64(exp.Unix())) // #nosec G115 -- a time after 1970, from Clock.Now plus NonceLifetime
-	if _, err := io.ReadFull(random, raw[statelessNonceExpBytes:statelessNonceExpBytes+statelessNonceRandomBytes]); err != nil {
+	if _, err := io.ReadFull(iss.deps.Random, raw[statelessNonceExpBytes:statelessNonceExpBytes+statelessNonceRandomBytes]); err != nil {
 		return "", err
 	}
-	copy(raw[statelessNonceExpBytes+statelessNonceRandomBytes:], statelessNonceTag(key, owner, raw[:statelessNonceExpBytes+statelessNonceRandomBytes]))
+	body := raw[:statelessNonceExpBytes+statelessNonceRandomBytes]
+	tag, err := iss.deps.statelessNonceTag(ctx, 0, iss.storeOwner(), body)
+	if err != nil {
+		return "", err
+	}
+	copy(raw[len(body):], tag)
 	return statelessNoncePrefix + b64url.Encoding{}.EncodeToString(raw), nil
 }
 
-func statelessNonceTag(key []byte, owner string, body []byte) []byte {
-	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte(statelessNonceDomain))
-	mac.Write([]byte(owner))
-	mac.Write([]byte{0})
-	mac.Write(body)
-	return mac.Sum(nil)
+func (d Dependencies) statelessNonceTag(ctx context.Context, index int, owner string, body []byte) ([]byte, error) {
+	message := make([]byte, 0, len(statelessNonceDomain)+len(owner)+1+len(body))
+	message = append(message, statelessNonceDomain...)
+	message = append(message, owner...)
+	message = append(message, 0)
+	message = append(message, body...)
+	if len(d.NonceMACs) > 0 {
+		if err := ctx.Err(); err != nil {
+			return nil, errors.Join(errNonceProvider, err)
+		}
+		tag, err := d.NonceMACs[index].MAC(ctx, message)
+		if err != nil {
+			return nil, errors.Join(errNonceProvider, err)
+		}
+		if len(tag) != sha256.Size {
+			return nil, fmt.Errorf("%w: expected %d bytes", errNonceProvider, sha256.Size)
+		}
+		return tag, nil
+	}
+	mac := hmac.New(sha256.New, d.NonceKeys[index])
+	mac.Write(message)
+	return mac.Sum(nil), nil
 }
 
 // errStatelessNonceForged is why a stateless c_nonce none of the keys
@@ -134,7 +172,7 @@ var errStatelessNonceForged = errors.New("the c_nonce's tag doesn't verify under
 
 // openStatelessNonce is the expiry of nonce, a stateless c_nonce, if
 // one of keys tagged it for owner.
-func openStatelessNonce(keys [][]byte, owner, nonce string) (time.Time, error) {
+func (iss *Issuer) openStatelessNonce(ctx context.Context, nonce string) (time.Time, error) {
 	// A nonce is spent by its string, so no other string may decode to
 	// its bytes: b64url refuses one differing in the last character's
 	// unused bits, and one with a '\r' or '\n' inserted, which
@@ -144,14 +182,23 @@ func openStatelessNonce(keys [][]byte, owner, nonce string) (time.Time, error) {
 		return time.Time{}, errors.New("the c_nonce is malformed")
 	}
 	body, tag := raw[:statelessNonceExpBytes+statelessNonceRandomBytes], raw[statelessNonceExpBytes+statelessNonceRandomBytes:]
-	for _, key := range keys {
-		if hmac.Equal(tag, statelessNonceTag(key, owner, body)) {
+	var unavailable error
+	for i := 0; i < iss.deps.nonceKeyCount(); i++ {
+		want, err := iss.deps.statelessNonceTag(ctx, i, iss.storeOwner(), body)
+		if err != nil {
+			unavailable = err
+			continue
+		}
+		if hmac.Equal(tag, want) {
 			exp := binary.BigEndian.Uint64(body)
 			if exp > uint64(maxUnixSeconds) {
 				return time.Time{}, errors.New("the c_nonce's expiry is out of range")
 			}
 			return time.Unix(int64(exp), 0), nil // #nosec G115 -- bounded above
 		}
+	}
+	if unavailable != nil {
+		return time.Time{}, unavailable
 	}
 	return time.Time{}, errStatelessNonceForged
 }
@@ -164,7 +211,10 @@ const maxUnixSeconds = 253402300799
 // expiry against the clock and NonceLifetime, and only then is it
 // recorded as spent.
 func (iss *Issuer) spendStatelessNonce(ctx context.Context, nonce string) error {
-	exp, err := openStatelessNonce(iss.deps.NonceKeys, iss.storeOwner(), nonce)
+	exp, err := iss.openStatelessNonce(ctx, nonce)
+	if errors.Is(err, errNonceProvider) {
+		return err
+	}
 	if err != nil {
 		return newError(ErrorInvalidNonce, 400, unknownNonce, err)
 	}

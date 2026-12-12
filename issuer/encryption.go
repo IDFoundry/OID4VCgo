@@ -1,12 +1,17 @@
 package issuer
 
 import (
+	"context"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mime"
 	"slices"
+
+	"go.idfoundry.dev/fapigo/keys"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/jwe"
@@ -29,17 +34,80 @@ type RequestDecryptionKey struct {
 	// uniquely identifies the key").
 	KeyID string
 
-	// PrivateKey is REQUIRED — a P-256 key, matching internal/jwe's own
-	// scope.
+	// PrivateKey is the software recipient's P-256 key. Construct an opaque
+	// recipient with NewRequestDecryptionKey instead.
 	PrivateKey *ecdsa.PrivateKey
+	agreement  keys.ECDHAgreer
+	recipient  *ecdsa.PublicKey
+}
+
+// NewRequestDecryptionKey resolves an opaque provider's public recipient and
+// key ID once, using the caller's context. Each HTTP request later supplies its
+// own context to agreement. Configure multiple recipients during rotation.
+func NewRequestDecryptionKey(ctx context.Context, source keys.ECDHAgreer) (RequestDecryptionKey, error) {
+	if source == nil || isNilPointer(source) {
+		return RequestDecryptionKey{}, errors.New("issuer: missing ECDH agreement provider")
+	}
+	info, err := source.PublicKey(ctx)
+	if err != nil {
+		return RequestDecryptionKey{}, fmt.Errorf("issuer: ECDH public key: %w", err)
+	}
+	var public *ecdh.PublicKey
+	switch key := info.PublicKey.(type) {
+	case *ecdh.PublicKey:
+		public = key
+	case *ecdsa.PublicKey:
+		if key != nil {
+			public, err = key.ECDH()
+		}
+	}
+	if err != nil || public == nil || public.Curve() != ecdh.P256() || info.KeyID == "" {
+		return RequestDecryptionKey{}, errors.New("issuer: ECDH provider needs a key ID and P-256 public key")
+	}
+	recipient, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), public.Bytes())
+	if err != nil {
+		return RequestDecryptionKey{}, err
+	}
+	return RequestDecryptionKey{KeyID: info.KeyID, agreement: source, recipient: recipient}, nil
+}
+
+func (k RequestDecryptionKey) publicKey() *ecdsa.PublicKey {
+	if k.recipient != nil {
+		return k.recipient
+	}
+	return &k.PrivateKey.PublicKey
+}
+
+var errAgreementProvider = errors.New("issuer: ECDH agreement provider unavailable")
+
+func (k RequestDecryptionKey) decrypt(ctx context.Context, body []byte) ([]byte, error) {
+	if k.agreement == nil {
+		return jwe.DecryptLimits(k.PrivateKey, string(body), jwe.MaxCompactBytes, MaxCredentialRequestBytes)
+	}
+	return jwe.DecryptWithAgreement(string(body), jwe.MaxCompactBytes, MaxCredentialRequestBytes, func(peer *ecdh.PublicKey) ([]byte, error) {
+		z, err := k.agreement.AgreeSharedSecret(ctx, k.KeyID, peer)
+		if err != nil {
+			return nil, errors.Join(errAgreementProvider, err)
+		}
+		if len(z) != 32 {
+			return nil, fmt.Errorf("%w: expected a 32-byte P-256 result", errAgreementProvider)
+		}
+		return z, nil
+	})
 }
 
 func (k RequestDecryptionKey) validate() error {
 	if k.KeyID == "" {
 		return fmt.Errorf("key_id is required")
 	}
+	if k.agreement != nil {
+		if k.PrivateKey != nil || k.recipient == nil {
+			return errors.New("choose one request decryption key source")
+		}
+		return nil
+	}
 	if k.PrivateKey == nil {
-		return fmt.Errorf("private_key is required")
+		return fmt.Errorf("private_key is required or use NewRequestDecryptionKey")
 	}
 	if k.PrivateKey.Curve != elliptic.P256() {
 		return fmt.Errorf("private_key must be a P-256 key")
@@ -182,6 +250,11 @@ type ResponseEncryptionRequest struct {
 // credential_response_encryption parameter is included, to prevent it
 // being substituted by an attacker."
 func (iss *Issuer) DecryptRequestBody(body []byte, contentType string) (plaintext []byte, wasEncrypted bool, err error) {
+	return iss.DecryptRequestBodyContext(context.Background(), body, contentType)
+}
+
+// DecryptRequestBodyContext is DecryptRequestBody with a context for a key provider.
+func (iss *Issuer) DecryptRequestBodyContext(ctx context.Context, body []byte, contentType string) (plaintext []byte, wasEncrypted bool, err error) {
 	if !isMediaType(contentType, jweContentType) {
 		if iss.cfg.RequestEncryption != nil && iss.cfg.RequestEncryption.Required {
 			return nil, false, newError(ErrorInvalidEncryptionParameters, 400, "this issuer requires an encrypted request", nil)
@@ -211,7 +284,10 @@ func (iss *Issuer) DecryptRequestBody(body []byte, contentType string) (plaintex
 
 	// The decrypted request may be no larger than an unencrypted one:
 	// a compressed one can't make the issuer allocate more.
-	plaintext, err = jwe.DecryptLimits(key.PrivateKey, string(body), jwe.MaxCompactBytes, MaxCredentialRequestBytes)
+	plaintext, err = key.decrypt(ctx, body)
+	if errors.Is(err, errAgreementProvider) {
+		return nil, false, err
+	}
 	if err != nil {
 		return nil, false, newError(ErrorInvalidEncryptionParameters, 400, "decryption failed", err)
 	}

@@ -69,8 +69,8 @@ func (iss *Issuer) RequestNonce(ctx context.Context) (NonceResult, error) {
 // otherwise persisted via Dependencies.Nonces.
 func (iss *Issuer) issueNonce(ctx context.Context) (string, error) {
 	exp := iss.deps.Clock.Now().Add(iss.cfg.Limits.NonceLifetime)
-	if len(iss.deps.NonceKeys) > 0 {
-		nonce, err := statelessNonce(iss.deps.Random, iss.deps.NonceKeys[0], iss.storeOwner(), exp)
+	if iss.deps.nonceKeyCount() > 0 {
+		nonce, err := iss.statelessNonce(ctx, exp)
 		if err != nil {
 			return "", fmt.Errorf("issuer: generate nonce: %w", err)
 		}

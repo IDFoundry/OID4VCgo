@@ -754,6 +754,12 @@ type Dependencies struct {
 	// alert on their offset.
 	NonceKeys [][]byte
 
+	// NonceMACs uses non-exportable HMAC-SHA256 keys for stateless nonces. The
+	// first handle issues and every handle verifies during rotation. Supply
+	// either NonceKeys or NonceMACs, and explicit OfferStorageKeys for protected
+	// pre-authorized offers when using non-exportable keys.
+	NonceMACs []NonceMAC
+
 	// CredentialDPoPNonces, if set, issues the DPoP nonce RequestNonce
 	// returns alongside the c_nonce, for the Nonce Response's DPoP-Nonce
 	// header (§7.2: "The Credential Issuer MAY provide a DPoP nonce"),
