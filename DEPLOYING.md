@@ -1240,6 +1240,11 @@ renewed signer.
   replica and maintenance clocks and keep their maximum offset plus
   relying parties’ expiry leeway below one `StatusListPeriod`.
 
+  With PostgreSQL, keep automatic analyze enabled for
+  `oid4vc_status_indices`. Give the sweep a deadline that fits the
+  maintenance window. If it expires, repeat the sweep with a fresh context
+  to finish retiring the list.
+
   Before rolling out v0.95.0 to replicas that share status indices,
   pause `SweepStatusLists` on every older replica and maintenance job.
   An older sweeper can delete a list that a slower replica still serves.
