@@ -1128,7 +1128,13 @@ presentation's candidates `"shown_to_verifier"` and `"linkable_here"`.
   `data:` image is passed on. The host is judged by its name, and a
   public name can resolve to a private address: load the logo through a
   client that refuses to connect to a loopback, private or link-local
-  address.
+  address. A static SVG data URI is returned as a PNG data URI. For a downloaded
+  HTTPS logo, call `LogoImage(bytes)` before passing the result to a bounded
+  image decoder. It converts supported static SVG to PNG (at most 256 pixels
+  per side), passes through supported raster images, and returns nil for an
+  unsupported image. The input limit is 512 KiB, or 64 KiB for SVG. The SVG
+  subset supports basic shapes, paths and local gradients with presentation
+  attributes. The renderer uses no external resources.
 - `valid_until` is when the credential expires.
 - `copies` is how many copies the wallet holds, each bound to its own
   key, and `copies_left` how many no Verifier has seen. A presentation

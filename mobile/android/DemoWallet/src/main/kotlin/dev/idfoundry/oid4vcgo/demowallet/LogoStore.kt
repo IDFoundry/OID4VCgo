@@ -60,7 +60,7 @@ object LogoStore {
             } else {
                 file(context, logo.uri).takeIf { it.isFile }?.let { runCatching { it.readBytes() }.getOrNull() }
             }
-            data?.let { BoundedImages.decode(it, sizePx) }?.also { images[logo.uri] = it }
+            data?.let { Logo.imageData(it) }?.let { BoundedImages.decode(it, sizePx) }?.also { images[logo.uri] = it }
         }
     }
 
@@ -94,11 +94,12 @@ object LogoStore {
             Log.w("DemoWallet", "fetching a credential logo: $e")
             null
         }
-        if (data == null || BoundedImages.decode(data, CHECK_SIZE) == null) return
+        val image = data?.let { Logo.imageData(it) } ?: return
+        if (BoundedImages.decode(image, CHECK_SIZE) == null) return
         file.parentFile?.mkdirs()
         val partial = File(file.parentFile, file.name + ".tmp")
         runCatching {
-            partial.writeBytes(data)
+            partial.writeBytes(image)
             if (!partial.renameTo(file) && !partial.delete()) {
                 Log.w("DemoWallet", "couldn't remove a partial credential logo")
             }
