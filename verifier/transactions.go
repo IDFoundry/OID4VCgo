@@ -19,6 +19,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 
+	"go.idfoundry.dev/oid4vcgo/audittrail"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
@@ -252,6 +253,10 @@ var (
 
 // TransactionsConfig configures Transactions.
 type TransactionsConfig struct {
+	// Audit observes completed operations and refusals outside store locks.
+	// It is optional. Use its Reference callback for role-scoped pseudonyms.
+	Audit audittrail.Recorder
+
 	// PreviousRequestSigners lets pending redirect requests finish during
 	// certificate renewal. New requests always use the current Verifier.
 	// Each entry explicitly identifies an earlier signer of this deployment.
@@ -570,7 +575,8 @@ func ownerScope(v *Verifier, cfg TransactionsConfig) (owner string, derived bool
 // one of that kind back intact, since a field the store drops only
 // shows when it's set: a store that loses one is refused on every
 // Begin of that kind, not just the first.
-func (t *Transactions) create(ctx context.Context, tx Transaction) error {
+func (t *Transactions) create(ctx context.Context, tx Transaction) (outcomeErr error) {
+	defer func() { t.cfg.Audit.Emit(ctx, "verifier.begin", tx.ID, t.now(), 0, outcomeErr == nil) }()
 	if err := t.store.Create(ctx, tx); err != nil {
 		return fmt.Errorf("verifier: transactions: store: %w", err)
 	}
@@ -1123,6 +1129,7 @@ func (t *Transactions) HandleResponse(ctx context.Context, responseJWE string) (
 	if err != nil {
 		return Answered{}, storeFault(err)
 	}
+	t.cfg.Audit.Emit(ctx, "verifier.presentation", id, t.now(), 0, true)
 	answered := Answered{ID: id}
 	if tx.SameDevice {
 		answered.RedirectURI = withQuery(t.cfg.RedirectURI, "response_code", code)
@@ -1273,6 +1280,7 @@ func (t *Transactions) HandleUnencryptedError(ctx context.Context, code, state s
 // recordFailure notes why a pending answer was refused. The write is best
 // effort so a store failure is reported separately from the original refusal.
 func (t *Transactions) recordFailure(ctx context.Context, id string, cause error) {
+	t.cfg.Audit.Emit(ctx, "verifier.presentation", id, t.now(), 0, false)
 	if t.cfg.OnRefused != nil {
 		t.cfg.OnRefused(ctx, id, cause)
 	}
@@ -1361,12 +1369,15 @@ func printableText(text string) string {
 // browserBinding isn't the one the request began with — the redirect
 // arrived in another browser, e.g. a victim's in a session fixation
 // attempt — the request is closed and ErrWrongBrowser returned.
-func (t *Transactions) Redeem(ctx context.Context, responseCode, browserBinding string) (TransactionView, error) {
+func (t *Transactions) Redeem(ctx context.Context, responseCode, browserBinding string) (out TransactionView, outcomeErr error) {
+	var id string
+	defer func() { t.cfg.Audit.Emit(ctx, "verifier.redeem", id, t.now(), 0, outcomeErr == nil) }()
 	if responseCode == "" {
 		return TransactionView{}, ErrTransactionUnknown
 	}
 	codeHash := hashToken(responseCode)
-	id, err := t.store.IDByResponseCode(ctx, codeHash)
+	var err error
+	id, err = t.store.IDByResponseCode(ctx, codeHash)
 	if err != nil {
 		return TransactionView{}, err
 	}
@@ -1498,7 +1509,8 @@ func forget(cur *Transaction) {
 // It takes no browser binding, and id is public (the last segment of
 // the request_uri), so call it only from the Verifier's own logic,
 // never for an id a caller supplies.
-func (t *Transactions) Close(ctx context.Context, id string) error {
+func (t *Transactions) Close(ctx context.Context, id string) (outcomeErr error) {
+	defer func() { t.cfg.Audit.Emit(ctx, "verifier.close", id, t.now(), 0, outcomeErr == nil) }()
 	return t.update(ctx, id, func(cur *Transaction) error {
 		if cur.Status == TransactionPending || cur.Status == TransactionAwaitingRedirect {
 			cur.Status, cur.ResponseCodeHash, cur.Result = TransactionClosed, "", nil
@@ -1517,7 +1529,8 @@ func (t *Transactions) Close(ctx context.Context, id string) error {
 // expires, as for any closed request, and a late answer is refused as
 // one to a closed request. Like Close, it takes no browser binding:
 // call it only from the Verifier's own logic.
-func (t *Transactions) Forget(ctx context.Context, id string) error {
+func (t *Transactions) Forget(ctx context.Context, id string) (outcomeErr error) {
+	defer func() { t.cfg.Audit.Emit(ctx, "verifier.forget", id, t.now(), 0, outcomeErr == nil) }()
 	return t.update(ctx, id, func(cur *Transaction) error {
 		forget(cur)
 		return nil

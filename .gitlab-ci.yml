@@ -395,6 +395,7 @@ mobile:
           - "*.go"
           - internal/**/*
           - attestation/**/*
+          - audittrail/**/*
           - certrevocation/**/*
           - credential/**/*
           - dcql/**/*

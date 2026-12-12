@@ -166,12 +166,13 @@ func (iss *Issuer) CredentialHandler(cfg CredentialHandlerConfig) (http.Handler,
 }
 
 func (iss *Issuer) serveCredential(w http.ResponseWriter, r *http.Request, cfg CredentialHandlerConfig) {
-	grant, body, ok := authorizePost(w, r, cfg.URL, cfg.Tokens, MaxCredentialRequestBytes, ErrorInvalidCredentialRequest, cfg.OnError)
+	grant, body, ok := iss.authorizePost(w, r, AuditEventRequestCredential, cfg.URL, cfg.Tokens, MaxCredentialRequestBytes, ErrorInvalidCredentialRequest, cfg.OnError)
 	if !ok {
 		return
 	}
 	req, err := iss.ParseCredentialRequest(body, r.Header.Get(headerContentType))
 	if err != nil {
+		iss.audit(r.Context(), AuditEventRequestCredential, grant.Authorized.ClientID(), err)
 		WriteError(w, err)
 		reportError(cfg.OnError, r, err)
 		return
@@ -224,15 +225,17 @@ func writeCredentialResponse(w http.ResponseWriter, status int, encoded []byte, 
 // reads its body, at most maxBytes (a longer one is left for the
 // parser to refuse). It reports whether to go on; if not, the response
 // has been written, and then onError, if not nil, told of its error.
-func authorizePost(w http.ResponseWriter, r *http.Request, endpoint *url.URL, tokens AccessTokenVerifier, maxBytes int, unreadable ErrorCode, onError func(*http.Request, error)) (Grant, []byte, bool) {
+func (iss *Issuer) authorizePost(w http.ResponseWriter, r *http.Request, event AuditEventType, endpoint *url.URL, tokens AccessTokenVerifier, maxBytes int, unreadable ErrorCode, onError func(*http.Request, error)) (Grant, []byte, bool) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		iss.audit(r.Context(), event, "", newError(unreadable, http.StatusMethodNotAllowed, "method not allowed", nil))
 		return Grant{}, nil, false
 	}
 	grant, err := tokens.Verify(r, endpoint)
 	if err != nil {
 		tokens.WriteError(w, err)
+		iss.audit(r.Context(), event, "", err)
 		reportError(onError, r, err)
 		return Grant{}, nil, false
 	}
@@ -240,7 +243,9 @@ func authorizePost(w http.ResponseWriter, r *http.Request, endpoint *url.URL, to
 		// The verifier's own inconsistency, not the Wallet's: a 500
 		// that doesn't reveal either subject.
 		http.Error(w, "server_error", http.StatusInternalServerError)
-		reportError(onError, r, errors.New("issuer: access token verifier returned a Grant whose Subject and Authorized.Subject differ"))
+		err := errors.New("issuer: access token verifier returned a Grant whose Subject and Authorized.Subject differ")
+		iss.audit(r.Context(), event, "", err)
+		reportError(onError, r, err)
 		return Grant{}, nil, false
 	}
 	if grant.DPoPNonce != "" {
@@ -250,6 +255,7 @@ func authorizePost(w http.ResponseWriter, r *http.Request, endpoint *url.URL, to
 	if err != nil {
 		unreadableErr := newError(unreadable, http.StatusBadRequest, "request body is unreadable", err)
 		WriteError(w, unreadableErr)
+		iss.audit(r.Context(), event, grant.Authorized.ClientID(), unreadableErr)
 		reportError(onError, r, unreadableErr)
 		return Grant{}, nil, false
 	}
@@ -378,7 +384,7 @@ func (iss *Issuer) DeferredCredentialHandler(cfg DeferredCredentialHandlerConfig
 	}
 	var resolving sync.Map // transaction_ids whose Resolve is running
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		grant, body, ok := authorizePost(w, r, cfg.URL, cfg.Tokens, MaxCredentialRequestBytes, ErrorInvalidCredentialRequest, cfg.OnError)
+		grant, body, ok := iss.authorizePost(w, r, AuditEventRequestDeferredCredential, cfg.URL, cfg.Tokens, MaxCredentialRequestBytes, ErrorInvalidCredentialRequest, cfg.OnError)
 		if !ok {
 			return
 		}
@@ -389,6 +395,7 @@ func (iss *Issuer) DeferredCredentialHandler(cfg DeferredCredentialHandlerConfig
 			err = iss.checkDeferredCredentialRequest(grant.Authorized, req)
 		}
 		if err != nil {
+			iss.audit(r.Context(), AuditEventRequestDeferredCredential, grant.Authorized.ClientID(), err)
 			cfg.writeError(w, r, err)
 			return
 		}
@@ -436,12 +443,13 @@ func (iss *Issuer) NotificationEndpointHandler(cfg ProtectedEndpointConfig) (htt
 		return nil, err
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		grant, body, ok := authorizePost(w, r, cfg.URL, cfg.Tokens, MaxNotificationRequestBytes, ErrorInvalidNotificationRequest, cfg.OnError)
+		grant, body, ok := iss.authorizePost(w, r, AuditEventRequestNotification, cfg.URL, cfg.Tokens, MaxNotificationRequestBytes, ErrorInvalidNotificationRequest, cfg.OnError)
 		if !ok {
 			return
 		}
 		req, err := ParseNotificationRequest(body)
 		if err != nil {
+			iss.audit(r.Context(), AuditEventRequestNotification, grant.Authorized.ClientID(), err)
 			cfg.writeError(w, r, err)
 			return
 		}

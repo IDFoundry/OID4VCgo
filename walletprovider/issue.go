@@ -94,7 +94,10 @@ type WalletAttestationRequest struct {
 // ErrEvidenceRequired if missing.
 // A key recorded for another instance, or that is the instance's
 // registration key, is refused with ErrInstanceKeyRegistered.
-func (p *Provider) WalletAttestation(ctx context.Context, req WalletAttestationRequest) (string, error) {
+func (p *Provider) WalletAttestation(ctx context.Context, req WalletAttestationRequest) (out string, outcomeErr error) {
+	defer func() {
+		p.deps.Audit.Emit(ctx, "provider.wallet_attestation", req.InstanceID, p.now(), 0, outcomeErr == nil)
+	}()
 	if !slices.Contains(p.cfg.ClientIDs, req.ClientID) {
 		return "", fmt.Errorf("%w: %q", ErrUnknownClient, req.ClientID)
 	}
@@ -389,7 +392,10 @@ type KeyAttestationResult struct {
 // Wallet Attestation's is, so suspending or revoking the instance
 // withdraws its Key Attestations too. Its expiry is the earlier of
 // Config.KeyAttestationTTL from issuance and the signing chain's expiry.
-func (p *Provider) KeyAttestation(ctx context.Context, req KeyAttestationRequest) (KeyAttestationResult, error) {
+func (p *Provider) KeyAttestation(ctx context.Context, req KeyAttestationRequest) (out KeyAttestationResult, outcomeErr error) {
+	defer func() {
+		p.deps.Audit.Emit(ctx, "provider.key_attestation", req.InstanceID, p.now(), 0, outcomeErr == nil)
+	}()
 	if err := p.checkKeys(req.Keys); err != nil {
 		return KeyAttestationResult{}, err
 	}

@@ -83,7 +83,8 @@ type CreatePreAuthorizedOfferRequest struct {
 // an offer that asks for a Transaction Code while its record holds none
 // is redeemed without one, and a weak code is accepted.
 // Use a separately delivered Transaction Code even for an attested Wallet.
-func (iss *Issuer) CreatePreAuthorizedOffer(ctx context.Context, req CreatePreAuthorizedOfferRequest) (CredentialOfferResult, error) {
+func (iss *Issuer) CreatePreAuthorizedOffer(ctx context.Context, req CreatePreAuthorizedOfferRequest) (out CredentialOfferResult, err error) {
+	defer func() { iss.audit(ctx, AuditEventCreatePreAuthorizedOffer, "", err) }()
 	switch {
 	case iss.deps.PreAuthorizedCodes == nil:
 		return CredentialOfferResult{}, errors.New("issuer: create pre-authorized offer: dependencies.pre_authorized_codes is not set")
@@ -156,7 +157,8 @@ func (iss *Issuer) CreatePreAuthorizedOffer(ctx context.Context, req CreatePreAu
 // under AssuranceProduction it's refused, as CreateCredentialOffer
 // refuses a pre-authorized grant there, so that a code's offer and
 // record can't disagree. Use CreatePreAuthorizedOffer.
-func (iss *Issuer) IssuePreAuthorizedCode(ctx context.Context, code, txCode string, record PreAuthorizedCodeRecord) error {
+func (iss *Issuer) IssuePreAuthorizedCode(ctx context.Context, code, txCode string, record PreAuthorizedCodeRecord) (err error) {
+	defer func() { iss.audit(ctx, AuditEventIssuePreAuthorizedCode, "", err) }()
 	switch {
 	case iss.cfg.Assurance == AssuranceProduction:
 		return errors.New("issuer: issue pre-authorized code: refused under AssuranceProduction: use CreatePreAuthorizedOffer")

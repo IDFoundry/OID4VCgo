@@ -2,10 +2,12 @@ package issuer_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/audittrail"
 	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
@@ -128,17 +130,20 @@ func TestAudit_ExchangePreAuthorizedCode(t *testing.T) {
 	}
 
 	events := sink.recorded()
-	if len(events) != 1 {
-		t.Fatalf("got %d audit events, want 1", len(events))
+	if len(events) != 2 {
+		t.Fatalf("got %d audit events, want 2", len(events))
 	}
-	if events[0].Type != issuer.AuditEventExchangePreAuthorizedCode {
-		t.Errorf("Type = %v, want AuditEventExchangePreAuthorizedCode", events[0].Type)
+	if events[0].Type != issuer.AuditEventIssuePreAuthorizedCode || events[0].Outcome != issuer.AuditOutcomeSuccess {
+		t.Fatalf("issuing code: %+v", events[0])
 	}
-	if events[0].Outcome != issuer.AuditOutcomeSuccess {
-		t.Errorf("Outcome = %v, want AuditOutcomeSuccess", events[0].Outcome)
+	if events[1].Type != issuer.AuditEventExchangePreAuthorizedCode {
+		t.Errorf("Type = %v, want AuditEventExchangePreAuthorizedCode", events[1].Type)
 	}
-	if events[0].ClientID != "" {
-		t.Errorf("ClientID = %q, want empty (the pre-authorized_code grant never authenticates the client)", events[0].ClientID)
+	if events[1].Outcome != issuer.AuditOutcomeSuccess {
+		t.Errorf("Outcome = %v, want AuditOutcomeSuccess", events[1].Outcome)
+	}
+	if events[1].ClientID != "" {
+		t.Errorf("ClientID = %q, want empty (the pre-authorized_code grant never authenticates the client)", events[1].ClientID)
 	}
 
 	// Re-using the now-consumed code must still record exactly one
@@ -149,11 +154,11 @@ func TestAudit_ExchangePreAuthorizedCode(t *testing.T) {
 		t.Fatal("second ExchangePreAuthorizedCode = nil error, want error (code already consumed)")
 	}
 	events = sink.recorded()
-	if len(events) != 2 {
-		t.Fatalf("got %d audit events, want 2", len(events))
+	if len(events) != 3 {
+		t.Fatalf("got %d audit events, want 3", len(events))
 	}
-	if events[1].Outcome != issuer.AuditOutcomeFailure {
-		t.Errorf("Outcome = %v, want AuditOutcomeFailure", events[1].Outcome)
+	if events[2].Outcome != issuer.AuditOutcomeFailure {
+		t.Errorf("Outcome = %v, want AuditOutcomeFailure", events[2].Outcome)
 	}
 }
 
@@ -170,5 +175,39 @@ func TestAudit_DisabledWhenNil(t *testing.T) {
 		SDJWTClaims:               testSDJWTClaims(),
 	}); err != nil {
 		t.Fatalf("RequestCredential: %v", err)
+	}
+}
+
+type auditSinkFunc func(context.Context, issuer.AuditEvent) error
+
+func (f auditSinkFunc) Record(ctx context.Context, event issuer.AuditEvent) error {
+	return f(ctx, event)
+}
+
+func TestOfferAndNotificationAuditDelivery(t *testing.T) {
+	cfg, deps := validConfig(t), validDependencies(t)
+	var events []issuer.AuditEvent
+	unavailable := errors.New("sink offline")
+	deps.Audit = auditSinkFunc(func(_ context.Context, e issuer.AuditEvent) error { events = append(events, e); return unavailable })
+	failures := 0
+	deps.OnAuditError = func(_ context.Context, _ issuer.AuditEvent, err error) {
+		if !errors.Is(err, unavailable) {
+			t.Fatal(err)
+		}
+		failures++
+	}
+	iss := newTestIssuer(t, cfg, deps)
+	ctx := audittrail.WithMetadata(t.Context(), [16]byte{1}, [16]byte{2})
+	if _, err := iss.CreateCredentialOffer(ctx, issuer.CreateCredentialOfferRequest{CredentialConfigurationIDs: []string{testSDJWTConfigID}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := iss.RequestNotification(ctx, issuer.AuthorizedRequest{}, issuer.NotificationRequest{}); err == nil {
+		t.Fatal("accepted an incomplete notification")
+	}
+	if failures != 2 || len(events) != 2 || events[0].Type != issuer.AuditEventCreateCredentialOffer || events[0].Outcome != issuer.AuditOutcomeSuccess || events[1].Type != issuer.AuditEventRequestNotification || events[1].Outcome != issuer.AuditOutcomeFailure {
+		t.Fatalf("events: %+v, deliveries: %d", events, failures)
+	}
+	if events[0].Metadata != audittrail.FromContext(ctx) || len(events[1].Actor) != 32 {
+		t.Fatal("missing scoped metadata")
 	}
 }

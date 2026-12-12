@@ -35,7 +35,8 @@ type RevocationPage struct {
 // failure, retry from the returned After to include the first failed instance.
 // Completed revocations keep their reason. A persistent refusal rule covers
 // registrations made behind the cursor while a job is running.
-func (p *Provider) RevokeWherePage(ctx context.Context, batch RevocationBatch, match func(Instance) bool, reason string) (RevocationPage, error) {
+func (p *Provider) RevokeWherePage(ctx context.Context, batch RevocationBatch, match func(Instance) bool, reason string) (out RevocationPage, outcomeErr error) {
+	defer func() { p.deps.Audit.Emit(ctx, "provider.revoke_page", "", p.now(), out.Revoked, outcomeErr == nil) }()
 	result := RevocationPage{After: batch.After}
 	if batch.Limit == 0 {
 		batch.Limit = listPageSize
@@ -94,7 +95,12 @@ func (p *Provider) RevokeWherePage(ctx context.Context, batch RevocationBatch, m
 
 // revokeMatched counts each unfinished match once. A failed write may have
 // committed. Re-read before retrying and keep the original revocation reason.
-func (p *Provider) revokeMatched(ctx context.Context, in Instance, now time.Time, reason string) (bool, error) {
+func (p *Provider) revokeMatched(ctx context.Context, in Instance, now time.Time, reason string) (out bool, outcomeErr error) {
+	defer func() {
+		if out || outcomeErr != nil {
+			p.deps.Audit.Emit(ctx, "provider.revoke_matched", in.ID, p.now(), 0, outcomeErr == nil)
+		}
+	}()
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}

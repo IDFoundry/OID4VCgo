@@ -45,7 +45,8 @@ type RegisterRequest struct {
 // returns the error and revokes the unacknowledged registration. A new
 // enrollment then needs a fresh registration key. If the verifier recorded
 // a platform credential ID, that credential must also be new.
-func (p *Provider) Register(ctx context.Context, req RegisterRequest) (Instance, error) {
+func (p *Provider) Register(ctx context.Context, req RegisterRequest) (out Instance, outcomeErr error) {
+	defer func() { p.deps.Audit.Emit(ctx, "provider.register", out.ID, p.now(), 0, outcomeErr == nil) }()
 	key, err := marshalKey(req.RegistrationKey)
 	if err != nil {
 		return Instance{}, err

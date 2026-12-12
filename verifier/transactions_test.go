@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"go.idfoundry.dev/oid4vcgo/audittrail"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
@@ -194,6 +195,24 @@ func (f *txFixture) begin(binding string, sameDevice bool) verifier.Begun {
 		f.t.Fatalf("BeginWith: %v", err)
 	}
 	return begun
+}
+
+func TestPresentationAuditAfterCommit(t *testing.T) {
+	var events []audittrail.Event
+	f := newTxFixture(t, func(cfg *verifier.TransactionsConfig) {
+		cfg.Audit.Record = func(_ context.Context, e audittrail.Event) error { events = append(events, e); return nil }
+	})
+	begun := f.begin("browser-binding-A", false)
+	ctx := audittrail.WithMetadata(t.Context(), [16]byte{1}, [16]byte{})
+	if _, err := f.txs.HandleResponse(ctx, f.answer(begun, nil)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.txs.Forget(ctx, begun.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 3 || events[0].Operation != "verifier.begin" || events[1].Operation != "verifier.presentation" || !events[1].Success || events[1].Resource != "" || events[1].Metadata != audittrail.FromContext(ctx) || events[2].Operation != "verifier.forget" {
+		t.Fatalf("transaction events: %+v", events)
+	}
 }
 
 func TestTransactions_CrossDevice(t *testing.T) {
