@@ -535,6 +535,11 @@ func TestNewTransactions_Validates(t *testing.T) {
 	// The store seals what it keeps, or the config says it needn't; and
 	// a request isn't answerable, nor its claims kept, for long.
 	sound := verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify, NoStatusCheck: true}
+	offset := sound
+	offset.Verify.Now = func() time.Time { return time.Now().Add(2 * time.Minute) }
+	if _, err := verifier.NewTransactions(prod, assured, offset); err == nil || !strings.Contains(err.Error(), "clock") {
+		t.Errorf("offset verification clock at startup: %v", err)
+	}
 	for name, s := range map[string]verifier.TransactionStore{"unsealed": unsealedTransactionStore{store}, "not saying": struct {
 		verifier.TransactionStore
 		verifier.StoreAssurance

@@ -31,6 +31,9 @@ const (
 	//     was passed when parsing it, an option that exists for local
 	//     development only (the same check FAPIgo's own
 	//     server.AssuranceProduction runs against its own endpoint URLs);
+	//   - in NewTransactions and on verification, a supplied clock that
+	//     returns zero or differs from host time by more than one minute.
+	//     Config.AllowClockOffset permits a managed offset from host time;
 	//   - in VerifyResponse, a VerifyResponseRequest.IssuerKeys or
 	//     MdocIssuerKeys that doesn't implement KeySourceAssurance and
 	//     declare LiveFetchHardened — the same check FAPIgo's own

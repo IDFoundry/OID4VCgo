@@ -89,6 +89,27 @@ func TestCheckStatusDecision(t *testing.T) {
 	}
 }
 
+func TestProductionStatusClocks(t *testing.T) {
+	offset := func() time.Time { return time.Now().Add(3 * time.Minute) }
+	for _, name := range []string{"list verification", "cache"} {
+		t.Run(name, func(t *testing.T) {
+			policy := productionStatus()
+			if name == "cache" {
+				policy.Checker.Cache = statuslist.NewCache(statuslist.CacheOptions{Now: offset})
+			} else {
+				policy.Checker.Options.Now = offset
+			}
+			if err := verifier.CheckStatusDecision(verifier.AssuranceProduction, policy, false); err == nil || !strings.Contains(err.Error(), "clock") {
+				t.Fatalf("production status clock: %v", err)
+			}
+			policy.AllowClockOffset = true
+			if err := verifier.CheckStatusDecision(verifier.AssuranceProduction, policy, false); err != nil {
+				t.Fatalf("managed status clock: %v", err)
+			}
+		})
+	}
+}
+
 // Transactions runs Status before Accept, and its refusal is recorded
 // as LastError, with the request left open: here, a credential with no
 // status reference under RequireReference.

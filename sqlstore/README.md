@@ -8,7 +8,9 @@ library itself takes no database driver.
 The package documentation ([doc.go](doc.go)) is the reference: setup,
 migrations, atomicity, sealing and sweeping. This page is the short
 version, and [DEPLOYING.md](../DEPLOYING.md) is the per-role checklist
-for a deployment of several replicas.
+for a deployment of several replicas. The [production examples](example_production_test.go)
+exercise all four roles with a temporary SQLite database and dedicated trust roots.
+Run them here with `go test -run '^ExampleDB_production' -v`.
 
 ## Setup
 

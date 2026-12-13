@@ -42,7 +42,10 @@ type VerifyParams struct {
 	// IssuerAuth x5chain — verifier.X5ChainIssuerKeyResolver against
 	// the trusted issuers' roots. REQUIRED.
 	IssuerKeys verifier.MdocIssuerKeyResolver
-	// Now is compared against the MSO's validity. nil means time.Now.
+	// Now supplies the time used to check MSO validity. If nil, verification uses
+	// the instant supplied by verifier.WithVerificationTime, or the host clock.
+	// AssuranceProduction requires a nonzero reading within one minute of host
+	// time unless AllowClockOffset permits a deliberately corrected clock.
 	Now func() time.Time
 	// MaxClockSkew is how far Now may be from the issuer's clock (see
 	// mdoc.VerifyOptions.MaxClockSkew).

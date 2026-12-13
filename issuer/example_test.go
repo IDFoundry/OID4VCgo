@@ -56,6 +56,7 @@ func exampleURL(parse func(string, ...fapi.URLOption) (fapi.URL, error), raw str
 // durable stores (sqlstore's), a signer certificate issued by a CA, an
 // Audit sink, and a status check on key attestations; DEPLOYING.md has
 // the checklist for several replicas.
+// See sqlstore.ExampleDB_productionIssuer for executable production wiring.
 func ExampleNew() {
 	signer, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {

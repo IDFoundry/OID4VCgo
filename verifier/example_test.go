@@ -87,6 +87,7 @@ func exampleLeaf(commonName string, ca *x509.Certificate, caKey *ecdsa.PrivateKe
 // instead, which binds each answer to its request and, same-device, to
 // the browser that started it, and runs under AssuranceProduction with
 // a Status decision and certificate revocation.
+// See sqlstore.ExampleDB_productionVerifier for executable production wiring.
 func ExampleVerifier_VerifyResponse() {
 	// --- Issuer setup: a real (non-self-signed — HAIP §5.3's own MUST)
 	// credential issuer certificate, chained to a CA this example will

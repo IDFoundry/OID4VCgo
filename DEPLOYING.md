@@ -5,9 +5,10 @@ configures, role by role: the Credential Issuer, the Verifier and the
 Wallet Provider. Each item names the field, the scheduled job or the
 migration, and where its reference documentation is. The package
 documentation stays the reference; this page is the checklist. The
-snippets below are sketches; sqlstore's `Example` (one database's
-stores handed to every role, run by `go test`) and walletprovider's
-`ExampleNew` are the same wiring as code that compiles.
+[executable production examples](sqlstore/example_production_test.go) wire
+a Credential Issuer and its Authorization Server, a Verifier, a Wallet
+and a Wallet Provider to SQLite. Run them from `sqlstore/` with
+`go test -run '^ExampleDB_production' -v`.
 
 [`examples/passport-vdc`](examples/passport-vdc) runs every role as one
 process and isn't a deployment template: its README's "One process
@@ -232,7 +233,7 @@ ordinary proof when neither specifies levels.
 |---|---|---|
 | Credential Issuer | Select `issuer.AssuranceProduction` and configure the required proof, nonce, storage and offer policies in the Credential Issuer checklist below. | Issuer startup checks the deployment dependencies. Offer creation also requires the caller’s explicit transaction-code choice. |
 | Wallet | Select `wallet.AssuranceProduction`. Leave `Dependencies.Clock` unset to use system time. | Proofs, authorization requests and metadata use a current clock. A supplied clock must be within one minute of the host unless `AllowClockOffset` is set for a deliberately corrected source. |
-| Verifier | Select `verifier.AssuranceProduction` and configure HTTPS origins for browser presentation. | Direct DC API and transaction entry points check the origin and verification time. Configure `AllowClockOffset` only when supplying a managed clock. |
+| Verifier | Select `verifier.AssuranceProduction` and configure HTTPS origins for browser presentation. | The default verification clock is host time. Transaction setup and verification check that a supplied clock is within one minute of the host. Set `Config.AllowClockOffset` only for a deliberately corrected clock. `MaxClockSkew` separately controls credential validity tolerance. The status checker and its cache use their own clocks. A managed offset for those clocks requires `StatusPolicy.AllowClockOffset`. |
 | Relying party status checks | Configure the allowed hosts and their TLS roots, a shared cache, the maximum signed list age and the list signer's revocation policy. | The status fetcher checks its effective transport. Private CA pools are supported. Production checks reject disabled certificate validation, TLS versions below 1.2 and weak persisted-cache keys. |
 | Wallet Provider | Set `Config.Assurance` explicitly. A readiness check can compare `Provider.Assurance()` with `AssuranceProduction`. Leave `Dependencies.Random` unset for the system cryptographic random source. | An omitted level selects development and logs the test evidence kinds and unsealed stores. An explicitly supplied production random source is logged by type. |
 | Android evidence | Configure the permitted Android apps and signing certificate digests. Configure a current revocation `StatusSource` and the platform policy's `RequireVerifiedBoot` as appropriate. | Production checks the verifier at startup and logs optional revocation, custom roots or providers, and relaxed software or boot settings. Each accepted verification or stored-evidence recheck without a current list produces a warning. |
