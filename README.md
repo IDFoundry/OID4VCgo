@@ -126,12 +126,13 @@ Each role package's own doc comment (`go doc go.idfoundry.dev/oid4vcgo/issuer`,
 `.../wallet`, `.../verifier`, or [pkg.go.dev][pkgdev]) is the primary
 API reference — it documents what's implemented, what's deliberately
 out of scope, and the boundary with `fapigo/server`/`fapigo/client` for
-everything OAuth 2.0/FAPI 2.0-level. Runnable `Example` functions (e.g.
-`wallet.ExampleWallet_FetchAuthorizationRequest`) cover specific gaps
-between packages — like fetching a Verifier's `request_uri` before
-handing it to `wallet.ParseAuthorizationRequest` — that aren't obvious
-from either package's own doc comment alone; `go test` runs and checks
-these automatically, so they can't silently drift from the real API.
+everything OAuth 2.0/FAPI 2.0-level. The package examples show how the
+APIs fit together, including how to fetch a Verifier's `request_uri`
+before calling `wallet.ParseAuthorizationRequest`. Go compiles all examples
+and runs those with an `Output` block. Four [production wiring
+examples](sqlstore/example_production_test.go) use SQL stores and exercise
+the Credential Issuer and its Authorization Server, Verifier, Wallet and
+Wallet Provider.
 
 Where to start, by role:
 

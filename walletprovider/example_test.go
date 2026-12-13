@@ -20,6 +20,7 @@ import (
 // many more instance keys the current period's lists take.
 // Use a durable shared StatusIndices store across replicas and restarts.
 // DEPLOYING.md has the rest of the checklist.
+// See sqlstore.ExampleDB_productionWalletProvider for executable production wiring.
 func ExampleNew() {
 	var (
 		signer crypto.Signer       // the attestation key, in an HSM or KMS

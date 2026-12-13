@@ -23,6 +23,7 @@ import (
 // certrevocation.Refresher's Checker over its CAs' CRLs, or
 // certrevocation.NoCheck{} to decline. So does a status list's age:
 // how long ago a list CheckStatus accepts may have been signed.
+// See sqlstore.ExampleDB_productionWallet for executable production wiring.
 func ExampleNew() {
 	var (
 		issuerRoots, verifierRoots *x509.CertPool                // the ecosystem's trust anchors, one pool per role

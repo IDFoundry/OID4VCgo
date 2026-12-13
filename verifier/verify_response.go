@@ -94,13 +94,12 @@ type VerifyResponseRequest struct {
 	// Credential.
 	IssuerKeys SDJWTVCIssuerKeyResolver
 
-	// Now, if set, is used instead of time.Now for every time check:
-	// credential validity (SD-JWT exp/nbf, mdoc validFrom/validUntil)
-	// and Key Binding JWT freshness. Defaults to time.Now. It's for
-	// tests: no assurance level refuses it, and a fixed or offset clock
-	// left in a deployment can accept expired credentials and stale Key
-	// Binding JWTs (and, through TransactionsConfig.Verify, keeps
-	// requests from expiring).
+	// Now supplies the time used to check credential validity and Key Binding
+	// JWT freshness. If nil, verification uses the instant supplied by
+	// WithVerificationTime, or the host clock. Under AssuranceProduction
+	// an explicit clock must return a nonzero time within one minute of the host.
+	// Set Config.AllowClockOffset only for a deliberately corrected clock.
+	// NewTransactions also checks its configured verification clock at setup.
 	Now func() time.Time
 
 	// MaxClockSkew is how far Now may be from the issuer's clock when a
