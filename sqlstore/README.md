@@ -66,7 +66,11 @@ between processes, so no index is handed out twice. `Reserve` is one
 `INSERT` on the `(uri, idx)` primary key, which a trigger counts in one
 of 32 rows per list that `Reserved` sums, so concurrent reservations in
 one list don't queue on one row; `Delete` deletes a retired list's rows
-in bounded batches, then its count.
+in bounded batches, then its count. On PostgreSQL, keep automatic vacuum
+and analyze enabled on `oid4vc_status_indices`. Newly populated lists can
+retire before planner statistics reflect their size. Give retirement a
+context deadline suited to the database and retry an interrupted delete
+with a fresh context. Completed batches stay committed.
 
 ```go
 alloc := &statuslist.Allocator{
