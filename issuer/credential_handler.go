@@ -28,8 +28,8 @@ type AccessTokenVerifier interface {
 	// with: a server-side r.URL has no scheme or host.
 	Verify(r *http.Request, endpoint *url.URL) (Grant, error)
 
-	// WriteError writes the response for an error Verify returned: 401
-	// with WWW-Authenticate, a DPoP-Nonce challenge, and so on.
+	// WriteError writes a refusal from Verify or Grant.TokenError: 401
+	// or 403 with WWW-Authenticate, a DPoP-Nonce challenge, and so on.
 	WriteError(w http.ResponseWriter, err error)
 }
 
@@ -61,6 +61,13 @@ type Grant struct {
 	// DPoPNonce, if set, is sent as the response's DPoP-Nonce header,
 	// so the Wallet's next request already carries a fresh nonce.
 	DPoPNonce string
+
+	// TokenError optionally builds an invalid_token or insufficient_scope
+	// refusal for this verified request. The handlers pass its result to
+	// the AccessTokenVerifier's WriteError so the verifier can include the
+	// verified scheme, its DPoP algorithms and its nonce. Returning nil
+	// uses the issuer's error response and the presented HTTP scheme.
+	TokenError func(code ErrorCode, description string) error `json:"-"`
 }
 
 // CredentialHandlerConfig configures CredentialHandler.
@@ -173,7 +180,7 @@ func (iss *Issuer) serveCredential(w http.ResponseWriter, r *http.Request, cfg C
 	req, err := iss.ParseCredentialRequestContext(r.Context(), body, r.Header.Get(headerContentType))
 	if err != nil {
 		iss.audit(r.Context(), AuditEventRequestCredential, grant.Authorized.ClientID(), err)
-		WriteError(w, err)
+		grant.writeError(w, r, cfg.Tokens, err)
 		reportError(cfg.OnError, r, err)
 		return
 	}
@@ -198,7 +205,7 @@ func (iss *Issuer) serveCredential(w http.ResponseWriter, r *http.Request, cfg C
 	defer release()
 	status, encoded, contentType, err := iss.credentialResponse(r.Context(), grant, req, prepare)
 	if err != nil {
-		WriteError(w, err)
+		grant.writeError(w, r, cfg.Tokens, err)
 		// Released before OnError, so the reservation doesn't wait on it.
 		release()
 		reportError(cfg.OnError, r, err)
@@ -290,8 +297,8 @@ type ProtectedEndpointConfig struct {
 	OnError func(r *http.Request, err error)
 }
 
-func (cfg *ProtectedEndpointConfig) writeError(w http.ResponseWriter, r *http.Request, err error) {
-	WriteError(w, err)
+func (cfg *ProtectedEndpointConfig) writeError(w http.ResponseWriter, r *http.Request, grant Grant, err error) {
+	grant.writeError(w, r, cfg.Tokens, err)
 	reportError(cfg.OnError, r, err)
 }
 
@@ -396,17 +403,17 @@ func (iss *Issuer) DeferredCredentialHandler(cfg DeferredCredentialHandlerConfig
 		}
 		if err != nil {
 			iss.audit(r.Context(), AuditEventRequestDeferredCredential, grant.Authorized.ClientID(), err)
-			cfg.writeError(w, r, err)
+			cfg.writeError(w, r, grant, err)
 			return
 		}
 		if cfg.Resolve != nil {
 			if err := iss.resolvePending(r.Context(), &resolving, grant, req.TransactionID, cfg.Resolve); err != nil {
-				cfg.writeError(w, r, err)
+				cfg.writeError(w, r, grant, err)
 				return
 			}
 		}
 		if err := iss.writeDeferredResult(w, r, grant, req); err != nil {
-			cfg.writeError(w, r, err)
+			cfg.writeError(w, r, grant, err)
 		}
 	}), nil
 }
@@ -450,11 +457,11 @@ func (iss *Issuer) NotificationEndpointHandler(cfg ProtectedEndpointConfig) (htt
 		req, err := ParseNotificationRequest(body)
 		if err != nil {
 			iss.audit(r.Context(), AuditEventRequestNotification, grant.Authorized.ClientID(), err)
-			cfg.writeError(w, r, err)
+			cfg.writeError(w, r, grant, err)
 			return
 		}
 		if err := iss.RequestNotification(r.Context(), grant.Authorized, req); err != nil {
-			cfg.writeError(w, r, err)
+			cfg.writeError(w, r, grant, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

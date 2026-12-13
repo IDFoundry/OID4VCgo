@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -14,12 +15,14 @@ import (
 	"testing"
 	"time"
 
+	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/resource"
 	"go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
 	"go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 	"go.idfoundry.dev/oid4vcgo/issuer/fapiresource"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
@@ -40,11 +43,13 @@ func TestVerifyWalletDPoPBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := resolvedDPoPToken{resource.ResolvedAccessToken{
-		Key: "token-1", Subject: "holder-1", ClientID: "wallet-1", ExpiresAt: time.Now().Add(time.Hour),
+		Claims: map[string]json.RawMessage{},
+		Key:    "token-1", Subject: "holder-1", ClientID: "wallet-1", ExpiresAt: time.Now().Add(time.Hour),
 		Thumbprint: base64.RawURLEncoding.EncodeToString(digest), SenderConstrain: storage.SenderConstrainDPoP,
 	}}
 	rv, err := resource.NewVerifier(resource.Config{
-		ResourceURLs: issuerURLs(t), Assurance: resource.AssuranceDevelopment, Limits: resource.RecommendedLimits(),
+		DPoPProofAlgorithms: []fapi.SignatureAlgorithm{fapi.ES256},
+		ResourceURLs:        issuerURLs(t), Assurance: resource.AssuranceDevelopment, Limits: resource.RecommendedLimits(),
 	}, resource.Dependencies{
 		AccessTokens: token, Replay: memstore.NewReplayStore(), Nonces: memstore.NewNonceStore(),
 		Clock: resource.SystemClock{}, Revocation: resource.NoRevocation{}, Random: rand.Reader,
@@ -97,6 +102,18 @@ func TestVerifyWalletDPoPBinding(t *testing.T) {
 	if err != nil || grant.Subject != "holder-1" || grant.DPoPNonce == "" {
 		t.Fatalf("verified nonce-bearing request: subject %q, error %v", grant.Subject, err)
 	}
+	refusal := httptest.NewRecorder()
+	v.WriteError(refusal, grant.TokenError(issuer.ErrorInsufficientScope, "additional scope required"))
+	if got := refusal.Header().Get("WWW-Authenticate"); got != `DPoP error="insufficient_scope", algs="ES256"` ||
+		refusal.Code != http.StatusForbidden || refusal.Header().Get("DPoP-Nonce") != grant.DPoPNonce {
+		t.Errorf("verified DPoP grant refusal: status %d, headers %v", refusal.Code, refusal.Header())
+	}
+	refusal = httptest.NewRecorder()
+	v.WriteError(refusal, grant.TokenError(issuer.ErrorInvalidToken, "credential issuer audience required"))
+	if got := refusal.Header().Get("WWW-Authenticate"); got != `DPoP error="invalid_token", algs="ES256"` ||
+		refusal.Code != http.StatusUnauthorized || refusal.Header().Get("DPoP-Nonce") != grant.DPoPNonce {
+		t.Errorf("verified DPoP grant refusal: status %d, headers %v", refusal.Code, refusal.Header())
+	}
 	otherKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -121,5 +138,18 @@ func TestVerifyWalletDPoPBinding(t *testing.T) {
 				t.Fatal("expected the resource verifier to refuse the binding")
 			}
 		})
+	}
+
+	token.Claims["authorization_details"] = json.RawMessage(`{"type":"openid_credential"}`)
+	_, err = v.Verify(request(sign(endpoint.String(), authHash, grant.DPoPNonce)), endpoint)
+	if !errors.As(err, &refused) || refused.Code() != resource.ErrorInvalidToken ||
+		refused.PublicDescription() != "access token authorization_details is malformed" {
+		t.Fatalf("malformed authorization details: %v", err)
+	}
+	refusal = httptest.NewRecorder()
+	v.WriteError(refusal, err)
+	if got := refusal.Header().Get("WWW-Authenticate"); got != `DPoP error="invalid_token", algs="ES256"` ||
+		refusal.Code != http.StatusUnauthorized || refusal.Header().Get("DPoP-Nonce") == "" {
+		t.Errorf("authorization details refusal: status %d, headers %v", refusal.Code, refusal.Header())
 	}
 }

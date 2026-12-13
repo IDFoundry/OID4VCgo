@@ -159,15 +159,60 @@ const wwwAuthenticate = "WWW-Authenticate"
 // built from Code and PublicDescription — never Unwrap's cause. Must
 // be called before anything else writes to w.
 func (e *Error) WriteJSON(w http.ResponseWriter) {
-	// The token may be DPoP-bound or, outside HAIP, a Bearer token: the
-	// challenge names both schemes.
-	switch e.code {
-	case ErrorInsufficientScope:
-		w.Header().Add(wwwAuthenticate, `DPoP error="insufficient_scope"`)
-		w.Header().Add(wwwAuthenticate, `Bearer error="insufficient_scope"`)
-	case ErrorInvalidToken:
-		w.Header().Add(wwwAuthenticate, `DPoP error="invalid_token"`)
-		w.Header().Add(wwwAuthenticate, `Bearer error="invalid_token"`)
+	e.writeJSON(w, "")
+}
+
+// writeError retains the issuer error for the application's OnError callback.
+// Only the HTTP challenge for a token refusal depends on the verifier's policy.
+func (g Grant) writeError(w http.ResponseWriter, r *http.Request, tokens AccessTokenVerifier, err error) {
+	var refusal *Error
+	if !errors.As(err, &refusal) || !refusal.tokenRefusal() {
+		WriteError(w, err)
+		return
+	}
+	if g.TokenError != nil {
+		if challenge := g.TokenError(refusal.code, errorDescription(refusal.description)); challenge != nil {
+			w.Header().Set("Cache-Control", "no-store")
+			tokens.WriteError(w, challenge)
+			return
+		}
+	}
+	refusal.writeJSON(w, presentedScheme(r))
+}
+
+func (e *Error) tokenRefusal() bool {
+	return e.code == ErrorInvalidToken || e.code == ErrorInsufficientScope
+}
+
+// presentedScheme is used only to format an already verified request's response.
+func presentedScheme(r *http.Request) string {
+	values := r.Header.Values("Authorization")
+	if len(values) != 1 {
+		return ""
+	}
+	scheme, token, ok := strings.Cut(values[0], " ")
+	token = strings.Trim(token, " ")
+	if !ok || token == "" || strings.ContainsAny(token, ", \t") {
+		return ""
+	}
+	for _, known := range []string{"DPoP", "Bearer"} {
+		if strings.EqualFold(scheme, known) {
+			return known
+		}
+	}
+	return ""
+}
+
+func (e *Error) writeJSON(w http.ResponseWriter, scheme string) {
+	if e.tokenRefusal() {
+		param := ` error="` + string(e.code) + `"`
+		if scheme != "" {
+			w.Header().Add(wwwAuthenticate, scheme+param)
+		} else {
+			// There is no verified or unambiguous HTTP scheme available.
+			w.Header().Add(wwwAuthenticate, "DPoP"+param)
+			w.Header().Add(wwwAuthenticate, "Bearer"+param)
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	// RFC 6749 §5.2 has a Token Endpoint's error responses, which

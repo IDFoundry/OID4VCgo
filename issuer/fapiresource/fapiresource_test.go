@@ -107,6 +107,10 @@ func TestVerifyRefusesMissingToken(t *testing.T) {
 	if got.Code != want.Code || got.Code < 400 || got.Body.String() != want.Body.String() {
 		t.Errorf("WriteError = %d %q, want resource.WriteError's %d %q", got.Code, got.Body, want.Code, want.Body)
 	}
+	if challenge := got.Header().Get("WWW-Authenticate"); challenge != want.Header().Get("WWW-Authenticate") ||
+		!strings.Contains(challenge, "Bearer") || !strings.Contains(challenge, `DPoP algs="`) || strings.Contains(challenge, "error=") {
+		t.Errorf("missing credentials challenge = %q", challenge)
+	}
 }
 
 // certBoundTokens resolves any token to one bound to cert (RFC 8705),
@@ -179,6 +183,13 @@ func TestVerifyMapsTheToken(t *testing.T) {
 		t.Errorf("grant = %+v", grant)
 	}
 
+	refusal := httptest.NewRecorder()
+	resource.WriteError(refusal, grant.TokenError(issuer.ErrorInsufficientScope, "additional scope required"))
+	if got := refusal.Header().Get("WWW-Authenticate"); got != `Bearer error="insufficient_scope"` ||
+		refusal.Code != http.StatusForbidden || refusal.Header().Get("DPoP-Nonce") != "" {
+		t.Errorf("certificate-bound grant refusal: status %d, headers %v", refusal.Code, refusal.Header())
+	}
+
 	grant, err = verify(certBoundTokens{cert: cert})
 	if err != nil {
 		t.Fatalf("Verify (no client_id): %v", err)
@@ -193,8 +204,17 @@ func TestVerifyMapsTheToken(t *testing.T) {
 		t.Errorf("unexpected identity fields for token without them: %+v", grant)
 	}
 
-	if _, err := verify(certBoundTokens{cert: cert, clientID: "wallet-1", claims: map[string]json.RawMessage{"authorization_details": json.RawMessage(`{"not":"a list"}`)}}); err == nil {
-		t.Error("a malformed authorization_details was accepted")
+	_, err = verify(certBoundTokens{cert: cert, clientID: "wallet-1", claims: map[string]json.RawMessage{
+		"authorization_details": json.RawMessage(`{"type":"openid_credential"}`),
+	}})
+	var invalid *resource.Error
+	if !errors.As(err, &invalid) || invalid.Code() != resource.ErrorInvalidToken {
+		t.Fatalf("malformed authorization details: %v", err)
+	}
+	refusal = httptest.NewRecorder()
+	invalid.WriteJSON(refusal)
+	if got := refusal.Header().Get("WWW-Authenticate"); got != `Bearer error="invalid_token"` || refusal.Code != http.StatusUnauthorized {
+		t.Errorf("certificate-bound authorization details refusal: status %d, challenge %q", refusal.Code, got)
 	}
 
 	// A client credentials token: its subject could equal a holder's.

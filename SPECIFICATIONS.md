@@ -173,6 +173,13 @@ asks of a reader, deliberately or not yet. None lets a credential,
 presentation or client authentication through that fails a signature or
 trust check.
 
+- **Credential Issuer challenges (RFC 9449 §§7.1–7.2).** The protected
+  handlers use the access-token verifier's challenge for a verified grant
+  when it supplies one. Otherwise they use the presented scheme and omit
+  `algs`, since the verifier owns the DPoP algorithm policy. With an
+  unknown scheme, including a direct call to `issuer.Error.WriteJSON`,
+  token refusals advertise both DPoP and Bearer.
+
 - **Encryption JWKs without `alg`.** OpenID4VP 1.0 §8.3 requires the
   Verifier's response encryption JWK to carry `alg`. The wallet accepts
   an EC P-256 key with `alg` absent and uses it for ECDH-ES, as it does
