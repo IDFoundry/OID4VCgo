@@ -23,7 +23,7 @@ go mod edit -require="$sql@v0.0.0" -replace="$sql=$sql_dir"
 selected=$(selected_root)
 echo "Standalone sqlstore selects $root $selected"
 go build -mod=mod "$sql"
-go test -mod=mod -run '^TestRotatingSealerContract$' "$sql"
+go test -mod=mod -run '^(TestRotatingSealerContract|ExampleDB_production.*)$' "$sql"
 
 # Adding the minimum to the consumer must leave Go's selected version intact.
 go mod edit -require="$root@$minimum"

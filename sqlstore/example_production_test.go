@@ -12,11 +12,10 @@ import (
 	"fmt"
 	"log/slog"
 	"math/big"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -80,12 +79,12 @@ func ExampleDB_productionIssuer() {
 		Audit:  exampleIssuerAudit{},
 	}))
 	as := env.authorizationServer(id)
-	handlers := exampleMust(iss.AuthorizationServerHandlers(as))
-	rec := httptest.NewRecorder()
-	handlers.Metadata.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-authorization-server", nil))
 	nonce := exampleMust(iss.RequestNonce(ctx))
-	fmt.Println("AS discovery", rec.Code, "credential nonce issued", nonce.CNonce != "")
-	// Output: AS discovery 200 credential nonce issued true
+	fmt.Println("token endpoint", as.Metadata(ctx).TokenEndpoint)
+	fmt.Println("credential nonce issued", nonce.CNonce != "")
+	// Output:
+	// token endpoint https://issuer.example.com/token
+	// credential nonce issued true
 }
 
 // A verifier trusts one issuer CA for a particular credential type. The
@@ -108,8 +107,17 @@ func ExampleDB_productionVerifier() {
 		RequestURIBase: "https://verifier.example.com/requests",
 		Verify: verifier.VerifyResponseRequest{
 			IssuerKeys: verifier.X5CIssuerKeyResolver{
-				RootsByVCT: map[string]*x509.CertPool{exampleVCT: issuerAuthority.roots},
+				Roots:      issuerAuthority.roots,
 				Revocation: issuerAuthority.revocation,
+			},
+			IssuerAuthorized: func(_ context.Context, a verifier.IssuerAuthorization) error {
+				if !verifier.AnchorIs(a.IssuerAnchor, issuerAuthority.ca) {
+					return errors.New("credential did not chain to the identity issuer's CA")
+				}
+				if a.Format != sdjwtvc.CredentialFormat || a.Type != exampleVCT || !slices.Equal(a.MatchedTypes, []string{exampleVCT}) {
+					return errors.New("identity issuer is not authorized for this credential type")
+				}
+				return nil
 			},
 			MaxKeyBindingAge: 5 * time.Minute,
 		},
@@ -145,8 +153,8 @@ func ExampleDB_productionWallet() {
 		Deferred:       env.store.Deferred(),
 	}))
 	stored := exampleMust(w.Credentials(context.Background()))
-	fmt.Println("production wallet", w.Assurance() == wallet.AssuranceProduction, "stored credentials", len(stored))
-	// Output: production wallet true stored credentials 0
+	fmt.Println("stored credentials", len(stored))
+	// Output: stored credentials 0
 }
 
 // A Wallet Provider uses App Attest for its registered iOS app and shares
@@ -214,6 +222,7 @@ func (e *exampleDeployment) close() {
 
 type exampleIdentity struct {
 	signer     *ecdsa.PrivateKey
+	ca         *x509.Certificate
 	leaf       *x509.Certificate
 	roots      *x509.CertPool
 	revocation certrevocation.CRLs
@@ -250,7 +259,7 @@ func (e *exampleDeployment) identity(id string) exampleIdentity {
 	revocation := certrevocation.CRLs{Lists: func(context.Context) ([]*x509.RevocationList, error) {
 		return []*x509.RevocationList{crl}, nil
 	}}
-	return exampleIdentity{signer: signer, leaf: leaf, roots: roots, revocation: revocation}
+	return exampleIdentity{signer: signer, ca: ca, leaf: leaf, roots: roots, revocation: revocation}
 }
 
 // This single-instance example provisions keys once in its private temporary
