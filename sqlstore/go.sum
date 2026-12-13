@@ -38,8 +38,8 @@ github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu
 github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
 github.com/x448/float16 v0.8.4/go.mod h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcYsOfg=
-go.idfoundry.dev/fapigo v0.93.1-0.20261213061444-78386181e516 h1:cfAcegCgeiDC0+Gyu9kkHBdmRVM2CUmZaMQi8jhDPLI=
-go.idfoundry.dev/fapigo v0.93.1-0.20261213061444-78386181e516/go.mod h1:qAjoBRz2ELKAiq7TJfQAf1WS1YAHwfUEaXZ/Rt8AbtM=
+go.idfoundry.dev/fapigo v0.94.0 h1:7wErjfnsnxiaBgbhn60Iwc0xcPJ+cgadjvKZxxt/ef4=
+go.idfoundry.dev/fapigo v0.94.0/go.mod h1:qAjoBRz2ELKAiq7TJfQAf1WS1YAHwfUEaXZ/Rt8AbtM=
 go.idfoundry.dev/fapigo/sqlstore v0.16.0 h1:eRqRabIN1nBwhyU0qRHKxNbuCr1F2XYdqCPXuscFNQw=
 go.idfoundry.dev/fapigo/sqlstore v0.16.0/go.mod h1:kzqe91zzWTYayeXxvIlh+RYnVrRTc2LUj4+pUAZwPWs=
 golang.org/x/image v0.49.0 h1:Qtqdy1fMtVp/Lg1555q6Xv/m6KmImY62ehi5b+qsbxI=

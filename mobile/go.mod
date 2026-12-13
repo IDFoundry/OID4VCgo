@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/fxamacker/cbor/v2 v2.10.0
-	go.idfoundry.dev/fapigo v0.93.1-0.20261213061444-78386181e516
+	go.idfoundry.dev/fapigo v0.94.0
 	go.idfoundry.dev/oid4vcgo v0.0.0
 )
 
