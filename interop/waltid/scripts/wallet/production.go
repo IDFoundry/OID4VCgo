@@ -62,6 +62,7 @@ func production(cfg *walletflow.Config, deps *walletflow.Dependencies, opts opti
 	cfg.Development, cfg.AllowedPrivateHosts = false, opts.allowedPrivateHosts
 	cfg.StatusRevocation, cfg.StatusMaxAge = revocation, 24*time.Hour
 	cfg.IssuerLeafPolicy = commonNamePolicy(issuer2Name, true)
+	cfg.RoleSeparation.Issuer = true
 	roots, ok := cfg.VerifierTrust.(wallet.X5CVerifierRoots)
 	if !ok {
 		_ = stores.Close()
@@ -69,6 +70,7 @@ func production(cfg *walletflow.Config, deps *walletflow.Dependencies, opts opti
 	}
 	roots.LeafPolicy = commonNamePolicy(verifier2Name, false)
 	cfg.VerifierTrust = roots
+	cfg.RoleSeparation.Verifier = true
 	*deps = stores.Dependencies(walletflow.Dependencies{Provider: deps.Provider})
 	return stores, nil
 }

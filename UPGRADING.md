@@ -7,6 +7,23 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Wallet verifier trust after v0.104.0
+
+For a custom production `wallet.VerifierTrust`, implement
+`wallet.VerifierTrustPolicy` with the anchors, leaf policy and revocation
+checker used during verification. A decorator can instead expose its
+delegate through `Unwrap() wallet.VerifierTrust`. Forward the caller's
+context and time with `wallet.VerifyVerifierChainContext` in its
+`VerifyVerifierChainContext` method. Keep the delegate and policy stable
+after construction.
+
+When trust anchors serve several certificate roles, set the matching
+`walletflow.Config.RoleSeparation` fields for custom policies that enforce
+each role's EKU or certificate policy. Dedicated anchors work as before.
+The built-in strict mdoc document-signer and reader EKU checks already
+declare their roles. Mobile configurations using role-specific EKUs supply
+the declaration automatically.
+
 ## Published status-list freshness after v0.104.0
 
 A zero `statuslist.Publisher.TTL` now advertises a signed cache lifetime of

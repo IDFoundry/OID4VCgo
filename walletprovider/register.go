@@ -131,6 +131,9 @@ func (p *Provider) verify(ctx context.Context, in EvidenceInput) (VerifiedEviden
 	case err != nil:
 		return VerifiedEvidence{}, fmt.Errorf("%w: %w", ErrEvidenceRejected, err)
 	}
+	if ev.DevelopmentOnly && p.cfg.Assurance == AssuranceProduction {
+		return VerifiedEvidence{}, fmt.Errorf("%w: verifier returned development-only evidence", ErrEvidenceRejected)
+	}
 	if ev.Platform == "" {
 		return VerifiedEvidence{}, fmt.Errorf("walletprovider: the %q verifier reported no platform", in.Evidence.Kind)
 	}

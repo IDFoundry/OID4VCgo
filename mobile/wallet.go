@@ -619,6 +619,11 @@ func walletConfig(cfg config) (walletflow.Config, error) {
 	if err != nil {
 		return walletflow.Config{}, err
 	}
+	wcfg.RoleSeparation = walletflow.RoleSeparation{
+		Issuer: cfg.IssuerRequireEKU != "", MdocIssuer: cfg.MdocIssuerRequireEKU != "",
+		IssuerMetadata: cfg.IssuerMetadataRequireEKU != "", Registrar: cfg.RegistrarRequireEKU != "",
+		Verifier: cfg.VerifierRequireEKU != "",
+	}
 	if verifierRoots != nil {
 		wcfg.VerifierTrust = wallet.X5CVerifierRoots{Roots: verifierRoots, LeafPolicy: verifierPolicy}
 	}

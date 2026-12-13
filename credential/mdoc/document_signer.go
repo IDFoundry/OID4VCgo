@@ -37,6 +37,8 @@ var MDLDocumentSignerEKU = certchain.MDLDocumentSignerEKU()
 // it.
 const documentSignerName = "the document signer certificate"
 
+func init() { certchain.RegisterSeparating(DefaultDocumentSignerPolicy) }
+
 // DefaultDocumentSignerPolicy is the document signer check made where
 // no other is configured — verifier.X5ChainIssuerKeyResolver with no
 // LeafPolicy, a wallet receiving an mdoc with no IssuerLeafPolicy,

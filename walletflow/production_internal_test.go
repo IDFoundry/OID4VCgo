@@ -244,6 +244,10 @@ func TestNew_RefusesNilVerifierTrustPointer(t *testing.T) {
 	}
 }
 
+func testRoleSeparation() RoleSeparation {
+	return RoleSeparation{Issuer: true, MdocIssuer: true, IssuerMetadata: true, Registrar: true, MdocReader: true, Verifier: true}
+}
+
 // In production, two roles whose pools may share an anchor need a leaf
 // policy on each: otherwise a Verifier's certificate could sign
 // credentials, or an issuer's pass for a Verifier.
@@ -294,6 +298,7 @@ func TestNew_RoleSeparation(t *testing.T) {
 		"a vct's pool and Verifiers":               {Config{IssuerRoots: verifiers, IssuerRootsByVCT: map[string]*x509.CertPool{"a": issuers}, VerifierTrust: wallet.X5CVerifierRoots{Roots: shared, LeafPolicy: policy}}, false},
 		"a vct's pool, both narrowed":              {Config{IssuerRootsByVCT: map[string]*x509.CertPool{"a": shared}, IssuerLeafPolicy: policy, VerifierTrust: wallet.X5CVerifierRoots{Roots: shared, LeafPolicy: policy}}, true},
 	} {
+		tc.cfg.RoleSeparation = testRoleSeparation()
 		_, err := New(declined(tc.cfg), deps)
 		refused := err != nil && strings.Contains(err.Error(), "may share a trust anchor")
 		if refused == tc.ok {
@@ -355,6 +360,7 @@ func TestNew_RoleSeparationOptOuts(t *testing.T) {
 			"both narrowed, one pool":                          {Config{IssuerRoots: shared, IssuerLeafPolicy: narrowing, RegistrarRoots: shared, RegistrarLeafPolicy: narrowing}, true},
 			"issuers' opt-out, one pool in dev":                {Config{IssuerRoots: shared, IssuerLeafPolicy: optOut, RegistrarRoots: shared, RegistrarLeafPolicy: narrowing, Development: true}, true},
 		} {
+			tc.cfg.RoleSeparation = testRoleSeparation()
 			_, err := New(declined(tc.cfg), deps)
 			refused := err != nil && strings.Contains(err.Error(), "may share a trust anchor")
 			if refused == tc.ok {
@@ -365,10 +371,12 @@ func TestNew_RoleSeparationOptOuts(t *testing.T) {
 	// The mDL document signer's extended key usage, which the mdoc
 	// default requires, tells a document signer from a reader.
 	cfg := Config{MdocIssuerRoots: shared, MdocIssuerLeafPolicy: mdoc.DefaultDocumentSignerPolicy, MdocReaderRoots: shared, MdocReaderLeafPolicy: narrowing}
+	cfg.RoleSeparation = testRoleSeparation()
 	if _, err := New(declined(cfg), deps); err != nil {
 		t.Errorf("mdoc.DefaultDocumentSignerPolicy, one pool: %v", err)
 	}
 	cfg = Config{IssuerRoots: shared, IssuerLeafPolicy: narrowing, MdocIssuerLeafPolicy: mdoc.DefaultDocumentSignerPolicy, VerifierTrust: wallet.X5CVerifierRoots{Roots: shared, LeafPolicy: narrowing}}
+	cfg.RoleSeparation = testRoleSeparation()
 	if _, err := New(declined(cfg), deps); err != nil {
 		t.Errorf("mdoc.DefaultDocumentSignerPolicy under IssuerRoots, one pool: %v", err)
 	}
@@ -389,7 +397,7 @@ func TestNew_RoleSeparationSystemPool(t *testing.T) {
 	if _, err := New(declined(Config{IssuerRoots: system, VerifierTrust: wallet.X5CVerifierRoots{Roots: verifiers}}), deps); err == nil || !strings.Contains(err.Error(), "may share a trust anchor") {
 		t.Errorf("system IssuerRoots beside VerifierTrust: %v", err)
 	}
-	if _, err := New(declined(Config{IssuerRoots: system, IssuerLeafPolicy: policy, VerifierTrust: wallet.X5CVerifierRoots{Roots: verifiers, LeafPolicy: policy}}), deps); err != nil {
+	if _, err := New(declined(Config{RoleSeparation: testRoleSeparation(), IssuerRoots: system, IssuerLeafPolicy: policy, VerifierTrust: wallet.X5CVerifierRoots{Roots: verifiers, LeafPolicy: policy}}), deps); err != nil {
 		t.Errorf("system IssuerRoots, both narrowed: %v", err)
 	}
 }

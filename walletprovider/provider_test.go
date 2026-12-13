@@ -297,7 +297,14 @@ func TestNewAssurance(t *testing.T) {
 					c.mutate(cfg, d)
 				}
 			})
-			h.register(c.kind)
+			if c.level == walletprovider.AssuranceProduction {
+				// The Android test adapter delegates to simulated evidence.
+				if _, _, err := h.tryRegister(c.kind); !errors.Is(err, walletprovider.ErrEvidenceRejected) {
+					t.Fatalf("production registration with simulated evidence = %v", err)
+				}
+			} else {
+				h.register(c.kind)
+			}
 			if got := h.p.Assurance(); got != max(c.level, walletprovider.AssuranceDevelopment) {
 				t.Errorf("effective assurance %d", got)
 			}
