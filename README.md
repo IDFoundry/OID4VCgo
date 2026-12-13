@@ -247,7 +247,7 @@ not to copy from its binary.
 - [OpenID4VC High Assurance Interoperability Profile 1.0][haip]
 - [FAPI 2.0 Security Profile][fapi2]
 
-See [SPECIFICATIONS.md](SPECIFICATIONS.md) for the complete list,
+See [SPECIFICATIONS.md](SPECIFICATIONS.md) for the specification baseline,
 including the pinned credential-format, attestation, and status-list
 Internet-Drafts.
 

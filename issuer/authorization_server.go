@@ -187,7 +187,7 @@ import (
 //
 // # Refreshing credentials
 //
-// A refresh token (OpenID4VCI 1.0 §13.5) lets a Wallet get fresh
+// A refresh token (OpenID4VCI 1.0 §14.5) lets a Wallet get fresh
 // credentials — a new batch, for new holder keys — with no holder
 // present. Issue one only when the issuer will issue again from data it
 // keeps, and:

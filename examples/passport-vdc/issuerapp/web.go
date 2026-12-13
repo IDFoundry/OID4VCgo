@@ -78,7 +78,7 @@ type OfferOptions struct {
 	PreAuthorized bool
 	// KeepForRefresh keeps the passport for KeepForRefresh after its
 	// first credential is issued, and gives the wallet a refresh token
-	// (OID4VCI 1.0 §13.5) to fetch fresh copies with until then — for an
+	// (OID4VCI 1.0 §14.5) to fetch fresh copies with until then — for an
 	// authorization, if it asks for one (offline_access). The wallet
 	// revoking that token, or Forget, drops the passport sooner. It
 	// can't be combined with Review.

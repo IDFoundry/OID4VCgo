@@ -129,7 +129,7 @@ type ExchangePreAuthorizedCodeResult struct {
 	// RefreshToken, set by the caller before WriteJSON, is the Token
 	// Response's refresh_token: one the Authorization Server issued for
 	// this grant, so the Wallet can refresh its credentials (OpenID4VCI
-	// 1.0 §13.5). Revoking its grant ends it, but not this response's
+	// 1.0 §14.5). Revoking its grant ends it, but not this response's
 	// access token, which names no grant, until that expires (at most
 	// MaxProductionAccessTokenLifetime later under AssuranceProduction):
 	// for a grant that may be revoked, prefer RedeemPreAuthorizedCode and

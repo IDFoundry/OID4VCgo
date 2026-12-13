@@ -446,7 +446,7 @@ dropped. The CLI wallet waits, polling, until you decide.
 
 **Optional: keep for refresh.** Tick **Keep for refresh (24 hours)**
 when uploading, in either flow. A wallet that asks for a refresh token
-(the iOS demo app does; `offline_access`, OID4VCI 1.0 §13.5) gets one,
+(the iOS demo app does; `offline_access`, OID4VCI 1.0 §14.5) gets one,
 and can then fetch fresh copies of the credentials without the holder:
 the issuer keeps the passport's data, in memory, for 24 hours after it
 first issues a credential, issuing again on each request. The app does

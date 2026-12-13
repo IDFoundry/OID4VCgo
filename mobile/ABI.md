@@ -882,7 +882,7 @@ Each key needs its own provider challenge and attestation.
 in the authorization code grant, for a refresh token (the
 `offline_access` scope), so `RefreshCredential` can later replace a
 credential's copies without the holder signing in (OpenID4VCI 1.0
-§13.5). The
+§14.5). The
 server must allow the wallet that scope, or the authorization fails. In
 the pre-authorized code grant there's no scope to ask with: a refresh
 token the server issues anyway is kept.

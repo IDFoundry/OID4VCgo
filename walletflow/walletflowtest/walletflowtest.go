@@ -306,7 +306,7 @@ func New(opts Options) (env *Env, err error) {
 	asCfg.Assurance = server.AssuranceDevelopment
 	asCfg.Limits.MaxClientAttestationLifetime = time.Hour
 	// A wallet asking for offline_access gets a refresh token, to refresh
-	// its credentials (OpenID4VCI 1.0 §13.5).
+	// its credentials (OpenID4VCI 1.0 §14.5).
 	asCfg.Limits.RefreshTokenLifetime = time.Hour
 	asCfg.AdditionalGrantTypes = []string{preAuthorizedCodeGrantType}
 	// The Credential Issuer is the one resource its tokens may be
