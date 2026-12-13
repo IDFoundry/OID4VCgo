@@ -153,7 +153,7 @@ type PreAuthorizedCodeTokenResult struct {
 
 	// RefreshToken is the Token Response's refresh_token, when the
 	// Authorization Server issued one, to refresh the credentials later
-	// (§13.5); empty otherwise.
+	// (§14.5); empty otherwise.
 	RefreshToken fapi.Secret
 }
 

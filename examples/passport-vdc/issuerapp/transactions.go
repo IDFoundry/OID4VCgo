@@ -24,7 +24,7 @@ import (
 //
 // A passport the holder chose to keep for refresh is kept instead, for
 // keepFor after its first credential is issued, so the wallet's refresh
-// token can fetch fresh copies (OID4VCI 1.0 §13.5); its credentials are
+// token can fetch fresh copies (OID4VCI 1.0 §14.5); its credentials are
 // issued again on each request. The refresh token, issued before that
 // first credential and lasting keepFor too, expires before the passport
 // does. Forgetting it, or the wallet revoking the grant, drops it at

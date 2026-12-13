@@ -151,6 +151,20 @@ implemented here.
 - [RFC 9052 — CBOR Object Signing and Encryption (COSE)][cose] — mdoc's
   `IssuerSigned`/`DeviceSigned` structures (ISO 18013-5) are COSE_Sign1-based.
 
+## Implemented standards used by the profiles
+
+| Standard | Where it applies |
+|---|---|
+| [RFC 9901 — Selective Disclosure for JWTs][rfc9901] | `credential/sdjwtvc` issues and verifies disclosures and key binding. HAIP §6.1 references RFC 9901. OpenID4VP §13.4 pins SD-JWT draft-22 for its base profile. The credential format itself follows SD-JWT VC draft-13. |
+| [RFC 9864 — Fully-Specified Algorithms for JOSE and COSE][rfc9864] | `internal/cose` uses the final COSE identifiers, including ESP256 (−9), for explicitly named ECDSA curves. OpenID4VP §13.4 and OpenID4VCI reference draft-13 of this specification. |
+| [RFC 9101 — JWT-Secured Authorization Request][rfc9101] | The verifier signs OpenID4VP Request Objects and the wallet validates them. |
+| [RFC 7800 — Proof-of-Possession Key Semantics for JWTs][rfc7800] and [RFC 7638 — JWK Thumbprint][rfc7638] | Credentials, attestations and tokens bind keys with `cnf`. JWK thumbprints identify the holder or DPoP key. |
+| [RFC 9396 — Rich Authorization Requests][rfc9396] and [RFC 8707 — Resource Indicators][rfc8707] | Issuance uses `authorization_details` to identify authorized credentials and `resource` to name the intended issuer. |
+| [RFC 8949 — CBOR][rfc8949] | mdoc, identifier lists and CWT status lists use CBOR. Each profile specifies its encoding requirements. |
+| [RFC 8392 — CBOR Web Token][rfc8392] and [RFC 9596 — COSE type header][rfc9596] | Status List CWTs and signed identifier lists carry CWT claims in the payload. The protected COSE `typ` header identifies the token type. |
+| [RFC 1950 — ZLIB][rfc1950] and [RFC 1951 — DEFLATE][rfc1951] | Status-list bitstrings use the zlib wrapper around DEFLATE. JWE's optional `DEF` compression uses raw DEFLATE. |
+| [RFC 8037 — CFRG Curves for JOSE][rfc8037] | JOSE EdDSA signatures and public Ed25519 keys use the OKP JWK representation. |
+
 ## Known leniencies
 
 Where this library (or FAPIgo, for the OAuth layer) accepts input a
@@ -407,19 +421,23 @@ guard against a third party say so.
 
 Confirmed directly against HAIP 1.0's text (not paraphrased from memory):
 
-- **Client authentication**: "Wallet Attestation … can be used" (HAIP §4.4,
-  §4.4.1) in place of FAPI 2.0's `private_key_jwt`/mTLS client
-  authentication. Wallets MUST authenticate at the PAR endpoint using the
-  same rule as the token endpoint.
+- **Client authentication.** HAIP §4 permits Wallet Attestation for issuer
+  interactions. Under §4.4.1, wallets must authenticate and issuers must
+  require client authentication at endpoints that support it, including PAR
+  and the token endpoint. §4.3 applies the token endpoint's authentication
+  rules to PAR.
 - **DPoP**: mandatory — "MUST support DPoP as defined in [RFC9449]" —
   where plain FAPI 2.0 treats sender-constraining as MTLS-or-DPoP.
   mTLS itself is explicitly called out as not generally applicable:
   "some optional parts of [FAPI2_Security_Profile] are not applicable when
   using only OpenID for Verifiable Credential Issuance, e.g., MTLS or
   OpenID Connect."
-- **PAR**: required "only when using the Authorization Endpoint" (HAIP
-  §4.3) — i.e. conditional on flow, not unconditional the way FAPI 2.0
-  Security Profile Final otherwise treats it.
+- **PAR.** HAIP §4 requires PAR when the wallet uses the Authorization
+  Endpoint. §4.3 specifies how the wallet authenticates at PAR.
+- **Credential refresh.** HAIP §4.4 recommends refresh tokens. Its
+  cross-reference to OpenID4VCI §13.5 points to Credential Offers in
+  the final specification. [OpenID4VCI §14.5][refresh-issued] describes
+  refreshing issued credentials.
 - **Cryptography**: HAIP §7 overrides FAPI 2.0 Security Profile Final
   §5.4.1 clause 1's algorithm requirements with its own: ES256 "at a
   minimum", for every entity. OID4VCgo signs its JWSs with ES256 (or
@@ -441,6 +459,20 @@ is the full HAIP profile: `issuer` + wallet's OID4VCI role, and
 mdoc protocols in "Beyond HAIP" above, which HAIP doesn't profile. See
 ARCHITECTURE.md for the package layout.
 
+[rfc9901]: https://www.rfc-editor.org/rfc/rfc9901.html
+[rfc9864]: https://www.rfc-editor.org/rfc/rfc9864.html
+[rfc9101]: https://www.rfc-editor.org/rfc/rfc9101.html
+[rfc7800]: https://www.rfc-editor.org/rfc/rfc7800.html
+[rfc7638]: https://www.rfc-editor.org/rfc/rfc7638.html
+[rfc9396]: https://www.rfc-editor.org/rfc/rfc9396.html
+[rfc8707]: https://www.rfc-editor.org/rfc/rfc8707.html
+[rfc8949]: https://www.rfc-editor.org/rfc/rfc8949.html
+[rfc8392]: https://www.rfc-editor.org/rfc/rfc8392.html
+[rfc9596]: https://www.rfc-editor.org/rfc/rfc9596.html
+[rfc1950]: https://www.rfc-editor.org/rfc/rfc1950.html
+[rfc1951]: https://www.rfc-editor.org/rfc/rfc1951.html
+[rfc8037]: https://www.rfc-editor.org/rfc/rfc8037.html
+[refresh-issued]: https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#section-14.5
 [oid4vci]: https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html
 [oid4vp]: https://openid.net/specs/openid-4-verifiable-presentations-1_0.html
 [haip]: https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html

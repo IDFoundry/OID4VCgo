@@ -254,7 +254,7 @@ func (w *Wallet) lockGrant(id string) func() {
 }
 
 // RefreshCredential replaces the copies of the credential id names with
-// a fresh batch, without the holder signing in (OpenID4VCI 1.0 §13.5):
+// a fresh batch, without the holder signing in (OpenID4VCI 1.0 §14.5):
 // it redeems the refresh token its issuance kept (Config.RequestRefresh),
 // with the same wallet instance key, and requests the credential again,
 // each copy bound to a new holder key, proved as at issuance: a KeyStore
