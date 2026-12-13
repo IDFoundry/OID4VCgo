@@ -204,8 +204,17 @@ func TestVerifyMapsTheToken(t *testing.T) {
 		t.Errorf("unexpected identity fields for token without them: %+v", grant)
 	}
 
-	if _, err := verify(certBoundTokens{cert: cert, clientID: "wallet-1", claims: map[string]json.RawMessage{"authorization_details": json.RawMessage(`{"not":"a list"}`)}}); err == nil {
-		t.Error("a malformed authorization_details was accepted")
+	_, err = verify(certBoundTokens{cert: cert, clientID: "wallet-1", claims: map[string]json.RawMessage{
+		"authorization_details": json.RawMessage(`{"type":"openid_credential"}`),
+	}})
+	var invalid *resource.Error
+	if !errors.As(err, &invalid) || invalid.Code() != resource.ErrorInvalidToken {
+		t.Fatalf("malformed authorization details: %v", err)
+	}
+	refusal = httptest.NewRecorder()
+	invalid.WriteJSON(refusal)
+	if got := refusal.Header().Get("WWW-Authenticate"); got != `Bearer error="invalid_token"` || refusal.Code != http.StatusUnauthorized {
+		t.Errorf("certificate-bound authorization details refusal: status %d, challenge %q", refusal.Code, got)
 	}
 
 	// A client credentials token: its subject could equal a holder's.

@@ -106,10 +106,14 @@ func (v *Verifier) Verify(r *http.Request, endpoint *url.URL) (issuer.Grant, err
 		CodeGrantID: authCtx.CodeGrantID(),
 		DPoPNonce:   authCtx.NextDPoPNonce,
 		TokenError: func(code issuer.ErrorCode, description string) error {
-			if code == issuer.ErrorInsufficientScope {
+			switch code {
+			case issuer.ErrorInvalidToken:
+				return resource.NewInvalidTokenError(authCtx, description)
+			case issuer.ErrorInsufficientScope:
 				return resource.NewInsufficientScopeError(authCtx, description)
+			default:
+				return nil
 			}
-			return nil
 		},
 		Authorized: issuer.AuthorizedRequest{
 			AuthorizationServer: authCtx.Issuer,
@@ -120,8 +124,7 @@ func (v *Verifier) Verify(r *http.Request, endpoint *url.URL) (issuer.Grant, err
 	}
 	if raw, ok := authCtx.Claims["authorization_details"]; ok {
 		if err := strictjson.Unmarshal(raw, &grant.Authorized.AuthorizationDetails); err != nil {
-			return issuer.Grant{}, resource.NewError(resource.ErrorInvalidToken, http.StatusUnauthorized,
-				"access token authorization_details is malformed")
+			return issuer.Grant{}, resource.NewInvalidTokenError(authCtx, "access token authorization_details is malformed")
 		}
 	}
 	return grant, nil

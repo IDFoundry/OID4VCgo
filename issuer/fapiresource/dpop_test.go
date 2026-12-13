@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -42,7 +43,8 @@ func TestVerifyWalletDPoPBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := resolvedDPoPToken{resource.ResolvedAccessToken{
-		Key: "token-1", Subject: "holder-1", ClientID: "wallet-1", ExpiresAt: time.Now().Add(time.Hour),
+		Claims: map[string]json.RawMessage{},
+		Key:    "token-1", Subject: "holder-1", ClientID: "wallet-1", ExpiresAt: time.Now().Add(time.Hour),
 		Thumbprint: base64.RawURLEncoding.EncodeToString(digest), SenderConstrain: storage.SenderConstrainDPoP,
 	}}
 	rv, err := resource.NewVerifier(resource.Config{
@@ -106,6 +108,12 @@ func TestVerifyWalletDPoPBinding(t *testing.T) {
 		refusal.Code != http.StatusForbidden || refusal.Header().Get("DPoP-Nonce") != grant.DPoPNonce {
 		t.Errorf("verified DPoP grant refusal: status %d, headers %v", refusal.Code, refusal.Header())
 	}
+	refusal = httptest.NewRecorder()
+	v.WriteError(refusal, grant.TokenError(issuer.ErrorInvalidToken, "credential issuer audience required"))
+	if got := refusal.Header().Get("WWW-Authenticate"); got != `DPoP error="invalid_token", algs="ES256"` ||
+		refusal.Code != http.StatusUnauthorized || refusal.Header().Get("DPoP-Nonce") != grant.DPoPNonce {
+		t.Errorf("verified DPoP grant refusal: status %d, headers %v", refusal.Code, refusal.Header())
+	}
 	otherKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -130,5 +138,18 @@ func TestVerifyWalletDPoPBinding(t *testing.T) {
 				t.Fatal("expected the resource verifier to refuse the binding")
 			}
 		})
+	}
+
+	token.Claims["authorization_details"] = json.RawMessage(`{"type":"openid_credential"}`)
+	_, err = v.Verify(request(sign(endpoint.String(), authHash, grant.DPoPNonce)), endpoint)
+	if !errors.As(err, &refused) || refused.Code() != resource.ErrorInvalidToken ||
+		refused.PublicDescription() != "access token authorization_details is malformed" {
+		t.Fatalf("malformed authorization details: %v", err)
+	}
+	refusal = httptest.NewRecorder()
+	v.WriteError(refusal, err)
+	if got := refusal.Header().Get("WWW-Authenticate"); got != `DPoP error="invalid_token", algs="ES256"` ||
+		refusal.Code != http.StatusUnauthorized || refusal.Header().Get("DPoP-Nonce") == "" {
+		t.Errorf("authorization details refusal: status %d, headers %v", refusal.Code, refusal.Header())
 	}
 }
