@@ -309,7 +309,8 @@ func testPACAcceptSeesTheRecord(t *testing.T, factory func() issuer.PreAuthorize
 	store := factory()
 	ctx := context.Background()
 	want := issuer.PreAuthorizedCodeRecord{
-		Owner: contractOwner, TxCodeHash: "1234", Scopes: []string{"identity_credential"}, CredentialConfigurationIDs: []string{"cfg1"},
+		AuthorizationServer: "https://as.example",
+		Owner:               contractOwner, TxCodeHash: "1234", Scopes: []string{"identity_credential"}, CredentialConfigurationIDs: []string{"cfg1"},
 		ExpiresAt: time.Now().Add(time.Minute).Truncate(time.Second), Subject: "subject-1",
 	}
 	if err := store.Issue(ctx, "code1", want); err != nil {
@@ -330,7 +331,7 @@ func testPACAcceptSeesTheRecord(t *testing.T, factory func() issuer.PreAuthorize
 		if r.Owner != want.Owner {
 			t.Errorf(msgOwnerMismatch, r.Owner, want.Owner)
 		}
-		if r.Subject != want.Subject || len(r.Scopes) != 1 || r.Scopes[0] != "identity_credential" ||
+		if r.AuthorizationServer != want.AuthorizationServer || r.Subject != want.Subject || len(r.Scopes) != 1 || r.Scopes[0] != "identity_credential" ||
 			len(r.CredentialConfigurationIDs) != 1 || r.CredentialConfigurationIDs[0] != "cfg1" || !r.ExpiresAt.Equal(want.ExpiresAt) {
 			t.Errorf("record = %+v, want %+v", r, want)
 		}

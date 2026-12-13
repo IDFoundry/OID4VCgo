@@ -8,6 +8,9 @@ import (
 	"unicode/utf8"
 )
 
+// PreAuthorizedCodeGrantType identifies the OpenID4VCI pre-authorized code grant (§6.1).
+const PreAuthorizedCodeGrantType = "urn:ietf:params:oauth:grant-type:pre-authorized_code"
+
 // maxTxCodeDescriptionLength is §4.1.1's own bound on tx_code.description.
 const maxTxCodeDescriptionLength = 300
 

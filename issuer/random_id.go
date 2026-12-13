@@ -5,12 +5,8 @@ import (
 	"io"
 )
 
-// randomID returns a base64url-encoded, cryptographically random
-// identifier drawing n bytes of entropy from random — the shared
-// generation RequestNonce (c_nonce, §7.2), currentDPoPNonce (RFC 9449
-// §8), and ExchangePreAuthorizedCode's own credential_identifier
-// minting (§6.2) all need, factored out rather than three inline
-// copies.
+// randomID generates an opaque value for a stateful c_nonce, a pre-authorized
+// offer code or a credential identifier minted during token exchange.
 func randomID(random io.Reader, n int) (string, error) {
 	raw := make([]byte, n)
 	if _, err := io.ReadFull(random, raw); err != nil {

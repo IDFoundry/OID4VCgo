@@ -128,6 +128,11 @@ func TestRequestCredential_RefusesInvalidStatusClaim(t *testing.T) {
 	if err := request(map[string]any{"status_list": map[string]any{"idx": 7, "uri": "https://issuer.example.com/statuslists/1"}}); err != nil {
 		t.Errorf("a valid status claim: %v", err)
 	}
+	for _, uri := range []string{"/lists/1", "http://issuer.example/list", "https://:443/list", "https://user@issuer.example/list", "https://issuer.example/list#entry"} {
+		if err := request(map[string]any{"status_list": map[string]any{"idx": 7, "uri": uri}}); err == nil {
+			t.Errorf("issued credential with unsupported status URI %q", uri)
+		}
+	}
 	for name, status := range map[string]map[string]any{
 		"no status_list": {"identifiers": map[string]any{}},
 		"no uri":         {"status_list": map[string]any{"idx": 7}},

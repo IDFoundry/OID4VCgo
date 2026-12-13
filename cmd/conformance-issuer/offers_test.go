@@ -159,7 +159,7 @@ func (e offersTestEnv) preAuthorizedTokenRequest(t *testing.T, code string, extr
 	t.Helper()
 	now := time.Now()
 	tokenURL := e.cfg.Issuer + "/token"
-	form := url.Values{"grant_type": {preAuthorizedCodeGrantType}, "pre-authorized_code": {code}, "client_id": {e.cfg.Client.ID}}
+	form := url.Values{"grant_type": {oid4vci.PreAuthorizedCodeGrantType}, "pre-authorized_code": {code}, "client_id": {e.cfg.Client.ID}}
 	for k, v := range extra {
 		form[k] = v
 	}
@@ -362,7 +362,7 @@ func TestTokenEndpoint_PreAuthorizedCodeNeedsOffers(t *testing.T) {
 	}
 	md := getJSON(t, client, cfg.Issuer+"/.well-known/oauth-authorization-server")
 	grants, _ := md["grant_types_supported"].([]any)
-	if containsAny(grants, preAuthorizedCodeGrantType) {
+	if containsAny(grants, oid4vci.PreAuthorizedCodeGrantType) {
 		t.Errorf("grant_types_supported = %v lists the pre-authorized code grant without offers", grants)
 	}
 	if r, err := client.Get(cfg.Issuer + credentialOfferPath + "/x"); err == nil { //nolint:noctx // test

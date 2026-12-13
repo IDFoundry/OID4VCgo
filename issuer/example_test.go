@@ -11,10 +11,17 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/keys"
+	"go.idfoundry.dev/fapigo/keys/ephemeral"
+	"go.idfoundry.dev/fapigo/server"
+	fapistorage "go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/memstore"
+	"go.idfoundry.dev/oid4vcgo/haip"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
@@ -73,7 +80,9 @@ func ExampleNew() {
 			Credential: exampleURL(fapi.ParseEndpointURL, "https://issuer.example.com/credential"),
 			Nonce:      exampleURL(fapi.ParseEndpointURL, "https://issuer.example.com/nonce"),
 		},
-		Limits: issuer.Limits{NonceLifetime: time.Minute, CredentialOfferLifetime: time.Hour},
+		PreAuthorizedCodeClientAuthentication: issuer.VerifiedPreAuthorizedCode{},
+		CredentialOfferEndpoint:               exampleURL(fapi.ParseEndpointURL, "https://issuer.example.com/offers"),
+		Limits:                                issuer.Limits{NonceLifetime: time.Minute, CredentialOfferLifetime: time.Hour, AccessTokenLifetime: 5 * time.Minute, MaxTxCodeAttempts: 3},
 		CredentialConfigurationsSupported: map[string]issuer.CredentialConfiguration{
 			"pid": {
 				Format: sdjwtvc.CredentialFormat, Scope: "pid", VCT: "urn:eudi:pid:1",
@@ -87,7 +96,7 @@ func ExampleNew() {
 	}, issuer.Dependencies{
 		Random:      rand.Reader, // and a nil Clock, the system's
 		SDJWTSigner: &issuer.SDJWTSigner{Signer: signer, Alg: oid4vci.ES256},
-		Nonces:      storage.NewNonceStore(), NonceKeys: [][]byte{nonceKey}, CredentialOffers: storage.NewCredentialOfferStore(),
+		Nonces:      storage.NewNonceStore(), NonceKeys: [][]byte{nonceKey}, CredentialOffers: storage.NewCredentialOfferStore(), PreAuthorizedCodes: storage.NewPreAuthorizedCodeStore(),
 		DeferredTransactions: storage.NewDeferredTransactionStore(), Notifications: storage.NewNotificationStore(),
 	})
 	if err != nil {
@@ -102,13 +111,52 @@ func ExampleNew() {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /.well-known/openid-credential-issuer/tenant/{$}", metadata)
+	nonce, err := iss.NonceHandler()
+	if err != nil {
+		panic(err)
+	}
+	offers, err := iss.CredentialOfferHandler()
+	if err != nil {
+		panic(err)
+	}
+	mux.Handle("/nonce", nonce)
+	mux.Handle("/offers/", offers)
+	as, err := iss.AuthorizationServerHandlers(exampleAuthorizationServer())
+	if err != nil {
+		panic(err)
+	}
+	mux.Handle("/token", as.Token)
+	mux.Handle("/.well-known/oauth-authorization-server/tenant", as.Metadata)
+	discovery := httptest.NewRecorder()
+	mux.ServeHTTP(discovery, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-authorization-server/tenant", nil))
+	var asMetadata struct {
+		GrantTypesSupported []string `json:"grant_types_supported"`
+	}
+	if err := json.Unmarshal(discovery.Body.Bytes(), &asMetadata); err != nil {
+		panic(err)
+	}
+	if !slices.Contains(asMetadata.GrantTypesSupported, oid4vci.PreAuthorizedCodeGrantType) {
+		panic("missing pre-authorized grant")
+	}
+
+	recNonce := httptest.NewRecorder()
+	mux.ServeHTTP(recNonce, httptest.NewRequest(http.MethodPost, "/nonce", nil))
+	if recNonce.Code != http.StatusOK {
+		panic("nonce request failed")
+	}
 
 	offer, err := iss.CreateCredentialOffer(context.Background(), issuer.CreateCredentialOfferRequest{
 		CredentialConfigurationIDs: []string{"pid"},
 		Grants:                     &oid4vci.Grants{AuthorizationCode: &oid4vci.GrantAuthorizationCode{IssuerState: issuerState}},
+		ByReference:                true,
 	})
 	if err != nil {
 		panic(err)
+	}
+	offerResponse := httptest.NewRecorder()
+	mux.ServeHTTP(offerResponse, httptest.NewRequest(http.MethodGet, "/offers/"+offer.Reference, nil))
+	if offerResponse.Code != http.StatusOK {
+		panic("offer fetch failed")
 	}
 	req := httptest.NewRequest(http.MethodGet, "/.well-known/openid-credential-issuer/tenant/", nil)
 	response := httptest.NewRecorder()
@@ -119,6 +167,44 @@ func ExampleNew() {
 	}
 	fmt.Println(strings.SplitN(offer.URI, "?", 2)[0], published.CredentialIssuer)
 	// Output: openid-credential-offer:// https://issuer.example.com/tenant/
+}
+
+// exampleAuthorizationServer builds the in-memory AS used by ExampleNew.
+// A deployment configures its registered wallets and attester trust anchors
+// and supplies shared storage and signing keys as described in DEPLOYING.md.
+func exampleAuthorizationServer() *server.Server {
+	cfg, err := haip.RecommendedAuthorizationServerConfig()
+	if err != nil {
+		panic(err)
+	}
+	const base = "https://issuer.example.com"
+	cfg.Assurance = server.AssuranceDevelopment
+	cfg.Issuer = exampleURL(fapi.ParseIssuerURL, base+"/tenant/")
+	cfg.Endpoints.Authorization = exampleURL(fapi.ParseEndpointURL, base+"/authorize")
+	cfg.Endpoints.PushedAuthorizationRequest = exampleURL(fapi.ParseEndpointURL, base+"/par")
+	cfg.Endpoints.Token = exampleURL(fapi.ParseEndpointURL, base+"/token")
+	cfg.Endpoints.JWKS = exampleURL(fapi.ParseEndpointURL, base+"/jwks")
+	cfg.AdditionalGrantTypes = []string{oid4vci.PreAuthorizedCodeGrantType}
+	cfg.Limits.MaxClientAttestationLifetime = time.Hour
+	signers, err := ephemeral.NewKeyManager(map[keys.SigningPurpose]fapi.SignatureAlgorithm{keys.AccessTokenSigning: fapi.ES256})
+	if err != nil {
+		panic(err)
+	}
+	clientKeys, err := ephemeral.NewClientKeySource(nil, nil)
+	if err != nil {
+		panic(err)
+	}
+	srv, err := server.New(cfg, server.Dependencies{
+		Clients: memstore.NewClientRepository([]fapistorage.RegisteredClient{}), Transactions: memstore.NewTransactionStore(), Grants: memstore.NewGrantStore(),
+		Replay: memstore.NewReplayStore(), Revocation: memstore.NewRevocationStore(), ClientKeys: clientKeys, Keys: signers,
+		AccessTokens: server.JWTAccessTokens{Keys: signers, Algorithm: fapi.ES256}, Clock: server.SystemClock{}, Random: rand.Reader,
+		ClientCertificateTrust: server.NoPKIClientAuthentication{},
+		AttesterTrust:          server.X5CAttesterChain{TrustAnchors: server.StaticAttesterTrustAnchors{Roots: x509.NewCertPool()}, IssuerBinding: server.AttesterIssuerInCertificate, Revocation: server.NoClientCertificateRevocationCheck{}},
+	})
+	if err != nil {
+		panic(err)
+	}
+	return srv
 }
 
 // The Credential Endpoint: tokens checks each request's access token

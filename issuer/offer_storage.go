@@ -125,8 +125,17 @@ func offerMAC(key []byte, purpose, owner, code, txCode string) string {
 
 // Separate lookup keys select the verifier format before the store compares
 // a PIN. Each submission can increment at most one row's attempt count.
-func (iss *Issuer) offerCodeKeys(secret []byte, code, txCode string) (string, string, error) {
+func (iss *Issuer) offerCodeKeys(secret []byte, asID, code, txCode string) (string, string, error) {
 	owner := iss.storeOwner()
+	resolved := iss.authorizationServerID(asID)
+	if resolved == "" {
+		return "", "", ErrPreAuthorizedCodeUnknown
+	}
+	// Isolate retry counts as well as successful redemption when several
+	// authorization servers use the same issuer and store. URLs have no NUL.
+	if len(iss.cfg.AuthorizationServers) > 1 {
+		owner += "\x00" + resolved
+	}
 	if len(secret) == 0 {
 		// Production-generated legacy codes are 43 bytes. Go's FIPS-only
 		// mode requires an HMAC key of at least 112 bits.
@@ -150,9 +159,9 @@ func (iss *Issuer) offerReadKeys() [][]byte {
 	return keys
 }
 
-func (iss *Issuer) consumeOfferCode(ctx context.Context, code, txCode string, accept func(PreAuthorizedCodeRecord) error) (PreAuthorizedCodeRecord, int, string, error) {
+func (iss *Issuer) consumeOfferCode(ctx context.Context, asID, code, txCode string, accept func(PreAuthorizedCodeRecord) error) (PreAuthorizedCodeRecord, int, string, error) {
 	for _, secret := range iss.offerReadKeys() {
-		key, verifier, err := iss.offerCodeKeys(secret, code, txCode)
+		key, verifier, err := iss.offerCodeKeys(secret, asID, code, txCode)
 		if err != nil {
 			return PreAuthorizedCodeRecord{}, 0, "", err
 		}
@@ -168,10 +177,10 @@ func (iss *Issuer) consumeOfferCode(ctx context.Context, code, txCode string, ac
 	return PreAuthorizedCodeRecord{}, 0, "", ErrPreAuthorizedCodeUnknown
 }
 
-func (iss *Issuer) invalidateOfferCode(ctx context.Context, code string) error {
+func (iss *Issuer) invalidateOfferCode(ctx context.Context, asID, code string) error {
 	var failures []error
 	for _, secret := range iss.offerReadKeys() {
-		key, _, err := iss.offerCodeKeys(secret, code, "")
+		key, _, err := iss.offerCodeKeys(secret, asID, code, "")
 		if err == nil {
 			err = iss.deps.PreAuthorizedCodes.Invalidate(ctx, key)
 		}

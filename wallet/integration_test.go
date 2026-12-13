@@ -12,6 +12,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -133,43 +135,13 @@ type issuerWireResponseEncryptionRequest struct {
 	Zip string          `json:"zip,omitempty"`
 }
 
-// issuerTokenFake plays the role of the network for wallet's own
-// pre-authorized_code Token Request, routing it to a real fapigo/server
-// verifying its DPoP proof without a client (VerifyTokenRequestDPoP)
-// and a real issuer.Issuer's own ExchangePreAuthorizedCode under
-// AnonymousPreAuthorizedCode — no HTTP server, but genuinely the
-// production code on both sides, the same pattern
-// issuerNonceFake/issuerCredentialFake already establish.
-type issuerTokenFake struct {
-	srv *server.Server
-	iss *issuer.Issuer
-}
+// issuerTokenFake delivers the outbound wallet request to the paired
+// authorization server's real HTTP handler without a network listener.
+type issuerTokenFake struct{ handler http.Handler }
 
 func (f issuerTokenFake) Do(req *http.Request) (*http.Response, error) {
-	tr, err := server.TokenEndpointRequestFromHTTP(req)
-	if err != nil {
-		return nil, err
-	}
-	params, err := tr.Parameters()
-	if err != nil {
-		return nil, err
-	}
 	rec := httptest.NewRecorder()
-	binding, err := f.srv.VerifyTokenRequestDPoP(req.Context(), tr)
-	if err != nil {
-		// use_dpop_nonce, with the nonce in its DPoP-Nonce header.
-		server.WriteError(rec, err)
-		return recorded(rec), nil
-	}
-	result, reqErr := f.iss.ExchangePreAuthorizedCode(req.Context(), issuer.ExchangePreAuthorizedCodeRequest{
-		PreAuthorizedCode: params["pre-authorized_code"],
-		TxCode:            params["tx_code"],
-		Verified:          &issuer.VerifiedTokenRequest{DPoPThumbprint: binding.Thumbprint, NextDPoPNonce: binding.NextDPoPNonce},
-	})
-	if reqErr != nil {
-		return issuerErrorResponse(reqErr)
-	}
-	result.WriteJSON(rec)
+	f.handler.ServeHTTP(rec, req)
 	return recorded(rec), nil
 }
 
@@ -223,7 +195,7 @@ func newTokenDPoPServer(t *testing.T, issuerURL, tokenEndpoint fapi.URL, dpopNon
 			IDTokenLifetime: 5 * time.Minute, RefreshTokenLifetime: 5 * time.Minute, MaxDPoPProofAge: time.Minute,
 			MaxClockSkew: 10 * time.Second, MaxIDTokenClaimsBytes: 4096, MaxAccessTokenClaimsBytes: 6144,
 		},
-		AdditionalGrantTypes: []string{"urn:ietf:params:oauth:grant-type:pre-authorized_code"},
+		AdditionalGrantTypes: []string{oid4vci.PreAuthorizedCodeGrantType},
 		Assurance:            server.AssuranceDevelopment,
 	}
 	deps := server.Dependencies{
@@ -373,12 +345,25 @@ func newPreAuthorizedRoundTripFixture(t *testing.T, dpopNonces bool, configure f
 		t.Fatalf("Issue pre-authorized_code: %v", err)
 	}
 
+	handlers, err := iss.AuthorizationServerHandlers(newTokenDPoPServer(t, issuerURL, tokenEndpoint, dpopNonces))
+	if err != nil {
+		t.Fatal(err)
+	}
+	discovery := httptest.NewRecorder()
+	handlers.Metadata.ServeHTTP(discovery, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-authorization-server", nil))
+	var md struct {
+		Anonymous bool `json:"pre-authorized_grant_anonymous_access_supported"`
+	}
+	if err := json.Unmarshal(discovery.Body.Bytes(), &md); err != nil || !md.Anonymous {
+		t.Fatalf("anonymous grant discovery = %t, %v", md.Anonymous, err)
+	}
+
 	w, err := wallet.New(wallet.Config{
 		Assurance:       wallet.AssuranceDevelopment,
 		ProofSigningAlg: jose.ES256,
 		Fetch:           fapihttp.Config{MaxResponseBytes: 1 << 20, RequestTimeout: 5 * time.Second, AllowLoopbackHTTP: true},
 	}, wallet.Dependencies{
-		HTTP:   issuerTokenFake{srv: newTokenDPoPServer(t, issuerURL, tokenEndpoint, dpopNonces), iss: iss},
+		HTTP:   issuerTokenFake{handler: handlers.Token},
 		Clock:  wallet.ClockFunc(time.Now),
 		Random: rand.Reader,
 	})
@@ -389,6 +374,41 @@ func newPreAuthorizedRoundTripFixture(t *testing.T, dpopNonces bool, configure f
 	return preAuthorizedRoundTripFixture{
 		issuerURL: issuerURL, credentialEndpoint: credentialEndpoint, tokenEndpoint: tokenEndpoint,
 		issuerSigner: issuerSigner, preAuthorizedCodes: preAuthorizedCodes, iss: iss, w: w,
+	}
+}
+
+func TestAnonymousTokenHandlerRefusesClientCredentials(t *testing.T) {
+	f := newPreAuthorizedRoundTripFixture(t, false, nil)
+	h, err := f.iss.AuthorizationServerHandlers(newTokenDPoPServer(t, f.issuerURL, f.tokenEndpoint, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"client_secret", "client_assertion", "client_assertion_type", "Authorization"} {
+		t.Run(field, func(t *testing.T) {
+			form := url.Values{"grant_type": {oid4vci.PreAuthorizedCodeGrantType}}
+			if field != "Authorization" {
+				form.Set(field, "example")
+			}
+			r := httptest.NewRequest(http.MethodPost, f.tokenEndpoint.String(), strings.NewReader(form.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			wantStatus, wantError := http.StatusBadRequest, "invalid_request"
+			if field == "Authorization" {
+				r.Header.Set(field, "Bearer example")
+				wantStatus, wantError = http.StatusUnauthorized, "invalid_client"
+			}
+			rec := httptest.NewRecorder()
+			h.Token.ServeHTTP(rec, r)
+			var response struct {
+				Code        string `json:"error"`
+				Description string `json:"error_description"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+				t.Fatal(err)
+			}
+			if rec.Code != wantStatus || response.Code != wantError || !strings.Contains(response.Description, "client authentication") {
+				t.Errorf("status %d, error %q, description %q", rec.Code, response.Code, response.Description)
+			}
+		})
 	}
 }
 
