@@ -107,6 +107,10 @@ func TestVerifyRefusesMissingToken(t *testing.T) {
 	if got.Code != want.Code || got.Code < 400 || got.Body.String() != want.Body.String() {
 		t.Errorf("WriteError = %d %q, want resource.WriteError's %d %q", got.Code, got.Body, want.Code, want.Body)
 	}
+	if challenge := got.Header().Get("WWW-Authenticate"); challenge != want.Header().Get("WWW-Authenticate") ||
+		!strings.Contains(challenge, "Bearer") || !strings.Contains(challenge, `DPoP algs="`) || strings.Contains(challenge, "error=") {
+		t.Errorf("missing credentials challenge = %q", challenge)
+	}
 }
 
 // certBoundTokens resolves any token to one bound to cert (RFC 8705),
@@ -177,6 +181,13 @@ func TestVerifyMapsTheToken(t *testing.T) {
 		string(grant.Authorized.AuthorizationDetails[1].AdditionalFields["claims"]) != `{"label":"custom"}` ||
 		!slices.Equal(grant.Authorized.Audience, []string{"https://issuer.example.com"}) {
 		t.Errorf("grant = %+v", grant)
+	}
+
+	refusal := httptest.NewRecorder()
+	resource.WriteError(refusal, grant.TokenError(issuer.ErrorInsufficientScope, "additional scope required"))
+	if got := refusal.Header().Get("WWW-Authenticate"); got != `Bearer error="insufficient_scope"` ||
+		refusal.Code != http.StatusForbidden || refusal.Header().Get("DPoP-Nonce") != "" {
+		t.Errorf("certificate-bound grant refusal: status %d, headers %v", refusal.Code, refusal.Header())
 	}
 
 	grant, err = verify(certBoundTokens{cert: cert})

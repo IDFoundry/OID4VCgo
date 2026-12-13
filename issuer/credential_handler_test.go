@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -97,6 +98,65 @@ func sdjwtCredentialRequestBody(t *testing.T, f credentialEndpointFixture) strin
 		t.Fatal(err)
 	}
 	return string(body)
+}
+
+func TestCredentialHandler_TokenChallenges(t *testing.T) {
+	f := newCredentialEndpointFixture(t)
+	h, run := newCredentialHandler(t, f, nil)
+	run.tokens.grant.Authorized.Audience = []string{"https://another-issuer.example"}
+	body := sdjwtCredentialRequestBody(t, f)
+	const (
+		dpop   = `DPoP error="invalid_token"`
+		bearer = `Bearer error="invalid_token"`
+	)
+	for _, tc := range []struct {
+		name          string
+		authorization []string
+		want          []string
+	}{
+		{"DPoP", []string{"dPoP example"}, []string{dpop}},
+		{"Bearer", []string{"bEaReR example"}, []string{bearer}},
+		{"no scheme from custom verifier", nil, []string{dpop, bearer}},
+		{"unrecognized scheme", []string{"Example token"}, []string{dpop, bearer}},
+		{"combined schemes", []string{"DPoP one, Bearer two"}, []string{dpop, bearer}},
+		{"ambiguous scheme", []string{"DPoP example", "Bearer example"}, []string{dpop, bearer}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPost, "/credential", strings.NewReader(body))
+			r.Header.Set("Content-Type", "application/json")
+			for _, line := range tc.authorization {
+				r.Header.Add("Authorization", line)
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			assertCredentialErrorResponse(t, w, http.StatusUnauthorized, issuer.ErrorInvalidToken)
+			if got := w.Header().Values("WWW-Authenticate"); !slices.Equal(got, tc.want) {
+				t.Errorf("WWW-Authenticate = %q, want %q", got, tc.want)
+			}
+			if w.Header().Get("DPoP-Nonce") != "next-nonce" || w.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("response headers = %v", w.Header())
+			}
+		})
+	}
+
+	t.Run("verified policy takes precedence", func(t *testing.T) {
+		var calls int
+		run.tokens.grant.TokenError = func(code issuer.ErrorCode, description string) error {
+			calls++
+			if code != issuer.ErrorInvalidToken || description == "" {
+				t.Errorf("token refusal = %q %q", code, description)
+			}
+			return errors.New("use the verifier's challenge")
+		}
+		if _, err := json.Marshal(run.tokens.grant); err != nil {
+			t.Fatalf("marshal grant with a response callback: %v", err)
+		}
+		// This fake verifier accepts a request without an Authorization header.
+		w := postCredentialRequest(t, h, body)
+		if got := w.Header().Values("WWW-Authenticate"); calls != 1 || !slices.Equal(got, []string{dpop}) {
+			t.Errorf("token refusal called %d times, challenge %q", calls, got)
+		}
+	})
 }
 
 func TestCredentialHandler_Issues(t *testing.T) {

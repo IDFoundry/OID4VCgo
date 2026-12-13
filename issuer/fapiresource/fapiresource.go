@@ -105,6 +105,12 @@ func (v *Verifier) Verify(r *http.Request, endpoint *url.URL) (issuer.Grant, err
 		GrantID:     authCtx.GrantID(),
 		CodeGrantID: authCtx.CodeGrantID(),
 		DPoPNonce:   authCtx.NextDPoPNonce,
+		TokenError: func(code issuer.ErrorCode, description string) error {
+			if code == issuer.ErrorInsufficientScope {
+				return resource.NewInsufficientScopeError(authCtx, description)
+			}
+			return nil
+		},
 		Authorized: issuer.AuthorizedRequest{
 			AuthorizationServer: authCtx.Issuer,
 			ClientIdentity:      client, Subject: authCtx.InternalSubject, Scopes: authCtx.Scopes,

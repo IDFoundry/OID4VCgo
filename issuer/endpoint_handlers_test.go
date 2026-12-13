@@ -218,6 +218,7 @@ func TestProtectedEndpointHandlers_OnError(t *testing.T) {
 				cfg := protectedEndpoint(t, tokens)
 				r := httptest.NewRequest(tc.method, "/"+endpoint.name, strings.NewReader(tc.body))
 				r.Header.Set("Content-Type", "application/json")
+				r.Header.Set("Authorization", "Bearer example")
 				w := httptest.NewRecorder()
 				var reported []error
 				cfg.OnError = func(request *http.Request, err error) {
@@ -264,7 +265,7 @@ func TestProtectedEndpointHandlers_OnError(t *testing.T) {
 				}
 				assertCredentialErrorResponse(t, w, refusal.HTTPStatus(), refusal.Code())
 				if tc.status == http.StatusForbidden {
-					want := []string{`DPoP error="insufficient_scope"`, `Bearer error="insufficient_scope"`}
+					want := []string{`Bearer error="insufficient_scope"`}
 					if got := w.Header().Values("WWW-Authenticate"); !slices.Equal(got, want) {
 						t.Errorf("scope challenges = %q, want %q", got, want)
 					}
