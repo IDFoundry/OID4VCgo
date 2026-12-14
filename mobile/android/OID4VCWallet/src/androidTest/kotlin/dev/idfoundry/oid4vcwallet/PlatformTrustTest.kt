@@ -37,6 +37,18 @@ class PlatformTrustTest {
         CertificateFactory.getInstance("X.509").generateCertificate(resource(name).inputStream()) as X509Certificate
 
     @Test
+    fun productionBindingsRequirePlatformTrust() {
+        val missing = "requires a platform TLS trust manager"
+        val wallet = assertThrows(Exception::class.java) {
+            Mobile.newWallet("{}", KeyStoreAdapter(SoftwareKeyStore()), CredentialStoreAdapter(MemoryCredentialStore()), null)
+        }
+        val cfg = JSONObject().put("issuer_roots", resource("platform_test_root").decodeToString())
+        val reader = assertThrows(Exception::class.java) { Mobile.newProximityReader(cfg.toString(), null) }
+        org.junit.Assert.assertTrue(wallet.message.orEmpty().contains(missing))
+        org.junit.Assert.assertTrue(reader.message.orEmpty().contains(missing))
+    }
+
+    @Test
     fun readerChecksABIBeforeOpeningItsCache() {
         val directory = java.io.File(context.cacheDir, java.util.UUID.randomUUID().toString())
         val cfg = ProximityReaderConfiguration(

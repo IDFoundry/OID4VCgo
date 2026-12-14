@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/binary"
 	"errors"
+	"math"
 	"net/http"
 	"runtime"
 
@@ -21,7 +22,7 @@ type PlatformTrust interface {
 
 func platformTrustFor(trust PlatformTrust, development bool) (PlatformTrust, error) {
 	if runtime.GOOS == "android" && !development && trust == nil {
-		return nil, newError(CodeInvalidInput, errors.New("Android production requires a platform TLS trust manager"))
+		return nil, newError(CodeInvalidInput, errors.New("production on Android requires a platform TLS trust manager"))
 	}
 	return trust, nil
 }
@@ -38,19 +39,39 @@ func platformVerify(trust PlatformTrust, pins walletflow.TLSPins) func(tls.Conne
 		for _, cert := range cs.PeerCertificates {
 			chain.Write(cert.Raw)
 		}
-		var scts []byte
-		for _, sct := range cs.SignedCertificateTimestamps {
-			if len(sct) == 0 || len(sct) > 65535-2-len(scts) {
-				return errors.New("invalid TLS certificate timestamp list")
-			}
-			scts = binary.BigEndian.AppendUint16(scts, uint16(len(sct)))
-			scts = append(scts, sct...)
-		}
-		if len(scts) > 0 {
-			scts = append(binary.BigEndian.AppendUint16(nil, uint16(len(scts))), scts...)
+		scts, err := serializeSCTList(cs.SignedCertificateTimestamps)
+		if err != nil {
+			return err
 		}
 		return trust.Verify(cs.ServerName, chain.Bytes(), cs.OCSPResponse, scts)
 	}
+}
+
+// serializeSCTList encodes the two vector lengths used by the Android trust manager.
+func serializeSCTList(timestamps [][]byte) ([]byte, error) {
+	if len(timestamps) == 0 {
+		return nil, nil
+	}
+	var entries []byte
+	for _, timestamp := range timestamps {
+		if len(timestamp) > math.MaxUint16-2-len(entries) {
+			return nil, errors.New("TLS certificate timestamp list is too long")
+		}
+		var err error
+		entries, err = appendTLSVector(entries, timestamp)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return appendTLSVector(nil, entries)
+}
+
+func appendTLSVector(dst, value []byte) ([]byte, error) {
+	size := len(value)
+	if size == 0 || size > math.MaxUint16 {
+		return nil, errors.New("invalid TLS certificate timestamp length")
+	}
+	return append(binary.BigEndian.AppendUint16(dst, uint16(size)), value...), nil
 }
 
 func platformClient(trust PlatformTrust, pins walletflow.TLSPins, privateHosts []string, development bool, base *http.Client) (*http.Client, error) {

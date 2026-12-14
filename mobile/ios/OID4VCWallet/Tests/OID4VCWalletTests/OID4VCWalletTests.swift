@@ -42,7 +42,7 @@ final class OID4VCWalletTests: XCTestCase {
     }
 
     func testABIVersion() {
-        XCTAssertEqual(OID4VC.abiVersion, 18)
+        XCTAssertEqual(OID4VC.abiVersion, OID4VC.expectedABIVersion)
         XCTAssertTrue(OID4VC.isTestBuild, "the tests run on the mobiletest build")
     }
 

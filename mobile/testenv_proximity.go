@@ -68,6 +68,7 @@ func (e *TestEnv) ProximityReader(keys KeyStore) (string, error) {
 	}
 	cfg, _ := marshal(proximityReaderConfig{
 		IssuerRoots: pemOf(e.env.IssuerCA.Raw), ReaderKeyID: id, ReaderChain: pemOf(leafDER) + pemOf(caDER),
+		Development:         true, // the test issuer serves status lists on loopback
 		AnyIssuerForAnyType: true, NoRevocationCheck: []string{revocationIssuer, revocationStatus}, Status: statusDecline,
 		StatusMaxAgeSeconds: 86400,
 	})
