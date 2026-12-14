@@ -151,6 +151,13 @@ implemented here.
 - [RFC 9052 — CBOR Object Signing and Encryption (COSE)][cose] — mdoc's
   `IssuerSigned`/`DeviceSigned` structures (ISO 18013-5) are COSE_Sign1-based.
 
+OpenID4VP Appendix B.3.4 uses fully specified SD-JWT algorithm identifiers.
+The wallet advertises Ed25519 for issuer signatures and also lists legacy
+EdDSA for interoperability. Format selection matches either name with an
+Ed25519 issuer key. Signature verification checks the actual protected
+identifier and the corresponding key. The default wallet holder key uses
+ES256. Issuers can select `oid4vci.Ed25519` explicitly.
+
 ## Implemented standards used by the profiles
 
 | Standard | Where it applies |
@@ -265,16 +272,9 @@ trust check.
   proximity holder generates its own ephemeral key on P-256, and the
   Digital Credentials API's HPKE suite (Annex C) is DHKEM(P-256) as
   specified. JOSE (SD-JWT VC, JWT status lists) verifies ES256, ES384,
-  ES512 and EdDSA too, but signs ES256 and EdDSA only.
+  ES512 and Ed25519 public keys. JOSE signs with ES256, Ed25519 or the legacy EdDSA identifier.
 
 ## Known strictness
-
-OpenID4VP Appendix B.3.4 uses fully specified SD-JWT algorithm identifiers.
-The wallet advertises Ed25519 for issuer signatures and also lists legacy
-EdDSA for interoperability. Format selection matches either name with an
-Ed25519 issuer key. Signature verification checks the actual protected
-identifier and the corresponding key. The default wallet holder key uses
-ES256. Issuers can select oid4vci.Ed25519 explicitly.
 
 Where this library refuses input a specification allows, or requires
 more than it asks, deliberately. Each can stop an exchange with another
