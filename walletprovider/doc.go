@@ -262,4 +262,7 @@
 // Handler answers as registration_expired or instance_key_expired, and
 // Client's RefusedError matches again: the wallet knows what to send
 // fresh evidence for without reading the description.
+//
+// The HAIP Authorization Server and Credential Issuer presets accept ES256 for
+// Wallet and Key Attestations. Configure a P-256 provider signer with them.
 package walletprovider

@@ -372,6 +372,7 @@ type Dependencies struct {
 
 	// Signer signs every attestation and the status list. Its key is
 	// P-256 (ES256) or Ed25519 (EdDSA). REQUIRED.
+	// Use P-256 with the bundled HAIP authorization-server and issuer presets.
 	Signer crypto.Signer
 
 	// Chain is Signer's certificate chain, its own certificate first and

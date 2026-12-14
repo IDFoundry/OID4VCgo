@@ -42,6 +42,9 @@ const (
 	// parameter Sign/Verify take is the raw signing input, not a
 	// pre-hash, since Ed25519 signs the message itself.
 	EdDSA Alg = "EdDSA"
+
+	// Ed25519 explicitly identifies the Ed25519 JWS algorithm (RFC 9864 section 2.2).
+	Ed25519 Alg = "Ed25519"
 )
 
 // IsSupported reports whether alg is one Sign (and so Verify) actually
@@ -59,7 +62,7 @@ const (
 // time Sign/Verify actually runs.
 func IsSupported(alg Alg) bool {
 	switch alg {
-	case ES256, EdDSA:
+	case ES256, EdDSA, Ed25519:
 		return true
 	default:
 		return false
@@ -83,7 +86,7 @@ func IsVerifiable(alg Alg) bool {
 // VerificationAlgorithms lists the algorithms Verify accepts in a stable order
 // for capability metadata.
 func VerificationAlgorithms() []Alg {
-	return append(slices.Sorted(maps.Keys(ecdsaAlgs)), EdDSA)
+	return append(slices.Sorted(maps.Keys(ecdsaAlgs)), EdDSA, Ed25519)
 }
 
 // AlgForKey is the one algorithm Verify accepts with pub: ES256, ES384
@@ -106,6 +109,17 @@ func AlgForKey(pub crypto.PublicKey) (Alg, error) {
 	default:
 		return "", fmt.Errorf("jose: unsupported public key type %T", pub)
 	}
+}
+
+// AlgForKeyAndHeader selects the identifier for a key-derived SD-JWT
+// signature check. Ed25519 keys have two wire identifiers. Every other key
+// keeps its derived algorithm. Verify checks the protected header exactly.
+func AlgForKeyAndHeader(pub crypto.PublicKey, header map[string]any) (Alg, error) {
+	alg, err := AlgForKey(pub)
+	if alg == EdDSA && header["alg"] == string(Ed25519) {
+		return Ed25519, nil
+	}
+	return alg, err
 }
 
 // ecdsaAlg is an ECDSA JWS algorithm's curve and digest (RFC 7518
@@ -181,7 +195,7 @@ func signBytes(alg Alg, signer crypto.Signer, signingInput []byte) ([]byte, erro
 			return nil, fmt.Errorf("jose: sign: %w", err)
 		}
 		return ecdsafixed.ToFixed(der, 32)
-	case EdDSA:
+	case EdDSA, Ed25519:
 		if _, ok := signer.Public().(ed25519.PublicKey); !ok {
 			return nil, errors.New("jose: EdDSA requires an Ed25519 signer")
 		}
@@ -402,7 +416,7 @@ func verifyBytes(alg Alg, pub crypto.PublicKey, signingInput, sig []byte) error 
 		return nil
 	}
 	switch alg {
-	case EdDSA:
+	case EdDSA, Ed25519:
 		edPub, ok := pub.(ed25519.PublicKey)
 		// ed25519.Verify panics on a key of another length, which a
 		// caller's own key resolver could return.

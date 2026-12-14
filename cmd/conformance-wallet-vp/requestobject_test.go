@@ -367,7 +367,7 @@ func TestWalletMetadataForPost(t *testing.T) {
 		if !slices.Equal(m.Prefixes, want) {
 			t.Errorf("accept_x509_san_dns %v: client_id_prefixes_supported = %q, want %q", accept, m.Prefixes, want)
 		}
-		if !slices.Equal(m.RequestSigning, []string{"ES256", "ES384", "ES512", "EdDSA"}) ||
+		if !slices.Equal(m.RequestSigning, []string{"ES256", "ES384", "ES512", "EdDSA", "Ed25519"}) ||
 			!slices.Equal(m.ResponseKeyAlgs, []string{"ECDH-ES"}) ||
 			!slices.Equal(m.ResponseEncs, []string{"A256GCM", "A192GCM", "A128GCM"}) {
 			t.Errorf("advertised request signing %v, response key management %v, response encryption %v", m.RequestSigning, m.ResponseKeyAlgs, m.ResponseEncs)

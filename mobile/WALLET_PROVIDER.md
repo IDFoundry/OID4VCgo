@@ -541,3 +541,5 @@ Credential Issuer fetches it from every attestation's `status` claim.
    make a new instance key and attest it with fresh evidence (step 2).
    Retry at most once: a fresh registration or instance key refused
    again won't be accepted by retrying.
+
+When using the bundled HAIP Authorization Server and Credential Issuer presets, configure a P-256 signer on the Wallet Provider. Both presets accept ES256 for the attestations they consume. A provider using Ed25519 requires an ecosystem configured for EdDSA on the receiving side.

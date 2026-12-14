@@ -305,7 +305,7 @@ func (r X5CIssuerKeyResolver) resolveIssuerKeyAndChains(ctx context.Context, mem
 			return nil, "", nil, fmt.Errorf("the issuer isn't trusted for one of the credential's aka_vcts: %w", err)
 		}
 	}
-	alg, err := jose.AlgForKey(leaf.PublicKey)
+	alg, err := jose.AlgForKeyAndHeader(leaf.PublicKey, header)
 	if err != nil {
 		return nil, "", nil, err
 	}
