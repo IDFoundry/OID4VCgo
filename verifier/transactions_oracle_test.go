@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"testing"
 	"time"
 
@@ -58,6 +59,13 @@ func TestTransactions_ResponseEndpointIsNoCompletionOracle(t *testing.T) {
 		}
 	}
 
+	// Compare the complete replies after masking just the fresh 192-bit value.
+	token := regexp.MustCompile("response_code=[A-Za-z0-9_-]{32}")
+	normalize := func(p probes) probes {
+		p.encErr.body = token.ReplaceAllString(p.encErr.body, "response_code=REDACTED")
+		p.plainErr.body = token.ReplaceAllString(p.plainErr.body, "response_code=REDACTED")
+		return p
+	}
 	for _, sameDevice := range []bool{false, true} {
 		want := prepare(f.begin("browser-binding-A", sameDevice))()
 		if want.forged.status != http.StatusBadRequest || want.encErr.status != http.StatusOK || want.plainErr.status != http.StatusOK {
@@ -76,7 +84,7 @@ func TestTransactions_ResponseEndpointIsNoCompletionOracle(t *testing.T) {
 		}
 		probeExpired := prepare(f.begin("browser-binding-A", sameDevice))
 		for name, probe := range map[string]func() probes{"answered": probeAnswered, "closed": probeClosed} {
-			if got := probe(); got != want {
+			if got := probe(); normalize(got) != normalize(want) {
 				t.Errorf("sameDevice %v, %s: replies %+v, want the pending request's %+v", sameDevice, name, got, want)
 			}
 		}

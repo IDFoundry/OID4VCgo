@@ -237,10 +237,6 @@ func browserBinding(r *http.Request) string {
 // and shows it.
 func (t *txServer) handleRedirectBack(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	if code := q.Get("error"); code != "" && q.Get("response_code") == "" {
-		writeResultPage(w, http.StatusOK, verificationFailed, "the wallet answered with an error: "+code)
-		return
-	}
 	view, err := t.txs.Redeem(r.Context(), q.Get("response_code"), browserBinding(r))
 	if err != nil {
 		log.Printf("redeem: %v", err)

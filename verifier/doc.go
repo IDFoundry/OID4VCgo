@@ -27,7 +27,9 @@
 // (see below). It keeps each request's
 // secrets, routes each answer to its request, verifies it, and binds
 // the result to the browser that asked — the state handling OpenID4VP
-// §8.2 and §13.3 require, which the lower-level functions below leave
+// §§5.3, 8.2 and 13.3 require. With the lower-level API, retain the request's
+// State in the initiating session and pass it as ExpectedState. Correlate
+// wallet errors separately using the echoed state. Session management belongs
 // to the caller. Running several replicas: DEPLOYING.md in the
 // repository is the checklist (a shared TransactionStore, a
 // certrevocation.Refresher, a statuslist.Cache).

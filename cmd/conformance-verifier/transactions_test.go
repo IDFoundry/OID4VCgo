@@ -242,8 +242,8 @@ func TestTransactionsEngine_RedirectBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := &txBrowser{t: t, mux: mux}
-	if page := b.do(http.MethodGet, "/result?error=access_denied", nil); !strings.Contains(page.Body.String(), "Verification failed") || !strings.Contains(page.Body.String(), "access_denied") {
-		t.Fatalf("an error redirect = %s, want failed with the error", page.Body)
+	if page := b.do(http.MethodGet, "/result?error=access_denied", nil); page.Code != http.StatusForbidden || strings.Contains(page.Body.String(), "access_denied") {
+		t.Fatalf("unbound error redirect = %s, want its display refused", page.Body)
 	}
 	if page := b.do(http.MethodGet, "/result?response_code=unknown", nil); page.Code != http.StatusForbidden {
 		t.Fatalf("an unknown response_code = %d, want 403", page.Code)

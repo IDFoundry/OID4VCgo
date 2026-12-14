@@ -66,7 +66,7 @@ type ParsedResponse struct {
 	// populated this field.
 	VPToken map[string][]string
 
-	// State is the response's own "state", when present.
+	// State echoes the request state. Pass the retained request value to VerifyResponseRequest.ExpectedState.
 	State string
 }
 

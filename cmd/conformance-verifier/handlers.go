@@ -307,7 +307,7 @@ func (s *server) handleResponse(w http.ResponseWriter, r *http.Request) {
 // API request's origin, or "" for a redirect-flow response.
 func (s *server) verify(r *http.Request, sess *session, parsed verifier.ParsedResponse, origin string) {
 	req := verifier.VerifyResponseRequest{
-		Query: sess.query, Response: parsed, ExpectedNonce: sess.nonce,
+		Query: sess.query, Response: parsed, ExpectedNonce: sess.nonce, ExpectedState: sess.state,
 		IssuerKeys: s.issuerKeys, MdocIssuerKeys: s.mdocIssuerKeys,
 		ResponseEncryptionKey: sess.decryptionKey,
 		MaxKeyBindingAge:      maxKeyBindingAge,

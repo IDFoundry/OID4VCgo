@@ -31,6 +31,7 @@ type session struct {
 	// long rather than happening eagerly in handleAuthorize.
 	built         bool
 	requestObject string
+	state         string
 	nonce         string
 	decryptionKey *ecdsa.PrivateKey
 	// keyID is decryptionKey's kid, which a direct_post.jwt response
@@ -102,6 +103,7 @@ func (sess *session) ensureBuilt(v *verifier.Verifier, fetch requestFetch) (stri
 	if err != nil {
 		return "", err
 	}
+	sess.state = result.State
 	sess.requestObject = result.RequestObject
 	sess.nonce = result.Nonce
 	sess.decryptionKey = result.ResponseDecryptionKey
