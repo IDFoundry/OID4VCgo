@@ -186,3 +186,69 @@ func TestRequestCredential_JWTProofsMixedKeyAttestationBatchSize(t *testing.T) {
 		})
 	}
 }
+
+func TestCredentialHooksReceiveVerifiedKeyEvidence(t *testing.T) {
+	for _, deferred := range []bool{false, true} {
+		for _, kind := range []string{"plain", "embedded", "standalone"} {
+			f := newDeferralFixture(t)
+			a, b := testP256Key(t), testP256Key(t)
+			nonce := f.issueNonce(t)
+			ka := keyAttestationWith(t, f.attestationSigner, attestation.Header{}, nonce, false, []attestation.AttackPotentialResistance{attestation.ISO18045High}, &a.PublicKey, &b.PublicKey)
+			proofType, proof := oid4vci.ProofTypeJWT, buildJWTProof(t, a, testIssuer, nonce)
+			switch kind {
+			case "embedded":
+				proof = jwtProofWithKeyAttestation(t, a, nonce, ka)
+			case "standalone":
+				proofType, proof = oid4vci.ProofTypeAttestation, ka
+			}
+			checked := 0
+			hook := func(_ context.Context, instance *issuer.CredentialInstance) error {
+				checked++
+				e := instance.KeyAttestation()
+				if kind == "plain" {
+					if e != nil {
+						t.Fatalf("unattested key has evidence: %+v", e)
+					}
+					return nil
+				}
+				if e == nil || e.IssuedAt.IsZero() || e.ExpiresAt.IsZero() || e.SignerThumbprint == "" ||
+					len(e.KeyStorage) != 1 || e.KeyStorage[0] != attestation.ISO18045High {
+					t.Fatalf("%s deferred=%v key=%d evidence=%+v", kind, deferred, instance.Index, e)
+				}
+				e.KeyStorage[0] = attestation.ISO18045Basic
+				if instance.KeyAttestation().KeyStorage[0] != attestation.ISO18045High {
+					t.Fatal("hook modified verified evidence")
+				}
+				return nil
+			}
+			claims := testSDJWTClaims()
+			claims.Additional = map[string]any{"given_name": "Erika", "family_name": "Mustermann"}
+			// Keep the original grant's selection with the application during deferral.
+			selection := claimPaths([]any{"given_name"})
+			narrowed, _, err := f.iss.NarrowToAuthorizedClaims(testSDJWTConfigID, selection, claims, nil)
+			if err != nil || len(narrowed.Additional) != 1 || narrowed.Additional["given_name"] != "Erika" {
+				t.Fatalf("narrow claims: %v", err)
+			}
+			req := issuer.CredentialRequest{CredentialConfigurationID: testSDJWTConfigID, Proofs: map[string][]string{proofType: {proof}}, SDJWTClaims: narrowed, PerCredential: hook}
+			if deferred {
+				req.Defer = &issuer.Deferral{}
+			}
+			resp, err := f.iss.RequestCredential(t.Context(), deferralAuth, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if deferred {
+				if checked != 0 {
+					t.Fatal("hook ran before resolution")
+				}
+				err = f.iss.IssueDeferredCredential(t.Context(), resp.TransactionID, issuer.DeferredIssuance{SDJWTClaims: narrowed, PerCredential: hook})
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if (kind == "plain" && checked != 1) || (kind != "plain" && checked != 2) {
+				t.Fatalf("%s: checked %d credentials", kind, checked)
+			}
+		}
+	}
+}

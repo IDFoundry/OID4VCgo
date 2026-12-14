@@ -179,7 +179,7 @@ func (iss *Issuer) resolveKeyAttestationHeader(
 	if err := meetsKeyAttestationRequirement(verified, ptc.KeyAttestationsRequired, i); err != nil {
 		return nil, err
 	}
-	keys, err := appendAttestedKeys(nil, verified, compact, i, iss.maxBatchSize(), keyAlgs)
+	keys, err := appendAttestedKeys(nil, &signed, compact, i, iss.maxBatchSize(), keyAlgs)
 	if err != nil {
 		return nil, err
 	}
@@ -534,7 +534,7 @@ func (iss *Issuer) resolveAttestationProofKeys(ctx context.Context, values []str
 		if err := meetsKeyAttestationRequirement(verified, ptc.KeyAttestationsRequired, i); err != nil {
 			return nil, err
 		}
-		keys, err = appendAttestedKeys(keys, verified, raw, i, maxKeys, keyAlgs)
+		keys, err = appendAttestedKeys(keys, &signed, raw, i, maxKeys, keyAlgs)
 		if err != nil {
 			return nil, err
 		}
@@ -626,8 +626,8 @@ func meetsKeyAttestationRequirement(verified attestation.VerifiedClaims, req *oi
 // (bindingKeyAlgs): a key attestation vouches for a key's storage, not
 // for its algorithm, which the issuer's policy decides as it does for
 // a proof's own key.
-func appendAttestedKeys(keys []resolvedKey, verified attestation.VerifiedClaims, compact string, i, maxKeys int, algs []string) ([]resolvedKey, error) {
-	for j, attestedKeyRaw := range verified.AttestedKeys {
+func appendAttestedKeys(keys []resolvedKey, verified *VerifiedKeyAttestation, compact string, i, maxKeys int, algs []string) ([]resolvedKey, error) {
+	for j, attestedKeyRaw := range verified.Claims.AttestedKeys {
 		if len(keys) >= maxKeys {
 			return nil, newError(ErrorInvalidProof, 400,
 				fmt.Sprintf("attestation %d: attested_keys would yield more resolved keys than this issuer's own batch_size (%d) across the request", i, maxKeys), nil)
@@ -639,7 +639,7 @@ func appendAttestedKeys(keys []resolvedKey, verified attestation.VerifiedClaims,
 		if alg, ok := keyAlgListed(key.Public, algs); !ok {
 			return nil, newError(ErrorInvalidProof, 400, fmt.Sprintf("attestation %d: attested_keys[%d] is a key for alg %q, which proof_signing_alg_values_supported doesn't list", i, j, alg), nil)
 		}
-		key.KeyAttestation = compact
+		key.KeyAttestation, key.verifiedAttestation = compact, verified
 		keys = append(keys, key)
 	}
 	return keys, nil

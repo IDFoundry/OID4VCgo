@@ -878,10 +878,11 @@ changes whether *every* bullet below is `(done)`.
   `AuthorizedRequest`. `CredentialHandler` serves the whole Credential
   Endpoint (token check, parse and decrypt, issue, encrypt, errors)
   with the caller deciding only what to issue, in `Prepare`, which runs
-  only once the request is authorized and its proofs verified, and
-  keeps to the claims the token authorizes
-  (`CredentialRequest.AuthorizedClaims`, which
-  `Issuer.NarrowToAuthorizedClaims` applies); it checks
+  only once the request is authorized and its proofs verified.
+  The application must limit the claims it issues to the grant. In
+  `Prepare`, call `Issuer.NarrowToAuthorizedClaims` with the request's
+  `ResolvedConfigurationID` and `AuthorizedClaims`, or perform equivalent
+  narrowing. The handler checks
   tokens through the `AccessTokenVerifier` interface, which
   `issuer/fapiresource` implements with a `fapigo/resource.Verifier`,
   so `issuer` itself still doesn't import `fapigo/resource`. With the
@@ -914,6 +915,11 @@ changes whether *every* bullet below is `(done)`.
   client, a deployment `Reference` and an `ExpiresAt`
   (`Limits.DeferredTransactionLifetime`) — and answer 202 with a random
   256-bit `transaction_id` and `interval`.
+  Preserve the original authorized paths or already narrowed claims in the
+  application's deferral record. Use them when constructing `DeferredIssuance`.
+  `CredentialInstance.KeyAttestation` gives immediate and deferred hooks the
+  verified attester, signing-key thumbprint, dates and protection levels for
+  the instance's own binding key. A missing attestation yields nil.
   `IssueDeferredCredential` later verifies those key attestations again
   (signature, `exp`, status), denying the transaction if one no longer
   verifies, and holds the stored keys to the configuration as it is

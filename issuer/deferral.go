@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"go.idfoundry.dev/oid4vcgo"
-	"go.idfoundry.dev/oid4vcgo/attestation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
@@ -183,6 +182,11 @@ type DeferredIssuance struct {
 // that isn't pending, and an error wrapping ErrDeferredTransactionUnknown
 // for an unknown one, or one another Credential Issuer sharing the
 // store created (DeferredTransactionRecord.Owner).
+//
+// Supply claims narrowed to the original grant. Save the authorized claim
+// paths or narrowed data with the application's deferral reference at Prepare
+// time. The deferred transaction stores the configuration and binding keys;
+// it does not store the original claim selection.
 //
 // The key attestations the transaction's request carried
 // (DeferredTransactionRecord.KeyAttestations) are verified again first,
@@ -369,7 +373,18 @@ func (iss *Issuer) recheckDeferredTrust(ctx context.Context, cc CredentialConfig
 	if proofKeys != nil && !errors.Is(proofKeys, ErrDeferredProofKeyTrustUnknown) {
 		return proofKeys
 	}
-	return errors.Join(attestations, proofKeys)
+	if err := errors.Join(attestations, proofKeys); err != nil {
+		return err
+	}
+	for i := range keys {
+		for _, v := range verified {
+			if matches, _ := v.Claims.KeyAttested(keys[i].Public); matches {
+				keys[i].verifiedAttestation = v
+				break
+			}
+		}
+	}
+	return nil
 }
 
 // recheckProofKeys resolves again, as of now, each binding key a jwt
@@ -454,7 +469,7 @@ func sameKey(a, b crypto.PublicKey) bool {
 // It returns each attestation's claims, at its index in
 // record.KeyAttestations, once its signature and status check out, and
 // nil for one that couldn't be decided.
-func (iss *Issuer) recheckKeyAttestations(ctx context.Context, cc CredentialConfiguration, record DeferredTransactionRecord) ([]*attestation.VerifiedClaims, error) {
+func (iss *Issuer) recheckKeyAttestations(ctx context.Context, cc CredentialConfiguration, record DeferredTransactionRecord) ([]*VerifiedKeyAttestation, error) {
 	if len(record.KeyAttestations) == 0 {
 		return nil, nil
 	}
@@ -466,7 +481,7 @@ func (iss *Issuer) recheckKeyAttestations(ctx context.Context, cc CredentialConf
 		return nil, err
 	}
 	now := iss.deps.Clock.Now()
-	claims := make([]*attestation.VerifiedClaims, len(record.KeyAttestations))
+	claims := make([]*VerifiedKeyAttestation, len(record.KeyAttestations))
 	var unknown error
 	for i, compact := range record.KeyAttestations {
 		verified, err := iss.verifyOneAttestation(ctx, compact, i, now, algs)
@@ -478,7 +493,7 @@ func (iss *Issuer) recheckKeyAttestations(ctx context.Context, cc CredentialConf
 			return nil, err
 		}
 		if err == nil {
-			claims[i] = &verified.Claims
+			claims[i] = &verified
 		} else if unknown == nil {
 			unknown = fmt.Errorf("%w: attestation %d: %w", ErrDeferredAttestationStatusUnknown, i, err)
 		}
@@ -505,7 +520,7 @@ func deferredProofType(record DeferredTransactionRecord) string {
 // returns them. A record naming no proof type meets it if it meets cc's
 // jwt or attestation proof type, as its key attestations' signatures are
 // checked against either one's algorithms (attestationAlgs).
-func checkDeferredProofPolicy(cc CredentialConfiguration, record DeferredTransactionRecord, keys []resolvedKey, attestations []*attestation.VerifiedClaims) error {
+func checkDeferredProofPolicy(cc CredentialConfiguration, record DeferredTransactionRecord, keys []resolvedKey, attestations []*VerifiedKeyAttestation) error {
 	if proofType := deferredProofType(record); proofType != "" {
 		return checkProofTypePolicy(cc, proofType, keys, attestations)
 	}
@@ -520,7 +535,7 @@ func checkDeferredProofPolicy(cc CredentialConfiguration, record DeferredTransac
 // cc's proofType requires of them: that cc still supports it, that each
 // key is of an algorithm it takes (bindingKeyAlgs), and, under its
 // key_attestations_required, checkAttestedKeys.
-func checkProofTypePolicy(cc CredentialConfiguration, proofType string, keys []resolvedKey, attestations []*attestation.VerifiedClaims) error {
+func checkProofTypePolicy(cc CredentialConfiguration, proofType string, keys []resolvedKey, attestations []*VerifiedKeyAttestation) error {
 	ptc, ok := cc.ProofTypesSupported[proofType]
 	if !ok {
 		return fmt.Errorf("the %q proof type the keys arrived under is no longer supported for this credential configuration", proofType)
@@ -544,14 +559,14 @@ func checkProofTypePolicy(cc CredentialConfiguration, proofType string, keys []r
 // attestations is one whose trust couldn't be decided now, and could
 // attest any key: a key none attests is refused only once every one
 // was decided.
-func checkAttestedKeys(proofType string, req oid4vci.KeyAttestationRequirement, keys []resolvedKey, attestations []*attestation.VerifiedClaims) error {
+func checkAttestedKeys(proofType string, req oid4vci.KeyAttestationRequirement, keys []resolvedKey, attestations []*VerifiedKeyAttestation) error {
 	decided := true
 	for i, claims := range attestations {
 		if claims == nil {
 			decided = false
 			continue
 		}
-		if err := meetsKeyAttestationRequirement(*claims, &req, i); err != nil {
+		if err := meetsKeyAttestationRequirement(claims.Claims, &req, i); err != nil {
 			return err
 		}
 	}
@@ -559,8 +574,8 @@ func checkAttestedKeys(proofType string, req oid4vci.KeyAttestationRequirement, 
 		return nil
 	}
 	for i, k := range keys {
-		if !slices.ContainsFunc(attestations, func(claims *attestation.VerifiedClaims) bool {
-			attested, err := claims.KeyAttested(k.Public)
+		if !slices.ContainsFunc(attestations, func(claims *VerifiedKeyAttestation) bool {
+			attested, err := claims.Claims.KeyAttested(k.Public)
 			return err == nil && attested
 		}) {
 			return fmt.Errorf("binding key %d has no key attestation, which the %q proof type now requires", i, proofType)
