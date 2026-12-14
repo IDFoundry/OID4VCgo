@@ -194,6 +194,12 @@ trust anchor.
 
 ## Known limitations
 
+On Android, production Kotlin wallets and readers apply the app's hostname-aware
+TLS trust policy after Go validates the chain. Wallet status, identifier lists
+and background CRL fetches also use it. An Android trust anchor alone cannot
+extend Go's trust store. API 36 and later receive stapled OCSP data and TLS
+timestamps. Earlier Android versions use their host-aware trust-manager API.
+
 - **Pre-authorized offers.** Someone who obtains an offer or its reference
   can redeem it with an eligible wallet unless a separate Transaction Code
   is required. Deliver that code independently. Protect offer URLs, endpoint

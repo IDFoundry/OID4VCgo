@@ -13,7 +13,14 @@ import (
 // ABIVersion is the version of this package's API across the gomobile
 // boundary: its functions, objects, JSON results and error codes. It
 // changes whenever any of them changes incompatibly.
-const ABIVersion = 18
+const ABIVersion = 19
+
+// BindingVersion returns the loaded Go library's ABI at runtime.
+func BindingVersion() int { return ABIVersion }
+
+// BindingRevision identifies compatible additions within BindingVersion.
+// Revision 1 adds Android platform trust to wallet and reader construction.
+func BindingRevision() int { return 1 }
 
 // LogoImage prepares downloaded display metadata images for a bounded native
 // image decoder. Static SVG is returned as PNG. An unsupported image returns nil.

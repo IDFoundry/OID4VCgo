@@ -1024,7 +1024,8 @@ public final class ProximityReader: @unchecked Sendable {
         try self.init(configuration: configuration, keys: keyStore.map(KeyStoreAdapter.init))
     }
 
-    init(configuration: ProximityReaderConfiguration, keys: KeyStoreAdapter?) throws {
+    init(configuration: ProximityReaderConfiguration, keys: KeyStoreAdapter?, version: Int = OID4VC.abiVersion) throws {
+        try OID4VC.checkABI(version)
         try OID4VC.checkDevelopment(configuration.development != nil)
         let json = try StatusCacheKey.configuration(try JSONEncoder().encode(configuration), cacheDir: configuration.status.cacheDir)
         adapter = keys

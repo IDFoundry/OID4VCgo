@@ -874,10 +874,7 @@ public final class Wallet: @unchecked Sendable {
 
     init(configuration: WalletConfiguration, keys: KeyStoreAdapter, credentials: CredentialStoreAdapter,
          provider: (any MobileWalletProviderProtocol)?, agreement: KeyAgreementAdapter? = nil) throws {
-        guard OID4VC.abiVersion == OID4VC.expectedABIVersion else {
-            throw WalletError(code: .internalError,
-                              message: "the linked framework has ABI \(OID4VC.abiVersion), these sources ABI \(OID4VC.expectedABIVersion): rebuild it")
-        }
+        try OID4VC.checkABI()
         try OID4VC.checkDevelopment(configuration.development != nil)
         walletProvider = (provider as? WalletProviderAdapter)?.provider as? HttpWalletProvider
         let json = try StatusCacheKey.configuration(try JSONEncoder().encode(configuration), cacheDir: configuration.status.cacheDir)

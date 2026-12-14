@@ -50,7 +50,7 @@ type crlRefreshConfig struct {
 	// requireHTTPS is "crl_require_https", development the
 	// configuration's "development".
 	requireHTTPS, development bool
-	// http, set in development for "development_roots", is the client
+	// http applies Android platform trust when supplied. In development, it is also the client
 	// the lists are fetched with, trusting those roots beside the
 	// system's (developmentClient), as the configuration's other
 	// requests do; nil fetches with certrevocation's own client, from

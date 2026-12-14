@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -29,10 +30,11 @@ import (
 // independent of Wallet: a verifier app needs no wallet. Start a
 // ProximityReaderSession for each holder.
 type ProximityReader struct {
-	roots    *x509.CertPool
-	opts     []proximity.ReaderOption
-	clock    func() time.Time
-	readerCN string
+	platformHTTP *http.Client
+	roots        *x509.CertPool
+	opts         []proximity.ReaderOption
+	clock        func() time.Time
+	readerCN     string
 	// crls are the lists the "revocation" roles check against, and
 	// statusRevocation, when "status" is named, the check on a status
 	// list's signer.
@@ -227,6 +229,12 @@ func (r *ProximityReader) configureIssuerTrust(cfg proximityReaderConfig) error 
 // reader's key, reader_key_id; it may be nil for a reader that doesn't
 // sign.
 func NewProximityReader(configJSON string, keys KeyStore) (*ProximityReader, error) {
+	return NewProximityReaderWithPlatformTrust(configJSON, keys, nil)
+}
+
+// NewProximityReaderWithPlatformTrust constructs a reader whose status,
+// identifier list and CRL requests apply the supplied platform TLS policy.
+func NewProximityReaderWithPlatformTrust(configJSON string, keys KeyStore, trust PlatformTrust) (*ProximityReader, error) {
 	var cfg proximityReaderConfig
 	if err := decodeConfig(configJSON, &cfg); err != nil {
 		return nil, newError(CodeInvalidInput, fmt.Errorf("reader config: %w", err))
@@ -239,6 +247,23 @@ func NewProximityReader(configJSON string, keys KeyStore) (*ProximityReader, err
 		}
 	}
 	r := &ProximityReader{roots: roots, clock: time.Now}
+	trust, err := platformTrustFor(trust, cfg.Development)
+	if err != nil {
+		return nil, err
+	}
+	if trust != nil {
+		base, err := crlHTTP(cfg.Development, cfg.DevelopmentRoots)
+		if err != nil {
+			return nil, err
+		}
+		if test := testHTTP.Load(); cfg.Development && test != nil {
+			base = test
+		}
+		r.platformHTTP, err = platformClient(trust, nil, nil, cfg.Development, base)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if err := r.configureDecisions(cfg); err != nil {
 		return nil, err
 	}
@@ -356,6 +381,9 @@ func (r *ProximityReader) configureRevocation(cfg proximityReaderConfig) error {
 	client, err := crlHTTP(cfg.Development, cfg.DevelopmentRoots)
 	if err != nil {
 		return err
+	}
+	if r.platformHTTP != nil {
+		client = r.platformHTTP
 	}
 	if r.crls, err = newCRLSet(cfg.CRLs, cfg.CRLIssuers, crlRefreshConfig{
 		points: cfg.CRLDistributionPoints, fromRoots: cfg.CRLDistributionPointsFromRoots,
@@ -874,7 +902,7 @@ func (r *ProximityReader) checkStatus(ctx context.Context, v proximity.Verified)
 	// list.
 	if ref := v.Status.IdentifierList; ref != nil && status != statuslist.StatusInvalid {
 		checker := identifierlist.Checker{
-			Fetcher: statusFetcher(r.identifierListMaxBytes),
+			Fetcher: r.statusFetcher(r.identifierListMaxBytes),
 			Roots:   anchor,
 			Options: identifierlist.VerifyOptions{Now: r.clock, Revocation: r.statusRevocation, MaxAge: r.statusMaxAge},
 			Cache:   r.statusCache,
@@ -904,7 +932,7 @@ func (r *ProximityReader) checkStatusList(ctx context.Context, ref *mdoc.StatusL
 		roots, signer = anchor, trust.LeafPolicy
 	}
 	checker := statuslist.Checker{
-		Fetcher: statusFetcher(r.statusMaxBytes),
+		Fetcher: r.statusFetcher(r.statusMaxBytes),
 		Roots:   roots,
 		Options: statuslist.VerifyOptions{
 			Audience: r.statusAudience, Now: r.clock, UnboundSigner: signer, Revocation: r.statusRevocation, MaxAge: r.statusMaxAge,
@@ -1028,7 +1056,10 @@ func purgeStatusCaches() {
 // statusFetcher is the reader's fetcher of lists up to maxBytes (zero
 // for the list's package's default): public addresses only, or with
 // the mobiletest build's test client, its in-process issuer's too.
-func statusFetcher(maxBytes int) statuslist.Fetcher {
+func (r *ProximityReader) statusFetcher(maxBytes int) statuslist.Fetcher {
+	if r.platformHTTP != nil {
+		return statuslist.Fetcher{HTTP: r.platformHTTP, MaxBytes: maxBytes}
+	}
 	if c := testHTTP.Load(); c != nil {
 		return statuslist.Fetcher{HTTP: c, AllowLoopback: true, MaxBytes: maxBytes}
 	}

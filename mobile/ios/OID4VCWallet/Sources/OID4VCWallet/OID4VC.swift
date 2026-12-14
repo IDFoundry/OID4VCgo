@@ -269,13 +269,22 @@ public enum OID4VC {
     public static func displayURL(_ raw: String) -> String { MobileDisplayURL(raw) }
 
     /// The ABI version of the Go side this package was built against.
-    public static let abiVersion = Int(MobileABIVersion)
+    public static let abiVersion = Int(MobileBindingVersion())
+
+    /// Compatible additions in the current Go ABI.
+    public static let abiRevision = Int(MobileBindingRevision())
 
     /// The ABI version these Swift sources were written for. A wallet
     /// isn't made on a framework of another — a stale build, or the Go
     /// side changed without these sources — rather than misreading its
     /// JSON. The Go tests keep it equal to the mobile package's.
-    public static let expectedABIVersion = 18
+    public static let expectedABIVersion = 19
+
+    static func checkABI(_ version: Int = abiVersion) throws {
+        guard version == expectedABIVersion else {
+            throw WalletError(code: .internalError, message: "the linked framework has ABI \\(version), these sources ABI \\(expectedABIVersion): rebuild it")
+        }
+    }
 
     /// Whether the linked framework is the test build, carrying an
     /// in-process test issuer and Verifier (`-tags mobiletest`): an app

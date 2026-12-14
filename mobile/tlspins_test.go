@@ -36,7 +36,7 @@ func TestTLSPins(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		client, err := withPins(dev, pins)
+		client, err := withTLSCheck(dev, pins.VerifyConnection)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -90,7 +90,7 @@ func TestWithPins_KeepsTheClientsCheck(t *testing.T) {
 			return verdict
 		},
 	}}}
-	pinned, err := withPins(base, walletflow.TLSPins{"issuer.example": {base64.StdEncoding.EncodeToString(make([]byte, sha256.Size))}})
+	pinned, err := withTLSCheck(base, walletflow.TLSPins{"issuer.example": {base64.StdEncoding.EncodeToString(make([]byte, sha256.Size))}}.VerifyConnection)
 	if err != nil {
 		t.Fatal(err)
 	}

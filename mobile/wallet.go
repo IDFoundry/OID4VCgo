@@ -26,6 +26,7 @@ import (
 
 // config is NewWallet's JSON configuration.
 type config struct {
+	platformTrust PlatformTrust
 	// ClientID and RedirectURI: the wallet's registration with
 	// Authorization Servers. RedirectURI is a private-use URI scheme in
 	// reverse.domain:/path or reverse.domain://name/path form or loopback
@@ -367,11 +368,21 @@ func (w *Wallet) SetCallbackCanceller(c CallbackCanceller) {
 // metadata, or "haip", also refusing issuers outside HAIP 1.0, which
 // needs a provider and client_id.
 func NewWallet(configJSON string, keys KeyStore, credentials CredentialStore, provider WalletProvider) (*Wallet, error) {
+	return NewWalletWithPlatformTrust(configJSON, keys, credentials, provider, nil)
+}
+
+// NewWalletWithPlatformTrust constructs a wallet with an additional TLS trust
+// policy. The Kotlin wrapper supplies the app's system trust manager.
+func NewWalletWithPlatformTrust(configJSON string, keys KeyStore, credentials CredentialStore, provider WalletProvider, trust PlatformTrust) (*Wallet, error) {
 	var cfg config
 	// A misspelled key, a require_* option say, is refused rather than
 	// silently left at its default.
 	if err := decodeConfig(configJSON, &cfg); err != nil {
 		return nil, newError(CodeInvalidInput, fmt.Errorf("configuration: %w", err))
+	}
+	var err error
+	if cfg.platformTrust, err = platformTrustFor(trust, cfg.Development); err != nil {
+		return nil, err
 	}
 	if keys == nil || credentials == nil {
 		return nil, newError(CodeInvalidInput, errors.New("a KeyStore and a CredentialStore are required"))
@@ -440,6 +451,12 @@ func walletRevocation(cfg config, wcfg *walletflow.Config) (*crlSet, error) {
 	client, err := crlHTTP(cfg.Development, cfg.DevelopmentRoots)
 	if err != nil {
 		return nil, err
+	}
+	if cfg.platformTrust != nil {
+		client, err = platformClient(cfg.platformTrust, walletflow.TLSPins(cfg.TLSPins), cfg.AllowedPrivateHosts, cfg.Development, client)
+		if err != nil {
+			return nil, err
+		}
 	}
 	crls, err := newCRLSet(cfg.CRLs, cfg.CRLIssuers, crlRefreshConfig{
 		points: cfg.CRLDistributionPoints, fromRoots: cfg.CRLDistributionPointsFromRoots,
@@ -771,6 +788,9 @@ func walletHTTP(cfg config, wcfg *walletflow.Config, client *http.Client) (*http
 		}
 	}
 	pins := walletflow.TLSPins(cfg.TLSPins)
+	if cfg.platformTrust != nil {
+		return platformClient(cfg.platformTrust, pins, cfg.AllowedPrivateHosts, cfg.Development, client)
+	}
 	if len(pins) == 0 {
 		return client, nil
 	}
@@ -783,7 +803,7 @@ func walletHTTP(cfg config, wcfg *walletflow.Config, client *http.Client) (*http
 		wcfg.TLSPins = pins
 		return nil, nil
 	}
-	if client, err = withPins(client, pins); err != nil {
+	if client, err = withTLSCheck(client, pins.VerifyConnection); err != nil {
 		return nil, newError(CodeInternal, err)
 	}
 	return client, nil
@@ -805,8 +825,8 @@ func developmentClient(pemText string) (*http.Client, error) {
 	return &http.Client{Transport: transport, Timeout: developmentTimeout}, nil
 }
 
-// withPins is c checking pins after each TLS handshake.
-func withPins(c *http.Client, pins walletflow.TLSPins) (*http.Client, error) {
+// withTLSCheck composes the check with any verification on a development transport.
+func withTLSCheck(c *http.Client, verify func(tls.ConnectionState) error) (*http.Client, error) {
 	base, ok := c.Transport.(*http.Transport)
 	if !ok {
 		return nil, errors.New("tls_pins: the HTTP client's transport isn't an *http.Transport")
@@ -821,10 +841,10 @@ func withPins(c *http.Client, pins walletflow.TLSPins) (*http.Client, error) {
 			if err := prev(cs); err != nil {
 				return err
 			}
-			return pins.VerifyConnection(cs)
+			return verify(cs)
 		}
 	} else {
-		transport.TLSClientConfig.VerifyConnection = pins.VerifyConnection
+		transport.TLSClientConfig.VerifyConnection = verify
 	}
 	pinned := *c
 	pinned.Transport = transport
