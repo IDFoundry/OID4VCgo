@@ -843,6 +843,7 @@ it from every replica immediately and have holders restart affected requests.
   each type to its own providers' anchors, an SD-JWT VC's `aka_vcts`
   types too, on receipt and in `CheckStatus`. A Verifier still decides
   for itself.
+- [ ] The built-in CRL checker requires complete, direct lists. It skips every list with an issuing distribution point, including lists partitioned only by name. Deployments using partitioned CRLs need a custom `certrevocation.Checker`. `AllowNoRevAvail` explicitly permits an RFC 9608 leaf exception. Each issuing intermediate still requires current revocation data.
 - [ ] **Certificate revocation:** a `certrevocation.Refresher` per
   process (`certrevocation.NewRefresher`), run in the background with
   `Run(ctx)` after one `Refresh(ctx)` before serving, and its

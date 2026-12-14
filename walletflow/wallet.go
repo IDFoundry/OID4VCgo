@@ -1173,7 +1173,7 @@ func (c Config) checkRevocationChosen() error {
 // a Verifier's certificate under the shared anchor could sign
 // credentials the wallet accepts or an issuer's metadata, an issuer's
 // pass for a trusted Verifier or mdoc reader, or a Verifier register
-// itself. mayShareAnchor says what it can see of a pool.
+// itself. certchain.PoolsMayShareAnchor says what it can see of a pool.
 //
 // Custom leaf policies are declared per role. The library recognizes its
 // own role-specific policies and its permissive defaults.
@@ -1248,7 +1248,7 @@ func x5cVerifierRoots(t wallet.VerifierTrust) (wallet.X5CVerifierRoots, bool) {
 // separated refuses a's and b's pools when they may share an anchor,
 // unless both have a leaf policy.
 func separated(a, b trustRole) error {
-	if !mayShareAnchor(a.pool, b.pool) {
+	if !certchain.PoolsMayShareAnchor(a.pool, b.pool) {
 		return nil
 	}
 	for _, r := range []trustRole{a, b} {
@@ -1257,50 +1257,6 @@ func separated(a, b trustRole) error {
 		}
 	}
 	return nil
-}
-
-// mayShareAnchor reports whether pools a and b may vouch for the same
-// certificates. A CertPool lists only its certificates' subjects, so
-// they may when:
-//   - they're the same pool;
-//   - they hold certificates with the same subject: the same anchor, a
-//     reissue of it, or another CA that a certificate naming that
-//     subject as its issuer may chain to;
-//   - either is a system pool whose roots the platform keeps
-//     (x509.SystemCertPool on macOS, iOS and Windows) and doesn't list:
-//     it may hold any anchor.
-//
-// An intermediate or cross-certificate in one pool that an anchor of
-// the other certified under another subject isn't seen: give a role
-// whose pool holds one a leaf policy. The mobile façade, which has the
-// certificates, also catches those.
-func mayShareAnchor(a, b *x509.CertPool) bool {
-	if a == nil || b == nil {
-		return false
-	}
-	if a.Equal(b) || opaqueSystemPool(a) || opaqueSystemPool(b) {
-		return true
-	}
-	//nolint:staticcheck // SA1019: deprecated only for a system pool's own roots, which opaqueSystemPool covers
-	as, bs := a.Subjects(), b.Subjects()
-	subjects := make(map[string]bool, len(as))
-	for _, s := range as {
-		subjects[string(s)] = true
-	}
-	for _, s := range bs {
-		if subjects[string(s)] {
-			return true
-		}
-	}
-	return false
-}
-
-// opaqueSystemPool reports whether p holds roots it doesn't list: it
-// lists no subjects yet isn't an empty pool, as x509.SystemCertPool's
-// is where the platform verifies against its own roots.
-func opaqueSystemPool(p *x509.CertPool) bool {
-	//nolint:staticcheck // SA1019: deprecated for exactly the pool this detects
-	return len(p.Subjects()) == 0 && !p.Equal(x509.NewCertPool())
 }
 
 func (c Config) assurance() wallet.AssuranceLevel {
