@@ -10,6 +10,7 @@ import (
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jwtaud"
 	"go.idfoundry.dev/oid4vcgo/internal/jwtdate"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
@@ -39,6 +40,11 @@ const (
 
 // VerifyOptions configures Verify.
 type VerifyOptions struct {
+	// CredentialAudience identifies the recipient of the issuer-signed VC.
+	// A present aud must include it. ExpectedAudience separately binds the
+	// holder's Key Binding JWT.
+	CredentialAudience string
+
 	// Deprecated: RFC 9901 §4.1.1 requires SHA-256 when _sd_alg is
 	// absent. Verify always uses the signed declaration or that default.
 	HashAlg HashAlg
@@ -126,12 +132,27 @@ type VerifiedPresentation struct {
 // is refused unread. The work an unsigned, or merely padded,
 // presentation costs is then a hash per Disclosure, not a parse.
 func VerifyPresentation(s string, issuerPub crypto.PublicKey, issuerAlg oid4vci.JOSEAlg, opts VerifyOptions) (VerifiedPresentation, error) {
+	return verifyPresentation(s, issuerPub, issuerAlg, opts, false)
+}
+
+// VerifyForHolder verifies a newly issued credential for storage by its
+// holder. It validates and returns the issuer-signed audience in Payload.
+// Membership is checked later by the verifier processing the presentation.
+// Issued credentials have no Key Binding JWT.
+func VerifyForHolder(s string, issuerPub crypto.PublicKey, issuerAlg oid4vci.JOSEAlg, opts VerifyOptions) (VerifiedPresentation, error) {
+	return verifyPresentation(s, issuerPub, issuerAlg, opts, true)
+}
+
+func verifyPresentation(s string, issuerPub crypto.PublicKey, issuerAlg oid4vci.JOSEAlg, opts VerifyOptions, receipt bool) (VerifiedPresentation, error) {
 	if opts.RequireKeyBinding != KeyBindingRequired && opts.RequireKeyBinding != KeyBindingNotRequired {
 		return VerifiedPresentation{}, fmt.Errorf("sdjwtvc: VerifyOptions.RequireKeyBinding is required")
 	}
 	issuerJWT, disclosures, hasDisclosures, kbJWT, err := split(s)
 	if err != nil {
 		return VerifiedPresentation{}, err
+	}
+	if receipt && kbJWT != "" {
+		return VerifiedPresentation{}, fmt.Errorf("sdjwtvc: issued credential carries a Key Binding JWT")
 	}
 	if opts.RequireKeyBinding == KeyBindingRequired && kbJWT == "" {
 		return VerifiedPresentation{}, fmt.Errorf("sdjwtvc: key binding is required but no Key Binding JWT was presented")
@@ -155,6 +176,15 @@ func VerifyPresentation(s string, issuerPub crypto.PublicKey, issuerAlg oid4vci.
 	resolved, err := ResolveDisclosures(decoded, hashAlg, pres.Disclosures)
 	if err != nil {
 		return VerifiedPresentation{}, err
+	}
+	if value, ok := resolved["aud"]; ok {
+		recipients, err := jwtaud.Recipients(value)
+		if err == nil && !receipt {
+			err = jwtaud.Check(recipients, opts.CredentialAudience)
+		}
+		if err != nil {
+			return VerifiedPresentation{}, fmt.Errorf("sdjwtvc: credential audience: %w", err)
+		}
 	}
 	if err := verifyKeyBindingIfRequired(pres, opts, hashAlg); err != nil {
 		return VerifiedPresentation{}, err
@@ -274,7 +304,7 @@ func checkNoRegisteredClaimDisclosed(decoded map[string]any, alg HashAlg, disclo
 		}
 	}
 	for _, d := range disclosures {
-		if d.IsArrayElement() || !nonDisclosableClaims[d.Name] {
+		if d.IsArrayElement() || (!nonDisclosableClaims[d.Name] && d.Name != "aud") {
 			continue
 		}
 		digest, err := d.Digest(alg)

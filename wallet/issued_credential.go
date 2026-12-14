@@ -273,13 +273,14 @@ func verifyIssuedSDJWTVC(ctx context.Context, p VerifyIssuedCredentialParams, no
 	if err != nil {
 		return VerifiedIssuedCredential{}, fmt.Errorf("issuer certificate: %w", err)
 	}
-	payload, _, err := sdjwtvc.Verify(p.Credential, leaf.PublicKey, alg, sdjwtvc.VerifyOptions{
+	received, err := sdjwtvc.VerifyForHolder(p.Credential, leaf.PublicKey, alg, sdjwtvc.VerifyOptions{
 		RequireKeyBinding: sdjwtvc.KeyBindingNotRequired, Now: func() time.Time { return now },
 		MaxClockSkew: issuerClockSkew,
 	})
 	if err != nil {
 		return VerifiedIssuedCredential{}, fmt.Errorf("verify: %w", err)
 	}
+	payload := received.Payload
 	if p.RequireIssuerName {
 		// Required means present: a credential naming no issuer would
 		// pass a check of the one it names.

@@ -165,6 +165,19 @@ implemented here.
 | [RFC 1950 — ZLIB][rfc1950] and [RFC 1951 — DEFLATE][rfc1951] | Status-list bitstrings use the zlib wrapper around DEFLATE. JWE's optional `DEF` compression uses raw DEFLATE. |
 | [RFC 8037 — CFRG Curves for JOSE][rfc8037] | JOSE EdDSA signatures and public Ed25519 keys use the OKP JWK representation. |
 
+## Audience and validity claims
+
+| Signed object | Recipient and validity checks |
+|---|---|
+| SD-JWT VC | At wallet receipt, validate the audience shape and retain it in the processed claims. At presentation, a visible issuer-signed `aud` must include the verifier's client identifier or Digital Credentials API origin audience. Individual array entries may be disclosed. The holder's KB-JWT separately binds its audience and nonce. |
+| JWT or CWT status list | A present audience must include `statuslist.VerifyOptions.Audience`. A CWT has a single text audience (claim 3). The checker reapplies that policy to cached lists. Public lists may omit the claim. |
+| Key attestation | When `aud` is present it must include the credential issuer. This also applies when the issuer re-verifies a deferred request. |
+| Signed issuer metadata | A present `aud` must include `wallet.Config.IssuerMetadataAudience`. Public metadata may omit it. |
+| Credential request JWT proof | The required `aud` names the issuer. In addition to the `iat` freshness check, a present `exp` ends validity at that instant and `nbf` starts validity at that instant. |
+
+The audience comparisons are case-sensitive (RFC 7519 §4.1.3, RFC 8392 §3.1.3).
+An empty processor identifier accepts only tokens without an audience restriction.
+
 ## Known leniencies
 
 Where this library (or FAPIgo, for the OAuth layer) accepts input a

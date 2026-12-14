@@ -459,7 +459,7 @@ public struct WalletConfiguration: Codable, Sendable {
         case crlDistributionPointsFromRoots = "crl_distribution_points_from_roots", crlRequireHTTPS = "crl_require_https"
         case statusMaxBytes = "status_max_bytes", identifierListMaxBytes = "identifier_list_max_bytes"
         case statusCacheMaxAgeSeconds = "status_cache_max_age_seconds", statusCacheDir = "status_cache_dir"
-        case statusMaxAgeSeconds = "status_max_age_seconds", statusAnyAge = "status_any_age"
+        case statusMaxAgeSeconds = "status_max_age_seconds", statusAnyAge = "status_any_age", statusAudience = "status_audience"
     }
 
     /// Decodes a configuration from its flat JSON, refusing a key it

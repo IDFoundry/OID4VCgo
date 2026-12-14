@@ -117,6 +117,10 @@ type Config struct {
 	// is still used, unless RequireSignedIssuerMetadata is set. When
 	// unset, a signed response is refused, since it can't be verified.
 	IssuerMetadataRoots *x509.CertPool
+
+	// IssuerMetadataAudience is the wallet's recipient identifier for signed
+	// issuer metadata. A present aud must name it. Public metadata omits aud.
+	IssuerMetadataAudience string
 	// IssuerMetadataLeafPolicy, if set, decides whether a certificate
 	// under IssuerMetadataRoots may sign issuer metadata: an extended key
 	// usage or certificate policy the ecosystem marks those signers'

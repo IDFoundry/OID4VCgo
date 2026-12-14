@@ -270,6 +270,11 @@ func Issue(signer crypto.Signer, alg oid4vci.JOSEAlg, claims Claims, opts IssueO
 		if err := checkAdditionalName(k); err != nil {
 			return "", nil, err
 		}
+		if k == "aud" {
+			if _, hidden := v.(sdValue); hidden {
+				return "", nil, fmt.Errorf("sdjwtvc: the top-level aud claim must be visible")
+			}
+		}
 		tree[k] = v
 	}
 

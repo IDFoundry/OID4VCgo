@@ -185,6 +185,11 @@ type Config struct {
 	// StatusIssuers, keyed by iss, doesn't apply to it.
 	StatusIssuers map[string][]string
 
+	// StatusAudience identifies this wallet to an audience-restricted Token
+	// Status List. Empty uses ClientID, which also identifies the wallet as a
+	// recipient of signed issuer metadata.
+	StatusAudience string
+
 	// StatusMaxBytes is the largest Status List Token CheckStatus
 	// fetches and reads; zero means statuslist.DefaultMaxTokenBytes (1
 	// MiB). IdentifierListMaxBytes is the largest mdoc identifier list;
@@ -816,7 +821,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 	core, err := wallet.New(wallet.Config{
 		Assurance: cfg.assurance(), AllowClockOffset: cfg.AllowClockOffset, ProofSigningAlg: oid4vci.ES256, VerifierTrust: cfg.VerifierTrust,
 		AcceptX509SANDNS: cfg.AcceptX509SANDNS, RequireSignedDCAPIRequests: cfg.RequireSignedDCAPIRequests,
-		VerifierRedirectSchemes: cfg.VerifierRedirectSchemes, IssuerMetadataRoots: cfg.IssuerMetadataRoots, IssuerMetadataLeafPolicy: cfg.IssuerMetadataLeafPolicy,
+		VerifierRedirectSchemes: cfg.VerifierRedirectSchemes, IssuerMetadataRoots: cfg.IssuerMetadataRoots, IssuerMetadataAudience: cfg.ClientID, IssuerMetadataLeafPolicy: cfg.IssuerMetadataLeafPolicy,
 		IssuerMetadataRevocation:    cfg.IssuerMetadataRevocation,
 		RequireSignedIssuerMetadata: cfg.RequireSignedIssuerMetadata,
 		RequireIssuerMetadataName:   cfg.RequireIssuerMetadataName, MaxIssuerMetadataAge: cfg.MaxIssuerMetadataAge,

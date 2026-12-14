@@ -46,7 +46,8 @@ type ProximityReader struct {
 	// statusMaxAge is the configuration's "status_max_age_seconds": how
 	// long ago a list CheckStatus accepts may have been signed, zero for
 	// any age.
-	statusMaxAge time.Duration
+	statusMaxAge   time.Duration
+	statusAudience string
 	// statusCache keeps the lists it checks, for the configuration's
 	// "status_cache_max_age_seconds".
 	statusCache *statuslist.Cache
@@ -89,8 +90,9 @@ type proximityReaderConfig struct {
 	// list CheckStatus accepts may have been signed, and StatusAnyAge
 	// accepts a list of any age instead, as a Wallet's. Outside
 	// development, Status "check" needs one of them.
-	StatusMaxAgeSeconds int64 `json:"status_max_age_seconds,omitempty"`
-	StatusAnyAge        bool  `json:"status_any_age,omitempty"`
+	StatusAudience      string `json:"status_audience,omitempty"`
+	StatusMaxAgeSeconds int64  `json:"status_max_age_seconds,omitempty"`
+	StatusAnyAge        bool   `json:"status_any_age,omitempty"`
 	// StatusCacheMaxAgeSeconds is how long a status or identifier list
 	// fetched is used, StatusCacheDir where lists are kept across
 	// launches, and StatusCacheKey what authenticates them there, as a
@@ -327,6 +329,7 @@ func (r *ProximityReader) configureStatus(cfg proximityReaderConfig) error {
 		return newError(CodeInvalidInput, fmt.Errorf(`status is %q: select "check", "require_reference", or "decline"`, cfg.Status))
 	}
 	var err error
+	r.statusAudience = cfg.StatusAudience
 	r.statusMaxAge, err = statusMaxAge(cfg.StatusMaxAgeSeconds, cfg.StatusAnyAge, r.checksStatus() && !cfg.Development)
 	return err
 }
@@ -904,7 +907,7 @@ func (r *ProximityReader) checkStatusList(ctx context.Context, ref *mdoc.StatusL
 		Fetcher: statusFetcher(r.statusMaxBytes),
 		Roots:   roots,
 		Options: statuslist.VerifyOptions{
-			Now: r.clock, UnboundSigner: signer, Revocation: r.statusRevocation, MaxAge: r.statusMaxAge,
+			Audience: r.statusAudience, Now: r.clock, UnboundSigner: signer, Revocation: r.statusRevocation, MaxAge: r.statusMaxAge,
 			RequireExp: true, X5ChainProtectedOnly: true,
 		},
 		Cache: r.statusCache,

@@ -141,16 +141,19 @@ public struct StatusLists: Sendable {
     /// trusted not to serve an old one. It can't be set with
     /// `maxAgeSeconds` (from OID4VCWallet 0.44.0).
     public var anyAge: Bool
+    /// Recipient identifier for an audience-restricted Token Status List.
+    public var audience: String
 
     /// Status list options: every field has a default.
     public init(maxBytes: Int = 0, identifierListMaxBytes: Int = 0, cacheMaxAgeSeconds: Int = 0, cacheDir: String? = nil,
-                maxAgeSeconds: Int = 0, anyAge: Bool = false) {
+                maxAgeSeconds: Int = 0, anyAge: Bool = false, audience: String = "") {
         self.maxBytes = maxBytes
         self.identifierListMaxBytes = identifierListMaxBytes
         self.cacheMaxAgeSeconds = cacheMaxAgeSeconds
         self.cacheDir = cacheDir
         self.maxAgeSeconds = maxAgeSeconds
         self.anyAge = anyAge
+        self.audience = audience
     }
 
     /// The group from its flat keys in `c`.
@@ -160,7 +163,7 @@ public struct StatusLists: Sendable {
                   cacheMaxAgeSeconds: try c.flat("status_cache_max_age_seconds", 0),
                   cacheDir: try c.decodeIfPresent(String.self, forKey: flatKey("status_cache_dir")),
                   maxAgeSeconds: try c.flat("status_max_age_seconds", 0),
-                  anyAge: try c.flat("status_any_age", false))
+                  anyAge: try c.flat("status_any_age", false), audience: try c.flat("status_audience", ""))
     }
 
     /// Writes the group's flat keys to `c`: `status_cache_dir` only when
@@ -172,6 +175,7 @@ public struct StatusLists: Sendable {
         try c.encodeIfPresent(cacheDir, forKey: flatKey("status_cache_dir"))
         try c.encode(maxAgeSeconds, forKey: flatKey("status_max_age_seconds"))
         try c.encode(anyAge, forKey: flatKey("status_any_age"))
+        try c.encode(audience, forKey: flatKey("status_audience"))
     }
 }
 

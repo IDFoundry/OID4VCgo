@@ -28,7 +28,7 @@ func TestVerifyTokenCWT_ComparesIss(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	withIss := func(iss any) []byte {
+	withClaim := func(label int, value any) []byte {
 		t.Helper()
 		_, _, payload, err := cose.DecodeUnverifiedTagged(token)
 		if err != nil {
@@ -38,7 +38,7 @@ func TestVerifyTokenCWT_ComparesIss(t *testing.T) {
 		if err := cbor.Unmarshal(payload, &claims); err != nil {
 			t.Fatal(err)
 		}
-		if claims[cwtClaimIss], err = cbor.Marshal(iss); err != nil {
+		if claims[label], err = cbor.Marshal(value); err != nil {
 			t.Fatal(err)
 		}
 		if payload, err = cbor.Marshal(claims); err != nil {
@@ -50,17 +50,26 @@ func TestVerifyTokenCWT_ComparesIss(t *testing.T) {
 		}
 		return signed
 	}
+	for _, tc := range []struct {
+		value any
+		valid bool
+	}{{"reader", true}, {"other", false}, {[]string{"reader"}, false}, {nil, false}} {
+		_, err := VerifyTokenCWT(withClaim(cwtClaimAud, tc.value), &key.PublicKey, cose.ES256, VerifyOptions{Audience: "reader"})
+		if (err == nil) != tc.valid {
+			t.Errorf("CWT aud %v: %v", tc.value, err)
+		}
+	}
 	opts := VerifyOptions{Issuer: "https://issuer.example"}
-	if _, err := VerifyTokenCWT(withIss("https://issuer.example"), &key.PublicKey, cose.ES256, opts); err != nil {
+	if _, err := VerifyTokenCWT(withClaim(cwtClaimIss, "https://issuer.example"), &key.PublicKey, cose.ES256, opts); err != nil {
 		t.Errorf("its own issuer: %v", err)
 	}
-	if _, err := VerifyTokenCWT(withIss("https://other.example"), &key.PublicKey, cose.ES256, opts); err == nil || !strings.Contains(err.Error(), "iss") {
+	if _, err := VerifyTokenCWT(withClaim(cwtClaimIss, "https://other.example"), &key.PublicKey, cose.ES256, opts); err == nil || !strings.Contains(err.Error(), "iss") {
 		t.Errorf("another issuer: %v, want it refused", err)
 	}
-	if _, err := VerifyTokenCWT(withIss(7), &key.PublicKey, cose.ES256, opts); err == nil || !strings.Contains(err.Error(), "iss") {
+	if _, err := VerifyTokenCWT(withClaim(cwtClaimIss, 7), &key.PublicKey, cose.ES256, opts); err == nil || !strings.Contains(err.Error(), "iss") {
 		t.Errorf("a non-text iss: %v, want it refused", err)
 	}
-	if _, err := VerifyTokenCWT(withIss("https://other.example"), &key.PublicKey, cose.ES256, VerifyOptions{}); err != nil {
+	if _, err := VerifyTokenCWT(withClaim(cwtClaimIss, "https://other.example"), &key.PublicKey, cose.ES256, VerifyOptions{}); err != nil {
 		t.Errorf("no Issuer to compare with: %v", err)
 	}
 }

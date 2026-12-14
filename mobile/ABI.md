@@ -752,6 +752,11 @@ status list and mdoc identifier list `CheckStatus` reads, in bytes: 0
 keeps 1 MiB and 4 MiB, and each may be at most 32 MiB
 (`invalid_input` otherwise). A larger list fails the check, so raise
 them only for issuers whose lists are larger. Added within ABI 15.
+`status_audience` is the optional recipient identifier for a JWT or CWT
+Token Status List. A wallet defaults it to `client_id`, which is also its
+audience for signed issuer metadata. A proximity reader with no configured
+audience accepts public lists that omit the claim.
+
 `status_max_age_seconds` bounds how long ago a status or identifier
 list `CheckStatus` accepts may have been signed (its `iat`), at most
 31622400 (366 days): a list older, fetched or kept, fails the check
@@ -1584,7 +1589,7 @@ added within ABI 14: before, they were refused.
 
 The configuration is `{"issuer_roots", "issuer_roots_by_doctype",
 "reader_key_id", "reader_chain", "max_clock_skew_seconds",
-"status_max_bytes", "identifier_list_max_bytes", "status_max_age_seconds", "status_any_age", "status_cache_max_age_seconds", "status_cache_dir", "status_cache_key", "require_mdl_signer_eku", "accept_mdl_signer_without_eku", "crls",
+"status_max_bytes", "identifier_list_max_bytes", "status_max_age_seconds", "status_any_age", "status_audience", "status_cache_max_age_seconds", "status_cache_dir", "status_cache_key", "require_mdl_signer_eku", "accept_mdl_signer_without_eku", "crls",
 "revocation", "crl_issuers", "no_revocation_check",
 "crl_distribution_points", "crl_distribution_points_from_roots",
 "crl_require_https", "development_roots", "any_issuer_for_any_type",

@@ -537,3 +537,27 @@ func TestKeyAttestationStatusPresence(t *testing.T) {
 		}
 	}
 }
+
+func TestKeyAttestationAudience(t *testing.T) {
+	key := testKey(t)
+	for _, tc := range []struct {
+		aud   any
+		valid bool
+	}{{"issuer", true}, {[]string{"other", "issuer"}, true}, {"other", false}, {nil, false}} {
+		raw, err := json.Marshal(map[string]any{"iat": 1, "attested_keys": []any{map[string]any{"kty": "EC"}}, "aud": tc.aud})
+		if err != nil {
+			t.Fatal(err)
+		}
+		token, err := jose.Sign(jose.ES256, key, map[string]any{"typ": TypHeader}, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := Parse(token)
+		if err == nil {
+			_, err = parsed.Verify(&key.PublicKey, jose.ES256, VerifyOptions{Audience: "issuer"})
+		}
+		if (err == nil) != tc.valid {
+			t.Fatalf("key attestation aud %v: %v", tc.aud, err)
+		}
+	}
+}

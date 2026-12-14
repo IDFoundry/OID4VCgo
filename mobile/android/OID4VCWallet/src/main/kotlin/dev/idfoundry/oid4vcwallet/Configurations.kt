@@ -54,6 +54,8 @@ public data class StatusLists(
      * set with [maxAgeSeconds] (from OID4VCWallet 0.44.0).
      */
     val anyAge: Boolean = false,
+    /** Recipient identifier for an audience-restricted Token Status List. */
+    val audience: String = "",
 )
 
 /**

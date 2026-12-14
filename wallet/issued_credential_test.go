@@ -67,7 +67,7 @@ func newIssuedFixture(t testing.TB, leaf *x509.Certificate, leafKey *ecdsa.Priva
 	}
 	sdjwt, _, err := sdjwtvc.Issue(leafKey, jose.ES256, sdjwtvc.Claims{
 		VCT: issuedVCT, Exp: &exp, CNF: map[string]any{"jwk": holderJWK},
-		Additional: map[string]any{"given_name": sdjwtvc.SD("Alice")},
+		Additional: map[string]any{"given_name": sdjwtvc.SD("Alice"), "aud": "future-verifier"},
 	}, opts)
 	if err != nil {
 		t.Fatalf("sdjwtvc.Issue: %v", err)
@@ -144,6 +144,9 @@ func TestVerifyIssuedCredential_Accepts(t *testing.T) {
 			ns, _ := got.Claims["org.iso.18013.5.1"].(map[string]interface{})
 			givenName = ns["given_name"]
 		} else {
+			if got.Claims["aud"] != "future-verifier" {
+				t.Fatal("wallet did not retain presentation audience")
+			}
 			givenName = got.Claims["given_name"]
 		}
 		if givenName != "Alice" {

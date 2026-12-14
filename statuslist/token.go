@@ -12,6 +12,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jwtaud"
 	"go.idfoundry.dev/oid4vcgo/internal/jwtdate"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
@@ -85,6 +86,10 @@ func signToken(signer crypto.Signer, alg jose.Alg, claims TokenClaims, header ma
 
 // VerifyOptions configures VerifyToken.
 type VerifyOptions struct {
+	// Audience identifies the processor of an audience-restricted list.
+	// A JWT aud or CWT claim 3 must name it. Public lists normally omit aud.
+	Audience string
+
 	// Now is the time the token's iat, nbf and exp, and its signer's
 	// certificates (CheckX5C, CheckCWTX5Chain), are checked at, read
 	// once per check; it defaults to time.Now.
@@ -263,6 +268,7 @@ func VerifyToken(token string, pub crypto.PublicKey, alg oid4vci.JOSEAlg, opts V
 // the token's bytes alone, so a Cache can keep them (tokenMemo).
 type parsedClaims struct {
 	claims TokenClaims
+	aud    []string
 	iss    string
 	nbf    *int64
 }
@@ -303,6 +309,7 @@ func parseJWTClaims(raw []byte) (parsedClaims, error) {
 	// NumericDates may be fractional (RFC 7519 §2), so they're read as
 	// numbers; member names must match exactly (strictjson).
 	var decoded struct {
+		Aud        json.RawMessage `json:"aud"`
 		Iss        string          `json:"iss"`
 		Sub        string          `json:"sub"`
 		Iat        *float64        `json:"iat"`
@@ -313,6 +320,10 @@ func parseJWTClaims(raw []byte) (parsedClaims, error) {
 	}
 	if err := strictjson.Unmarshal(raw, &decoded); err != nil {
 		return parsedClaims{}, fmt.Errorf("statuslist: unmarshal token claims: %w", err)
+	}
+	aud, err := jwtaud.Decode(decoded.Aud)
+	if err != nil {
+		return parsedClaims{}, fmt.Errorf("statuslist: %w", err)
 	}
 	var times [3]*int64
 	for i, v := range []*float64{decoded.Iat, decoded.Exp, decoded.Nbf} {
@@ -348,6 +359,7 @@ func parseJWTClaims(raw []byte) (parsedClaims, error) {
 			TTL:        ttl,
 			StatusList: decoded.StatusList,
 		},
+		aud: aud,
 		iss: decoded.Iss,
 		nbf: times[2],
 	}, nil
@@ -374,6 +386,9 @@ func parseJWTTTL(raw json.RawMessage) (*int64, error) {
 // check checks p against opts: a token naming another issuer isn't
 // this one's, and its times must hold at opts's Now.
 func (p parsedClaims) check(opts VerifyOptions) error {
+	if err := jwtaud.Check(p.aud, opts.Audience); err != nil {
+		return fmt.Errorf("statuslist: %w", err)
+	}
 	if p.iss != "" && opts.Issuer != "" && p.iss != opts.Issuer {
 		return fmt.Errorf("statuslist: token iss %q isn't the referenced token's issuer %q", p.iss, opts.Issuer)
 	}

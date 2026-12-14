@@ -589,6 +589,7 @@ internal data class WalletConfigurationJSON(
     @SerialName("issuer_roots_by_vct") val issuerRootsByVCT: Map<String, String> = emptyMap(),
     @SerialName("status_max_age_seconds") val statusMaxAgeSeconds: Long = 0,
     @SerialName("status_any_age") val statusAnyAge: Boolean = false,
+    @SerialName("status_audience") val statusAudience: String = "",
 )
 
 /** Encodes a [WalletConfiguration] as its flat [WalletConfigurationJSON], and decodes one from it. */
@@ -659,6 +660,7 @@ internal object WalletConfigurationSerializer : KSerializer<WalletConfiguration>
         issuerRootsByVCT = c.issuers.rootsByVCT,
         statusMaxAgeSeconds = c.status.maxAgeSeconds,
         statusAnyAge = c.status.anyAge,
+        statusAudience = c.status.audience,
     )
 
     private fun grouped(j: WalletConfigurationJSON): WalletConfiguration = WalletConfiguration(
@@ -707,7 +709,7 @@ internal object WalletConfigurationSerializer : KSerializer<WalletConfiguration>
             requireHTTPS = j.crlRequireHTTPS,
         ),
         status = StatusLists(
-            j.statusMaxBytes, j.identifierListMaxBytes, j.statusCacheMaxAgeSeconds, j.statusCacheDir, j.statusMaxAgeSeconds, j.statusAnyAge,
+            j.statusMaxBytes, j.identifierListMaxBytes, j.statusCacheMaxAgeSeconds, j.statusCacheDir, j.statusMaxAgeSeconds, j.statusAnyAge, j.statusAudience,
         ),
         network = WalletConfiguration.Network(tlsPins = j.tlsPins, allowedPrivateHosts = j.allowedPrivateHosts),
         issuance = WalletConfiguration.IssuanceOptions(

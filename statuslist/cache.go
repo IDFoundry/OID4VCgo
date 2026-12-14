@@ -147,7 +147,7 @@ const DefaultCacheMaxFailureAge = statuscache.DefaultMaxFailureAge
 // Every check of a cached token checks it again with its own Checker's
 // Roots and Options — the signer's chain to those Roots, its policy and
 // binding to the Referenced Token's issuer, its revocation, and the
-// token's iss, sub, size and times at that check's Now — so a token one
+// token's aud, iss, sub, size and times at that check's Now — so a token one
 // Checker accepted never satisfies another's trust by being cached.
 // Only what depends on the bytes alone isn't done again: a cached check
 // costs a chain verification, not a signature over the whole token, a

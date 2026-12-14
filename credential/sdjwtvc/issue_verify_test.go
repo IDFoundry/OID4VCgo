@@ -739,7 +739,7 @@ func TestVerify_RejectsDisclosableRegisteredClaim(t *testing.T) {
 		return issuerJWT + "~" + encoded + "~"
 	}
 	opts := VerifyOptions{RequireKeyBinding: KeyBindingNotRequired}
-	for _, name := range []string{"exp", "status", "cnf", "iss", "nbf", "vct#integrity"} {
+	for _, name := range []string{"exp", "status", "cnf", "iss", "nbf", "vct#integrity", "aud"} {
 		if _, _, err := Verify(build(name, 1), &issuerKey.PublicKey, jose.ES256, opts); err == nil {
 			t.Errorf("Verify with %q selectively disclosed = nil error, want error", name)
 		}
@@ -781,5 +781,43 @@ func TestVerify_RefusesDuplicateMembers(t *testing.T) {
 	}
 	if _, _, err := Verify(jwt+"~", &key.PublicKey, jose.ES256, VerifyOptions{RequireKeyBinding: KeyBindingNotRequired}); err == nil {
 		t.Error("an issuer JWT with vct twice was accepted")
+	}
+}
+
+func TestIssuerAudienceAtReceiptAndPresentation(t *testing.T) {
+	key := testKey(t)
+	opts := VerifyOptions{RequireKeyBinding: KeyBindingNotRequired, CredentialAudience: "verifier"}
+	for _, tc := range []struct {
+		aud   any
+		valid bool
+	}{
+		{"verifier", true}, {"foreign", false}, {[]any{"foreign", SDElement("verifier")}, true},
+	} {
+		token, disclosures, err := Issue(key, jose.ES256, Claims{VCT: "https://example.org/type", Additional: map[string]any{"aud": tc.aud}}, IssueOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		receipt, err := VerifyForHolder(token, &key.PublicKey, jose.ES256, VerifyOptions{RequireKeyBinding: KeyBindingNotRequired})
+		if err != nil || receipt.Payload["aud"] == nil {
+			t.Fatalf("receipt: %v", err)
+		}
+		_, _, err = Verify(token, &key.PublicKey, jose.ES256, opts)
+		if (err == nil) != tc.valid {
+			t.Fatalf("aud %v: %v", tc.aud, err)
+		}
+		if len(disclosures) > 0 {
+			pres := receipt.Presentation
+			pres.Disclosures = nil
+			compact, err := pres.Compact()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := Verify(compact, &key.PublicKey, jose.ES256, opts); err == nil {
+				t.Fatal("accepted a presentation with its recipient withheld")
+			}
+		}
+	}
+	if _, _, err := Issue(key, jose.ES256, Claims{VCT: "https://example.org/type", Additional: map[string]any{"aud": SD("verifier")}}, IssueOptions{}); err == nil {
+		t.Fatal("issued hidden aud")
 	}
 }
