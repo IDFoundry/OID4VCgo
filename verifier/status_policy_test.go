@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -263,6 +264,54 @@ func TestChain(t *testing.T) {
 	if err := verifier.Chain()(context.Background(), "id", verifier.VerifyResponseResult{}); err != nil {
 		t.Errorf("an empty Chain: %v", err)
 	}
+}
+
+func TestAcceptPreservesStatusReason(t *testing.T) {
+	list := teststatuslist.ServeJWT(t)
+	signer := teststatuslist.NewSigner(t)
+	list.Publish(t, signer.Key, signer.Chain, uint8(statuslist.StatusInvalid))
+	roots := x509.NewCertPool()
+	roots.AddCert(signer.CA)
+	check := verifier.RequireValidStatusFrom(statuslist.Checker{Roots: roots, Fetcher: list.Fetcher}, verifier.AnyStatusListSigner)
+	var hookErr error
+	hook := func(ctx context.Context, id string, result verifier.VerifyResponseResult) error {
+		if err := check(ctx, id, result); err != nil {
+			hookErr = fmt.Errorf("site status policy: %w", err)
+			return hookErr
+		}
+		return nil
+	}
+	f := newTxFixtureWithStatus(t, list.Claim(0), func(cfg *verifier.TransactionsConfig) { cfg.Accept = hook })
+	begun := f.begin("browser-binding-A", false)
+	answer := f.answer(begun, nil)
+	checkRefusal := func(t *testing.T, err error) {
+		t.Helper()
+		var typed *verifier.Error
+		var entry *statuslist.NotValidError
+		if hookErr == nil || !errors.Is(err, hookErr) || !errors.As(err, &typed) || typed.Reason() != verifier.ReasonRevoked ||
+			!errors.As(err, &entry) || entry.Status != statuslist.StatusInvalid {
+			t.Fatalf("got %v, want the hook error with a revoked status reason and its signed list decision", err)
+		}
+	}
+	t.Run("transaction", func(t *testing.T) {
+		_, err := f.txs.HandleResponse(t.Context(), answer)
+		checkRefusal(t, err)
+	})
+	t.Run("direct", func(t *testing.T) {
+		tx, err := f.store.Get(t.Context(), begun.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := f.verify
+		req.Query, req.ExpectedNonce, req.ResponseEncryptionKey, req.Accept = tx.Query, tx.Nonce, tx.ResponseDecryptionKey, hook
+		req.Response, err = f.v.ParseDirectPostJWTResponse(answer, tx.ResponseDecryptionKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hookErr = nil
+		_, err = f.v.VerifyResponse(t.Context(), req)
+		checkRefusal(t, err)
+	})
 }
 
 func TestApplicationRefusalKeepsPublicResponseGeneric(t *testing.T) {

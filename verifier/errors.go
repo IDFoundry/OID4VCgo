@@ -1,6 +1,9 @@
 package verifier
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // Error describes a failed presentation check. Its Reason identifies
 // the check, including whether a credential was revoked, suspended or
@@ -36,8 +39,9 @@ const (
 	// ReasonInvalidCredential: the credential's own signature or
 	// validity (expiry, digests, status claim shape) failed.
 	ReasonInvalidCredential Reason = "invalid_credential" //nolint:gosec // a failure reason, not a credential
-	// ReasonRefused means the application's Accept hook refused a verified
-	// presentation. The original error remains available through errors.Is/As.
+	// ReasonRefused identifies an Accept refusal without a more specific
+	// verifier reason. A hook that calls a verifier policy preserves its
+	// reason, such as ReasonRevoked. The hook error is available through errors.Is/As.
 	ReasonRefused Reason = "refused"
 	// ReasonRevoked means a verified Token Status List reports INVALID
 	// or a verified mdoc identifier list includes the credential.
@@ -105,7 +109,11 @@ func newError(reason Reason, description string, cause error) *Error {
 	return &Error{reason: reason, description: description, cause: cause}
 }
 
-func applicationRefusal(cause error) *Error {
+func applicationRefusal(cause error) error {
+	var classified *Error
+	if errors.As(cause, &classified) && classified != nil && classified.Reason() != "" {
+		return cause
+	}
 	return newError(ReasonRefused, "application refused the presentation", cause)
 }
 
