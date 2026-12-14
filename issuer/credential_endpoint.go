@@ -7,13 +7,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
 
 	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/attestation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
@@ -395,6 +398,8 @@ type CredentialInstance struct {
 	// BindingKey is the Wallet key it will be bound to.
 	BindingKey crypto.PublicKey
 
+	keyAttestation *KeyAttestationEvidence
+
 	// SDJWTClaims or MdocClaims — whichever the requested format uses;
 	// the other is nil — is this Credential's own copy of the
 	// CredentialRequest's claims. Assign its fields (Status, Exp, …) to
@@ -404,6 +409,55 @@ type CredentialInstance struct {
 	// rounded too (sdjwtvc.RoundedExp, mdoc.RoundedValidity).
 	SDJWTClaims *sdjwtvc.Claims
 	MdocClaims  *mdoc.Claims
+}
+
+// KeyAttestation returns a snapshot of the verified Appendix D.1 attestation
+// for BindingKey, or nil for an unattested key. Each call returns an independent
+// copy, including to batch hooks and after deferred re-verification.
+func (c CredentialInstance) KeyAttestation() *KeyAttestationEvidence {
+	if c.keyAttestation == nil {
+		return nil
+	}
+	view := *c.keyAttestation
+	view.KeyStorage = slices.Clone(view.KeyStorage)
+	view.UserAuthentication = slices.Clone(view.UserAuthentication)
+	return &view
+}
+
+// KeyAttestationEvidence contains the verified facts relevant to one
+// credential's binding key. Certification is the attester's assertion;
+// the application must decide whether its value meets ecosystem policy.
+type KeyAttestationEvidence struct {
+	Issuer string
+	// SignerThumbprint identifies the actual verification key (RFC 7638, SHA-256).
+	SignerThumbprint string
+	IssuedAt         time.Time
+	// ExpiresAt is zero if the attestation carries no expiry. An ecosystem
+	// may cap SDJWTClaims.Exp or MdocClaims.ValidUntil at this time.
+	ExpiresAt          time.Time
+	KeyStorage         []attestation.AttackPotentialResistance
+	UserAuthentication []attestation.AttackPotentialResistance
+	Certification      string
+}
+
+func (v *VerifiedKeyAttestation) evidence() (*KeyAttestationEvidence, error) {
+	if v == nil {
+		return nil, nil
+	}
+	digest, err := jwk.Thumbprint(v.SignerKey)
+	if err != nil {
+		return nil, fmt.Errorf("issuer: key attestation signer thumbprint: %w", err)
+	}
+	c := v.Claims
+	out := &KeyAttestationEvidence{
+		Issuer: c.Issuer, SignerThumbprint: base64.RawURLEncoding.EncodeToString(digest),
+		IssuedAt: c.IssuedAt, KeyStorage: c.KeyStorage,
+		UserAuthentication: c.UserAuthentication, Certification: c.Certification,
+	}
+	if c.ExpiresAt != nil {
+		out.ExpiresAt = *c.ExpiresAt
+	}
+	return out, nil
 }
 
 // resolvedKey is one Wallet-supplied binding key extracted from a
@@ -416,9 +470,10 @@ type CredentialInstance struct {
 // key, "" for a key no attestation vouched for: a deferral keeps it so
 // IssueDeferredCredential can check it again.
 type resolvedKey struct {
-	Public         crypto.PublicKey
-	JWKRaw         json.RawMessage
-	KeyAttestation string
+	Public              crypto.PublicKey
+	JWKRaw              json.RawMessage
+	KeyAttestation      string
+	verifiedAttestation *VerifiedKeyAttestation
 
 	// ProofKeyHeader is the JOSE header, in JSON, of the jwt proof that
 	// conveyed this key by kid or x5c, resolved through
@@ -868,7 +923,11 @@ func checkBatchInstance(cc CredentialConfiguration, i int, instance CredentialIn
 // newCredentialInstance copies the claims cc's format uses for the i-th
 // Credential of a batch.
 func newCredentialInstance(cc CredentialConfiguration, req CredentialRequest, i int, key resolvedKey) (CredentialInstance, error) {
-	instance := CredentialInstance{Index: i, BindingKey: key.Public}
+	evidence, err := key.verifiedAttestation.evidence()
+	if err != nil {
+		return CredentialInstance{}, err
+	}
+	instance := CredentialInstance{Index: i, BindingKey: key.Public, keyAttestation: evidence}
 	switch cc.Format {
 	case sdjwtvc.CredentialFormat:
 		if req.SDJWTClaims == nil {

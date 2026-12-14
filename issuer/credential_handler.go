@@ -364,6 +364,10 @@ type DeferredCredentialHandlerConfig struct {
 	// ErrDeferredTransactionResolved means a concurrent poll resolved
 	// tx first, and this poll is answered from the store.
 	//
+	// Resolve must supply claims within the original grant. Save the narrowed
+	// data or original authorized claim selection when Prepare defers the
+	// request. A later polling grant alone does not preserve that selection.
+	//
 	// The handler runs Resolve once at a time per transaction: a poll
 	// arriving while another's Resolve for the same transaction is
 	// running skips it and is answered from the store (still pending,
