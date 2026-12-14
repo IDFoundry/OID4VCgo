@@ -594,3 +594,31 @@ func TestSessionStore_PendingByKeyIDExcludesDCAPISessions(t *testing.T) {
 		t.Fatalf("pendingByKeyID = %+v, want none: a DC API answer never comes to the response_uri", got)
 	}
 }
+
+func TestSessionWalletErrorChecksExpectedState(t *testing.T) {
+	s, mux := newRoutedServer(t, interopTestConfig(t))
+	id, _ := startSession(t, mux)
+	sess, ok := s.sessions.get(id)
+	if !ok {
+		t.Fatal("session missing")
+	}
+	bound := false
+	sess.query.Credentials[0].RequireCryptographicHolderBinding = &bound
+	if rec := get(mux, "/request/"+id); rec.Code != http.StatusOK || sess.state == "" {
+		t.Fatalf("building unbound request: %d", rec.Code)
+	}
+	for _, state := range []string{"", "other", sess.state} {
+		body, err := json.Marshal(map[string]string{"error": "access_denied", "state": state})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := postResponse(mux, encryptTo(t, sess, string(body)))
+		if state == sess.state {
+			if rec.Code != http.StatusOK || !sess.done {
+				t.Fatal("matching response was refused")
+			}
+		} else if rec.Code != http.StatusBadRequest || sess.done {
+			t.Fatalf("mismatched state completed session: %d", rec.Code)
+		}
+	}
+}

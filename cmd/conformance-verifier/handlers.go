@@ -277,6 +277,14 @@ func (s *server) handleResponse(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the request has already been answered", http.StatusBadRequest)
 		return
 	}
+	state := parsed.State
+	if walletErr != nil {
+		state = walletErr.State
+	}
+	if matched.state != "" && subtle.ConstantTimeCompare([]byte(matched.state), []byte(state)) != 1 {
+		http.Error(w, "the response state does not match the request", http.StatusBadRequest)
+		return
+	}
 	matched.done = true
 	matched.responseCode = responseCode
 	if walletErr != nil {
