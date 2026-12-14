@@ -995,6 +995,7 @@ internal data class ProximityReaderConfigurationJSON(
     @SerialName("status_cache_dir") val statusCacheDir: String? = null,
     @SerialName("status_max_age_seconds") val statusMaxAgeSeconds: Long = 0,
     @SerialName("status_any_age") val statusAnyAge: Boolean = false,
+    @SerialName("status_audience") val statusAudience: String = "",
 )
 
 /** Encodes a [ProximityReaderConfiguration] as its flat [ProximityReaderConfigurationJSON], and decodes one from it. */
@@ -1033,6 +1034,7 @@ internal object ProximityReaderConfigurationSerializer : KSerializer<ProximityRe
         statusCacheDir = c.status.cacheDir,
         statusMaxAgeSeconds = c.status.maxAgeSeconds,
         statusAnyAge = c.status.anyAge,
+        statusAudience = c.status.audience,
     )
 
     // One of reader_key_id and reader_chain without the other is kept,
@@ -1065,7 +1067,7 @@ internal object ProximityReaderConfigurationSerializer : KSerializer<ProximityRe
             requireHTTPS = j.crlRequireHTTPS,
         ),
         status = StatusLists(
-            j.statusMaxBytes, j.identifierListMaxBytes, j.statusCacheMaxAgeSeconds, j.statusCacheDir, j.statusMaxAgeSeconds, j.statusAnyAge,
+            j.statusMaxBytes, j.identifierListMaxBytes, j.statusCacheMaxAgeSeconds, j.statusCacheDir, j.statusMaxAgeSeconds, j.statusAnyAge, j.statusAudience,
         ),
         statusCheck = j.statusCheck,
         development = Development.decoded(j.development, j.developmentRoots),

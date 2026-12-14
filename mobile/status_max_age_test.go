@@ -74,7 +74,7 @@ func TestStatusMaxAge_Configuration(t *testing.T) {
 	if err != nil || wcfg.StatusMaxAge != time.Hour || wcfg.StatusAnyAge {
 		t.Errorf("walletflow.Config.StatusMaxAge = %v, StatusAnyAge %v, %v", wcfg.StatusMaxAge, wcfg.StatusAnyAge, err)
 	}
-	if wcfg, err = walletConfig(config{Development: true, StatusAnyAge: true}); err != nil || wcfg.StatusMaxAge != 0 || !wcfg.StatusAnyAge {
+	if wcfg, err = walletConfig(config{Development: true, StatusAnyAge: true, StatusAudience: "wallet-status"}); err != nil || wcfg.StatusMaxAge != 0 || !wcfg.StatusAnyAge || wcfg.StatusAudience != "wallet-status" {
 		t.Errorf("status_any_age: walletflow.Config.StatusMaxAge = %v, StatusAnyAge %v, %v", wcfg.StatusMaxAge, wcfg.StatusAnyAge, err)
 	}
 }

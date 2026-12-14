@@ -950,14 +950,15 @@ func (v *Verifier) verifySDJWTVCPresentation(ctx context.Context, cq dcql.Creden
 	}
 
 	verified, err := sdjwtvc.VerifyPresentation(compact, proof.For(issuerPub, issuerAlg), issuerAlg, sdjwtvc.VerifyOptions{
-		RequireKeyBinding: keyBindingRequirement,
-		HolderPublicKey:   holderPub,
-		KeyBindingAlg:     holderAlg,
-		ExpectedAudience:  v.expectedAudience(req.Origin),
-		ExpectedNonce:     req.ExpectedNonce,
-		MaxKeyBindingAge:  req.MaxKeyBindingAge,
-		Now:               req.Now,
-		MaxClockSkew:      req.MaxClockSkew,
+		RequireKeyBinding:  keyBindingRequirement,
+		HolderPublicKey:    holderPub,
+		KeyBindingAlg:      holderAlg,
+		ExpectedAudience:   v.expectedAudience(req.Origin),
+		CredentialAudience: v.expectedAudience(req.Origin),
+		ExpectedNonce:      req.ExpectedNonce,
+		MaxKeyBindingAge:   req.MaxKeyBindingAge,
+		Now:                req.Now,
+		MaxClockSkew:       req.MaxClockSkew,
 	})
 	if err != nil {
 		reason := ReasonInvalidCredential

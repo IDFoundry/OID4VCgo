@@ -60,6 +60,7 @@ type cacheServer struct {
 
 	mu       sync.Mutex
 	ttl      *int64
+	audience string        // signed JWT audience when configured
 	jwtTTL   json.Number   // optional wire spelling of a JWT ttl
 	expIn    time.Duration // zero: no exp
 	statuses []uint8
@@ -99,6 +100,7 @@ func (s *cacheServer) serve(w http.ResponseWriter, r *http.Request) {
 	s.fetches.Add(1)
 	s.mu.Lock()
 	gate, failing, ttl, expIn, statuses, lst := s.gate, s.failing, s.ttl, s.expIn, s.statuses, s.lst
+	audience := s.audience
 	jwtTTL := s.jwtTTL
 	etag, cacheControl, held := s.etag, s.cacheControl, s.signed[r.URL.Path+" "+r.Header.Get("Accept")]
 	s.mu.Unlock()
@@ -148,6 +150,9 @@ func (s *cacheServer) serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", CWTTokenMediaType)
 		_, _ = w.Write(token)
 		return
+	}
+	if audience != "" {
+		claims.Additional = map[string]any{"aud": audience}
 	}
 	if jwtTTL != "" {
 		claims.Additional = map[string]any{"ttl": jwtTTL}
@@ -761,4 +766,19 @@ func TestNewCacheCheckedStoreKey(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestCachedListRetainsAudienceRestriction(t *testing.T) {
+	s := newCacheServer(t)
+	s.set(func(s *cacheServer) { s.audience = "reader" })
+	c := s.checker(NewCache(CacheOptions{Now: s.clock.Now}))
+	c.Options.Audience = "reader"
+	s.check(t, c, "/list", 0, false)
+	other := c
+	other.Options.Audience = "another"
+	_, _, err := other.Check(t.Context(), StatusListRef{URI: s.uri("/list")}, false)
+	if err == nil || !strings.Contains(err.Error(), "aud") {
+		t.Fatalf("cached token checked for another audience: %v", err)
+	}
+	s.check(t, c, "/list", 0, false)
 }

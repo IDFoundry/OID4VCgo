@@ -292,10 +292,12 @@ func (iss *Issuer) verifyJWTProofBody(auth AuthorizedRequest, raw string, alg jo
 	}
 
 	var body struct {
-		Iss   string   `json:"iss"`
-		Aud   string   `json:"aud"`
-		Iat   *float64 `json:"iat"` // a NumericDate, which may be fractional (RFC 7519 §2)
-		Nonce string   `json:"nonce"`
+		Iss   string          `json:"iss"`
+		Aud   string          `json:"aud"`
+		Iat   *float64        `json:"iat"` // a NumericDate, which may be fractional (RFC 7519 §2)
+		Exp   json.RawMessage `json:"exp"`
+		Nbf   json.RawMessage `json:"nbf"`
+		Nonce string          `json:"nonce"`
 	}
 	// Exact member names (strictjson): of "aud" and "AUD", encoding/json
 	// would read the last, where an exact-match parser reads "aud".
@@ -304,6 +306,9 @@ func (iss *Issuer) verifyJWTProofBody(auth AuthorizedRequest, raw string, alg jo
 	}
 	if body.Aud != iss.cfg.Issuer.String() {
 		return nil, nil, "", newError(ErrorInvalidProof, 400, fmt.Sprintf("proof %d: aud does not match this issuer", i), nil)
+	}
+	if err := checkProofValidity(iss.deps.Clock.Now(), body.Exp, body.Nbf); err != nil {
+		return nil, nil, "", newError(ErrorInvalidProof, 400, fmt.Sprintf("proof %d: validity", i), err)
 	}
 	if body.Iat == nil || *body.Iat == 0 {
 		return nil, nil, "", newError(ErrorInvalidProof, 400, fmt.Sprintf("proof %d: iat is required", i), nil)
@@ -344,6 +349,34 @@ func (iss *Issuer) verifyJWTProofBody(auth AuthorizedRequest, raw string, alg jo
 // algorithm for a kid/x5c-conveyed key, never header's claim — see
 // ProofBindingKeyResolver's own doc comment for why trusting the
 // resolver's algorithm, not the header's, matters there.
+// checkProofValidity checks optional RFC 7519 NumericDates at one instant.
+func checkProofValidity(now time.Time, exp, nbf json.RawMessage) error {
+	for _, claim := range []struct {
+		name string
+		raw  json.RawMessage
+	}{{"exp", exp}, {"nbf", nbf}} {
+		if claim.raw == nil {
+			continue
+		}
+		var value *float64
+		if err := strictjson.Unmarshal(claim.raw, &value); err != nil || value == nil {
+			return fmt.Errorf("%s must be a NumericDate", claim.name)
+		}
+		at, err := jwtdate.FromFloat(*value)
+		if err != nil {
+			return fmt.Errorf("%s: %w", claim.name, err)
+		}
+		at = at.Add(time.Duration((*value - float64(at.Unix())) * float64(time.Second)))
+		if claim.name == "exp" && !now.Before(at) {
+			return errors.New("proof has expired")
+		}
+		if claim.name == "nbf" && now.Before(at) {
+			return errors.New("proof is not yet valid")
+		}
+	}
+	return nil
+}
+
 // checkProofAge bounds a jwt proof's iat to Limits.MaxProofAge either
 // side of Now when there is no Nonce Endpoint — without one, nothing
 // else dates the proof, and it could be replayed indefinitely (Appendix
@@ -576,7 +609,7 @@ func (iss *Issuer) verifyOneAttestation(ctx context.Context, raw string, i int, 
 	if !slices.Contains(algs, string(alg)) {
 		return VerifiedKeyAttestation{}, newError(ErrorInvalidProof, 400, fmt.Sprintf("attestation %d: alg %q is not in proof_signing_alg_values_supported", i, alg), nil)
 	}
-	verified, err := parsed.Verify(pub, alg, attestation.VerifyOptions{Now: now})
+	verified, err := parsed.Verify(pub, alg, attestation.VerifyOptions{Now: now, Audience: iss.cfg.Issuer.String()})
 	if err != nil {
 		return VerifiedKeyAttestation{}, newError(ErrorInvalidProof, 400, fmt.Sprintf("attestation %d: verification failed", i), err)
 	}

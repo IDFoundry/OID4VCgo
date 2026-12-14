@@ -1,6 +1,7 @@
 package walletflow
 
 import (
+	"cmp"
 	"context"
 	"crypto"
 	"crypto/x509"
@@ -523,7 +524,7 @@ func (w *Wallet) checkStatusLists(ctx context.Context, c StoredCredential, live 
 	checker := statuslist.Checker{
 		Fetcher: w.statusFetcher(w.cfg.StatusMaxBytes),
 		Roots:   roots,
-		Options: statuslist.VerifyOptions{Now: w.deps.Clock, Revocation: w.cfg.StatusRevocation, MaxAge: w.cfg.StatusMaxAge},
+		Options: statuslist.VerifyOptions{Audience: cmp.Or(w.cfg.StatusAudience, w.cfg.ClientID), Now: w.deps.Clock, Revocation: w.cfg.StatusRevocation, MaxAge: w.cfg.StatusMaxAge},
 		Cache:   w.statusCache,
 	}
 	// Its status is its issuer's to sign, or one of its Status Issuers',

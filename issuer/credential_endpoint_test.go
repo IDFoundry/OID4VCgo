@@ -1779,3 +1779,41 @@ func TestRequestCredential_ProofRefusesCaseVariantMembers(t *testing.T) {
 	_, err = requestSDJWTWithProof(f, oid4vci.ProofTypeJWT, proof)
 	assertIssuerError(t, err, issuer.ErrorInvalidProof)
 }
+
+func TestProofOptionalTimeClaims(t *testing.T) {
+	second := time.Now().Unix()
+	clock := time.Unix(second, 500000000)
+	base := float64(second)
+	for _, tc := range []struct {
+		claim string
+		value any
+		valid bool
+	}{
+		{"exp", base + 0.75, true}, {"exp", base + 0.5, false}, {"nbf", base + 0.5, true}, {"nbf", base + 0.75, false}, {"exp", nil, false}, {"nbf", "later", false},
+	} {
+		f := newCredentialEndpointFixture(t, func(_ *issuer.Config, deps *issuer.Dependencies) { deps.Clock = &mutableClock{now: clock} })
+		key := testP256Key(t)
+		nonce := f.issueNonce(t)
+		header, _, err := jose.DecodeUnverified(buildJWTProof(t, key, testIssuer, nonce))
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(map[string]any{"iat": clock.Unix(), "aud": testIssuer, "nonce": nonce, tc.claim: tc.value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		proof, err := jose.Sign(jose.ES256, key, header, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.iss.RequestCredential(t.Context(), deferralAuth, issuer.CredentialRequest{
+			CredentialConfigurationID: testSDJWTConfigID, Proofs: map[string][]string{oid4vci.ProofTypeJWT: {proof}}, SDJWTClaims: testSDJWTClaims(),
+		})
+		if tc.valid && err != nil {
+			t.Fatalf("%s=%v: %v", tc.claim, tc.value, err)
+		}
+		if !tc.valid {
+			assertIssuerError(t, err, issuer.ErrorInvalidProof)
+		}
+	}
+}

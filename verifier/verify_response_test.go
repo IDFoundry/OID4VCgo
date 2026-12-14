@@ -77,7 +77,7 @@ func newSDJWTVCPresentationWithIssuer(t *testing.T, issuerKey *ecdsa.PrivateKey,
 // own twin taking a full sdjwtvc.IssueOptions — e.g. IssuerCertificate,
 // for a test whose Presentation needs a real "x5c" header (see
 // TestVerifyResponse_ChecksTrustedAuthorities_Accepts).
-func newSDJWTVCPresentationWithIssuerOpts(t *testing.T, issuerKey *ecdsa.PrivateKey, opts sdjwtvc.IssueOptions, aud, nonce string) sdjwtVCPresentationFixture {
+func newSDJWTVCPresentationWithIssuerOpts(t *testing.T, issuerKey *ecdsa.PrivateKey, opts sdjwtvc.IssueOptions, aud, nonce string, credentialAudience ...string) sdjwtVCPresentationFixture {
 	t.Helper()
 	holderKey := testP256Key(t)
 
@@ -85,13 +85,17 @@ func newSDJWTVCPresentationWithIssuerOpts(t *testing.T, issuerKey *ecdsa.Private
 	if err != nil {
 		t.Fatalf("jwkFromECDSA: %v", err)
 	}
-	sdjwt, _, err := sdjwtvc.Issue(issuerKey, jose.ES256, sdjwtvc.Claims{
+	claims := sdjwtvc.Claims{
 		VCT: testVCT,
 		CNF: map[string]any{"jwk": holderJWK},
 		Additional: map[string]any{
 			"given_name": "Alice",
 		},
-	}, opts)
+	}
+	if len(credentialAudience) != 0 {
+		claims.Additional["aud"] = credentialAudience
+	}
+	sdjwt, _, err := sdjwtvc.Issue(issuerKey, jose.ES256, claims, opts)
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
 	}
@@ -716,5 +720,20 @@ func TestVerifyResponse_CapsPresentationsPerQuery(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "accepted") {
 		t.Errorf("VerifyResponse = %v, want the presentations refused by count", err)
+	}
+}
+
+func TestVerifyResponseCredentialAudience(t *testing.T) {
+	v := newTestVerifier(t)
+	for _, aud := range []string{v.ClientID(), "different-verifier"} {
+		cred := newSDJWTVCPresentationWithIssuerOpts(t, testP256Key(t), sdjwtvc.IssueOptions{}, v.ClientID(), "nonce", aud)
+		req := verifier.VerifyResponseRequest{Query: testIdentityQuery(t), ExpectedNonce: "nonce", MaxKeyBindingAge: time.Hour,
+			Response:   verifier.ParsedResponse{VPToken: map[string][]string{"identity_credential": {cred.compact}}},
+			IssuerKeys: fixedSDJWTVCIssuerKeyResolver{pub: &cred.issuerKey.PublicKey, alg: jose.ES256},
+		}
+		_, err := v.VerifyResponse(t.Context(), req)
+		if (err == nil) != (aud == v.ClientID()) {
+			t.Fatalf("credential audience %s: %v", aud, err)
+		}
 	}
 }

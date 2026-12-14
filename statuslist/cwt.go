@@ -29,6 +29,7 @@ const CWTTokenMediaType = "application/statuslist+cwt" //nolint:gosec // a conte
 const (
 	cwtClaimIss        = 1
 	cwtClaimSub        = 2
+	cwtClaimAud        = 3
 	cwtClaimExp        = 4
 	cwtClaimNbf        = 5
 	cwtClaimIat        = 6
@@ -173,6 +174,13 @@ func parseCWTPayload(raw []byte) (parsedClaims, error) {
 	// As for the JWT form, a token naming another issuer isn't this
 	// one's (parsedClaims.check).
 	parsed := parsedClaims{claims: claims}
+	if v, present := decoded[cwtClaimAud]; present { // RFC 8392 §3.1.3: a single text string.
+		aud, ok := v.(string)
+		if !ok || aud == "" {
+			return parsedClaims{}, fmt.Errorf("statuslist: CWT aud must be a non-empty text string")
+		}
+		parsed.aud = []string{aud}
+	}
 	if v, ok := decoded[cwtClaimIss]; ok {
 		iss, isString := v.(string)
 		if !isString {

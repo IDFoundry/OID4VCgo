@@ -203,8 +203,9 @@ type config struct {
 	// instead (walletflow.Config.StatusAnyAge); it can't be set with
 	// StatusMaxAgeSeconds. Outside development, a wallet receiving
 	// credentials needs one of them.
-	StatusMaxAgeSeconds int64 `json:"status_max_age_seconds,omitempty"`
-	StatusAnyAge        bool  `json:"status_any_age,omitempty"`
+	StatusMaxAgeSeconds int64  `json:"status_max_age_seconds,omitempty"`
+	StatusAudience      string `json:"status_audience,omitempty"`
+	StatusAnyAge        bool   `json:"status_any_age,omitempty"`
 	// StatusCacheMaxAgeSeconds is how long CheckStatus uses a status or
 	// identifier list it fetched before revalidating it: zero means
 	// statuslist.DefaultCacheMaxAge, at most a day; never past the
@@ -660,6 +661,7 @@ func walletConfig(cfg config) (walletflow.Config, error) {
 		return walletflow.Config{}, err
 	}
 	wcfg.StatusAnyAge = cfg.StatusAnyAge
+	wcfg.StatusAudience = cfg.StatusAudience
 	return wcfg, nil
 }
 

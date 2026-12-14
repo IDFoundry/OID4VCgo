@@ -7,6 +7,23 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Audience-restricted credentials and tokens after v0.104.0
+
+Direct SD-JWT verifiers should set `VerifyOptions.CredentialAudience` to their
+recipient identifier. The high-level verifier supplies its presentation audience.
+Wallets validating a freshly issued credential can use `sdjwtvc.VerifyForHolder`;
+`wallet.VerifyIssuedCredential` already does this. A holder can keep a credential
+intended for a future verifier.
+
+Set `statuslist.VerifyOptions.Audience` for restricted lists and
+`wallet.Config.IssuerMetadataAudience` for restricted issuer metadata.
+Walletflow and mobile wallets use their registered client ID for metadata
+and, by default, lists. Mobile wallets and proximity readers can set
+`status_audience` for restricted lists. Public
+lists and metadata that omit `aud` work with the defaults. A key attestation
+with an audience must name the credential issuer. The issuer accepts a JWT proof on or after
+`nbf` and strictly before `exp` when those claims are present.
+
 ## Wallet verifier trust after v0.104.0
 
 For a custom production `wallet.VerifierTrust`, implement

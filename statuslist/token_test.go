@@ -237,3 +237,31 @@ func TestIssueToken_RefusesInvalidClaims(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusListAudience(t *testing.T) {
+	key := testKey(t)
+	sl, err := New(Bits1, []uint8{0}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		aud   any
+		valid bool
+	}{{"reader", true}, {[]string{"other", "reader"}, true}, {"someone-else", false}, {[]any{"reader", 1}, false}, {nil, false}} {
+		payload, err := json.Marshal(map[string]any{"sub": "https://issuer.example/list", "iat": time.Now().Unix(), "status_list": sl, "aud": tc.aud})
+		if err != nil {
+			t.Fatal(err)
+		}
+		token, err := jose.Sign(jose.ES256, key, map[string]any{"typ": TokenTyp}, payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = VerifyToken(token, &key.PublicKey, jose.ES256, VerifyOptions{Audience: "reader"})
+		if (err == nil) != tc.valid {
+			t.Fatalf("status list aud %v: %v", tc.aud, err)
+		}
+		if _, err := VerifyToken(token, &key.PublicKey, jose.ES256, VerifyOptions{}); err == nil {
+			t.Fatal("accepted restricted list without a processor identifier")
+		}
+	}
+}

@@ -49,6 +49,7 @@ func signedMetadataWallet(t *testing.T, roots *x509.CertPool, require bool) *wal
 	t.Helper()
 	cfg := validConfig()
 	cfg.IssuerMetadataRoots, cfg.RequireSignedIssuerMetadata = roots, require
+	cfg.IssuerMetadataAudience = "wallet-client"
 	deps := validDependencies()
 	deps.HTTP = http.DefaultClient
 	w, err := wallet.New(cfg, deps)
@@ -160,6 +161,11 @@ func TestFetchCredentialIssuerMetadata_SignedClaims(t *testing.T) {
 	}{
 		"valid":          {claims: func(u string) map[string]any { return map[string]any{"sub": u, "iat": now, "exp": now + 3600} }, ok: true},
 		"another issuer": {claims: func(string) map[string]any { return map[string]any{"sub": "https://other.example", "iat": now} }},
+		"intended wallet": {claims: func(u string) map[string]any {
+			return map[string]any{"sub": u, "iat": now, "aud": []string{"other", "wallet-client"}}
+		}, ok: true},
+		"foreign wallet": {claims: func(u string) map[string]any { return map[string]any{"sub": u, "iat": now, "aud": "other"} }},
+		"null audience":  {claims: func(u string) map[string]any { return map[string]any{"sub": u, "iat": now, "aud": nil} }},
 		"no iat":         {claims: func(u string) map[string]any { return map[string]any{"sub": u} }},
 		"iat in future":  {claims: func(u string) map[string]any { return map[string]any{"sub": u, "iat": now + 3600} }},
 		"expired":        {claims: func(u string) map[string]any { return map[string]any{"sub": u, "iat": now - 7200, "exp": now - 3600} }},

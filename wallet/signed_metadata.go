@@ -10,6 +10,7 @@ import (
 
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jwtaud"
 	"go.idfoundry.dev/oid4vcgo/internal/jwtdate"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
@@ -111,7 +112,7 @@ func (w *Wallet) verifySignedMetadata(ctx context.Context, token, issuerURL stri
 		return nil, fmt.Errorf("signed metadata: %w", err)
 	}
 	// The JWT's own claims aren't metadata members.
-	for _, name := range []string{"sub", "iat", "exp", "iss", "nbf"} {
+	for _, name := range []string{"sub", "iat", "exp", "iss", "nbf", "aud"} {
 		delete(claims, name)
 	}
 	return json.Marshal(claims)
@@ -121,6 +122,13 @@ func (w *Wallet) verifySignedMetadata(ctx context.Context, token, issuerURL stri
 // exp and nbf. Its times are NumericDates, which may be fractional
 // (RFC 7519 §2).
 func (w *Wallet) checkSignedMetadataClaims(claims map[string]json.RawMessage, issuerURL string, now time.Time) error {
+	aud, err := jwtaud.Decode(claims["aud"])
+	if err != nil {
+		return fmt.Errorf("aud: %w", err)
+	}
+	if err := jwtaud.Check(aud, w.cfg.IssuerMetadataAudience); err != nil {
+		return err
+	}
 	var sub string
 	if err := strictjson.Unmarshal(claims["sub"], &sub); err != nil || sub != issuerURL {
 		return fmt.Errorf("%w: sub %s doesn't name the issuer %q", ErrUntrustedIssuer, claims["sub"], issuerURL)

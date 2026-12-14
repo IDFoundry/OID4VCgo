@@ -72,7 +72,7 @@ final class OID4VCWalletTests: XCTestCase {
          "no_revocation_check":["status"],"crl_distribution_points":[{"url":"http://ca.example/ca.crl","issuer":"P"}],
          "crl_distribution_points_from_roots":true,"crl_require_https":true,"status_max_bytes":10,
          "identifier_list_max_bytes":11,"status_cache_max_age_seconds":12,"status_cache_dir":"/d",
-         "status_max_age_seconds":13,"status_any_age":true}
+         "status_max_age_seconds":13,"status_any_age":true,"status_audience":"reader"}
         """#
         let config = try JSONDecoder().decode(WalletConfiguration.self, from: Data(full.utf8))
         XCTAssertEqual(config.issuers.roots, "IR")
@@ -92,6 +92,7 @@ final class OID4VCWalletTests: XCTestCase {
         XCTAssertEqual(config.status.cacheDir, "/d")
         XCTAssertEqual(config.status.maxAgeSeconds, 13)
         XCTAssertTrue(config.status.anyAge)
+        XCTAssertEqual(config.status.audience, "reader")
         XCTAssertEqual(config.network.allowedPrivateHosts, ["h.example"])
         XCTAssertEqual(config.issuance.profile, .haip)
         XCTAssertEqual(config.issuance.locales, ["de", "en"])
@@ -119,7 +120,7 @@ final class OID4VCWalletTests: XCTestCase {
          "development":true,"status":"check","crl_distribution_points":[{"url":"http://ca.example/ca.crl","issuer":"P"}],
          "crl_distribution_points_from_roots":true,"crl_require_https":true,"development_roots":"DR",
          "status_max_bytes":10,"identifier_list_max_bytes":11,"status_cache_max_age_seconds":12,"status_cache_dir":"/d",
-         "status_max_age_seconds":13,"status_any_age":true}
+         "status_max_age_seconds":13,"status_any_age":true,"status_audience":"reader"}
         """#
         let config = try JSONDecoder().decode(ProximityReaderConfiguration.self, from: Data(full.utf8))
         XCTAssertEqual(config.issuers.roots, "IR")
@@ -135,6 +136,7 @@ final class OID4VCWalletTests: XCTestCase {
         XCTAssertEqual(config.status.maxBytes, 10)
         XCTAssertEqual(config.status.maxAgeSeconds, 13)
         XCTAssertTrue(config.status.anyAge)
+        XCTAssertEqual(config.status.audience, "reader")
         XCTAssertEqual(config.statusCheck, .check)
         XCTAssertEqual(config.development?.roots, "DR")
         try assertSameJSON(JSONEncoder().encode(config), Data(full.utf8))

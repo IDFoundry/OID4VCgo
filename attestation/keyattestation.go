@@ -11,6 +11,7 @@ import (
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/jwtaud"
 	"go.idfoundry.dev/oid4vcgo/internal/jwtdate"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
@@ -184,9 +185,10 @@ func joseHeader(typ string, header Header) map[string]any {
 // KeyAttestation is a parsed, but not yet signature-verified, Key
 // Attestation JWT.
 type KeyAttestation struct {
-	header  map[string]any
-	compact string
-	claims  wireClaims
+	header   map[string]any
+	compact  string
+	audience []string
+	claims   wireClaims
 }
 
 // Parse parses a Key Attestation JWT without verifying its signature.
@@ -199,6 +201,7 @@ func Parse(compact string) (KeyAttestation, error) {
 	// §2): read as numbers, their fraction dropped.
 	var in struct {
 		wireClaims
+		Audience  json.RawMessage `json:"aud"`
 		Status    json.RawMessage `json:"status"`
 		IssuedAt  float64         `json:"iat"`
 		ExpiresAt *float64        `json:"exp,omitempty"`
@@ -231,7 +234,11 @@ func Parse(compact string) (KeyAttestation, error) {
 	if len(wire.AttestedKeys) == 0 {
 		return KeyAttestation{}, fmt.Errorf("attestation: claims are missing the required, non-empty attested_keys")
 	}
-	return KeyAttestation{header: header, compact: compact, claims: wire}, nil
+	aud, err := jwtaud.Decode(in.Audience)
+	if err != nil {
+		return KeyAttestation{}, fmt.Errorf("attestation: %w", err)
+	}
+	return KeyAttestation{header: header, compact: compact, claims: wire, audience: aud}, nil
 }
 
 // KeyID returns the header's "kid", or "" if absent. Untrusted until
@@ -271,6 +278,10 @@ func stringSlice(v any) []string {
 
 // VerifyOptions configures Verify.
 type VerifyOptions struct {
+	// Audience identifies the credential issuer processing this attestation.
+	// A present aud must include it.
+	Audience string
+
 	// Now is used to check ExpiresAt, when present. Required only if
 	// the parsed attestation actually carries an exp claim.
 	Now time.Time
@@ -324,6 +335,9 @@ func (a KeyAttestation) Verify(pub crypto.PublicKey, alg oid4vci.JOSEAlg, opts V
 	}
 	if _, _, err := jose.Verify(alg, pub, a.compact); err != nil {
 		return VerifiedClaims{}, fmt.Errorf("attestation: verify signature: %w", err)
+	}
+	if err := jwtaud.Check(a.audience, opts.Audience); err != nil {
+		return VerifiedClaims{}, fmt.Errorf("attestation: %w", err)
 	}
 	c := a.claims
 
