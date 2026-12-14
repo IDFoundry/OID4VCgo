@@ -2337,4 +2337,7 @@ Either way, the PIN prompt leads with the offer's `credential_issuer`:
 `issuer_name` is the issuer's own metadata, which unsigned metadata
 lets it choose. See SECURITY.md, "Transaction code phishing".
 
-The Swift and Kotlin BLE servers exercise committed-peer writes and disconnects in host tests. The reader sends SessionData status 20 before closing a verified BLE or NFC exchange when the holder left the session open (ISO/IEC 18013-5 second-edition CD, clause 12.2.4). A holder termination occupies that final exchange itself.
+Swift and Kotlin host tests cover committed-peer writes and disconnects in the BLE servers.
+After a verified response the reader sends SessionData status 20 before GATT End
+when the holder left the session open (ISO/IEC 18013-5 second-edition CD,
+clause 12.2.4). Android NFC completes the final APDU exchange before closing the tag.

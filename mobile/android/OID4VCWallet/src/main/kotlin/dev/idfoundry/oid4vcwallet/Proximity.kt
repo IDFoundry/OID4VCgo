@@ -1437,7 +1437,7 @@ public class ProximityReaderSession internal constructor(
             event.send?.let { runCatching { transport.send(it) } }
             return
         }
-        val last = event.send ?: if (event.event == "verified" || event.reason == "declined") return else decode<SendJSON>(handle.terminate()).send
+        val last = event.send ?: if (event.reason == "declined") return else decode<SendJSON>(handle.terminate()).send
         runCatching {
             transport.send(last)
             withTimeoutOrNull(LAST_NFC_MESSAGE_TIMEOUT) { transport.receive() }
