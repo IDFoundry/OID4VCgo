@@ -65,6 +65,9 @@ type Config struct {
 	// or exposes its delegate through VerifierTrustWrapper.
 	VerifierTrust VerifierTrust
 
+	// VerifierEndpointPolicy authorizes endpoints of certificate-authenticated presentations.
+	VerifierEndpointPolicy VerifierEndpointPolicy
+
 	// AcceptX509SANDNS also accepts Request Objects whose client_id has
 	// the x509_san_dns Client Identifier Prefix (OpenID4VP 1.0 §5.9.3),
 	// besides x509_hash: "x509_san_dns:<DNS name>", where the DNS name

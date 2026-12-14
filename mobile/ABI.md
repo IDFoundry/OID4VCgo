@@ -8,6 +8,15 @@ with suspend functions, `WalletException` and `StateFlow`s); this
 document is the contract underneath, for those wrappers or an app
 calling the framework directly.
 
+For certificate-authenticated OpenID4VP presentations, the optional wallet
+configuration member `verifier_endpoint_dns_names` requires the HTTPS
+hosts of request, response and returned redirect URLs, and the origins of
+signed Digital Credentials API requests, to match an exact DNS SAN on
+the verifier certificate. It requires `verifier_roots`. The verifier view
+includes `certificate_der` (standard base64 DER) for signed requests.
+Apps requiring certificates for every DC API request also set
+`require_signed_dcapi_requests`.
+
 Version 17 requires a freshness decision when a production wallet configures
 `issuer_metadata_roots`. Set `max_issuer_metadata_age_seconds` to a positive
 age or set `issuer_metadata_any_age` to true. Both native libraries expose

@@ -26,6 +26,9 @@ func TestRefuse_SendsTheErrorResponse(t *testing.T) {
 	}
 	var got map[string]any
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := r.Header["User-Agent"]; ok {
+			t.Error("refusal sent User-Agent")
+		}
 		plain, err := jwe.Decrypt(key, r.PostFormValue("response"))
 		if err != nil {
 			t.Errorf("decrypt: %v", err)
@@ -53,6 +56,11 @@ func TestRefuse_SendsTheErrorResponse(t *testing.T) {
 
 	if msg := err.Error(); !strings.Contains(msg, "invalid_transaction_data: unsupported") || strings.Contains(msg, "wasn't told") {
 		t.Errorf("Error() = %q", msg)
+	}
+
+	p := &Presentation{w: w, req: wallet.AuthorizationRequest{ResponseURI: ts.URL, ResponseEncryptionKey: &key.PublicKey, ResponseEncryptionEnc: "A128GCM"}}
+	if _, err := p.Decline(t.Context()); err != nil || got["error"] != "access_denied" {
+		t.Fatalf("decline reached verifier: %v, %v", got, err)
 	}
 
 	// With nowhere to send it, a key it can't encrypt to, or a

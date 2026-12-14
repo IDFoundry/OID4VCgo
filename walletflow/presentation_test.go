@@ -2,7 +2,9 @@ package walletflow_test
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -606,4 +608,58 @@ func refusedWith(t *testing.T, f fixture, v testVerifier, w *walletflow.Wallet, 
 		t.Fatalf("StartPresentation = %v, want a RequestRefusedError", err)
 	}
 	return refused, err
+}
+
+func TestPresentationEndpointPolicy(t *testing.T) {
+	f, v, _ := presentationFixture(t)
+	ctx := context.Background()
+	allow := false
+	const dest = "https://verifier.walletflowtest.example/done"
+	posts := 0
+	client := *f.env.HTTP
+	client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodPost {
+			posts++
+			// net/http omits a header explicitly set to the empty string.
+			if h, ok := r.Header["User-Agent"]; !ok || len(h) != 1 || h[0] != "" {
+				t.Errorf("direct POST User-Agent = %v", h)
+			}
+		}
+		return f.env.HTTP.Transport.RoundTrip(r)
+	})
+	policy := func(_ context.Context, cert *x509.Certificate, ep wallet.VerifierEndpoints) error {
+		if cert.Subject.CommonName != v.Name || ep.RequestURI == "" || ep.ResponseURI == "" {
+			t.Fatalf("policy received %v, %+v", cert.Subject, ep)
+		}
+		if !allow || ep.RedirectURI == dest {
+			return errors.New("endpoint not approved")
+		}
+		return nil
+	}
+	w, err := walletflow.New(walletflow.Config{VerifierTrust: v.Trust, Development: true, VerifierEndpointPolicy: policy}, walletflow.Dependencies{Keys: f.keys, Credentials: f.store, HTTP: &client})
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := dcql.Query{Credentials: []dcql.CredentialQuery{f.env.SDJWTQuery(t, "pid", "given_name")}}
+	link, err := v.BeginRefused(query, dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = w.StartPresentation(ctx, link)
+	if !errors.Is(err, wallet.ErrUntrustedVerifier) || posts != 0 {
+		t.Fatalf("policy refusal: %v, %d POSTs", err, posts)
+	}
+	allow = true
+	refused, err := refusedWith(t, f, v, w, dest)
+	if !errors.Is(err, wallet.ErrResponseDelivered) || refused.RedirectURI != "" || refused.VerifierCertificate == nil || refused.ResponseURI == "" || posts != 1 {
+		t.Fatalf("redirect policy: %v, %+v, %d POSTs", err, refused, posts)
+	}
+	_, link = v.Begin(t, query)
+	p, err := w.StartPresentation(ctx, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = p.Decline(ctx); err != nil || posts != 2 {
+		t.Fatalf("decline: %v, %d POSTs", err, posts)
+	}
 }

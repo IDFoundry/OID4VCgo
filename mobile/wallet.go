@@ -107,6 +107,8 @@ type config struct {
 	// x509_san_dns prefix, besides x509_hash; it needs VerifierRoots
 	// (walletflow.Config.AcceptX509SANDNS).
 	AcceptX509SANDNS bool `json:"accept_x509_san_dns,omitempty"`
+	// VerifierEndpointDNSNames requires exact DNS names from the trusted verifier certificate.
+	VerifierEndpointDNSNames bool `json:"verifier_endpoint_dns_names,omitempty"`
 	// VerifierRedirectSchemes, if set, are the only URI schemes besides
 	// https a Verifier's redirect_uri may have: the schemes of the
 	// Verifier apps the wallet returns holders to, or "https" alone
@@ -562,6 +564,12 @@ func walletConfig(cfg config) (walletflow.Config, error) {
 		ProofKeyByJWK: cfg.ProofKeyByJWK, RequireTrustedMdocReader: cfg.RequireTrustedMdocReader,
 		RequireSignedDCAPIRequests: cfg.RequireSignedDCAPIRequests, AcceptX509SANDNS: cfg.AcceptX509SANDNS,
 		VerifierRedirectSchemes: cfg.VerifierRedirectSchemes, AllowedPrivateHosts: cfg.AllowedPrivateHosts,
+	}
+	if cfg.VerifierEndpointDNSNames {
+		if cfg.VerifierRoots == "" {
+			return walletflow.Config{}, newError(CodeInvalidInput, errors.New("verifier_endpoint_dns_names needs verifier_roots"))
+		}
+		wcfg.VerifierEndpointPolicy = wallet.VerifierDNSNames
 	}
 	if cfg.AcceptX509SANDNS && cfg.VerifierRoots == "" {
 		return walletflow.Config{}, newError(CodeInvalidInput, errors.New("accept_x509_san_dns needs verifier_roots: an x509_san_dns name is the Verifier's only through a chain to them"))

@@ -278,6 +278,8 @@ public data class WalletConfiguration(
          * [roots] accepts.
          */
         val requireSignedDCAPIRequests: Boolean = false,
+        /** Require HTTPS verifier endpoints and web origins named in the signing certificate. */
+        val verifierEndpointDNSNames: Boolean = false,
     )
 
     /** Which trust roles' certificates are checked for revocation, and against which lists. */
@@ -543,6 +545,7 @@ internal data class WalletConfigurationJSON(
     @SerialName("mdoc_reader_require_eku") val mdocReaderRequireEKU: Boolean = false,
     @SerialName("require_trusted_mdoc_reader") val requireTrustedMdocReader: Boolean = false,
     @SerialName("require_signed_dcapi_requests") val requireSignedDCAPIRequests: Boolean = false,
+    @SerialName("verifier_endpoint_dns_names") val verifierEndpointDNSNames: Boolean = false,
     @SerialName("accept_x509_san_dns") val acceptX509SANDNS: Boolean = false,
     val development: Boolean = false,
     @SerialName("development_roots") val developmentRoots: String = "",
@@ -615,6 +618,7 @@ internal object WalletConfigurationSerializer : KSerializer<WalletConfiguration>
         requireTrustedMdocReader = c.verifiers.requireTrustedMdocReader,
         requireSignedDCAPIRequests = c.verifiers.requireSignedDCAPIRequests,
         acceptX509SANDNS = c.verifiers.acceptX509SANDNS,
+        verifierEndpointDNSNames = c.verifiers.verifierEndpointDNSNames,
         development = c.development != null,
         developmentRoots = c.development?.roots ?: "",
         locales = c.issuance.locales,
@@ -692,6 +696,7 @@ internal object WalletConfigurationSerializer : KSerializer<WalletConfiguration>
             roots = j.verifierRoots,
             requireEKU = j.verifierRequireEKU,
             acceptX509SANDNS = j.acceptX509SANDNS,
+            verifierEndpointDNSNames = j.verifierEndpointDNSNames,
             registrarRoots = j.registrarRoots,
             registrarRequireEKU = j.registrarRequireEKU,
             mdocReaderRoots = j.mdocReaderRoots,
@@ -1631,6 +1636,8 @@ public class Presentation internal constructor(private val handle: MobilePresent
          * of an unsigned request, which has no [clientID] or [name].
          */
         val origin: String? = null,
+        /** Base64 DER of the verified request-signing certificate, when present. */
+        @SerialName("certificate_der") val certificateDER: String? = null,
     ) {
         /** The response destination as a consent label. */
         public val displayResponseURI: String get() = OID4VC.displayURL(responseURI)

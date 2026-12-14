@@ -49,6 +49,9 @@ type ParseDCAPIRequestParams struct {
 	// NoVerifierTrust{} to opt out explicitly.
 	VerifierTrust VerifierTrust
 
+	// VerifierEndpointPolicy authorizes endpoints of certificate-authenticated presentations.
+	VerifierEndpointPolicy VerifierEndpointPolicy
+
 	// AcceptX509SANDNS also accepts the x509_san_dns Client Identifier
 	// Prefix, as ParseAuthorizationRequestParams.AcceptX509SANDNS does.
 	AcceptX509SANDNS bool
@@ -139,7 +142,7 @@ func ParseDCAPIRequestContext(ctx context.Context, params ParseDCAPIRequestParam
 	if _, err := bindClientID(wire.ClientID, cert, params.AcceptX509SANDNS, params.VerifierTrust); err != nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: %w", err)
 	}
-	return finishDCAPIRequest(ctx, wire, params.Origin, cert, wire.ClientID, true)
+	return finishDCAPIRequest(ctx, wire, params.Origin, cert, wire.ClientID, params.VerifierEndpointPolicy)
 }
 
 // androidAppOriginPrefix starts an Android app's origin, as a
@@ -221,12 +224,13 @@ func checkExpectedOrigins(expected []string, origin string) error {
 // its expected_origins, then response_type vp_token, response_mode
 // dc_api.jwt, a nonce and a response encryption key. An unsigned
 // request's expected_origins is ignored (Appendix A.2).
-func finishDCAPIRequest(ctx context.Context, wire wireRequestObjectPayload, origin string, cert *x509.Certificate, clientID string, signed bool) (AuthorizationRequest, error) {
+func finishDCAPIRequest(ctx context.Context, wire wireRequestObjectPayload, origin string, cert *x509.Certificate, clientID string, policy VerifierEndpointPolicy) (AuthorizationRequest, error) {
 	privateQuery := wire.DCQLQuery.HasValueOrAuthorityConstraints()
-	req, err := validateDCAPIRequest(ctx, wire, origin, cert, clientID, signed)
+	req, err := validateDCAPIRequest(ctx, wire, origin, cert, clientID, policy)
 	var rejected *RequestRejectedError
-	if privateQuery && errors.As(err, &rejected) {
-		rejected.CancelDCAPI = true
+	if errors.As(err, &rejected) {
+		rejected.VerifierCertificate = cert
+		rejected.CancelDCAPI = privateQuery
 	}
 	return req, err
 }
@@ -235,13 +239,17 @@ func finishDCAPIRequest(ctx context.Context, wire wireRequestObjectPayload, orig
 // data. A refusal before consent must not identify a value or an issuer.
 var ErrDCAPICancelled = errors.New("wallet: Digital Credentials API request cancelled")
 
-func validateDCAPIRequest(ctx context.Context, wire wireRequestObjectPayload, origin string, cert *x509.Certificate, clientID string, signed bool) (AuthorizationRequest, error) {
+func validateDCAPIRequest(ctx context.Context, wire wireRequestObjectPayload, origin string, cert *x509.Certificate, clientID string, policy VerifierEndpointPolicy) (AuthorizationRequest, error) {
+	signed := cert != nil
 	// A request from another origin, perhaps replayed by another page,
 	// is refused with no answer for that page before anything that
 	// would answer it: whether this Wallet would have answered it from
 	// the origins it names is none of that page's business.
 	if signed {
 		if err := checkExpectedOrigins(wire.ExpectedOrigins, origin); err != nil {
+			return AuthorizationRequest{}, err
+		}
+		if err := policy.Check(ctx, cert, VerifierEndpoints{Origin: origin, ExpectedOrigins: wire.ExpectedOrigins}); err != nil {
 			return AuthorizationRequest{}, err
 		}
 	}
@@ -325,7 +333,7 @@ func (w *Wallet) ParseDCAPIRequest(request, origin string) (AuthorizationRequest
 		return AuthorizationRequest{}, err
 	}
 	return ParseDCAPIRequest(ParseDCAPIRequestParams{
-		Request: request, Origin: origin, VerifierTrust: w.cfg.VerifierTrust, AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, Now: now,
+		Request: request, Origin: origin, VerifierTrust: w.cfg.VerifierTrust, VerifierEndpointPolicy: w.cfg.VerifierEndpointPolicy, AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, Now: now,
 	})
 }
 
@@ -370,6 +378,9 @@ type ParseDCAPIRequestDataParams struct {
 	// protocols (pass NoVerifierTrust{} to opt out explicitly), unused
 	// for the unsigned one.
 	VerifierTrust VerifierTrust
+
+	// VerifierEndpointPolicy authorizes endpoints of certificate-authenticated presentations.
+	VerifierEndpointPolicy VerifierEndpointPolicy
 
 	// AcceptX509SANDNS also accepts the x509_san_dns Client Identifier
 	// Prefix in a signed or multi-signed request, as
@@ -439,7 +450,7 @@ func ParseDCAPIRequestDataContext(ctx context.Context, params ParseDCAPIRequestD
 		if err := strictjson.Unmarshal(params.Data, &wire); err != nil {
 			return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: parse data: %w", err)
 		}
-		return finishDCAPIRequest(ctx, wire, params.Origin, nil, "", false)
+		return finishDCAPIRequest(ctx, wire, params.Origin, nil, "", nil)
 	default:
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: unsupported protocol %q", params.Protocol)
 	}
@@ -458,7 +469,7 @@ func parseSignedDCAPIRequest(ctx context.Context, params ParseDCAPIRequestDataPa
 		return AuthorizationRequest{}, errors.New("wallet: parse dc api request: data.request must be a signed Request Object")
 	}
 	return ParseDCAPIRequestContext(ctx, ParseDCAPIRequestParams{
-		Request: data.Request, Origin: params.Origin, VerifierTrust: params.VerifierTrust, AcceptX509SANDNS: params.AcceptX509SANDNS, Now: params.Now,
+		Request: data.Request, Origin: params.Origin, VerifierTrust: params.VerifierTrust, VerifierEndpointPolicy: params.VerifierEndpointPolicy, AcceptX509SANDNS: params.AcceptX509SANDNS, Now: params.Now,
 	})
 }
 
@@ -544,7 +555,12 @@ func parseMultiSignedDCAPIRequest(ctx context.Context, params ParseDCAPIRequestD
 			return AuthorizationRequest{}, errors.New("wallet: parse dc api request: client_id and verifier_info belong in a multi-signed request's protected headers, not its payload")
 		}
 		wire.ClientID, wire.VerifierInfo = clientID, header.VerifierInfo
-		return finishDCAPIRequest(ctx, wire, params.Origin, cert, clientID, true)
+		req, err := finishDCAPIRequest(ctx, wire, params.Origin, cert, clientID, params.VerifierEndpointPolicy)
+		if errors.Is(err, ErrUntrustedVerifier) {
+			errs = append(errs, err)
+			continue
+		}
+		return req, err
 	}
 	return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: no signature verifies: %w", errors.Join(errs...))
 }
@@ -576,6 +592,6 @@ func (w *Wallet) ParseDCAPIRequestDataContext(ctx context.Context, protocol stri
 		return AuthorizationRequest{}, err
 	}
 	return ParseDCAPIRequestDataContext(ctx, ParseDCAPIRequestDataParams{
-		Protocol: protocol, Data: data, Origin: origin, VerifierTrust: w.cfg.VerifierTrust, AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, Now: now,
+		Protocol: protocol, Data: data, Origin: origin, VerifierTrust: w.cfg.VerifierTrust, VerifierEndpointPolicy: w.cfg.VerifierEndpointPolicy, AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, Now: now,
 	})
 }

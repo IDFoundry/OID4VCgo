@@ -60,7 +60,7 @@ func (w *Wallet) StartDCAPIPresentation(ctx context.Context, protocol string, da
 		if encErr != nil {
 			return nil, fmt.Errorf("walletflow: dc api request: %w", encErr)
 		}
-		return nil, &RequestRefusedError{Code: rejected.Code, Description: rejected.Description, DCAPIResponse: response}
+		return nil, &RequestRefusedError{VerifierCertificate: rejected.VerifierCertificate, Code: rejected.Code, Description: rejected.Description, DCAPIResponse: response}
 	}
 	if err != nil {
 		if errors.Is(err, wallet.ErrUntrustedVerifier) || errors.Is(err, wallet.ErrDCAPICancelled) || ctx.Err() != nil {

@@ -330,6 +330,9 @@ type Config struct {
 	// implements wallet.VerifierTrustPolicy and enforces the policy it declares.
 	VerifierTrust wallet.VerifierTrust
 
+	// VerifierEndpointPolicy authorizes endpoints of certificate-authenticated presentations.
+	VerifierEndpointPolicy wallet.VerifierEndpointPolicy
+
 	// AcceptX509SANDNS also answers Verifiers whose client_id has the
 	// x509_san_dns Client Identifier Prefix (OpenID4VP 1.0 §5.9.3), as
 	// some deployments' Verifiers use, besides x509_hash, which HAIP 1.0
@@ -819,7 +822,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		return nil, err
 	}
 	core, err := wallet.New(wallet.Config{
-		Assurance: cfg.assurance(), AllowClockOffset: cfg.AllowClockOffset, ProofSigningAlg: oid4vci.ES256, VerifierTrust: cfg.VerifierTrust,
+		Assurance: cfg.assurance(), AllowClockOffset: cfg.AllowClockOffset, ProofSigningAlg: oid4vci.ES256, VerifierTrust: cfg.VerifierTrust, VerifierEndpointPolicy: cfg.VerifierEndpointPolicy,
 		AcceptX509SANDNS: cfg.AcceptX509SANDNS, RequireSignedDCAPIRequests: cfg.RequireSignedDCAPIRequests,
 		VerifierRedirectSchemes: cfg.VerifierRedirectSchemes, IssuerMetadataRoots: cfg.IssuerMetadataRoots, IssuerMetadataAudience: cfg.ClientID, IssuerMetadataLeafPolicy: cfg.IssuerMetadataLeafPolicy,
 		IssuerMetadataRevocation:    cfg.IssuerMetadataRevocation,

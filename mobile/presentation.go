@@ -90,14 +90,15 @@ func (w *Wallet) StartDCAPIPresentation(op *Operation, protocol string, requestD
 }
 
 // Verifier returns who's asking: {"abi", "client_id", "name",
-// "response_uri", "origin", "registration": {"status", "name", "purpose",
+// "response_uri", "origin", "certificate_der", "registration": {"status", "name", "purpose",
 // "privacy_policy", "registrar", "claims", "expires"}}. The registration
 // is the Verifier's, from its request's verifier_info, checked against
 // registrar_roots: status "verified" (with the rest), "invalid" (it
 // didn't verify, so isn't relied on), or "none". origin is set for a DC
 // API request: the calling page's or app's origin, all that names the
 // Verifier of an unsigned one (no client_id or name), and response_uri
-// is empty.
+// is empty. For a signed request, certificate_der contains the verified
+// leaf certificate in base64 DER.
 func (p *Presentation) Verifier() string {
 	v := p.p.Verifier()
 	reg := p.p.Registration()
@@ -110,6 +111,10 @@ func (p *Presentation) Verifier() string {
 		}
 		r.Credentials = reg.Credentials
 	}
+	var certificate []byte
+	if v.Certificate != nil {
+		certificate = v.Certificate.Raw
+	}
 	text, _ := marshal(struct {
 		result
 		ClientID     string           `json:"client_id"`
@@ -117,7 +122,8 @@ func (p *Presentation) Verifier() string {
 		ResponseURI  string           `json:"response_uri"`
 		Origin       string           `json:"origin,omitempty"`
 		Registration registrationJSON `json:"registration"`
-	}{result{ABIVersion}, v.ClientID, v.Name, v.ResponseURI, v.Origin, r})
+		Certificate  []byte           `json:"certificate_der,omitempty"`
+	}{result{ABIVersion}, v.ClientID, v.Name, v.ResponseURI, v.Origin, r, certificate})
 	return text
 }
 

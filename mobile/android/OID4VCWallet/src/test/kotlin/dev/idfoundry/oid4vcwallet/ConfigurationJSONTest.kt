@@ -17,7 +17,7 @@ class ConfigurationJSONTest {
 
     private val walletJSON = """{"client_id":"wallet","redirect_uri":"com.example.wallet:/callback",""" +
         """"issuer_roots":"IR","verifier_roots":"VR","registrar_roots":"RR","mdoc_reader_roots":"MRR",""" +
-        """"mdoc_reader_require_eku":true,"require_trusted_mdoc_reader":true,"require_signed_dcapi_requests":true,""" +
+        """"mdoc_reader_require_eku":true,"require_trusted_mdoc_reader":true,"require_signed_dcapi_requests":true,"verifier_endpoint_dns_names":true,""" +
         """"accept_x509_san_dns":true,"development":true,"development_roots":"DR","locales":["de","en"],""" +
         """"batch_size":3,"request_refresh":true,"copy_policy":"per_verifier",""" +
         """"tls_pins":{"issuer.example":["pin1","pin2"]},"allowed_private_hosts":["internal.example"],""" +
@@ -66,7 +66,7 @@ class ConfigurationJSONTest {
                 verifiers = WalletConfiguration.VerifierTrust(
                     roots = "VR", requireEKU = "1.2.3", acceptX509SANDNS = true, registrarRoots = "RR",
                     registrarRequireEKU = "1.2.4", mdocReaderRoots = "MRR", mdocReaderRequireEKU = true,
-                    requireTrustedMdocReader = true, requireSignedDCAPIRequests = true,
+                    requireTrustedMdocReader = true, requireSignedDCAPIRequests = true, verifierEndpointDNSNames = true,
                 ),
                 revocation = WalletConfiguration.Revocation(
                     roles = listOf(WalletConfiguration.RevocationRole.ISSUER, WalletConfiguration.RevocationRole.VERIFIER),
