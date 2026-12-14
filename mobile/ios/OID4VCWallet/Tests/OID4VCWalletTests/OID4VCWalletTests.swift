@@ -59,7 +59,7 @@ final class OID4VCWalletTests: XCTestCase {
          "mdoc_reader_roots":"MR","mdoc_reader_require_eku":true,"require_trusted_mdoc_reader":true,
          "development":true,"development_roots":"DR","locales":["de","en"],"batch_size":3,"request_refresh":true,
          "copy_policy":"per_verifier","issuance_profile":"haip","proof_key_by_jwk":true,"proof_key_by_index":true,
-         "accept_x509_san_dns":true,"verifier_redirect_schemes":["com.example.verifier"],
+         "accept_x509_san_dns":true,"verifier_endpoint_dns_names":true,"verifier_redirect_schemes":["com.example.verifier"],
          "tls_pins":{"a.example":["pin"]},"allowed_private_hosts":["h.example"],
          "proximity_device_auth":"mac_preferred","verifier_require_eku":"1.1","registrar_require_eku":"1.2",
          "issuer_require_eku":"1.3","issuer_metadata_require_eku":"1.4",
@@ -86,6 +86,7 @@ final class OID4VCWalletTests: XCTestCase {
         XCTAssertTrue(config.issuerMetadata.requireSigned)
         XCTAssertEqual(config.verifiers.registrarRequireEKU, "1.2")
         XCTAssertTrue(config.verifiers.requireTrustedMdocReader)
+        XCTAssertTrue(config.verifiers.verifierEndpointDNSNames)
         XCTAssertEqual(config.revocation.roles, [.issuer, .verifier])
         XCTAssertEqual(config.revocation.declined, [.status])
         XCTAssertEqual(config.status.cacheMaxAgeSeconds, 12)

@@ -511,3 +511,7 @@ If a coordinated release needs longer, give the reporter an updated timeline
 and any available mitigation.
 
 Use `wallet.ParseCredentialOfferLink` or the native `previewOfferLink` and show the host before opening external offers (OpenID4VCI §15.6). The host is supplied by the link and has not been authenticated.
+
+## Wallet request privacy
+
+The wallet omits the HTTP User-Agent when fetching a presentation request and sending a direct-post response, including a declined request. A verifier can still observe the TLS handshake and infer the client implementation. OpenID4VP 1.0 sections 15.6 and 15.8 describe these privacy considerations.

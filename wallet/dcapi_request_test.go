@@ -3,6 +3,7 @@ package wallet_test
 import (
 	"context"
 	"crypto"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -32,6 +33,17 @@ func TestParseDCAPIRequest_RoundTrip(t *testing.T) {
 		t.Fatalf("BuildDCAPIAuthorizationRequest: %v", err)
 	}
 
+	_, err = wallet.ParseDCAPIRequest(wallet.ParseDCAPIRequestParams{Request: built.RequestObject, Origin: testDCAPIOrigin, VerifierTrust: trust,
+		VerifierEndpointPolicy: func(_ context.Context, cert *x509.Certificate, ep wallet.VerifierEndpoints) error {
+			if cert == nil || ep.Origin != testDCAPIOrigin || len(ep.ExpectedOrigins) != 2 {
+				t.Fatalf("endpoint policy: %+v", ep)
+			}
+			return errors.New("origin not approved")
+		},
+	})
+	if !errors.Is(err, wallet.ErrUntrustedVerifier) {
+		t.Fatalf("origin policy: %v", err)
+	}
 	req, err := wallet.ParseDCAPIRequest(wallet.ParseDCAPIRequestParams{
 		Request: built.RequestObject, Origin: testDCAPIOrigin, VerifierTrust: trust,
 	})

@@ -195,7 +195,7 @@ func (w *Wallet) fetchAuthorizationRequest(ctx context.Context, link wallet.Auth
 // the *RequestRefusedError. A request with nowhere to send it, or no
 // key to encrypt it to, is refused locally.
 func (w *Wallet) refuse(ctx context.Context, r *wallet.RequestRejectedError) error {
-	refused := &RequestRefusedError{Code: r.Code, Description: r.Description}
+	refused := &RequestRefusedError{VerifierCertificate: r.VerifierCertificate, ResponseURI: r.ResponseURI, Code: r.Code, Description: r.Description}
 	if r.ResponseURI == "" || r.ResponseEncryptionKey == nil {
 		refused.sendErr = errors.New("the request names no response_uri or encryption key")
 		return refused
@@ -210,7 +210,7 @@ func (w *Wallet) refuse(ctx context.Context, r *wallet.RequestRejectedError) err
 	}
 	reply, err := w.core.SubmitDirectPostResponse(ctx, r.ResponseURI, responseJWE)
 	if err == nil {
-		err = w.checkRedirect(reply.RedirectURI)
+		err = w.checkReply(ctx, r.VerifierCertificate, r.RequestURI, r.ResponseURI, reply.RedirectURI)
 	}
 	if err != nil {
 		refused.sendErr = err
@@ -218,6 +218,15 @@ func (w *Wallet) refuse(ctx context.Context, r *wallet.RequestRejectedError) err
 	}
 	refused.RedirectURI = reply.RedirectURI
 	return refused
+}
+
+func (w *Wallet) checkReply(ctx context.Context, cert *x509.Certificate, source, response, redirect string) error {
+	if redirect != "" {
+		if err := w.cfg.VerifierEndpointPolicy.Check(ctx, cert, wallet.VerifierEndpoints{RequestURI: source, ResponseURI: response, RedirectURI: redirect}); err != nil {
+			return fmt.Errorf("%w: %w", wallet.ErrResponseDelivered, err)
+		}
+	}
+	return w.checkRedirect(redirect)
 }
 
 // checkRedirect refuses redirectURI, a Verifier's redirect back after a
@@ -526,7 +535,7 @@ func (p *Presentation) Decline(ctx context.Context) (Presented, error) {
 	}
 	reply, err := p.w.core.SubmitDirectPostResponse(ctx, p.req.ResponseURI, p.declined)
 	if err == nil {
-		err = p.w.checkRedirect(reply.RedirectURI)
+		err = p.w.checkReply(ctx, p.req.VerifierCertificate, p.req.RequestURI, p.req.ResponseURI, reply.RedirectURI)
 	}
 	if err != nil && deliveryUnknown(err) {
 		// Not known to have arrived: Decline may send it again.

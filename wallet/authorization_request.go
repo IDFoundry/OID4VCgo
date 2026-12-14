@@ -56,6 +56,9 @@ type ParseAuthorizationRequestParams struct {
 	// NoVerifierTrust{} to opt out explicitly.
 	VerifierTrust VerifierTrust
 
+	// VerifierEndpointPolicy authorizes endpoints of certificate-authenticated presentations.
+	VerifierEndpointPolicy VerifierEndpointPolicy
+
 	// AcceptX509SANDNS also accepts the x509_san_dns Client Identifier
 	// Prefix (OpenID4VP 1.0 §5.9.3): see Config.AcceptX509SANDNS. A
 	// request using it is refused under NoVerifierTrust, which verifies
@@ -68,6 +71,9 @@ type ParseAuthorizationRequestParams struct {
 	// (§5.10.1), and ParseAuthorizationRequest enforces that. Leave
 	// empty for a plain GET fetch.
 	WalletNonce string
+
+	// RequestURI is the source of a fetched object, when known.
+	RequestURI string
 
 	// AllowLoopbackHTTP additionally accepts an http response_uri on a
 	// loopback host, for local development and tests. Otherwise
@@ -84,6 +90,8 @@ type ParseAuthorizationRequestParams struct {
 // verifier.BuildAuthorizationRequestResult, returned by
 // ParseAuthorizationRequest instead of built by a Verifier.
 type AuthorizationRequest struct {
+	// RequestURI is the source of a fetched request object, when known.
+	RequestURI  string
 	ClientID    string
 	ResponseURI string
 	Nonce       string
@@ -144,6 +152,9 @@ type AuthorizationRequest struct {
 // request, the error goes back through the platform to the calling origin.
 // The platform origin is the only identity binding for an unsigned request.
 type RequestRejectedError struct {
+	// VerifierCertificate signed the request. RequestURI identifies its source when fetched.
+	VerifierCertificate *x509.Certificate
+	RequestURI          string
 	// Code is the OpenID4VP or OAuth error to report, such as invalid_request,
 	// invalid_transaction_data or unsupported_response_type.
 	Code string
@@ -305,6 +316,9 @@ func ParseAuthorizationRequestContext(ctx context.Context, params ParseAuthoriza
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse authorization request: wallet_nonce claim %q does not match the value sent %q", wire.WalletNonce, params.WalletNonce)
 	}
 
+	if err := params.VerifierEndpointPolicy.Check(ctx, cert, VerifierEndpoints{RequestURI: params.RequestURI, ResponseURI: wire.ResponseURI, RedirectURI: wire.RedirectURI}); err != nil {
+		return AuthorizationRequest{}, err
+	}
 	// client_metadata is parsed here — before the redirect_uri/
 	// transaction_data checks below, not after — specifically so
 	// ResponseURI/the encryption key are already in hand by the time
@@ -320,6 +334,7 @@ func ParseAuthorizationRequestContext(ctx context.Context, params ParseAuthoriza
 
 	if wire.RedirectURI != "" {
 		return AuthorizationRequest{}, &RequestRejectedError{
+			VerifierCertificate: cert, RequestURI: params.RequestURI,
 			Code:        "invalid_request",
 			Description: "redirect_uri must not be present alongside response_uri/direct_post",
 			State:       wire.State, ResponseURI: wire.ResponseURI,
@@ -336,6 +351,7 @@ func ParseAuthorizationRequestContext(ctx context.Context, params ParseAuthoriza
 		// unexpected value", OID4VP-1FINAL-8.4/8.5), not just a
 		// looser-than-ideal but acceptable choice.
 		return AuthorizationRequest{}, &RequestRejectedError{
+			VerifierCertificate: cert, RequestURI: params.RequestURI,
 			Code:        "invalid_transaction_data",
 			Description: "transaction_data is present but this Wallet recognizes no transaction_data type",
 			State:       wire.State, ResponseURI: wire.ResponseURI,
@@ -344,6 +360,7 @@ func ParseAuthorizationRequestContext(ctx context.Context, params ParseAuthoriza
 	}
 	if wire.ResponseType != vpTokenResponseType {
 		return AuthorizationRequest{}, &RequestRejectedError{
+			VerifierCertificate: cert, RequestURI: params.RequestURI,
 			Code:        "unsupported_response_type",
 			Description: fmt.Sprintf("response_type %q, want %q", wire.ResponseType, vpTokenResponseType),
 			State:       wire.State, ResponseURI: wire.ResponseURI,
@@ -352,6 +369,7 @@ func ParseAuthorizationRequestContext(ctx context.Context, params ParseAuthoriza
 	}
 	if wire.ResponseMode != directPostJWTResponseMode {
 		return AuthorizationRequest{}, &RequestRejectedError{
+			VerifierCertificate: cert, RequestURI: params.RequestURI,
 			Code:        "invalid_request",
 			Description: fmt.Sprintf("response_mode %q, want %q", wire.ResponseMode, directPostJWTResponseMode),
 			State:       wire.State, ResponseURI: wire.ResponseURI,
@@ -360,6 +378,7 @@ func ParseAuthorizationRequestContext(ctx context.Context, params ParseAuthoriza
 	}
 	if missing := missingRequestParameter(wire.Nonce, wire.DCQLQuery); missing != "" {
 		return AuthorizationRequest{}, &RequestRejectedError{
+			VerifierCertificate: cert, RequestURI: params.RequestURI,
 			Code: "invalid_request", Description: missing + " is required",
 			State: wire.State, ResponseURI: wire.ResponseURI,
 			ResponseEncryptionKey: encPub, ResponseEncryptionKeyID: kid, ResponseEncryptionEnc: enc,
@@ -367,6 +386,7 @@ func ParseAuthorizationRequestContext(ctx context.Context, params ParseAuthoriza
 	}
 	if wire.DCQLQuery, err = prepareQuery(wire.DCQLQuery); err != nil {
 		return AuthorizationRequest{}, &RequestRejectedError{
+			VerifierCertificate: cert, RequestURI: params.RequestURI,
 			Code: "invalid_request", Description: err.Error(),
 			State: wire.State, ResponseURI: wire.ResponseURI,
 			ResponseEncryptionKey: encPub, ResponseEncryptionKeyID: kid, ResponseEncryptionEnc: enc,
@@ -375,6 +395,7 @@ func ParseAuthorizationRequestContext(ctx context.Context, params ParseAuthoriza
 	info, err := parseVerifierInfo(wire.VerifierInfo, wire.DCQLQuery)
 	if err != nil {
 		return AuthorizationRequest{}, &RequestRejectedError{
+			VerifierCertificate: cert, RequestURI: params.RequestURI,
 			Code: "invalid_request", Description: err.Error(),
 			State: wire.State, ResponseURI: wire.ResponseURI,
 			ResponseEncryptionKey: encPub, ResponseEncryptionKeyID: kid, ResponseEncryptionEnc: enc,
@@ -384,6 +405,7 @@ func ParseAuthorizationRequestContext(ctx context.Context, params ParseAuthoriza
 	formats, err := parseVPFormats(wire.ClientMetadata)
 	if err != nil {
 		return AuthorizationRequest{}, &RequestRejectedError{
+			VerifierCertificate: cert, RequestURI: params.RequestURI,
 			Code: "invalid_request", Description: err.Error(),
 			State: wire.State, ResponseURI: wire.ResponseURI,
 			ResponseEncryptionKey: encPub, ResponseEncryptionKeyID: kid, ResponseEncryptionEnc: enc,
@@ -391,7 +413,7 @@ func ParseAuthorizationRequestContext(ctx context.Context, params ParseAuthoriza
 	}
 
 	return AuthorizationRequest{
-		ClientID: params.ClientID, ResponseURI: wire.ResponseURI, Nonce: wire.Nonce, State: wire.State,
+		RequestURI: params.RequestURI, ClientID: params.ClientID, ResponseURI: wire.ResponseURI, Nonce: wire.Nonce, State: wire.State,
 		Query: wire.DCQLQuery, VerifierCertificate: cert, ResponseEncryptionKey: encPub, ResponseEncryptionKeyID: kid,
 		ResponseEncryptionEnc: enc, VerifierInfo: info, VPFormats: formats,
 	}, nil
@@ -531,7 +553,7 @@ func (w *Wallet) FetchAuthorizationRequest(ctx context.Context, requestURI, clie
 	if err != nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: fetch authorization request: fetch request_uri: %w", redactURLs(err, redactedRequestURI))
 	}
-	return w.ParseAuthorizationRequestContext(ctx, string(res.Body), clientID, "")
+	return w.parseAuthorizationRequest(ctx, string(res.Body), clientID, "", requestURI)
 }
 
 // requestURIPostContentType is the only media type a request_uri POST
@@ -579,7 +601,7 @@ func (w *Wallet) FetchAuthorizationRequestPost(ctx context.Context, requestURI, 
 	if err != nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: fetch authorization request: post request_uri: %w", redactURLs(err, redactedRequestURI))
 	}
-	return w.ParseAuthorizationRequestContext(ctx, string(res.Body), clientID, walletNonce)
+	return w.parseAuthorizationRequest(ctx, string(res.Body), clientID, walletNonce, requestURI)
 }
 
 // ParseAuthorizationRequest is the package-level ParseAuthorizationRequest
@@ -596,6 +618,9 @@ func (w *Wallet) ParseAuthorizationRequest(requestObject, clientID, walletNonce 
 
 // ParseAuthorizationRequestContext verifies the request using the wallet clock and ctx.
 func (w *Wallet) ParseAuthorizationRequestContext(ctx context.Context, requestObject, clientID, walletNonce string) (AuthorizationRequest, error) {
+	return w.parseAuthorizationRequest(ctx, requestObject, clientID, walletNonce, "")
+}
+func (w *Wallet) parseAuthorizationRequest(ctx context.Context, requestObject, clientID, walletNonce, requestURI string) (AuthorizationRequest, error) {
 	if w.cfg.VerifierTrust == nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse authorization request: Config.VerifierTrust is required (NoVerifierTrust{} opts out explicitly)")
 	}
@@ -604,7 +629,7 @@ func (w *Wallet) ParseAuthorizationRequestContext(ctx context.Context, requestOb
 		return AuthorizationRequest{}, err
 	}
 	return ParseAuthorizationRequestContext(ctx, ParseAuthorizationRequestParams{
-		RequestObject: requestObject, ClientID: clientID, VerifierTrust: w.cfg.VerifierTrust, WalletNonce: walletNonce,
+		VerifierEndpointPolicy: w.cfg.VerifierEndpointPolicy, RequestURI: requestURI, RequestObject: requestObject, ClientID: clientID, VerifierTrust: w.cfg.VerifierTrust, WalletNonce: walletNonce,
 		AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, AllowLoopbackHTTP: w.cfg.Fetch.AllowLoopbackHTTP, Now: now,
 	})
 }

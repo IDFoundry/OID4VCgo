@@ -2,6 +2,7 @@ package walletflow
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -166,6 +167,9 @@ func cleanText(text string) string {
 // the platform, as for Presented.DCAPIResponse. Show the holder that
 // the request was refused, not that the wallet failed.
 type RequestRefusedError struct {
+	// VerifierCertificate signed the request. ResponseURI is the direct POST destination, if any.
+	VerifierCertificate *x509.Certificate
+	ResponseURI         string
 	// Code and Description are the error response's error and
 	// error_description: invalid_transaction_data, invalid_request, and
 	// so on.

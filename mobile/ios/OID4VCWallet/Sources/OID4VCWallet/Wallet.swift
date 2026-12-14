@@ -211,6 +211,8 @@ public struct WalletConfiguration: Codable, Sendable {
         /// answers, so set it only where those roots certify Verifiers alone,
         /// or with `requireEKU`.
         public var acceptX509SANDNS: Bool
+        /// Require HTTPS verifier endpoints and web origins named in the signing certificate.
+        public var verifierEndpointDNSNames: Bool
         /// PEM certificates: the registrars whose registrations of Verifiers
         /// the wallet checks (`Presentation.Verifier.registration`). Empty:
         /// registrations are ignored.
@@ -238,10 +240,11 @@ public struct WalletConfiguration: Codable, Sendable {
         public init(roots: String = "", requireEKU: String = "", acceptX509SANDNS: Bool = false,
                     registrarRoots: String = "", registrarRequireEKU: String = "",
                     mdocReaderRoots: String = "", mdocReaderRequireEKU: Bool = false,
-                    requireTrustedMdocReader: Bool = false) {
+                    requireTrustedMdocReader: Bool = false, verifierEndpointDNSNames: Bool = false) {
             self.roots = roots
             self.requireEKU = requireEKU
             self.acceptX509SANDNS = acceptX509SANDNS
+            self.verifierEndpointDNSNames = verifierEndpointDNSNames
             self.registrarRoots = registrarRoots
             self.registrarRequireEKU = registrarRequireEKU
             self.mdocReaderRoots = mdocReaderRoots
@@ -442,6 +445,7 @@ public struct WalletConfiguration: Codable, Sendable {
         case development, developmentRoots = "development_roots", locales, batchSize = "batch_size"
         case requestRefresh = "request_refresh", copyPolicy = "copy_policy", issuanceProfile = "issuance_profile"
         case proofKeyByJWK = "proof_key_by_jwk", proofKeyByIndex = "proof_key_by_index"
+        case verifierEndpointDNSNames = "verifier_endpoint_dns_names"
         case acceptX509SANDNS = "accept_x509_san_dns", verifierRedirectSchemes = "verifier_redirect_schemes"
         case tlsPins = "tls_pins", allowedPrivateHosts = "allowed_private_hosts", proximityDeviceAuth = "proximity_device_auth"
         case verifierRequireEKU = "verifier_require_eku", registrarRequireEKU = "registrar_require_eku"
@@ -506,7 +510,8 @@ public struct WalletConfiguration: Codable, Sendable {
                 registrarRequireEKU: try value(.registrarRequireEKU, ""),
                 mdocReaderRoots: try value(.mdocReaderRoots, ""),
                 mdocReaderRequireEKU: try value(.mdocReaderRequireEKU, false),
-                requireTrustedMdocReader: try value(.requireTrustedMdocReader, false)),
+                requireTrustedMdocReader: try value(.requireTrustedMdocReader, false),
+                verifierEndpointDNSNames: try value(.verifierEndpointDNSNames, false)),
             revocation: try Revocation(decodingFrom: c),
             status: try StatusLists(decodingFrom: c),
             network: Network(
@@ -552,6 +557,7 @@ public struct WalletConfiguration: Codable, Sendable {
         try c.encode(issuerMetadata.anyAge, forKey: .issuerMetadataAnyAge)
         try c.encode(verifiers.roots, forKey: .verifierRoots)
         try c.encode(verifiers.requireEKU, forKey: .verifierRequireEKU)
+        try c.encode(verifiers.verifierEndpointDNSNames, forKey: .verifierEndpointDNSNames)
         try c.encode(verifiers.acceptX509SANDNS, forKey: .acceptX509SANDNS)
         try c.encode(verifiers.registrarRoots, forKey: .registrarRoots)
         try c.encode(verifiers.registrarRequireEKU, forKey: .registrarRequireEKU)
@@ -1352,7 +1358,11 @@ public final class Presentation: @unchecked Sendable {
         /// The Verifier's registration, from its request, checked against
         /// `WalletConfiguration.verifiers.registrarRoots`.
         public let registration: Registration
-        enum CodingKeys: String, CodingKey { case clientID = "client_id", name, responseURI = "response_uri", registration }
+        /// DER of the verified signing certificate when the request is signed.
+        public let certificateDER: Data?
+        /// Platform origin for a Digital Credentials API request.
+        public let origin: String?
+        enum CodingKeys: String, CodingKey { case clientID = "client_id", name, responseURI = "response_uri", registration, origin, certificateDER = "certificate_der" }
     }
 
     /// A Verifier's registration with a registrar: who it is and what it

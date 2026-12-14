@@ -110,6 +110,10 @@ func (p *Presentation) Verifier() string {
 		}
 		r.Credentials = reg.Credentials
 	}
+	var certificate []byte
+	if v.Certificate != nil {
+		certificate = v.Certificate.Raw
+	}
 	text, _ := marshal(struct {
 		result
 		ClientID     string           `json:"client_id"`
@@ -117,7 +121,8 @@ func (p *Presentation) Verifier() string {
 		ResponseURI  string           `json:"response_uri"`
 		Origin       string           `json:"origin,omitempty"`
 		Registration registrationJSON `json:"registration"`
-	}{result{ABIVersion}, v.ClientID, v.Name, v.ResponseURI, v.Origin, r})
+		Certificate  []byte           `json:"certificate_der,omitempty"`
+	}{result{ABIVersion}, v.ClientID, v.Name, v.ResponseURI, v.Origin, r, certificate})
 	return text
 }
 

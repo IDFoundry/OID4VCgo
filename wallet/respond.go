@@ -42,14 +42,14 @@ type Responded struct {
 // says. (*Wallet).Respond uses the Wallet's own client instead, and
 // applies its Config.VerifierRedirectSchemes to the reply.
 func Respond(ctx context.Context, client fapihttp.HTTPClient, req AuthorizationRequest, credentials []HeldCredential, trustedAuthorities dcql.TrustedAuthoritiesChecker) (Responded, error) {
-	return respond(ctx, client, req, PresentationRequest{Credentials: credentials}, trustedAuthorities, nil)
+	return respond(ctx, client, req, PresentationRequest{Credentials: credentials}, trustedAuthorities, nil, nil)
 }
 
 // Respond is the package-level Respond sent with this Wallet's own HTTP
 // client (Dependencies.HTTP), which New has checked, refusing a
 // redirect_uri Config.VerifierRedirectSchemes doesn't allow.
 func (w *Wallet) Respond(ctx context.Context, req AuthorizationRequest, credentials []HeldCredential, trustedAuthorities dcql.TrustedAuthoritiesChecker) (Responded, error) {
-	return respond(ctx, w.deps.HTTP, req, PresentationRequest{Credentials: credentials}, trustedAuthorities, w.cfg.VerifierRedirectSchemes)
+	return respond(ctx, w.deps.HTTP, req, PresentationRequest{Credentials: credentials}, trustedAuthorities, w.cfg.VerifierRedirectSchemes, w.cfg.VerifierEndpointPolicy)
 }
 
 // RespondSelection is the package-level RespondSelection sent with this
@@ -58,15 +58,19 @@ func (w *Wallet) Respond(ctx context.Context, req AuthorizationRequest, credenti
 // in production, the package-level form's client must be one
 // fapihttp.NewClient built, as SubmitDirectPostResponse says.
 func (w *Wallet) RespondSelection(ctx context.Context, req AuthorizationRequest, selection map[string][]HeldCredential, trustedAuthorities dcql.TrustedAuthoritiesChecker) (Responded, error) {
-	return respond(ctx, w.deps.HTTP, req, PresentationRequest{Selection: selection}, trustedAuthorities, w.cfg.VerifierRedirectSchemes)
+	return respond(ctx, w.deps.HTTP, req, PresentationRequest{Selection: selection}, trustedAuthorities, w.cfg.VerifierRedirectSchemes, w.cfg.VerifierEndpointPolicy)
 }
 
 // respond presents what pr chooses (Credentials to match, or a
 // Selection) for req and submits it, refusing a redirect_uri whose
 // scheme is neither https nor among redirectSchemes when they're set.
-func respond(ctx context.Context, client fapihttp.HTTPClient, req AuthorizationRequest, pr PresentationRequest, trustedAuthorities dcql.TrustedAuthoritiesChecker, redirectSchemes []string) (Responded, error) {
+func respond(ctx context.Context, client fapihttp.HTTPClient, req AuthorizationRequest, pr PresentationRequest, trustedAuthorities dcql.TrustedAuthoritiesChecker, redirectSchemes []string, policy VerifierEndpointPolicy) (Responded, error) {
 	if req.Origin != "" || req.ResponseURI == "" {
 		return Responded{}, fmt.Errorf("wallet: respond requires a direct-post response_uri; use the Digital Credentials API presentation flow for a platform request")
+	}
+	endpoints := VerifierEndpoints{RequestURI: req.RequestURI, ResponseURI: req.ResponseURI}
+	if err := policy.Check(ctx, req.VerifierCertificate, endpoints); err != nil {
+		return Responded{}, err
 	}
 	pr.Query, pr.Audience, pr.Nonce = req.Query, req.ClientID, req.Nonce
 	pr.ResponseURI, pr.ResponseEncryptionKey, pr.TrustedAuthorities = req.ResponseURI, req.ResponseEncryptionKey, trustedAuthorities
@@ -91,6 +95,12 @@ func respond(ctx context.Context, client fapihttp.HTTPClient, req AuthorizationR
 	reply, err := submitDirectPostResponse(sendCtx, client, req.ResponseURI, responseJWE, redirectSchemes)
 	if err != nil {
 		return Responded{}, fmt.Errorf("wallet: respond: %w", err)
+	}
+	if reply.RedirectURI != "" {
+		endpoints.RedirectURI = reply.RedirectURI
+		if err := policy.Check(sendCtx, req.VerifierCertificate, endpoints); err != nil {
+			return Responded{}, fmt.Errorf("%w: %w", ErrResponseDelivered, err)
+		}
 	}
 	return Responded{VPToken: vpToken, Reply: reply}, nil
 }
