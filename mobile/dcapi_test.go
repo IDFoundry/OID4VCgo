@@ -3,6 +3,9 @@
 package mobile
 
 import (
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"testing"
 )
@@ -33,7 +36,20 @@ func TestDCAPIPresentation(t *testing.T) {
 				Name        string
 				Origin      string
 				ResponseURI string `json:"response_uri"`
+				Certificate []byte `json:"certificate_der"`
 			}](t, p.Verifier())
+			if tc.signed {
+				leaf, err := x509.ParseCertificate(v.Certificate)
+				if err != nil {
+					t.Fatalf("verified certificate: %v", err)
+				}
+				digest := sha256.Sum256(leaf.Raw)
+				if v.ClientID != "x509_hash:"+base64.RawURLEncoding.EncodeToString(digest[:]) {
+					t.Errorf("certificate does not identify verifier %q", v.ClientID)
+				}
+			} else if v.Certificate != nil {
+				t.Error("unsigned request identified a verifier certificate")
+			}
 			if v.Origin != dcapiOrigin || v.ResponseURI != "" || (tc.signed && v.Name == "") || (!tc.signed && v.ClientID != "") {
 				t.Errorf("Verifier = %s", p.Verifier())
 			}
