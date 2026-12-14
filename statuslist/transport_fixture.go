@@ -46,17 +46,16 @@ func (f Fetcher) fixtureBase() (*http.Transport, error) {
 	return nil, errors.New("statuslist: fixture requires verified TLS with explicit trust anchors and a hardened fetcher")
 }
 
-func (f Fetcher) fetchTransport(rt http.RoundTripper) (http.RoundTripper, error) {
-	ordinary, err := f.addressTransport(rt)
-	if err != nil || f.AllowedPrivateHosts == nil || f.AllowedPrivateHosts.fixture.hostPort == "" {
-		return ordinary, err
+func (fixture statusFixture) transport(f Fetcher, ordinary http.RoundTripper) (http.RoundTripper, error) {
+	if fixture.hostPort == "" {
+		return ordinary, nil
 	}
 	base, err := f.fixtureBase()
 	if err != nil {
 		return nil, err
 	}
 	local := (addressPolicy{loopback: true}).derivedTransport(base)
-	return fixtureTransport{f.AllowedPrivateHosts.fixture.hostPort, local, ordinary}, nil
+	return fixtureTransport{fixture.hostPort, local, ordinary}, nil
 }
 
 type fixtureTransport struct {
