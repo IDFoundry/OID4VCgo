@@ -41,7 +41,7 @@ func ForPost(formats wallet.VPFormats, acceptX509SANDNS bool) (json.RawMessage, 
 // holder key for both the Key Binding JWT and mdoc DeviceSignature.
 func ForWallet(acceptX509SANDNS bool) (json.RawMessage, error) {
 	return ForPost(wallet.VPFormats{
-		"dc+sd-jwt": {SDJWTAlgValues: []string{"ES256", "ES384", "ES512", "EdDSA"}, KBJWTAlgValues: []string{"ES256"}},
+		"dc+sd-jwt": {SDJWTAlgValues: []string{"ES256", "ES384", "ES512", "Ed25519", "EdDSA"}, KBJWTAlgValues: []string{"ES256"}},
 		"mso_mdoc":  {IssuerAuthAlgValues: []int64{-7, -35, -36, -8}, DeviceAuthAlgValues: []int64{-7}},
 	}, acceptX509SANDNS)
 }

@@ -269,7 +269,7 @@ func verifyIssuedSDJWTVC(ctx context.Context, p VerifyIssuedCredentialParams, no
 	if err != nil {
 		return VerifiedIssuedCredential{}, fmt.Errorf("issuer certificate: %w", err)
 	}
-	alg, err := jose.AlgForKey(leaf.PublicKey)
+	alg, err := jose.AlgForKeyAndHeader(leaf.PublicKey, header)
 	if err != nil {
 		return VerifiedIssuedCredential{}, fmt.Errorf("issuer certificate: %w", err)
 	}

@@ -269,6 +269,13 @@ trust check.
 
 ## Known strictness
 
+OpenID4VP Appendix B.3.4 uses fully specified SD-JWT algorithm identifiers.
+The wallet advertises Ed25519 for issuer signatures and also lists legacy
+EdDSA for interoperability. Format selection matches either name with an
+Ed25519 issuer key. Signature verification checks the actual protected
+identifier and the corresponding key. The default wallet holder key uses
+ES256. Issuers can select oid4vci.Ed25519 explicitly.
+
 Where this library refuses input a specification allows, or requires
 more than it asks, deliberately. Each can stop an exchange with another
 implementation that relies on the latitude. Most aren't needed for the

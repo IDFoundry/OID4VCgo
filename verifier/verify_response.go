@@ -915,7 +915,7 @@ func (v *Verifier) verifySDJWTVCPresentation(ctx context.Context, cq dcql.Creden
 	x5c, resolvesBoth := x5cResolver(req.IssuerKeys)
 	if resolvesBoth {
 		signed := func(pub crypto.PublicKey) error {
-			alg, err := jose.AlgForKey(pub)
+			alg, err := jose.AlgForKeyAndHeader(pub, header)
 			if err != nil {
 				return nil
 			}

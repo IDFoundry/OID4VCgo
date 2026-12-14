@@ -148,13 +148,13 @@ func TestStartPresentation_RequestURIMethod(t *testing.T) {
 		if err := json.Unmarshal([]byte(form.Get("wallet_metadata")), &metadata); err != nil {
 			t.Fatalf("wallet_metadata: %v", err)
 		}
-		if !slices.Equal(metadata.RequestSigning, []string{"ES256", "ES384", "ES512", "EdDSA"}) ||
+		if !slices.Equal(metadata.RequestSigning, []string{"ES256", "ES384", "ES512", "EdDSA", "Ed25519"}) ||
 			!slices.Equal(metadata.ResponseKeyAlgs, []string{"ECDH-ES"}) ||
 			!slices.Equal(metadata.ResponseEncs, []string{"A256GCM", "A192GCM", "A128GCM"}) {
 			t.Errorf("posted algorithms: request signing %v, response key management %v, response encryption %v",
 				metadata.RequestSigning, metadata.ResponseKeyAlgs, metadata.ResponseEncs)
 		}
-		if _, ok := metadata.VPFormats["dc+sd-jwt"]; !ok {
+		if f := metadata.VPFormats["dc+sd-jwt"]; !slices.Contains(f.SDJWTAlgValues, "Ed25519") || !slices.Equal(f.KBJWTAlgValues, []string{"ES256"}) {
 			t.Errorf("wallet_metadata = %s, want dc+sd-jwt among its formats", form.Get("wallet_metadata"))
 		}
 		if f, ok := metadata.VPFormats["mso_mdoc"]; !ok {

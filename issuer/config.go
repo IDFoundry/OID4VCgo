@@ -483,7 +483,8 @@ func (s *SDJWTSigner) validate(assurance AssuranceLevel) error {
 	if err != nil {
 		return fmt.Errorf("sdjwt_signer.signer: %w", err)
 	}
-	if keyAlg != s.Alg {
+	explicitEd25519 := keyAlg == jose.EdDSA && s.Alg == jose.Ed25519
+	if keyAlg != s.Alg && !explicitEd25519 {
 		return fmt.Errorf("sdjwt_signer.alg %q doesn't match the signer's key, which signs with %q", s.Alg, keyAlg)
 	}
 	if err := s.Decoys.validate("sdjwt_signer.decoys", sdjwtvc.MaxDecoys); err != nil {

@@ -70,4 +70,6 @@ const (
 
 	// EdDSA is pure EdDSA over Ed25519 (RFC 8037 §3.1).
 	EdDSA = "EdDSA"
+	// Ed25519 selects the fully specified RFC 9864 identifier for Ed25519 signatures.
+	Ed25519 = "Ed25519"
 )
