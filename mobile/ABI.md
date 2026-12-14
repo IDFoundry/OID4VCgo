@@ -1709,6 +1709,10 @@ The configuration is `{"issuer_roots", "issuer_roots_by_doctype",
 | `Terminate()` | `{"send"}`: the reader cancelled or timed out. Send `send` (status 20) if connected, then disconnect |
 | `CheckStatus(op)` | `{"status", "statuses"}`: the revocation status of the mdoc `HandleMessage` verified, fetched from the network (see below). With several documents it checks each: `statuses` are theirs, in `documents` order, and `status` is the first that is neither `valid` nor `none`, else `valid` if any is (`statuses` additive within ABI 15). With `require_reference`, each status must be `valid`. The first other status is the detail of `document_not_valid`. `wrong_step` before a verified mdoc |
 
+After a verified BLE response, send the optional final message before writing
+GATT End. It carries status 20 when the holder left the session open. The
+Android NFC reader completes its final APDU exchange before closing the tag.
+
 `verified` is `{"doctype", "claims", "device_signed_claims", "age_answers", "issuer",
 "trust_anchor", "valid_from", "valid_until", "device_auth", "status",
 "issuer_chain"}`. It means the issuer's chain reaches `issuer_roots`

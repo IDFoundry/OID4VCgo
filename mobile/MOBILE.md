@@ -2336,3 +2336,8 @@ too, or `NewWallet` refuses its configuration (`invalid_input`):
 Either way, the PIN prompt leads with the offer's `credential_issuer`:
 `issuer_name` is the issuer's own metadata, which unsigned metadata
 lets it choose. See SECURITY.md, "Transaction code phishing".
+
+Swift and Kotlin host tests cover committed-peer writes and disconnects in the BLE servers.
+After a verified response the reader sends SessionData status 20 before GATT End
+when the holder left the session open (ISO/IEC 18013-5 second-edition CD,
+clause 12.2.4). Android NFC completes the final APDU exchange before closing the tag.

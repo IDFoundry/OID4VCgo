@@ -34,7 +34,7 @@ final class GattServerTransport: NSObject, ProximityTransport, CBPeripheralManag
     private var server2Client: CBMutableCharacteristic?
     /// The device committed to (`commit`): the reader.
     private var peer: CBCentral?
-    private var reassembler = BleChunks.Reassembler()
+    private let dispatch: GattServerDispatch<UUID, CBUUID>
     /// Devices that started a session (State 0x01) before one was
     /// committed to: any of them may be the reader.
     private var candidates = BleCandidates<UUID>()
@@ -60,6 +60,7 @@ final class GattServerTransport: NSObject, ProximityTransport, CBPeripheralManag
     init(serviceUUID: UUID, characteristics: GattCharacteristics, ident: Data? = nil) {
         self.serviceUUID = CBUUID(nsuuid: serviceUUID)
         self.characteristics = characteristics
+        dispatch = GattServerDispatch(state: characteristics.state, data: characteristics.client2Server)
         self.ident = ident
         super.init()
     }
@@ -252,45 +253,22 @@ final class GattServerTransport: NSObject, ProximityTransport, CBPeripheralManag
 
     func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didUnsubscribeFrom characteristic: CBCharacteristic) {
         guard characteristic.uuid == characteristics.server2Client else { return }
-        if let peer {
-            guard central.identifier == peer.identifier else { return }
-            fail(ProximityTransportError("the other device disconnected", peerEnded: true))
-        } else {
-            drop(central.identifier, refuse: false)
-        }
+        dispatch.disconnect(peer: peer?.identifier, from: central.identifier,
+                            candidate: { self.drop(central.identifier, refuse: false) },
+                            committed: { self.fail(ProximityTransportError("the other device disconnected", peerEnded: true)) })
     }
 
     func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
         for request in requests {
             guard let value = request.value else { continue }
-            if let peer {
-                if request.central.identifier == peer.identifier { peerWrote(value, to: request.characteristic.uuid) }
-            } else {
-                candidateWrote(value, to: request.characteristic.uuid, from: request.central)
-            }
+            dispatch.write(peer: peer?.identifier, from: request.central.identifier,
+                           characteristic: request.characteristic.uuid, value: value,
+                           candidate: { self.candidateWrote(value, to: request.characteristic.uuid, from: request.central) },
+                           message: { if !self.incoming.push($0) { self.fail(ProximityTransportError("too many unread messages from the other device")) } },
+                           fail: self.fail)
         }
         // Writes without response need no answer; any other gets success.
         if let first = requests.first { peripheral.respond(to: first, withResult: .success) }
-    }
-
-    /// The committed peer wrote `value`: on `queue`.
-    private func peerWrote(_ value: Data, to characteristic: CBUUID) {
-        switch characteristic {
-        case characteristics.state:
-            if value == GattCharacteristics.end {
-                fail(ProximityTransportError("the other device ended the session", peerEnded: true))
-            }
-        case characteristics.client2Server:
-            do {
-                if let message = try reassembler.add(value), !incoming.push(message) {
-                    fail(ProximityTransportError("too many unread messages from the other device"))
-                }
-            } catch {
-                fail(ProximityTransportError("a malformed chunk: \(error)"))
-            }
-        default:
-            break
-        }
     }
 
     /// `central` wrote `value` before a peer was committed to: on

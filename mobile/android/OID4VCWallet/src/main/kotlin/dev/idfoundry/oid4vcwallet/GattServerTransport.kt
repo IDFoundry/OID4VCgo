@@ -62,7 +62,7 @@ internal class GattServerTransport(
     private val firsts = Channel<Pair<BluetoothDevice, ByteArray>>(BleCandidates.MAX_FIRST_MESSAGES)
     private val notified = Channel<Int>(Channel.CONFLATED)
     private val sending = Mutex()
-    private val reassembler = BleChunks.Reassembler()
+    private val dispatch = GattServerDispatch<BluetoothDevice, UUID>(characteristics.state, characteristics.client2Server)
 
     /** Devices that started a session, before one was committed to; under this object's lock. */
     private val candidates = BleCandidates<BluetoothDevice>()
@@ -111,7 +111,9 @@ internal class GattServerTransport(
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     mtus.remove(device)
-                    if (device == peer) fail(disconnectionFailure(manager)) else synchronized(this@GattServerTransport) { candidates.end(device) }
+                    synchronized(this@GattServerTransport) {
+                        dispatch.disconnect(peer, device, { candidates.end(device) }, { fail(disconnectionFailure(manager)) })
+                    }
                 }
             }
         }
@@ -143,11 +145,14 @@ internal class GattServerTransport(
         ) {
             if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
             if (value == null) return
-            val p = peer
-            if (p == null) {
-                candidateWrote(device, characteristic.uuid, value)
-            } else if (device == p) {
-                peerWrote(characteristic.uuid, value)
+            synchronized(this@GattServerTransport) {
+                dispatch.write(peer, device, characteristic.uuid, value,
+                    candidate = { candidateWrote(device, characteristic.uuid, value) },
+                    message = {
+                        val sent = incoming.trySend(it)
+                        if (sent.isFailure && !sent.isClosed) fail(ProximityTransportException(TOO_MANY_MESSAGES))
+                    },
+                    fail = ::fail)
             }
         }
 
@@ -160,23 +165,6 @@ internal class GattServerTransport(
     private fun unwanted(device: BluetoothDevice): Boolean {
         val p = peer
         return if (p != null) device != p else synchronized(this) { candidates.isRefused(device) }
-    }
-
-    /** The committed peer wrote [value] to [uuid]. */
-    private fun peerWrote(uuid: UUID, value: ByteArray) {
-        when (uuid) {
-            characteristics.state -> if (value.contentEquals(byteArrayOf(GattCharacteristics.STATE_END))) {
-                fail(ProximityTransportException("the other device ended the session", peerEnded = true))
-            }
-            characteristics.client2Server -> try {
-                reassembler.add(value)?.let { message ->
-                    val sent = incoming.trySend(message)
-                    if (sent.isFailure && !sent.isClosed) fail(ProximityTransportException(TOO_MANY_MESSAGES))
-                }
-            } catch (e: IOException) {
-                fail(ProximityTransportException("a malformed chunk: ${e.message}", cause = e))
-            }
-        }
     }
 
     /**

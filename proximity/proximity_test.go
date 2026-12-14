@@ -139,6 +139,31 @@ func establishWith(t testing.TB, docType string, elements map[string][]string, d
 	return flow{holder: holder, reader: reader, req: reqs[0]}
 }
 
+func TestVerifiedTermination(t *testing.T) {
+	fx := issueFixture(t, mDL)
+	for _, ended := range []bool{true, false} {
+		f := establish(t, mDL, map[string][]string{mDLNS: {"age_over_18"}})
+		if f.reader.VerifiedTermination() != nil {
+			t.Fatal("termination before verification")
+		}
+		resp, err := buildDeviceResponse(fx.issuerSigned, fx.docType, fx.deviceKey, f.holder.SessionTranscriptBytes(), f.req.Elements)
+		if err != nil {
+			t.Fatal(err)
+		}
+		msg, err := f.holder.Encrypt(resp, ended)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = f.reader.Verify(t.Context(), msg, fx.roots, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		got := f.reader.VerifiedTermination()
+		if ended && got != nil || !ended && string(got) != string(StatusMessage(StatusSessionTermination)) {
+			t.Fatalf("holder ended=%v, reply %x", ended, got)
+		}
+	}
+}
+
 // respond builds and encrypts the holder's DeviceResponse for elements.
 func (f flow) respond(t *testing.T, fx fixture, elements [][2]string) []byte {
 	t.Helper()
