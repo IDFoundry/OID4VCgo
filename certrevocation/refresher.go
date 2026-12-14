@@ -73,6 +73,9 @@ type RefresherConfig struct {
 	// requires modern signatures for refreshed lists and the returned Checker.
 	RequireStrongAlgorithms bool
 
+	// AllowNoRevAvail enables RFC 9608 leaf exceptions in Checker.
+	AllowNoRevAvail bool
+
 	// URLs are the CRL distribution points to fetch, http or https:
 	// those named by the CRLDistributionPoints of the CA certificates
 	// whose issued certificates are checked, configured here by the
@@ -218,6 +221,7 @@ type RefresherConfig struct {
 type Refresher struct {
 	urls                    []string
 	requireStrongAlgorithms bool
+	allowNoRevAvail         bool
 	issuers                 []*x509.Certificate
 	bound                   map[string]*x509.Certificate
 	client                  http.Client
@@ -324,7 +328,7 @@ func NewRefresher(cfg RefresherConfig) (*Refresher, error) {
 			return nil, err
 		}
 	}
-	r := &Refresher{requireStrongAlgorithms: cfg.RequireStrongAlgorithms,
+	r := &Refresher{allowNoRevAvail: cfg.AllowNoRevAvail, requireStrongAlgorithms: cfg.RequireStrongAlgorithms,
 		urls:        slices.Clone(cfg.URLs),
 		issuers:     slices.Clone(cfg.Issuers),
 		bound:       maps.Clone(cfg.URLIssuers),
@@ -482,7 +486,7 @@ func (r *Refresher) Lists(context.Context) ([]*x509.RevocationList, error) {
 // Checker returns CRLs checking against r's held lists, with r's
 // Issuers as its own, for a pinned certificate one of them issued.
 func (r *Refresher) Checker() CRLs {
-	return CRLs{RequireStrongAlgorithms: r.requireStrongAlgorithms, Lists: r.Lists, Issuers: slices.Clone(r.issuers)}
+	return CRLs{AllowNoRevAvail: r.allowNoRevAvail, RequireStrongAlgorithms: r.requireStrongAlgorithms, Lists: r.Lists, Issuers: slices.Clone(r.issuers)}
 }
 
 // Refresh fetches every URL once, in turn, and returns the failures

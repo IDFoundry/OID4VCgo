@@ -91,6 +91,8 @@ starting updated replicas.
 
 ## Certificate revocation
 
+The built-in CRL checker requires complete, direct lists. It skips every list with an issuing distribution point, including lists partitioned only by name. Deployments using partitioned CRLs need a custom `certrevocation.Checker`. `AllowNoRevAvail` explicitly permits an RFC 9608 leaf exception. Each issuing intermediate still requires current revocation data.
+
 Mobile wallets and proximity readers limit manually supplied CRLs to 1 MiB
 of DER per list, 8 MiB of DER per set, and 12 MiB of PEM input. Prefer
 `RefreshCRLs` for distribution points. Bound app-managed downloads before

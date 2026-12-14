@@ -1,7 +1,6 @@
 package issuer
 
 import (
-	"bytes"
 	"context"
 	"crypto"
 	"crypto/x509"
@@ -469,17 +468,7 @@ func mayShareAnchor(a, b *x509.CertPool) bool {
 	if a == nil || b == nil || a.Equal(none) || b.Equal(none) {
 		return false
 	}
-	//nolint:staticcheck // SA1019: deprecated only for a system pool's own roots, which a pool listing none stands for
-	listedA, listedB := a.Subjects(), b.Subjects()
-	if len(listedA) == 0 || len(listedB) == 0 {
-		return true
-	}
-	for _, subject := range listedA {
-		if slices.ContainsFunc(listedB, func(s []byte) bool { return bytes.Equal(s, subject) }) {
-			return true
-		}
-	}
-	return false
+	return certchain.PoolsMayShareAnchor(a, b)
 }
 
 // chainEndsAtAnchorFor reports whether one of chains — each leaf first,

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"go.idfoundry.dev/oid4vcgo/internal/x509ext"
 	"go.idfoundry.dev/oid4vcgo/internal/x509sig"
 )
 
@@ -67,10 +68,9 @@ type Check struct {
 // falls in [thisUpdate, nextUpdate), its thisUpdate allowed up to
 // CRLClockSkew ahead of Now. A list without a nextUpdate is never
 // current: it gives no time after which a relying party must look
-// again. Only complete, direct CRLs are used: a delta CRL, or one
-// whose issuing distribution point extension limits its scope (to some
-// reasons, to CA or end-entity certificates, or to an indirect CRL's
-// other issuers), is skipped rather than read as complete. So is one
+// again. Only complete, direct CRLs are used: a delta CRL or a CRL with any issuing
+// distribution point extension, including one partitioned only by
+// distribution point name, is skipped rather than read as complete. So is one
 // carrying a critical extension, on the list or on an entry, other
 // than the few this package processes (the authority key identifier,
 // CRL number, reason code and invalidity date), which RFC 5280 §5.2
@@ -97,6 +97,10 @@ type CRLs struct {
 	// RequireStrongAlgorithms requires RSA CA keys of at least 2048 bits and
 	// modern CRL signatures throughout each verified path, including its anchor.
 	RequireStrongAlgorithms bool
+
+	// AllowNoRevAvail honors a signed RFC 9608 declaration on a leaf. Issuing
+	// intermediates still require current revocation data. The default checks every leaf.
+	AllowNoRevAvail bool
 
 	// Lists returns the current CRLs: at least one from each CA that
 	// issues a certificate in a chain checked — the CA issuing leaf
@@ -169,6 +173,21 @@ func (c CRLs) CheckRevocation(ctx context.Context, check Check) error {
 			return err
 		}
 	}
+	start := 0
+	for i, cert := range check.Chain {
+		present, err := x509ext.NoRevAvail(cert)
+		if err != nil {
+			return err
+		}
+		if i == 0 && present && c.AllowNoRevAvail {
+			start = 1
+		}
+	}
+	// An exempt pinned leaf or one issued directly by a self-signed root
+	// has no remaining certificate whose revocation needs a list.
+	if start == 1 && (len(check.Chain) == 1 || len(check.Chain) == 2 && selfSignedMemo(check.Chain[1])) {
+		return nil
+	}
 	lists, err := c.Lists(ctx)
 	if err != nil {
 		return fmt.Errorf("certrevocation: CRLs: %w", err)
@@ -177,7 +196,7 @@ func (c CRLs) CheckRevocation(ctx context.Context, check Check) error {
 	if now.IsZero() {
 		now = time.Now()
 	}
-	for i := 0; i+1 < len(check.Chain); i++ {
+	for i := start; i+1 < len(check.Chain); i++ {
 		if err := c.checkAgainstCRLs(check.Chain[i], check.Chain[i+1], lists, now); err != nil {
 			return err
 		}

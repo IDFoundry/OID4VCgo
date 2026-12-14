@@ -269,6 +269,8 @@ trust check.
 
 ## Known strictness
 
+The built-in CRL checker requires complete, direct lists. It skips every list with an issuing distribution point, including lists partitioned only by name. Deployments using partitioned CRLs need a custom `certrevocation.Checker`. `AllowNoRevAvail` explicitly permits an RFC 9608 leaf exception. Each issuing intermediate still requires current revocation data.
+
 Where this library refuses input a specification allows, or requires
 more than it asks, deliberately. Each can stop an exchange with another
 implementation that relies on the latitude. Most aren't needed for the

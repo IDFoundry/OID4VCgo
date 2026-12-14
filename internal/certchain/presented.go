@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 
+	"go.idfoundry.dev/oid4vcgo/internal/x509ext"
 	"go.idfoundry.dev/oid4vcgo/internal/x509sig"
 )
 
@@ -98,12 +99,27 @@ func VerifyPresented(certs []*x509.Certificate, opts x509.VerifyOptions) ([][]*x
 		return nil, untrusted(err)
 	}
 	ordered := chains[:0]
+	var extensionErr error
 	for _, chain := range chains {
-		if inPresentedOrder(chain, certs) {
+		if !inPresentedOrder(chain, certs) {
+			continue
+		}
+		valid := true
+		for _, c := range chain {
+			if _, err := x509ext.NoRevAvail(c); err != nil {
+				extensionErr = err
+				valid = false
+				break
+			}
+		}
+		if valid {
 			ordered = append(ordered, chain)
 		}
 	}
 	if len(ordered) == 0 {
+		if extensionErr != nil {
+			return nil, extensionErr
+		}
 		return nil, errors.New("certchain: certificate chain verifies only through a path other than the one presented")
 	}
 	return ordered, nil

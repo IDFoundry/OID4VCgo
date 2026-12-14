@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/x509"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -386,8 +387,11 @@ func TestNew_RoleSeparationOptOuts(t *testing.T) {
 // role's anchor, so another role beside it needs a leaf policy on each.
 func TestNew_RoleSeparationSystemPool(t *testing.T) {
 	system, err := x509.SystemCertPool()
-	if err != nil || !opaqueSystemPool(system) {
-		t.Skip("this platform's system pool lists its roots")
+	if runtime.GOOS != "darwin" && runtime.GOOS != "ios" && runtime.GOOS != "windows" {
+		t.Skip("platform enumerates system roots")
+	}
+	if err != nil {
+		t.Fatal(err)
 	}
 	deps := Dependencies{Keys: durableKeyStore{NewMemoryKeyStore()}, Credentials: NewMemoryCredentialStore(), Authorizations: durableAuthorizations{NewMemoryAuthorizationStore()}}
 	verifierCA, _ := testcert.CA(t, "verifier CA")
