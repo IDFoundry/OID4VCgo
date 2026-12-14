@@ -29,6 +29,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/haip"
 	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformanceconfig"
 	"go.idfoundry.dev/oid4vcgo/internal/proddb"
 	"go.idfoundry.dev/oid4vcgo/issuer"
 	"go.idfoundry.dev/oid4vcgo/sealing"
@@ -94,6 +95,10 @@ func newProductionBackend(cfg Config) (backend, error) {
 	if err != nil {
 		return nil, fmt.Errorf("config: issuer: %w", err)
 	}
+	statusFetcher, err := attestationStatusFetcher(*p)
+	if err != nil {
+		return nil, err
+	}
 	sqlDB, err := proddb.Open(p.DatabasePath, p.DatabaseURL, productionConns)
 	if err != nil {
 		return nil, err
@@ -101,10 +106,6 @@ func newProductionBackend(cfg Config) (backend, error) {
 	dialect, fapiDialect := sqlstore.SQLite, fapisqlstore.SQLite
 	if sqlDB.Postgres {
 		dialect, fapiDialect = sqlstore.Postgres, fapisqlstore.Postgres
-	}
-	statusFetcher, err := attestationStatusFetcher(*p)
-	if err != nil {
-		return nil, err
 	}
 	b := &productionBackend{cfg: cfg, signingKeys: signingKeys, statusCache: statuslist.NewCache(statuslist.CacheOptions{}), statusFetcher: statusFetcher}
 	if p.NonceKey != "" {
@@ -176,12 +177,7 @@ func (b *productionBackend) authorizationServer(srvCfg *server.Config, deps *ser
 	// status claim; one that did would be checked. server.New checks
 	// the checker's configuration under production's rules
 	// (server.ClientAttestationStatusAssurance).
-	walletStatus := haip.WalletAttestationStatusList{Checker: b.statusChecker(attesterRoots(b.cfg))}
-	deps.ClientAttestationStatus = walletStatus
-	if b.cfg.Production.AttestationStatusAllowLoopback {
-		log.Print("WARNING: attestation status lists are fetched from loopback addresses, which WalletAttestationStatusList.CheckConfiguration refuses under production assurance: the Wallet Attestation status check's configuration is checked under development assurance")
-		deps.ClientAttestationStatus = loopbackWalletAttestationStatus{walletStatus}
-	}
+	deps.ClientAttestationStatus = haip.WalletAttestationStatusList{Checker: b.statusChecker(attesterRoots(b.cfg))}
 
 	var resourceNonces storage.NonceStore
 	if b.cfg.DPoPNonces {
@@ -217,46 +213,8 @@ func (b *productionBackend) issuer(cfg *issuer.Config, deps *issuer.Dependencies
 	if err != nil {
 		return err
 	}
-	status := issuer.StatusListAttestationStatus{Checker: b.statusChecker(roots)}
-	deps.AttestationStatus = status
-	if b.cfg.Production.AttestationStatusAllowLoopback {
-		log.Print("WARNING: attestation status lists are fetched from loopback addresses, which issuer.New refuses under production assurance: the key attestation status check runs through a wrapper it can't inspect")
-		deps.AttestationStatus = uninspectedAttestationStatus{status}
-	}
+	deps.AttestationStatus = issuer.StatusListAttestationStatus{Checker: b.statusChecker(roots)}
 	return nil
-}
-
-// uninspectedAttestationStatus runs a StatusListAttestationStatus's
-// check, without its CheckConfiguration, which issuer.New would call
-// and which refuses a Fetcher that may reach loopback under production
-// assurance (ProductionConfig.AttestationStatusAllowLoopback).
-type uninspectedAttestationStatus struct {
-	inner issuer.StatusListAttestationStatus
-}
-
-// CheckAttestationStatus implements issuer.AttestationStatusChecker.
-func (u uninspectedAttestationStatus) CheckAttestationStatus(ctx context.Context, a issuer.VerifiedKeyAttestation) error {
-	return u.inner.CheckAttestationStatus(ctx, a)
-}
-
-// loopbackWalletAttestationStatus runs a WalletAttestationStatusList's
-// check, and checks its configuration under development's rules,
-// whatever the level server.New asks for: production's refuse a Fetcher
-// that may reach loopback (ProductionConfig.AttestationStatusAllowLoopback).
-type loopbackWalletAttestationStatus struct {
-	inner haip.WalletAttestationStatusList
-}
-
-// CheckClientAttestationStatus implements
-// server.ClientAttestationStatusChecker.
-func (l loopbackWalletAttestationStatus) CheckClientAttestationStatus(ctx context.Context, a server.VerifiedClientAttestation) error {
-	return l.inner.CheckClientAttestationStatus(ctx, a)
-}
-
-// CheckConfiguration implements server.ClientAttestationStatusAssurance,
-// under development's rules.
-func (l loopbackWalletAttestationStatus) CheckConfiguration(server.AssuranceLevel) error {
-	return l.inner.CheckConfiguration(server.AssuranceDevelopment)
 }
 
 // statusIndices keeps Config.StatusLists' reservations and statuses in
@@ -264,10 +222,7 @@ func (l loopbackWalletAttestationStatus) CheckConfiguration(server.AssuranceLeve
 func (b *productionBackend) statusIndices() statuslist.IndexStore { return b.issuerDB.StatusIndices() }
 
 // statusChecker fetches the Status List Tokens an attestation's status
-// claim names, signed under roots, through the shared cache: from
-// public addresses only, unless the configuration lets it reach
-// loopback, over TLS chained to the system roots or the configuration's
-// anchors, the signers' certificate revocation unchecked.
+// claim names, signed under roots, through the shared cache.
 func (b *productionBackend) statusChecker(roots *x509.CertPool) statuslist.Checker {
 	return statuslist.Checker{
 		Fetcher: b.statusFetcher,
@@ -279,7 +234,7 @@ func (b *productionBackend) statusChecker(roots *x509.CertPool) statuslist.Check
 
 // attestationStatusFetcher is p's attestation status list fetcher.
 func attestationStatusFetcher(p ProductionConfig) (statuslist.Fetcher, error) {
-	f := statuslist.Fetcher{AllowLoopback: p.AttestationStatusAllowLoopback}
+	var f statuslist.Fetcher
 	if p.AttestationStatusTLSTrustAnchorsPEM != "" {
 		tlsRoots := x509.NewCertPool()
 		if !tlsRoots.AppendCertsFromPEM([]byte(p.AttestationStatusTLSTrustAnchorsPEM)) {
@@ -290,7 +245,7 @@ func attestationStatusFetcher(p ProductionConfig) (statuslist.Fetcher, error) {
 			Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: tlsRoots, MinVersion: tls.VersionTLS12}},
 		}
 	}
-	return f, nil
+	return conformanceconfig.StatusFixture(f, p.AttestationStatusFixtureOrigin)
 }
 
 // auditLog is the Authorization Server's and the Credential Issuer's

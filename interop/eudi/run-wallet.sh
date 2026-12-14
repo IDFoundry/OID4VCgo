@@ -69,14 +69,14 @@ verifier_config() {  # $1 port; then jq arguments adding the format's fields
   jq -n --arg addr "127.0.0.1:$port" --arg base "https://localhost:$port" \
     --rawfile tls_cert tls-cert.pem --rawfile tls_key tls-key.pem \
     --rawfile client_cert verifier-cert.pem --rawfile client_key verifier-key.pem \
-    --rawfile serve_ca serve-ca.pem --arg origin "$ORIGIN" "$@"
+    --arg list_origin "$SERVE_URL" --rawfile serve_ca serve-ca.pem --arg origin "$ORIGIN" "$@"
 }
 # shellcheck disable=SC2016 # jq's variables, not the shell's
 verifier_config "$PORT" --rawfile ca issuer-ca.pem \
   '{listen_addr: $addr, base_url: $base, tls_certificate_pem: $tls_cert, tls_private_key_pem: $tls_key,
     client_certificate_pem: $client_cert, client_private_key_pem: $client_key,
     credential_issuer_trust_anchors_pem: $ca, vct: "urn:eudi:pid:1", claims: ["family_name", "given_name"],
-    status_list_trust_anchors_pem: $ca, status_list_tls_trust_anchors_pem: $serve_ca, status_list_allow_loopback: true,
+    status_list_trust_anchors_pem: $ca, status_list_tls_trust_anchors_pem: $serve_ca, status_list_fixture_origin: $list_origin,
     dc_api_origins: [$origin]}' > verifier-sdjwt.json
 # shellcheck disable=SC2016
 verifier_config "$MDOC_PORT" --rawfile ca iaca.pem \
@@ -84,17 +84,15 @@ verifier_config "$MDOC_PORT" --rawfile ca iaca.pem \
     client_certificate_pem: $client_cert, client_private_key_pem: $client_key,
     credential_format: "mso_mdoc", doctype: "eu.europa.ec.eudi.pid.1", namespace: "eu.europa.ec.eudi.pid.1",
     mdoc_claims: ["family_name", "given_name"], mdoc_trust_anchor_pem: $ca,
-    status_list_trust_anchors_pem: $ca, status_list_tls_trust_anchors_pem: $serve_ca, status_list_allow_loopback: true,
+    status_list_trust_anchors_pem: $ca, status_list_tls_trust_anchors_pem: $serve_ca, status_list_fixture_origin: $list_origin,
     dc_api_origins: [$origin]}' > verifier-mdoc.json
 # Both verifiers again, as a deployment runs a Verifier: served by
 # verifier.Transactions (the transactions engine), whose links ask for
 # request_uri_method=post (TransactionsConfig.RequestURIMethodPost),
 # under verifier.AssuranceProduction, its transactions in a sealed
 # SQLite file (sqlstore, sealing.AESGCMSealer). The status policy is
-# the same as above; its fetcher may reach loopback, where serve
-# publishes the lists, which TransactionsConfig.Status refuses under
-# production, so the binary runs that policy as the Accept instead
-# (conformance/verifier/README.md's "Transactions engine"). The
+# the same as above, installed in TransactionsConfig.Status and checked by
+# the production constructor. The
 # transactions engine serves no Digital Credentials API.
 tx_config() {  # $1 port, $2 the default engine's config, $3 database file
   local port="$1" from="$2" db="$3"

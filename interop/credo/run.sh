@@ -588,10 +588,10 @@ echo "### Credo's holder → OID4VCgo's verifier"
 # the CA Credo doesn't trust, and one trusting another issuer CA.
 # shellcheck disable=SC2016 # jq's variables, not the shell's
 jq -n --rawfile cert tls-cert.pem --rawfile key tls-key.pem --rawfile access our-verifier-cert.pem \
-  --rawfile accesskey our-verifier-key.pem --rawfile ca ca.pem --arg vct "$(jq -r '.vct' issuer-files/driver.json)" \
+  --arg list_origin "$OUR_ISSUER" --rawfile accesskey our-verifier-key.pem --rawfile ca ca.pem --arg vct "$(jq -r '.vct' issuer-files/driver.json)" \
   '{tls_certificate_pem: $cert, tls_private_key_pem: $key, client_certificate_pem: $access, client_private_key_pem: $accesskey,
     vct: $vct, claims: ["family_name", "given_name"], credential_issuer_trust_anchors_pem: $ca,
-    status_list_trust_anchors_pem: $ca, status_list_tls_trust_anchors_pem: $ca, status_list_allow_loopback: true}' > verifier-base.json
+    status_list_trust_anchors_pem: $ca, status_list_tls_trust_anchors_pem: $ca, status_list_fixture_origin: $list_origin}' > verifier-base.json
 # shellcheck disable=SC2016 # jq's variables, not the shell's
 TX_FILTER='.engine = "transactions" | .production = {database_path: $db, sealing_key: $key}'
 # verifier_config writes verifier-$1.json, the base listening on port

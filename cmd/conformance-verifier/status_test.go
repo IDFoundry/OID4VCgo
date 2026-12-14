@@ -12,20 +12,17 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 )
 
-// suiteTestConfig is the status configuration the OIDF suite runs
-// write (internal/conformanceverifier's configureTrust): the TLS
-// certificate pinned, private addresses allowed, a status reference
-// optional.
+// suiteTestConfig mirrors the OIDF driver’s named private publisher and TLS roots.
 func suiteTestConfig(t *testing.T) Config {
 	t.Helper()
 	caPEM, _ := testPEMCertAndKey(t)
-	pinPEM, _ := testPEMCertAndKey(t)
+	tlsPEM, _ := testPEMCertAndKey(t)
 	cfg := baseTestConfig(t)
 	cfg.CredentialIssuerJWK = nil
 	cfg.CredentialIssuerTrustAnchorsPEM = caPEM
 	cfg.StatusListTrustAnchorsPEM = caPEM
-	cfg.StatusListTLSPinnedCertificatePEM = pinPEM
-	cfg.StatusListAllowPrivate = true
+	cfg.StatusListTLSTrustAnchorsPEM = tlsPEM
+	cfg.StatusListAllowedPrivateHosts = []string{"localhost.emobix.co.uk"}
 	cfg.StatusReferenceOptional = true
 	return cfg
 }
@@ -35,21 +32,23 @@ func TestLoadConfig_SuiteStatusRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadConfig: %v", err)
 	}
-	if got.StatusListTLSPinnedCertificatePEM == "" || !got.StatusListAllowPrivate || !got.StatusReferenceOptional {
+	if got.StatusListTLSTrustAnchorsPEM == "" || len(got.StatusListAllowedPrivateHosts) != 1 || got.StatusListAllowedPrivateHosts[0] != "localhost.emobix.co.uk" || !got.StatusReferenceOptional {
 		t.Fatalf("loadConfig round-trip mismatch: got %+v", got)
 	}
 }
 
 func TestLoadConfig_SuiteStatusOptionsNeedTrustAnchors(t *testing.T) {
-	for name, mutate := range map[string]func(*Config){
-		"status_list_tls_pinned_certificate_pem": func(c *Config) { c.StatusListAllowPrivate, c.StatusReferenceOptional = false, false },
-		"status_list_allow_private":              func(c *Config) { c.StatusListTLSPinnedCertificatePEM, c.StatusReferenceOptional = "", false },
-		"status_reference_optional":              func(c *Config) { c.StatusListTLSPinnedCertificatePEM, c.StatusListAllowPrivate = "", false },
+	for name, configure := range map[string]func(*Config){
+		"TLS trust anchors":   func(c *Config) { c.StatusListTLSTrustAnchorsPEM = "roots" },
+		"pinned certificate":  func(c *Config) { c.StatusListTLSPinnedCertificatePEM = "pin" },
+		"private addresses":   func(c *Config) { c.StatusListAllowPrivate = true },
+		"named private hosts": func(c *Config) { c.StatusListAllowedPrivateHosts = []string{"suite.test"} },
+		"fixture origin":      func(c *Config) { c.StatusListFixtureOrigin = "https://localhost:8443" },
+		"optional reference":  func(c *Config) { c.StatusReferenceOptional = true },
 	} {
 		t.Run(name, func(t *testing.T) {
-			cfg := suiteTestConfig(t)
-			cfg.StatusListTrustAnchorsPEM = ""
-			mutate(&cfg)
+			cfg := baseTestConfig(t)
+			configure(&cfg)
 			if _, err := loadConfig(conformancecert.WriteJSONConfig(t, cfg)); err == nil {
 				t.Fatalf("loadConfig = nil error, want one for %s without status_list_trust_anchors_pem", name)
 			}
@@ -59,7 +58,7 @@ func TestLoadConfig_SuiteStatusOptionsNeedTrustAnchors(t *testing.T) {
 
 func TestLoadConfig_OneStatusListTLSTrust(t *testing.T) {
 	cfg := suiteTestConfig(t)
-	cfg.StatusListTLSTrustAnchorsPEM = cfg.StatusListTrustAnchorsPEM
+	cfg.StatusListTLSPinnedCertificatePEM = cfg.StatusListTrustAnchorsPEM
 	if _, err := loadConfig(conformancecert.WriteJSONConfig(t, cfg)); err == nil {
 		t.Fatal("loadConfig = nil error, want one for both status_list_tls_trust_anchors_pem and status_list_tls_pinned_certificate_pem")
 	}
@@ -70,8 +69,8 @@ func TestConfig_StatusPolicyForTheSuite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("statusPolicy: %v", err)
 	}
-	if p.RequireReference || !p.Checker.Fetcher.AllowPrivate || p.Checker.Fetcher.AllowLoopback || p.Checker.Fetcher.HTTP == nil {
-		t.Fatalf("statusPolicy = %+v, want no RequireReference, AllowPrivate alone and an HTTP client", p)
+	if p.RequireReference || !p.Checker.Fetcher.HardenedForProduction() || p.Checker.Fetcher.AllowedPrivateHosts == nil || p.Checker.Fetcher.HTTP == nil {
+		t.Fatalf("statusPolicy = %+v, want optional reference, named private hosts and verified TLS", p)
 	}
 	for name, cfg := range map[string]Config{"suite": suiteTestConfig(t), "interop": interopTestConfig(t)} {
 		p, err := cfg.statusPolicy()
@@ -83,16 +82,16 @@ func TestConfig_StatusPolicyForTheSuite(t *testing.T) {
 		}
 	}
 	bad := suiteTestConfig(t)
-	bad.StatusListTLSPinnedCertificatePEM = "not a certificate"
-	if _, err := bad.statusPolicy(); err == nil || !strings.Contains(err.Error(), "status_list_tls_pinned_certificate_pem") {
-		t.Fatalf("statusPolicy error = %v, want one naming status_list_tls_pinned_certificate_pem", err)
+	bad.StatusListTLSTrustAnchorsPEM = "not a certificate"
+	if _, err := bad.statusPolicy(); err == nil || !strings.Contains(err.Error(), "status_list_tls_trust_anchors_pem") {
+		t.Fatalf("statusPolicy error = %v, want one naming status_list_tls_trust_anchors_pem", err)
 	}
 }
 
 func TestPinnedTLSConfig(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
 	t.Cleanup(srv.Close)
-	other, err := conformancecert.ParseCertificatePEM(suiteTestConfig(t).StatusListTLSPinnedCertificatePEM)
+	other, err := conformancecert.ParseCertificatePEM(suiteTestConfig(t).StatusListTLSTrustAnchorsPEM)
 	if err != nil {
 		t.Fatalf("parse certificate: %v", err)
 	}
@@ -120,6 +119,7 @@ func TestConfig_StatusPolicyPinsFromPEM(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
 	t.Cleanup(srv.Close)
 	cfg := suiteTestConfig(t)
+	cfg.StatusListTLSTrustAnchorsPEM = ""
 	cfg.StatusListTLSPinnedCertificatePEM = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}))
 	p, err := cfg.statusPolicy()
 	if err != nil {

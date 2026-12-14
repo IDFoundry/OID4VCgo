@@ -229,7 +229,7 @@ deployed:
 
 | Step | What runs | Settings |
 |---|---|---|
-| Issuer | `cmd/conformance-issuer`'s production setup (`conformance_production`, [`../production.sh`](../production.sh)), its config from `scripts/setup -issued-issuer` | `AssuranceProduction` for the Authorization Server and the Credential Issuer, sealed SQLite stores (its status list indices among them), pre-authorized code offers, DPoP nonces, `jwt` proofs carrying a key attestation, batches of 5; Wallet Attestations and Key Attestations trusted by their `x5c` chain to the Wallet Provider's CA, and their status checked on its lists (fetched from loopback, `attestation_status_allow_loopback`) |
+| Issuer | `cmd/conformance-issuer`'s production setup (`conformance_production`, [`../production.sh`](../production.sh)), its config from `scripts/setup -issued-issuer` | `AssuranceProduction` for the Authorization Server and the Credential Issuer, sealed SQLite stores (its status list indices among them), pre-authorized code offers, DPoP nonces, `jwt` proofs carrying a key attestation, batches of 5; Wallet Attestations and Key Attestations trusted by their `x5c` chain to the Wallet Provider's CA, and their status checked on its lists (fetched from the provider’s configured HTTPS origin) |
 | Status lists | the issuer's `statuslist` `Allocator` and `Publisher` | each copy its own index, at random; the SD-JWT VC's list a JWT signed by its signer (`x5c`), the mdoc's the same list as a CWT signed by the Document Signer, at `https://issuer.eudi.test:$ISSUER_PORT/statuslists/1[/cwt]` (`status_lists.base_url`), which the verifier fetches over TLS it verifies |
 | Attestation | `interop/walletprovider` (`walletprovider.Provider` over sealed SQLite stores, its status lists served), registered with over `interop/internal/interopwp` | only the platform evidence is a stand-in (`walletprovidertest.FakeVerifier`) |
 | Issuance | [`scripts/vpholder`](scripts/vpholder) `receive`: `walletflow` (`StartIssuance`, `RedeemPreAuthorizedCode`, `RequestCredentials`) | the credential's chain to the issued CAs (`setup`'s `issued-issuer-ca.pem`, `issued-iaca.pem`); the SD-JWT VC signer's, the Document Signer's and the status list signer's certificates against their CAs' CRLs (`IssuerRevocation`, `StatusRevocation`), which vpholder publishes on its own loopback at the distribution points the certificates name (`holder-crl-*.json`); once stored, at production assurance, its status (`Wallet.CheckStatus`, which must read VALID), the list's signer checked against its CA's CRL too, and the list signed within a day (`StatusMaxAge`) |
@@ -386,13 +386,10 @@ On both engines: the issuer trusted by its x5c chain to the run's CA
 checked, a status reference required, the list signed by the
 credential's issuer and fetched over TLS it verifies; holder binding
 required; a disclosed claim the query didn't ask for refused. The
-status lists are on loopback, where [`scripts/serve`](scripts/serve)
-serves them, so the fetchers may reach loopback
-(`status_list_allow_loopback`): a production fetcher dials public
-addresses only, and a runner has none to serve from. Under production,
-`TransactionsConfig.Status` refuses that fetcher, so the binary runs the
-same status policy as the `Accept` (conformance/verifier/README.md's
-"Transactions engine"). For a revoked credential, the controls check
+status lists are served by [`scripts/serve`](scripts/serve) at the
+run's `status_list_fixture_origin` with its own TLS trust anchor.
+The transactions engine checks them through `TransactionsConfig.Status`.
+For a revoked credential, the controls check
 that the result page reports `verifier.ReasonRevoked` and the status
 list error. No certificate's revocation is
 checked: both engines take `certrevocation.NoCheck` for the issuer's
@@ -672,13 +669,9 @@ protocol, as the Swift and Kotlin libraries' `HttpWalletProvider` is
 on a device; only the platform evidence is a stand-in,
 `walletprovidertest.FakeVerifier`). The issuer trusts both by their
 `x5c` chain to the provider's CA, and checks their status on its lists.
-Those are on loopback under the provider's own TLS certificate, which
-production's status fetcher refuses (`HardenedForProduction`), so this
-profile alone sets `attestation_status_allow_loopback` and
-`attestation_status_tls_trust_anchors_pem`, the one setting a
-deployment wouldn't make: `issuer.New` would refuse that fetcher, so
-the key attestation check runs through a wrapper it can't inspect,
-checking exactly what it would (the binary logs a warning). The
+The run configures the provider's HTTPS origin and TLS trust anchor
+for the tagged local fixture. Both constructors check the status
+policy at production assurance. The
 revocation control holds a Wallet Attestation from before the
 revocation, differing from the passing cases in its status alone; the
 provider's `ttl` is 2 s, so the issuer's cached list expires within the

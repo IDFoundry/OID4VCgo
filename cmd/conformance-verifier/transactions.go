@@ -117,7 +117,8 @@ func newTxServer(cfg Config) (*txServer, error) {
 			t.refusals.Store(id, refusalLines(err))
 		},
 	}
-	setStatusCheck(&txCfg, status, assurance)
+	txCfg.Status = status
+	txCfg.NoStatusCheck = status == nil
 	if t.txs, err = verifier.NewTransactions(v, store, txCfg); err != nil {
 		return nil, err
 	}
@@ -144,30 +145,6 @@ func (c Config) issuerAuthorized() func(context.Context, verifier.IssuerAuthoriz
 			}
 		}
 		return nil
-	}
-}
-
-// setStatusCheck sets txCfg's status decision: status as its Status,
-// or, without a status policy, NoStatusCheck. Under
-// AssuranceProduction, NewTransactions refuses a Status whose Fetcher
-// may reach private addresses (statuslist.Fetcher.HardenedForProduction),
-// and the OIDF suite serves its status lists from its own container,
-// on the private Docker network this binary shares with it: there, the
-// same policy runs as the Accept instead (verifier.RequireValidStatus's
-// documented alternative, whose Fetcher is the caller's to harden),
-// checking exactly what Status would, before the answer completes.
-func setStatusCheck(txCfg *verifier.TransactionsConfig, status *verifier.StatusPolicy, assurance verifier.AssuranceLevel) {
-	switch {
-	case status == nil:
-		txCfg.NoStatusCheck = true
-	case assurance == verifier.AssuranceProduction && !status.Checker.Fetcher.HardenedForProduction():
-		log.Print("status lists are fetched from private addresses, which TransactionsConfig.Status refuses under production assurance: the status policy runs as the Accept")
-		txCfg.NoStatusCheck = true
-		txCfg.Accept = func(ctx context.Context, _ string, result verifier.VerifyResponseResult) error {
-			return status.Check(ctx, result.Credentials...)
-		}
-	default:
-		txCfg.Status = status
 	}
 }
 

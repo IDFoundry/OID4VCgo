@@ -127,10 +127,7 @@ runs still don't exercise, in particular:
   EUDI interop run posts one), the cross-device flow (the legs begin
   same-device requests), its Digital Credentials API requests (`BeginDCAPI`, `BeginMdocDCAPI`; the suite
   runs drive no `dc_api.jwt` Verifier list), PostgreSQL and several
-  instances sharing a store, and `TransactionsConfig.Status`'s own
-  production check of the status list fetch: the suite serves its
-  lists from a private Docker address, so the legs run the same status
-  policy as the `Accept`.
+  instances sharing a store.
 - `walletflow`: the suite drives `wallet` through
   `cmd/conformance-wallet` and `cmd/conformance-wallet-vp`, never
   `walletflow`, which the interop runs and the mobile libraries use.
@@ -226,15 +223,13 @@ The wallets' own settings are those of their runs.
 | Multipaz wallet → verifier, ← issuer | — | cross-device and DC API presentations, which the binary's transactions engine doesn't route; `attestation` proofs with a bare-key key attestation, which production doesn't take |
 | Polaris | — | OID4VCgo's side is the wallet alone |
 
-Status list fetches stay able to reach loopback in every run
-(`status_list_allow_loopback`, and the production issuer's
-`attestation_status_allow_loopback`): a production fetcher dials
-public addresses only, which a runner has none of to serve from, so
-the binaries run the same status policy where production can't inspect
-its fetcher (the verifier's `Accept`, the issuer's wrapped key
-attestation check), have the Authorization Server's Wallet
-Attestation status checker checked under development's rules, through
-a wrapper `server.New` calls, and log that they do.
+The production issuer passes its Wallet Attestation and Key Attestation
+checkers to their constructors. The transactions verifier installs its
+policy in `TransactionsConfig.Status`. For peer runs that publish lists
+on loopback, the `conformance_fixture` build accepts one configured HTTPS
+origin with explicit TLS roots. Each redirect is checked against the same
+origin. The OIDF runs use the ordinary transport with the suite's exact
+Docker DNS name in `status_list_allowed_private_hosts`.
 
 ### PostgreSQL, and two instances sharing it
 
@@ -642,6 +637,14 @@ specific reason to suspect drift, not just when something seems off.
 CI runs one pinned release, and says when a newer one is out. The
 release's tag and commit are in `conformance/scripts/suite-release.env`,
 and its images by digest in `conformance/scripts/suite-pinned.override.yml`.
+To start the same suite locally from its pinned checkout and trust its
+status publisher, run the following from OID4VCgo.
+
+```sh
+conformance/scripts/start-suite.sh /tmp/conformance-suite
+export SUITE_STATUS_TLS_CA=/tmp/conformance-suite/.oid4vcgo-tls/cert.pem
+```
+
 The `conformance-newer-suite` job reports a failure when a newer
 `release-v*` tag exists. Update the pin as follows.
 

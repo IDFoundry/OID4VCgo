@@ -298,12 +298,13 @@ conformance-production:
   stage: test
   extends: [.min-go, .mr]
   variables:
-    LINT_ARGS: --build-tags conformance_production ./cmd/conformance-issuer/... ./cmd/conformance-verifier/... ./internal/prodwallet/... ./internal/proddb/... ./interop/eudi/scripts/pidwallet/... ./interop/waltid/scripts/wallet/...
+    LINT_ARGS: --build-tags conformance_production,conformance_fixture ./statuslist ./internal/conformanceconfig ./cmd/conformance-issuer/... ./cmd/conformance-verifier/... ./internal/prodwallet/... ./internal/proddb/... ./interop/eudi/scripts/pidwallet/... ./interop/waltid/scripts/wallet/...
   script:
     - env -u GOWORK go work init . ./sqlstore
     - export GOWORK="$PWD/go.work"
     - go vet -tags conformance_production $PROD_PKGS
     - go test -race -tags conformance_production $PROD_PKGS
+    - go test -race -tags conformance_production,conformance_fixture ./statuslist ./cmd/conformance-issuer ./cmd/conformance-verifier
     - !reference [.golangci-lint, script]
 
 # The gomobile façade's Go module, with and without the mobiletest tag.
@@ -1414,7 +1415,8 @@ conformance-newer-suite:
         echo "suite tag $SUITE_TAG is at $got, not the pinned $SUITE_COMMIT"
         exit 1
       fi
-    - (cd "$SUITE_DIR" && docker compose -f docker-compose-prebuilt.yml -f "$CI_PROJECT_DIR/conformance/scripts/suite-pinned.override.yml" up -d)
+    - conformance/scripts/start-suite.sh "$SUITE_DIR"
+    - export SUITE_STATUS_TLS_CA="$SUITE_DIR/.oid4vcgo-tls/cert.pem"
     # Which suite this run tests: its commit, and each container's image
     # by digest.
     - |

@@ -123,9 +123,9 @@ Verifier's security by. For every Verifier it talks to:
   the response, following `redirect_uri`), against
   `verifier_tls_trust_anchors_pem`. A server presenting one of those
   certificates itself is trusted for any host name: that pins the OIDF
-  suite's nginx certificate, self-signed for the Common Name
-  `localhost` with no subjectAltName, which no host name check can
-  pass. Otherwise its chain must reach one of them for the URL's host
+  suite's nginx certificate. The upstream image has a CN-only certificate,
+  and the pinned suite startup supplies one naming its Docker alias.
+  Otherwise its chain must reach one of them for the URL's host
   name. `scripts/run-modules` pins the certificate the suite serves it;
   the EUDI interop run, its verifier's. With the field unset (a config
   from `scripts/generate-config`, or polaris-id's interop script) TLS
