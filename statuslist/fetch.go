@@ -24,10 +24,6 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/statuscache"
 )
 
-// Fetcher fetches Status List Tokens (draft-14 §8.1): an HTTPS GET of a
-// Referenced Token's status_list uri, asking for one token format.
-//
-// It fetches the uri given over https, following at most
 // FetchError describes a failure retrieving a status or identifier list.
 // HTTPStatus is zero when no HTTP response was received.
 type FetchError struct {
@@ -35,7 +31,12 @@ type FetchError struct {
 	cause      error
 }
 
-func (e *FetchError) Error() string { return e.cause.Error() }
+func (e *FetchError) Error() string {
+	if e.cause != nil {
+		return e.cause.Error()
+	}
+	return fmt.Sprintf("statuslist: fetch failed (HTTP status %d)", e.HTTPStatus)
+}
 func (e *FetchError) Unwrap() error { return e.cause }
 
 // Retryable reports a transient network or HTTP failure. The caller still
@@ -51,6 +52,10 @@ func (e *FetchError) Retryable() bool {
 		errors.Is(e.cause, syscall.ECONNREFUSED) || errors.As(e.cause, &netErr) && netErr.Timeout()
 }
 
+// Fetcher fetches Status List Tokens (draft-14 §8.1): an HTTPS GET of a
+// Referenced Token's status_list uri, asking for one token format.
+//
+// It fetches the uri given over https, following at most
 // MaxStatusListRedirects redirects, each to an https URL (draft-14
 // §8.2: a 3xx "clients SHOULD follow"), and accepts only a 2xx response
 // of the requested media type, no larger than MaxBytes. Following one is

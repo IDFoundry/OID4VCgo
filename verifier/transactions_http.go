@@ -206,6 +206,11 @@ func (t *Transactions) ResponseHandler() http.Handler {
 		answered, err := t.HandleResponse(r.Context(), r.PostForm.Get("response"))
 		var walletErr *ResponseError
 		switch {
+		case errors.As(err, new(*acceptError)):
+			// Application policies can wrap protocol errors. This is still a
+			// refusal of a presentation, so keep the response generic.
+			writeResponseError(w, "the response was not accepted")
+			return
 		case errors.As(err, &walletErr):
 			// A same-device request's Answered carries its redirect_uri.
 		case errors.As(err, new(*serverFault)):

@@ -264,3 +264,23 @@ func TestChain(t *testing.T) {
 		t.Errorf("an empty Chain: %v", err)
 	}
 }
+
+func TestApplicationRefusalKeepsPublicResponseGeneric(t *testing.T) {
+	cause := &verifier.ResponseError{Code: "access_denied"}
+	var observed error
+	f := newTxFixture(t, func(cfg *verifier.TransactionsConfig) {
+		cfg.Accept = func(context.Context, string, verifier.VerifyResponseResult) error { return cause }
+		cfg.OnRefused = func(_ context.Context, _ string, err error) { observed = err }
+	})
+	tx := f.begin("browser-binding-A", true)
+	answer := f.answer(tx, nil)
+	r := httptest.NewRequest(http.MethodPost, "/response", strings.NewReader(url.Values{"response": {answer}}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	f.txs.ResponseHandler().ServeHTTP(w, r)
+	var typed *verifier.Error
+	if w.Code != http.StatusBadRequest || strings.Contains(w.Body.String(), "access_denied") ||
+		!errors.As(observed, &typed) || typed.Reason() != verifier.ReasonRefused || !errors.Is(observed, cause) {
+		t.Fatalf("HTTP %d %s, application refusal %v", w.Code, w.Body, observed)
+	}
+}
