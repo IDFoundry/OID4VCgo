@@ -286,15 +286,8 @@ type ProductionConfig struct {
 	// certificate of its own.
 	AttestationStatusTLSTrustAnchorsPEM string `json:"attestation_status_tls_trust_anchors_pem,omitempty"`
 
-	// AttestationStatusAllowLoopback lets those fetches reach a
-	// loopback address, where an interop run's Wallet Provider serves
-	// its lists. issuer.New refuses a key attestation status check
-	// whose fetcher may under production assurance
-	// (statuslist.Fetcher.HardenedForProduction), so the check then
-	// runs through a wrapper it can't inspect, checking exactly what it
-	// would, as cmd/conformance-verifier runs its status policy as the
-	// Accept; the binary logs a warning saying so.
-	AttestationStatusAllowLoopback bool `json:"attestation_status_allow_loopback,omitempty"`
+	// AttestationStatusFixtureOrigin selects one local HTTPS publisher in a conformance_fixture build.
+	AttestationStatusFixtureOrigin string `json:"attestation_status_fixture_origin,omitempty"`
 }
 
 // validateProduction checks Production, when set, holds what the

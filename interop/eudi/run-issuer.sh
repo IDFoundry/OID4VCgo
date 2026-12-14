@@ -201,12 +201,10 @@ start_providers() {  # $1 the providers' directories' prefix, $2 the driver's co
 # (haip.RecommendedIssuerConfig), DPoP nonces; the client's Wallet
 # Attestations and the Key Attestations trusted by their x5c chain to
 # the Wallet Provider's CA, and their status checked on its lists. Those
-# are on loopback, under its own TLS certificate: the one setting a
-# deployment wouldn't make (attestation_status_allow_loopback; see
-# README.md).
+# are fetched from the provider's configured HTTPS fixture origin.
 # shellcheck disable=SC2016 # jq's variables, not the shell's
 PRODUCTION_FILTER='.production = {database_path: $db, sealing_key: $key, access_token_signing_key_pem: $atk,
-    attestation_status_tls_trust_anchors_pem: $wptls, attestation_status_allow_loopback: true}
+    attestation_status_tls_trust_anchors_pem: $wptls, attestation_status_fixture_origin: $wp_origin}
   | .client.attester_trust_anchors_pem = $wpca
   | .key_attestation = {trust_anchor_pem: $wpca}
   | .dpop_nonces = true'
@@ -272,7 +270,7 @@ for profile in $PROFILES; do
       start_providers "$prefix" "$driver_config"
       args=(--arg db "$WORK/issuer-production.db" --arg key "$(sealing_key)" --arg atk "$(access_token_key)"
         --arg pg "$POSTGRES_URL" --arg nonce "$(sealing_key)"
-        --rawfile wpca "$WORK/${prefix}wallet-provider/ca.pem" --rawfile wptls "$WORK/${prefix}wallet-provider/tls-cert.pem") ;;
+        --rawfile wpca "$WORK/${prefix}wallet-provider/ca.pem" --arg wp_origin "https://localhost:$WP_PORT" --rawfile wptls "$WORK/${prefix}wallet-provider/tls-cert.pem") ;;
     *) echo "unknown profile $profile" >&2; exit 2 ;;
   esac
   echo "### issuer profile: $profile"

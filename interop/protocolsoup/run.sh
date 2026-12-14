@@ -174,21 +174,20 @@ wait_ready "http://127.0.0.1:$WP_ADMIN_PORT/ready" "http://127.0.0.1:$OTHER_WP_A
 # production assurance, sealed SQLite stores, jwt proofs that must
 # carry a Key Attestation, DPoP nonces), its Wallet Attestations and
 # Key Attestations trusted by their x5c chain to the Wallet Provider's
-# CA and their status checked on its lists, fetched from loopback
-# (attestation_status_allow_loopback, the one setting a deployment
-# wouldn't make). Its credentials carry no status list reference:
+# CA and their status checked on lists at its HTTPS fixture origin.
+# Its credentials carry no status list reference:
 # ProtocolSoup's Verifier fetches status lists only from public
 # addresses (README finding 1), which nothing of a CI run has.
 # shellcheck disable=SC2016 # jq's variables, not the shell's
 jq --arg issuer "https://localhost:$ISSUER_PORT" --arg addr "127.0.0.1:$ISSUER_PORT" --arg offers "127.0.0.1:$OFFERS_PORT" \
   --arg db "$WORK/issuer.db" --arg seal "$(sealing_key)" --arg atk "$(access_token_key)" \
   --rawfile cert tls-cert.pem --rawfile tlskey tls-key.pem \
-  --rawfile wpca wallet-provider/ca.pem --rawfile wptls wallet-provider/tls-cert.pem \
+  --rawfile wpca wallet-provider/ca.pem --arg wp_origin "https://localhost:$WP_PORT" --rawfile wptls wallet-provider/tls-cert.pem \
   '.issuer = $issuer | .listen_addr = $addr | .offers.listen_addr = $offers | del(.status_lists)
     | .tls_certificate_pem = $cert | .tls_private_key_pem = $tlskey | .dpop_nonces = true
     | .client.attester_trust_anchors_pem = $wpca | .key_attestation = {trust_anchor_pem: $wpca}
     | .production = {database_path: $db, sealing_key: $seal, access_token_signing_key_pem: $atk,
-        attestation_status_tls_trust_anchors_pem: $wptls, attestation_status_allow_loopback: true}' \
+        attestation_status_tls_trust_anchors_pem: $wptls, attestation_status_fixture_origin: $wp_origin}' \
   issuer-files/issuer.json > issuer.json
 ./issuer -config issuer.json > issuer.log 2>&1 &
 PIDS+=($!)

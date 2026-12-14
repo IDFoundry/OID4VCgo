@@ -110,8 +110,9 @@ jobs:
       # Prebuilt images — no Java/Maven build needed, mirrors
       # conformance/*/README.md's own "Manual test run" steps.
       - name: Bring up OIDF conformance suite
-        working-directory: /tmp/conformance-suite
-        run: docker compose -f docker-compose-prebuilt.yml -f "$GITHUB_WORKSPACE/conformance/scripts/suite-pinned.override.yml" up -d
+        run: |
+          conformance/scripts/start-suite.sh /tmp/conformance-suite
+          echo "SUITE_STATUS_TLS_CA=/tmp/conformance-suite/.oid4vcgo-tls/cert.pem" >> "$GITHUB_ENV"
 
       # Record what this run ran, the pinned release's commit and image
       # digests as resolved, so a failure can be told apart as ours or

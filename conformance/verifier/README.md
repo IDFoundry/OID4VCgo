@@ -48,10 +48,8 @@ and is still a harness: see its section):
 - **Development assurance, a test harness's status fetch and CRL
   fetch.** It runs under `verifier.AssuranceDevelopment`. It
   checks credential status when `status_list_trust_anchors_pem` is set
-  (the suite runs and the interop runs set it), but its fetch may
-  reach private or loopback addresses and, in the suite runs, trusts
-  the suite's TLS certificate by a pin rather than a chain, neither of
-  which production allows. It checks the credential issuers' and
+  (the suite runs and the interop runs set it). The suite's status
+  publisher uses a named private host and hostname-verified TLS. It checks the credential issuers' and
   status list signers' certificates for revocation only when
   `issuer_crl` is set (see "Certificate revocation" below), and its CRL
   fetch reaches the Docker network; unset, it declines
@@ -256,12 +254,13 @@ signer bound to the credential's issuer as the library binds it:
   signer must chain to the CA that signed the document signer
   (§12.3.6.2's rule, `mdoc.StatusTrust`).
 
-The lists are fetched from the suite's address on the Docker network
-(`status_list_allow_private`) over TLS pinned to the certificate the
-suite serves its API with (`status_list_tls_pinned_certificate_pem`):
-the suite's self-signed certificate names `localhost` in its subject and has no subject alternative name. The pin and
-the private address are the transport, not the trust: each list is
-still verified against the anchors above. A credential with no status
+Both engines fetch lists from the suite's Docker DNS name
+(`-suite-status-host`, default `localhost.emobix.co.uk`). The HTTPS
+connection verifies the hostname and certificate chain against the
+system roots or the operator's `-suite-status-tls-ca` PEM file
+(`SUITE_STATUS_TLS_CA`). The pinned suite startup script generates a
+certificate with that DNS name. List signatures use the issuer anchors
+above. A credential with no status
 reference is accepted (`status_reference_optional`), as
 `present-credential-without-status` requires.
 
@@ -358,23 +357,9 @@ with:
   the suite's lists trusted by the credential's issuer anchors, a
   missing reference accepted).
 
-What production requires that the suite can't satisfy, and what runs
-instead:
+The transactions engine installs `TransactionsConfig.Status` directly.
+The production constructor checks its fetcher, cache and freshness policy.
 
-- **The status policy runs as the `Accept`, not as
-  `TransactionsConfig.Status`.** Under production, `NewTransactions`
-  refuses a `Status` whose `Fetcher` isn't `HardenedForProduction`, and
-  the suite serves its status lists from its own container on the
-  private Docker network this binary shares with it, which needs
-  `AllowPrivate`. So the same `StatusPolicy` is checked in
-  `TransactionsConfig.Accept` with `NoStatusCheck` set (the
-  alternative the library documents, as `verifier.RequireValidStatus`
-  does, whose `Fetcher` is the caller's to harden): it checks what
-  `Status` would,
-  on the same answers, before the request completes, and a refusal is
-  recorded the same way. Its TLS is pinned to the suite's certificate,
-  as for the default engine (`pinnedTLSConfig`). Production's own
-  check of the `Fetcher` is the one thing not exercised.
 - **Certificate revocation for `sd_jwt_vc` only**: see "Certificate
   revocation" below. For `mso_mdoc` the suite generates its own IACA
   and Document Signer each run, and publishes no CRL for them, so
@@ -400,16 +385,10 @@ engine serves no Digital Credentials API (the default engine's
 
 Under the transactions engine the expected verdicts were reached by
 both legs: `sd_jwt_vc` all 14 modules at their verdict,
-`request-uri-method-post` included, and `iso_mdl` all 7. To
-check the legs catch a Transactions wiring that's wrong: make the
-`Accept` in `setStatusCheck` (`transactions.go`) return nil, and
-`run-sdjwt-modules -transactions` exits 1 with
-`present-revoked-credential` `FINISHED=FAILED` and every accepted
-module carrying a status reference failing on
-`EnsureVerifierFetchedRevocationList`'s warning; or make
-`handleRedirectBack` show success without `Transactions.Redeem`, and
-`run-mdoc-module -transactions` exits 1 with every accepted module's
-result page "Pending".
+`request-uri-method-post` included, and `iso_mdl` all 7. The revoked-credential modules check the refusing verifier's result
+and whether it fetched the list. The successful modules also grade
+the suite's `EnsureVerifierFetchedRevocationList` warnings. The mdoc
+driver checks that the bound browser redeems each accepted transaction.
 
 ### Earlier findings
 

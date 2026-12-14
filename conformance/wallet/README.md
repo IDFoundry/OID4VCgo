@@ -41,10 +41,9 @@ or offer URL's host), logs its SHA-256, and from then on every call it
 makes, to the suite's admin API and to its emulated Authorization
 Server and Credential Issuer alike, must be answered with that exact
 certificate (`conformancesuite.PinnedHTTPClient`), whatever host name
-it was reached by. The locally run suite's nginx certificate is
-self-signed for the Common Name `localhost`, without a subjectAltName,
-and is reached as `localhost.emobix.co.uk`, so nothing could verify it
-by name; `conformance/wallet-vp`'s `run-modules` pins it the same way.
+it was reached by. The upstream nginx image has a CN-only certificate. Our pinned suite
+startup installs a certificate naming its Docker alias. This wallet and
+`conformance/wallet-vp`'s `run-modules` both use the certificate pin.
 A passing run says nothing about an Issuer's TLS setup. A Wallet built
 on the `wallet` package verifies TLS through its own `fapihttp`
 client.

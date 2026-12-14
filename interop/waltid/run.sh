@@ -637,8 +637,7 @@ echo "### OID4VCgo's issuer → OID4VCgo's wallet → walt.id Verifier2: status 
 # jwt proofs that must carry a key attestation, DPoP nonces; Wallet
 # Attestations and Key Attestations trusted by their x5c chain to the
 # Wallet Provider's CA, and their status checked on its lists, which
-# it fetches from loopback (attestation_status_allow_loopback: the one
-# setting a deployment wouldn't make; README.md).
+# it fetches from the provider's HTTPS fixture origin.
 start_wallet_provider "$WORK/walletprovider" "$WORK/wallet-provider" "$WP_PORT" "$WP_ADMIN_PORT" "$CLIENT_ID" \
   -identifier "$(jq -r '.attester_issuer' issuer-files/driver.json)"
 PIDS+=($!)
@@ -649,10 +648,10 @@ STATUS_LIST_TTL_SECONDS=2
 jq --argjson ttl "$STATUS_LIST_TTL_SECONDS" --arg issuer "https://localhost:$STATUS_ISSUER_PORT" --arg addr "127.0.0.1:$STATUS_ISSUER_PORT" \
   --arg offers "127.0.0.1:$STATUS_OFFERS_PORT" --arg lists "https://$HOST:$STATUS_TAP_PORT" \
   --arg db "$WORK/issuer-status.db" --arg key "$(sealing_key)" --arg atk "$(access_token_key)" \
-  --rawfile wpca wallet-provider/ca.pem --rawfile wptls wallet-provider/tls-cert.pem \
+  --rawfile wpca wallet-provider/ca.pem --arg wp_origin "https://localhost:$WP_PORT" --rawfile wptls wallet-provider/tls-cert.pem \
   '.issuer = $issuer | .listen_addr = $addr | .offers.listen_addr = $offers | .status_lists.base_url = $lists | .status_lists.ttl_seconds = $ttl
     | .production = {database_path: $db, sealing_key: $key, access_token_signing_key_pem: $atk,
-        attestation_status_tls_trust_anchors_pem: $wptls, attestation_status_allow_loopback: true}
+        attestation_status_tls_trust_anchors_pem: $wptls, attestation_status_fixture_origin: $wp_origin}
     | .client.attester_trust_anchors_pem = $wpca | .key_attestation = {trust_anchor_pem: $wpca} | .dpop_nonces = true' \
   issuer.json > issuer-status.json
 ./issuer -config issuer-status.json > issuer-status.log 2>&1 &

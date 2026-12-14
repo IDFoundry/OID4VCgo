@@ -10,7 +10,7 @@
 # own directory, never to the checkout.
 
 # build_production builds each package into $1 under the
-# conformance_production tag, from the checkout $2: "name=package"
+# conformance_production and conformance_fixture tags, from the checkout $2: "name=package"
 # pairs (an output name and a package), e.g. verifier=./cmd/conformance-verifier.
 build_production() {  # $1 output directory, $2 checkout; then name=package pairs
   local out="$1" src="$2" pair
@@ -19,7 +19,7 @@ build_production() {  # $1 output directory, $2 checkout; then name=package pair
   rm -f "$out/gowork/go.work" "$out/gowork/go.work.sum"
   (cd "$out/gowork" && GOWORK=off go work init "$src" "$src/sqlstore")
   for pair in "$@"; do
-    (cd "$src" && GOWORK="$out/gowork/go.work" go build -tags conformance_production -o "$out/${pair%%=*}" "${pair#*=}")
+    (cd "$src" && GOWORK="$out/gowork/go.work" go build -tags conformance_production,conformance_fixture -o "$out/${pair%%=*}" "${pair#*=}")
   done
 }
 

@@ -86,7 +86,7 @@ if [[ $# -eq 0 ]]; then
   work=$(mktemp -d)
   printf 'go %s\n\nuse (\n\t%s\n\t%s/sqlstore\n)\n' "$gover" "$root" "$root" >"$work/go.work"
   echo "== cmd/conformance-issuer, cmd/conformance-verifier, the interop wallets (conformance_production): golangci-lint $lint_version, go$gover"
-  if ! GOWORK="$work/go.work" "$bin" run --build-tags conformance_production ./cmd/conformance-issuer/... ./cmd/conformance-verifier/... \
+  if ! GOWORK="$work/go.work" "$bin" run --build-tags conformance_production,conformance_fixture ./statuslist ./internal/conformanceconfig ./cmd/conformance-issuer/... ./cmd/conformance-verifier/... \
     ./internal/prodwallet/... ./internal/proddb/... ./interop/eudi/scripts/pidwallet/... ./interop/waltid/scripts/wallet/...; then fail=1; fi
   rm -rf "$work"
 fi

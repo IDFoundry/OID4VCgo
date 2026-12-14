@@ -225,12 +225,12 @@ echo "### ProtocolSoup's wallet harness → OID4VCgo's verifier"
 VERIFIER_INNER=$((VERIFIER_PORT + 10))
 # shellcheck disable=SC2016 # jq's variables, not the shell's
 jq -n --rawfile cert tls-cert.pem --rawfile key tls-key.pem --rawfile access our-verifier-cert.pem \
-  --rawfile accesskey our-verifier-key.pem --rawfile ca ca.pem --rawfile issuerca issuer-ca.pem --arg vct "$VCT" \
+  --arg list_origin "https://localhost:$HOLDER_ISSUER_INNER_PORT" --rawfile accesskey our-verifier-key.pem --rawfile ca ca.pem --rawfile issuerca issuer-ca.pem --arg vct "$VCT" \
   --arg addr "127.0.0.1:$VERIFIER_INNER" --arg base "https://$HOST:$VERIFIER_PORT" \
   '{listen_addr: $addr, base_url: $base, tls_certificate_pem: $cert, tls_private_key_pem: $key,
     client_certificate_pem: $access, client_private_key_pem: $accesskey, vct: $vct, claims: ["family_name", "given_name"],
     credential_issuer_trust_anchors_pem: $issuerca, status_list_trust_anchors_pem: $issuerca,
-    status_list_tls_trust_anchors_pem: $ca, status_list_allow_loopback: true}' > verifier.json
+    status_list_tls_trust_anchors_pem: $ca, status_list_fixture_origin: $list_origin}' > verifier.json
 VERIFIER_PID=""
 # start_verifier (re)starts the verifier in profile $1: verifier.json
 # changed by the jq filter $2, which reads $ucert and $ukey (the

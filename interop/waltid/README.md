@@ -124,13 +124,10 @@ it by OID4VCgo's Wallet Provider
 over sealed SQLite stores, over its v1 protocol, `scripts/wallet`'s
 `-wallet-provider`), whose CA the issuer trusts for Wallet
 Attestations and Key Attestations by their `x5c` chain, checking their
-status on the provider's lists. Those are on loopback under the
-provider's own TLS certificate, so the issuer's
-`attestation_status_allow_loopback` and
-`attestation_status_tls_trust_anchors_pem` are set, the one setting a
-deployment wouldn't make ([`../eudi`](../eudi/README.md)'s issuer
-`production` profile says why, and has the provider's revocation
-controls). The issuer advertises a two-second signed list cache lifetime. After
+status on the provider's lists. The run sets
+`attestation_status_fixture_origin` to the provider's HTTPS origin and
+`attestation_status_tls_trust_anchors_pem` to its certificate.
+The issuer advertises a two-second signed list cache lifetime. After
 Verifier2 accepts the valid credential, the run waits for that lifetime to
 expire. Each control then has the issuer revoke the credentials the wallet
 received (the wallet's `-revoke`, the issuer's `POST /status`,

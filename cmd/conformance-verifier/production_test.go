@@ -5,6 +5,7 @@ package main
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -27,21 +28,37 @@ func productionTxTestSetup(t *testing.T) txTestSetup {
 }
 
 // TestTransactionsEngine_ProductionFlow runs the flow under
-// verifier.AssuranceProduction, over the sealed SQLite store: every
-// production check NewTransactions and VerifyResponse make passes, the
-// suite runs' status policy (private addresses, a pinned TLS
-// certificate) moved to the Accept.
+// verifier.AssuranceProduction over the sealed SQLite store.
 func TestTransactionsEngine_ProductionFlow(t *testing.T) {
 	s := productionTxTestSetup(t)
 	checkTransactionsFlow(t, s)
 
-	pinPEM, _ := testPEMCertAndKey(t)
+	root, _ := testPEMCertAndKey(t)
 	s = productionTxTestSetup(t)
 	s.cfg.StatusListTrustAnchorsPEM = s.cfg.CredentialIssuerTrustAnchorsPEM
-	s.cfg.StatusListTLSPinnedCertificatePEM = pinPEM
-	s.cfg.StatusListAllowPrivate = true
+	s.cfg.StatusListTLSTrustAnchorsPEM = root
+	s.cfg.StatusListAllowedPrivateHosts = []string{"localhost.emobix.co.uk"}
 	s.cfg.StatusReferenceOptional = true
 	checkTransactionsFlow(t, s)
+}
+
+// The production engine must apply a required status policy before accepting
+// an otherwise valid presentation.
+func TestTransactionsEngine_ProductionRequiresStatusReference(t *testing.T) {
+	s := productionTxTestSetup(t)
+	s.cfg.StatusListTrustAnchorsPEM = s.cfg.CredentialIssuerTrustAnchorsPEM
+	mux, _, err := newHandler(s.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := txBrowser{t: t, mux: mux}
+	id, req := b.begin()
+	if rec := b.answer(req, s.held, req.Nonce); rec.Code != http.StatusBadRequest {
+		t.Fatalf("POST /response = %d, want refusal", rec.Code)
+	}
+	if page := b.do(http.MethodGet, "/result/"+id, nil).Body.String(); !strings.Contains(page, "carries no status reference") {
+		t.Fatalf("result page = %s, want missing status reference", page)
+	}
 }
 
 func TestTransactionsEngine_ProductionRefusals(t *testing.T) {
@@ -52,7 +69,22 @@ func TestTransactionsEngine_ProductionRefusals(t *testing.T) {
 		"a sealing key that isn't base64": {func(c *Config) { c.Production.SealingKey = "%%%" }, "sealing_key"},
 		"a short sealing key":             {func(c *Config) { c.Production.SealingKey = "a2V5" }, "sealing_key"},
 		"an unopenable database":          {func(c *Config) { c.Production.DatabasePath = filepath.Join(t.TempDir(), "missing", "v.sqlite") }, "v.sqlite"},
-		// Production assurance refuses what development takes.
+		"unrestricted private status hosts": {func(c *Config) {
+			c.StatusListTrustAnchorsPEM = c.CredentialIssuerTrustAnchorsPEM
+			c.StatusListAllowPrivate = true
+		}, "HardenedForProduction"},
+		"unrestricted loopback status hosts": {func(c *Config) {
+			c.StatusListTrustAnchorsPEM = c.CredentialIssuerTrustAnchorsPEM
+			c.StatusListAllowLoopback = true
+		}, "HardenedForProduction"},
+		"TLS pin without hostname verification": {func(c *Config) {
+			c.StatusListTrustAnchorsPEM = c.CredentialIssuerTrustAnchorsPEM
+			c.StatusListTLSPinnedCertificatePEM = c.CredentialIssuerTrustAnchorsPEM
+		}, "HardenedForProduction"},
+		"invalid private status host": {func(c *Config) {
+			c.StatusListTrustAnchorsPEM = c.CredentialIssuerTrustAnchorsPEM
+			c.StatusListAllowedPrivateHosts = []string{"*.test"}
+		}, "status_list_allowed_private_hosts"},
 		"a self-signed client certificate": {func(c *Config) {
 			c.ClientCertificatePEM, c.ClientPrivateKeyPEM = testPEMCertAndKey(t)
 		}, "self-signed"},

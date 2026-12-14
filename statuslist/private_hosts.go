@@ -12,7 +12,8 @@ import (
 // PrivateStatusHosts is an immutable set of exact DNS names whose status lists
 // may be served from private unicast addresses. Its zero value permits none.
 type PrivateStatusHosts struct {
-	names map[string]struct{}
+	names   map[string]struct{}
+	fixture statusFixture
 }
 
 var dnsLabel = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -51,7 +52,7 @@ func (t privateHostTransport) RoundTrip(r *http.Request) (*http.Response, error)
 
 // Select the checked transport on every HTTP hop. Inside each pool the dial
 // control applies its policy after name resolution, including reused clients.
-func (f Fetcher) fetchTransport(rt http.RoundTripper) (http.RoundTripper, error) {
+func (f Fetcher) addressTransport(rt http.RoundTripper) (http.RoundTripper, error) {
 	public, err := f.transport(rt)
 	if err != nil || f.AllowedPrivateHosts == nil || len(f.AllowedPrivateHosts.names) == 0 {
 		return public, err

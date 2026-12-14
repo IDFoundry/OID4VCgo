@@ -6,15 +6,11 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/x509"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"io"
-	"log"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -24,12 +20,11 @@ import (
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage"
 
-	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 	"go.idfoundry.dev/oid4vcgo/internal/conformanceconfig"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
-	"go.idfoundry.dev/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 // productionTestConfig is baseTestConfig under Config.Production, its
@@ -288,127 +283,43 @@ func postCredential(t *testing.T, client *http.Client, cfg Config, clientKey *ec
 	return resp.StatusCode, string(raw)
 }
 
-// Under ProductionConfig.AttestationStatusAllowLoopback the production
-// setup checks a key attestation's status from a list on loopback, over
-// TLS chained to AttestationStatusTLSTrustAnchorsPEM, as an interop
-// run's Wallet Provider serves it: issued for an entry VALID, refused
-// for one INVALID. issuer.New would refuse that fetcher's checker under
-// production; the wrapper keeps the check.
-func TestProductionSetup_ChecksKeyAttestationStatusOnLoopback(t *testing.T) {
-	kaKey, _, kaLeafPEM, kaCAPEM, err := conformancecert.GenerateSignerAndCert("production-test-key-attestation", "production-test-key-attestation-ca")
+func TestProductionSetup_ChecksAttestationStatusConfiguration(t *testing.T) {
+	_, _, _, ca, err := conformancecert.GenerateSignerAndCert("attester", "attester-ca")
 	if err != nil {
 		t.Fatal(err)
 	}
-	leaf, err := conformancecert.ParseCertificatePEM(kaLeafPEM)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now()
-	list, err := statuslist.New(statuslist.Bits1, []uint8{uint8(statuslist.StatusValid), uint8(statuslist.StatusInvalid)}, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var listURI string
-	lists := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		exp := now.Add(time.Hour).Unix()
-		token, err := statuslist.IssueTokenX5C(kaKey, oid4vci.ES256,
-			statuslist.TokenClaims{Sub: listURI, Iat: now.Unix(), Exp: &exp, StatusList: list}, []*x509.Certificate{leaf})
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", statuslist.TokenMediaType)
-		_, _ = io.WriteString(w, token)
-	}))
-	defer lists.Close()
-	listURI = lists.URL + "/statuslists/1"
-
-	cfg := productionTestConfig(t, kaCAPEM)
-	cfg.Production.AttestationStatusAllowLoopback = true
-	cfg.Production.AttestationStatusTLSTrustAnchorsPEM = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: lists.Certificate().Raw}))
-	client, cfg, attesterKey, clientKey := setupFullFlowTestWithConfig(t, cfg, "production-client", "production-subject")
-	accessToken, cNonce := performAuthFlowThroughNonce(t, client, cfg, attesterKey, clientKey, now)
-	nonceReq := func() string {
-		req, err := http.NewRequest(http.MethodPost, cfg.Issuer+"/nonce", http.NoBody)
-		if err != nil {
-			t.Fatal(err)
-		}
-		n, _ := doJSON(t, client, req)["c_nonce"].(string)
-		return n
-	}
-	for _, c := range []struct {
-		idx    int
-		status int
-		want   string
-	}{
-		{1, http.StatusBadRequest, "invalid_proof"},
-		{0, http.StatusOK, `"credentials"`},
-	} {
-		holderKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		keyAttestation := keyAttestationWithStatus(t, kaKey, leaf, holderKey, cNonce, now, listURI, c.idx)
-		proof := buildAttestedProofJWT(t, holderKey, cfg.Client.ID, cfg.Issuer, cNonce, keyAttestation, now)
-		status, body := postCredential(t, client, cfg, clientKey, accessToken, now, proof)
-		if status != c.status || !strings.Contains(body, c.want) {
-			t.Fatalf("key attestation status entry %d: status %d, body %s; want %d with %s", c.idx, status, body, c.status, c.want)
-		}
-		cNonce = nonceReq()
-	}
+	checkAttestationCacheRequired(t, productionTestConfig(t, ca))
 }
 
-// server.New checks the Authorization Server's Wallet Attestation
-// status checker's configuration at the server's assurance
-// (server.ClientAttestationStatusAssurance), and under production
-// refuses one without a Cache. Under
-// ProductionConfig.AttestationStatusAllowLoopback, a fetcher production
-// refuses, it's checked under development's rules, with a warning.
-func TestProductionSetup_ChecksWalletAttestationStatusConfiguration(t *testing.T) {
-	_, _, _, kaCAPEM, err := conformancecert.GenerateSignerAndCert("production-test-key-attestation", "production-test-key-attestation-ca")
+// Both the authorization server and the credential issuer must see the
+// concrete checker and reject its missing cache under production assurance.
+func checkAttestationCacheRequired(t *testing.T, cfg Config) {
+	t.Helper()
+	b, err := newProductionBackend(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []struct {
-		name     string
-		loopback bool
-		wantErr  string // empty: accepted
-		wantLog  string
-	}{
-		{"production", false, "Cache is required", ""},
-		{"loopback", true, "", "WARNING: attestation status lists are fetched from loopback addresses"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			cfg := productionTestConfig(t, kaCAPEM)
-			cfg.Production.AttestationStatusAllowLoopback = c.loopback
-			b, err := newProductionBackend(cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			b.(*productionBackend).statusCache = nil
-			var logged strings.Builder
-			prev := log.Writer()
-			log.SetOutput(&logged)
-			var deps server.Dependencies
-			_, err = b.authorizationServer(&server.Config{}, &deps, nil, nil)
-			log.SetOutput(prev)
-			if err != nil {
-				t.Fatal(err)
-			}
-			checker, ok := deps.ClientAttestationStatus.(server.ClientAttestationStatusAssurance)
-			if !ok {
-				t.Fatalf("ClientAttestationStatus %T doesn't check its own configuration, which server.New requires under production", deps.ClientAttestationStatus)
-			}
-			err = checker.CheckConfiguration(server.AssuranceProduction)
-			switch {
-			case c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)):
-				t.Fatalf("CheckConfiguration = %v, want an error mentioning %q", err, c.wantErr)
-			case c.wantErr == "" && err != nil:
-				t.Fatalf("CheckConfiguration = %v, want nil", err)
-			case !strings.Contains(logged.String(), c.wantLog):
-				t.Fatalf("logged %q, want %q", logged.String(), c.wantLog)
-			}
-		})
+	b.(*productionBackend).statusCache = nil
+	var as server.Dependencies
+	if _, err := b.authorizationServer(&server.Config{}, &as, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	wallet, ok := as.ClientAttestationStatus.(server.ClientAttestationStatusAssurance)
+	if !ok {
+		t.Fatalf("wallet attestation checker %T cannot validate its configuration", as.ClientAttestationStatus)
+	}
+	var ci issuer.Dependencies
+	if err := b.issuer(&issuer.Config{}, &ci); err != nil {
+		t.Fatal(err)
+	}
+	key, ok := ci.AttestationStatus.(issuer.StatusListAttestationStatus)
+	if !ok {
+		t.Fatalf("key attestation checker is %T", ci.AttestationStatus)
+	}
+	for _, err := range []error{wallet.CheckConfiguration(server.AssuranceProduction), key.CheckConfiguration(issuer.AssuranceProduction)} {
+		if err == nil || !strings.Contains(err.Error(), "Cache is required") {
+			t.Fatalf("production configuration check = %v, want missing cache", err)
+		}
 	}
 }
 
@@ -420,29 +331,4 @@ func TestAttestationStatusFetcher(t *testing.T) {
 	if _, err := attestationStatusFetcher(ProductionConfig{AttestationStatusTLSTrustAnchorsPEM: "not PEM"}); err == nil {
 		t.Fatal("trust anchors holding no PEM certificate were taken")
 	}
-}
-
-// keyAttestationWithStatus is buildKeyAttestationJWT with a status
-// claim naming entry idx of the list at uri.
-func keyAttestationWithStatus(t *testing.T, kaKey *ecdsa.PrivateKey, leaf *x509.Certificate, holderKey *ecdsa.PrivateKey, nonce string, now time.Time, uri string, idx int) string {
-	t.Helper()
-	pub, err := jwk.Marshal(&holderKey.PublicKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	payload, err := json.Marshal(map[string]any{
-		"iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
-		"attested_keys": []any{pub}, "nonce": nonce,
-		"status": map[string]any{"status_list": map[string]any{"idx": idx, "uri": uri}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	compact, err := jose.Sign(jose.ES256, kaKey, map[string]any{
-		"typ": "key-attestation+jwt", "x5c": []string{base64.StdEncoding.EncodeToString(leaf.Raw)},
-	}, payload)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return compact
 }

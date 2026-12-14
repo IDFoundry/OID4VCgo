@@ -150,7 +150,7 @@ naming its key in `jwk` is accepted (`issue-ka`).
   Attestation, batches of 5; Wallet Attestations and Key Attestations
   from OID4VCgo's Wallet Provider ([`../walletprovider`](../walletprovider)),
   trusted by their `x5c` chain and their status checked on its lists
-  (`attestation_status_allow_loopback`). It's `https://localhost:…` to
+  (`attestation_status_fixture_origin`). It's `https://localhost:…` to
   the wallet; its status lists, `status_lists.base_url`, are
   `https://eudiplo.test:$BASE_PORT+4`, which EUDIPLO's container maps
   to this host (`host-gateway`), through the walt.id run's

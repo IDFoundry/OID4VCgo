@@ -125,8 +125,7 @@ wait_ready "http://127.0.0.1:$EWP_ADMIN_PORT/ready"
 # Attestation, DPoP nonces), its Wallet Attestations and Key
 # Attestations trusted by their x5c chain to the Wallet Provider's CA
 # and their status checked on its lists, which it fetches from
-# loopback (attestation_status_allow_loopback, the one setting a
-# deployment wouldn't make). Its status lists are published as
+# the provider's HTTPS fixture origin. Its status lists are published as
 # https://$HOST:$TAP_PORT/statuslists/1 (status_lists.base_url), which
 # EUDIPLO fetches through serve's tap; the tap logs each fetch.
 start_wallet_provider "$WORK/walletprovider" "$WORK/wallet-provider" "$WP_PORT" "$WP_ADMIN_PORT" "$CLIENT_ID" \
@@ -138,11 +137,11 @@ jq --arg issuer "https://localhost:$ISSUER_PORT" --arg addr "127.0.0.1:$ISSUER_P
   --arg offers "127.0.0.1:$OFFERS_PORT" --arg lists "https://$HOST:$TAP_PORT" \
   --arg db "$WORK/issuer.db" --arg key "$(sealing_key)" --arg atk "$(access_token_key)" \
   --rawfile cert tls-cert.pem --rawfile tlskey tls-key.pem \
-  --rawfile wpca wallet-provider/ca.pem --rawfile wptls wallet-provider/tls-cert.pem \
+  --rawfile wpca wallet-provider/ca.pem --arg wp_origin "https://localhost:$WP_PORT" --rawfile wptls wallet-provider/tls-cert.pem \
   '.issuer = $issuer | .listen_addr = $addr | .offers.listen_addr = $offers | .status_lists.base_url = $lists
     | .tls_certificate_pem = $cert | .tls_private_key_pem = $tlskey
     | .production = {database_path: $db, sealing_key: $key, access_token_signing_key_pem: $atk,
-        attestation_status_tls_trust_anchors_pem: $wptls, attestation_status_allow_loopback: true}
+        attestation_status_tls_trust_anchors_pem: $wptls, attestation_status_fixture_origin: $wp_origin}
     | .client.attester_trust_anchors_pem = $wpca | .key_attestation = {trust_anchor_pem: $wpca} | .dpop_nonces = true' \
   issuer-files/issuer.json > issuer.json
 ./issuer -config issuer.json > issuer.log 2>&1 &

@@ -17,7 +17,6 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"flag"
 	"fmt"
@@ -106,11 +105,11 @@ type Config struct {
 
 	// The credential and status list trust Setup configures: see
 	// cmd/conformance-verifier's Config.
-	CredentialIssuerTrustAnchorsPEM   string `json:"credential_issuer_trust_anchors_pem,omitempty"`
-	StatusListTrustAnchorsPEM         string `json:"status_list_trust_anchors_pem,omitempty"`
-	StatusReferenceOptional           bool   `json:"status_reference_optional,omitempty"`
-	StatusListTLSPinnedCertificatePEM string `json:"status_list_tls_pinned_certificate_pem,omitempty"`
-	StatusListAllowPrivate            bool   `json:"status_list_allow_private,omitempty"`
+	CredentialIssuerTrustAnchorsPEM string   `json:"credential_issuer_trust_anchors_pem,omitempty"`
+	StatusListTrustAnchorsPEM       string   `json:"status_list_trust_anchors_pem,omitempty"`
+	StatusReferenceOptional         bool     `json:"status_reference_optional,omitempty"`
+	StatusListTLSTrustAnchorsPEM    string   `json:"status_list_tls_trust_anchors_pem,omitempty"`
+	StatusListAllowedPrivateHosts   []string `json:"status_list_allowed_private_hosts,omitempty"`
 	// IssuerCRL and CRLPublisher: see issuerPKI.configureCRL.
 	IssuerCRL    *conformancecrl.Trust     `json:"issuer_crl,omitempty"`
 	CRLPublisher *conformancecrl.Publisher `json:"crl_publisher,omitempty"`
@@ -721,6 +720,8 @@ func postPlaceholder(httpClient *http.Client, apiBase, moduleID, placeholder str
 // identically — only -alias's own default differs between them.
 type Flags struct {
 	APIBase              *string
+	SuiteStatusTLSCA     *string
+	SuiteStatusHost      *string
 	VerifierBase         *string
 	VerifierInternalBase *string
 	Alias                *string
@@ -733,6 +734,8 @@ type Flags struct {
 func DefineFlags(defaultAlias string) Flags {
 	return Flags{
 		APIBase:              flag.String("suite", "https://localhost:8443/", "OIDF conformance suite base URL"),
+		SuiteStatusTLSCA:     flag.String("suite-status-tls-ca", os.Getenv("SUITE_STATUS_TLS_CA"), "PEM certificate bundle for the suite status publisher (system roots when empty)"),
+		SuiteStatusHost:      flag.String("suite-status-host", "localhost.emobix.co.uk", "DNS name used in the suite's signed status references on the Docker network"),
 		VerifierBase:         flag.String("verifier-base", hostBase("CONFORMANCE_VERIFIER_HOST_PORT", "19446"), "cmd/conformance-verifier's own host-published base URL: https://localhost:$CONFORMANCE_VERIFIER_HOST_PORT by default, the port conformance/verifier/docker-compose.yml publishes it on (19446 when unset)"),
 		VerifierInternalBase: flag.String("verifier-internal-base", "https://conformance-verifier:8443", "cmd/conformance-verifier's own suite-network-internal base URL"),
 		Alias:                flag.String("alias", defaultAlias, "suite plan alias"),
@@ -809,7 +812,7 @@ func Setup(params SetupParams) (SetupResult, error) {
 	if params.Configure != nil {
 		params.Configure(&km.Config)
 	}
-	if err := configureTrust(httpClient, *params.Flags.APIBase, &km); err != nil {
+	if err := configureTrust(httpClient, params.Flags, &km); err != nil {
 		return SetupResult{}, err
 	}
 	buildTags := ""
@@ -870,15 +873,12 @@ func Setup(params SetupParams) (SetupResult, error) {
 // format needs: the credential issuer's CA ("dc+sd-jwt"), or the
 // suite's IACA root ("mso_mdoc"), trusted for the credential and its
 // status and identifier lists alike. The lists are fetched from the
-// suite's own address on the Docker network, a private one, over TLS
-// pinned to the certificate the suite serves apiBase with: the same
-// nginx serves both, with one self-signed certificate naming only
-// "localhost", in its subject. A credential with no status reference is accepted, as
-// present-credential-without-status requires.
-func configureTrust(httpClient *http.Client, apiBase string, km *KeyMaterial) error {
+// suite's named HTTPS publisher on the Docker network. Its TLS roots come
+// from the operator independently of the lists and their signing roots.
+func configureTrust(httpClient *http.Client, flags Flags, km *KeyMaterial) error {
 	cfg := &km.Config
 	if cfg.CredentialFormat == "mso_mdoc" {
-		mdocTrustAnchorPEM, err := fetchMdocIACARootPEM(httpClient, apiBase)
+		mdocTrustAnchorPEM, err := fetchMdocIACARootPEM(httpClient, *flags.APIBase)
 		if err != nil {
 			return fmt.Errorf("fetch mdoc iaca root: %w", err)
 		}
@@ -890,29 +890,19 @@ func configureTrust(httpClient *http.Client, apiBase string, km *KeyMaterial) er
 		// checked against its CA's CRL.
 		return err
 	}
-	suiteCertPEM, err := fetchTLSCertificatePEM(httpClient, apiBase)
-	if err != nil {
-		return fmt.Errorf("fetch the suite's tls certificate: %w", err)
+	if *flags.SuiteStatusTLSCA != "" {
+		anchors, err := os.ReadFile(*flags.SuiteStatusTLSCA)
+		if err != nil {
+			return fmt.Errorf("suite status TLS CA: %w", err)
+		}
+		if _, err := conformancecert.ParseCertificatePEM(string(anchors)); err != nil {
+			return fmt.Errorf("suite status TLS CA: %w", err)
+		}
+		cfg.StatusListTLSTrustAnchorsPEM = string(anchors)
 	}
-	cfg.StatusListTLSPinnedCertificatePEM = suiteCertPEM
-	cfg.StatusListAllowPrivate = true
+	cfg.StatusListAllowedPrivateHosts = []string{*flags.SuiteStatusHost}
 	cfg.StatusReferenceOptional = true
 	return nil
-}
-
-// fetchTLSCertificatePEM is the certificate the suite at apiBase
-// presents, PEM-encoded, read over httpClient, which verifies none: it's
-// pinned, not trusted by a chain.
-func fetchTLSCertificatePEM(httpClient *http.Client, apiBase string) (string, error) {
-	resp, err := httpClient.Get(apiBase + "api/server") //nolint:gosec,noctx // apiBase is the operator's own -suite flag value, not attacker-controlled
-	if err != nil {
-		return "", err
-	}
-	_ = resp.Body.Close()
-	if resp.TLS == nil || len(resp.TLS.PeerCertificates) == 0 {
-		return "", fmt.Errorf("%s presented no TLS certificate", apiBase)
-	}
-	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: resp.TLS.PeerCertificates[0].Raw})), nil
 }
 
 // fetchMdocIACARootPEM fetches the suite's own well-known mdoc IACA

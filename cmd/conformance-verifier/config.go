@@ -15,6 +15,7 @@ import (
 
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
+	"go.idfoundry.dev/oid4vcgo/internal/conformanceconfig"
 	"go.idfoundry.dev/oid4vcgo/internal/conformancecrl"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 	"go.idfoundry.dev/oid4vcgo/verifier"
@@ -168,19 +169,21 @@ type Config struct {
 
 	// StatusListTLSPinnedCertificatePEM, if set instead, is the one TLS
 	// server certificate the status list fetch accepts, compared byte
-	// for byte, whatever host it names: the suite's runs pin the
-	// suite's own self-signed certificate, which names no host the
-	// suite serves its lists at.
+	// for byte. This development-only option omits hostname verification.
 	StatusListTLSPinnedCertificatePEM string `json:"status_list_tls_pinned_certificate_pem"`
+
+	// StatusListFixtureOrigin selects one local HTTPS publisher in a conformance_fixture build.
+	StatusListFixtureOrigin string `json:"status_list_fixture_origin,omitempty"`
+
+	// StatusListAllowedPrivateHosts are exact DNS names served on a private network.
+	StatusListAllowedPrivateHosts []string `json:"status_list_allowed_private_hosts,omitempty"`
 
 	// StatusListAllowLoopback lets the status list fetch reach a
 	// loopback address, as a local run's status lists are served on
 	// localhost.
 	StatusListAllowLoopback bool `json:"status_list_allow_loopback"`
 
-	// StatusListAllowPrivate lets the status list fetch reach a private
-	// address, as the suite serves its lists from its own container on
-	// the Docker network this binary shares with it.
+	// StatusListAllowPrivate permits private addresses under development assurance.
 	StatusListAllowPrivate bool `json:"status_list_allow_private"`
 
 	// DCAPIOrigins, when set, enables the Digital Credentials API
@@ -300,8 +303,8 @@ func loadConfig(path string) (Config, error) {
 // StatusListTrustAnchorsPEM, and the two TLS trusts exclude each other.
 func (c Config) checkStatus() error {
 	if c.StatusListTrustAnchorsPEM == "" && (c.StatusListTLSTrustAnchorsPEM != "" || c.StatusListTLSPinnedCertificatePEM != "" ||
-		c.StatusListAllowLoopback || c.StatusListAllowPrivate || c.StatusReferenceOptional) {
-		return fmt.Errorf("config: status_list_tls_trust_anchors_pem, status_list_tls_pinned_certificate_pem, status_list_allow_loopback, status_list_allow_private and status_reference_optional need status_list_trust_anchors_pem")
+		c.StatusListAllowLoopback || c.StatusListAllowPrivate || c.StatusReferenceOptional || c.StatusListFixtureOrigin != "" || len(c.StatusListAllowedPrivateHosts) != 0) {
+		return fmt.Errorf("config: status_list_tls_trust_anchors_pem, status_list_tls_pinned_certificate_pem, status_list_allow_loopback, status_list_allow_private, status_list_fixture_origin, status_list_allowed_private_hosts and status_reference_optional need status_list_trust_anchors_pem")
 	}
 	if c.StatusListTLSTrustAnchorsPEM != "" && c.StatusListTLSPinnedCertificatePEM != "" {
 		return fmt.Errorf("config: set status_list_tls_trust_anchors_pem or status_list_tls_pinned_certificate_pem, not both")
@@ -417,6 +420,12 @@ func (c Config) statusPolicy() (*verifier.StatusPolicy, error) {
 		return nil, err
 	}
 	fetcher := statuslist.Fetcher{AllowLoopback: c.StatusListAllowLoopback, AllowPrivate: c.StatusListAllowPrivate}
+	if len(c.StatusListAllowedPrivateHosts) != 0 {
+		fetcher.AllowedPrivateHosts, err = statuslist.NewPrivateStatusHosts(c.StatusListAllowedPrivateHosts...)
+		if err != nil {
+			return nil, fmt.Errorf("status_list_allowed_private_hosts: %w", err)
+		}
+	}
 	tlsConfig, err := c.statusListTLSConfig()
 	if err != nil {
 		return nil, err
@@ -426,6 +435,10 @@ func (c Config) statusPolicy() (*verifier.StatusPolicy, error) {
 			Timeout:   statusListFetchTimeout,
 			Transport: &http.Transport{TLSClientConfig: tlsConfig},
 		}
+	}
+	fetcher, err = conformanceconfig.StatusFixture(fetcher, c.StatusListFixtureOrigin)
+	if err != nil {
+		return nil, err
 	}
 	return &verifier.StatusPolicy{
 		Checker: statuslist.Checker{

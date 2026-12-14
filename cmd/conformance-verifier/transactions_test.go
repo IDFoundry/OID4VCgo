@@ -16,7 +16,6 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
-	"go.idfoundry.dev/oid4vcgo/statuslist"
 	"go.idfoundry.dev/oid4vcgo/verifier"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
@@ -353,41 +352,5 @@ func TestConfig_IssuerAuthorized(t *testing.T) {
 		if err := c.authorize(ctx, verifier.IssuerAuthorization{MatchedTypes: c.types}); (err == nil) != c.ok {
 			t.Errorf("%s: issuerAuthorized = %v, want ok %v", name, err, c.ok)
 		}
-	}
-}
-
-func TestSetStatusCheck(t *testing.T) {
-	var none verifier.TransactionsConfig
-	setStatusCheck(&none, nil, verifier.AssuranceProduction)
-	if !none.NoStatusCheck || none.Status != nil || none.Accept != nil {
-		t.Fatalf("without a policy = %+v, want NoStatusCheck", none)
-	}
-
-	hardened := &verifier.StatusPolicy{Checker: statuslist.Checker{}}
-	var direct verifier.TransactionsConfig
-	setStatusCheck(&direct, hardened, verifier.AssuranceProduction)
-	if direct.Status != hardened || direct.NoStatusCheck || direct.Accept != nil {
-		t.Fatalf("a hardened policy under production = %+v, want it as Status", direct)
-	}
-
-	private := &verifier.StatusPolicy{Checker: statuslist.Checker{Fetcher: statuslist.Fetcher{AllowPrivate: true}}}
-	var dev verifier.TransactionsConfig
-	setStatusCheck(&dev, private, verifier.AssuranceDevelopment)
-	if dev.Status != private {
-		t.Fatalf("a private-address policy under development = %+v, want it as Status", dev)
-	}
-
-	// Under production, a policy reaching private addresses runs as the
-	// Accept: a credential without a status reference the policy
-	// requires is refused there.
-	private.RequireReference = true
-	var prod verifier.TransactionsConfig
-	setStatusCheck(&prod, private, verifier.AssuranceProduction)
-	if prod.Status != nil || !prod.NoStatusCheck || prod.Accept == nil {
-		t.Fatalf("a private-address policy under production = %+v, want NoStatusCheck and an Accept", prod)
-	}
-	err := prod.Accept(context.Background(), "id", verifier.VerifyResponseResult{Credentials: []verifier.VerifiedCredential{{CredentialQueryID: "cred1"}}})
-	if err == nil || !strings.Contains(err.Error(), "status") {
-		t.Fatalf("Accept = %v, want the status policy's refusal of a credential without the status reference it requires", err)
 	}
 }
