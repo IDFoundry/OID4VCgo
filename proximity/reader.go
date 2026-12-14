@@ -27,6 +27,8 @@ import (
 // session: it reads the mdoc's QR engagement, sends one request and
 // verifies the response. It isn't safe for concurrent use.
 type ReaderSession struct {
+	// replyToVerified is set after an authenticated DeviceResponse left the session open.
+	replyToVerified bool
 	eReaderKey      *ecdsa.PrivateKey
 	eReaderKeyBytes []byte // the COSE_Key, as sent in EReaderKeyBytes
 	engagement      parsedEngagement
@@ -732,6 +734,7 @@ func (r *ReaderSession) verifyReply(ctx context.Context, msg []byte, roots *x509
 		}
 		out = append(out, v)
 	}
+	r.replyToVerified = status == nil || *status != StatusSessionTermination
 	return out, nil
 }
 
@@ -879,6 +882,16 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 	// The root of the path the §9.3.3 checks passed on.
 	out.TrustAnchorCN = anchored[len(anchored)-1].Subject.CommonName
 	return out, nil
+}
+
+// VerifiedTermination returns the reader's status 20 reply to a verified
+// DeviceResponse that left the session open. It returns nil when the holder
+// already terminated or the reader has not verified a response.
+func (r *ReaderSession) VerifiedTermination() []byte {
+	if !r.replyToVerified {
+		return nil
+	}
+	return StatusMessage(StatusSessionTermination)
 }
 
 // Termination builds a SessionData carrying only status 20 and closes

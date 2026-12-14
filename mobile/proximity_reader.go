@@ -743,6 +743,7 @@ func (p *ProximityReaderSession) handleMessage(message []byte, rejectable bool) 
 			out.Documents = append(out.Documents, verifiedOf(v))
 		}
 		out.Event, out.Verified = "verified", out.Documents[0]
+		out.Send = base64.StdEncoding.EncodeToString(p.s.VerifiedTermination())
 		p.verified = vs
 	case errors.Is(err, proximity.ErrDeclined):
 		out.Reason = "declined"
