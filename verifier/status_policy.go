@@ -109,6 +109,10 @@ type StatusPolicy struct {
 // credentials outside VerifyResponse, checks them with it too. A checked
 // list can give ReasonRevoked, ReasonSuspended or ReasonStatusNotValid.
 // A list that cannot be read or verified gives ReasonStatusUnavailable.
+// Use errors.As to inspect a *statuslist.FetchError and its Retryable method
+// for a temporary outage. Invalid signatures and malformed signed lists
+// also prevent a status decision. ResponseHandler sends a generic refusal
+// in all these cases and leaves the request pending for another presentation.
 // Each is an *Error wrapping the list check's original error.
 func (p *StatusPolicy) Check(ctx context.Context, vcs ...VerifiedCredential) error {
 	if err := checkSignerUnbound(p.Checker.Options); err != nil {

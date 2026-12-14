@@ -698,6 +698,9 @@ func (p *Provider) deleteLists(ctx context.Context, start int64) (int, error) {
 // indices again, for a list it found with none handed out. The provider
 // invalidates immediately on a single status change. Bulk revocation groups
 // invalidations by list for up to statuslist.DefaultTokensCheck, flushing on return.
+//
+// For browser clients, wrap this handler with statuslist.PublicListCORS
+// before mounting it at StatusListBaseURI.
 func (p *Provider) StatusLists() http.Handler { return p.lists.handler }
 
 func (p *Provider) serveStatusList(w http.ResponseWriter, r *http.Request) {

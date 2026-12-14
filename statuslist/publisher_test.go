@@ -285,7 +285,7 @@ func TestPublisher_ETag(t *testing.T) {
 		r.Header.Set("Accept", accept)
 		r.Header.Set("Accept-Encoding", acceptEncoding)
 		r.Header.Set("If-None-Match", ifNoneMatch)
-		p.ServeHTTP(rec, r)
+		PublicListCORS(p).ServeHTTP(rec, r)
 		return rec
 	}
 	tags := map[string]bool{}
@@ -296,7 +296,7 @@ func TestPublisher_ETag(t *testing.T) {
 				t.Errorf("%s, %s: ETag %q, want one of its own", accept, ae, tag)
 			}
 			tags[tag] = true
-			if rec := get(accept, ae, tag); rec.Code != http.StatusNotModified || rec.Body.Len() != 0 || rec.Header().Get("Vary") == "" {
+			if rec := get(accept, ae, tag); rec.Code != http.StatusNotModified || rec.Body.Len() != 0 || rec.Header().Get("Vary") == "" || rec.Header().Get("Access-Control-Expose-Headers") != "ETag" {
 				t.Errorf("%s, %s: If-None-Match its ETag: %d, headers %v; want 304", accept, ae, rec.Code, rec.Header())
 			}
 		}

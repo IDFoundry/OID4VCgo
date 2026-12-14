@@ -24,6 +24,34 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/statuscache"
 )
 
+// FetchError describes a failure retrieving a status or identifier list.
+// HTTPStatus is zero when no HTTP response was received.
+type FetchError struct {
+	HTTPStatus int
+	cause      error
+}
+
+func (e *FetchError) Error() string {
+	if e.cause != nil {
+		return e.cause.Error()
+	}
+	return fmt.Sprintf("statuslist: fetch failed (HTTP status %d)", e.HTTPStatus)
+}
+func (e *FetchError) Unwrap() error { return e.cause }
+
+// Retryable reports a transient network or HTTP failure. The caller still
+// checks its context and applies its own bounded retry policy.
+func (e *FetchError) Retryable() bool {
+	switch e.HTTPStatus {
+	case http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusInternalServerError,
+		http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	}
+	var netErr net.Error
+	return errors.Is(e.cause, io.ErrUnexpectedEOF) || errors.Is(e.cause, syscall.ECONNRESET) ||
+		errors.Is(e.cause, syscall.ECONNREFUSED) || errors.As(e.cause, &netErr) && netErr.Timeout()
+}
+
 // Fetcher fetches Status List Tokens (draft-14 §8.1): an HTTPS GET of a
 // Referenced Token's status_list uri, asking for one token format.
 //
@@ -131,7 +159,13 @@ func (f Fetcher) Fetch(ctx context.Context, uri, mediaType string) ([]byte, erro
 // If-None-Match and If-Modified-Since, so that a token a Cache holds
 // that its server still serves costs a 304, not the token again. A 304
 // answers only a conditional fetch.
-func (f Fetcher) fetch(ctx context.Context, uri, mediaType string, held statuscache.Validators) (statuscache.Fetched, error) {
+func (f Fetcher) fetch(ctx context.Context, uri, mediaType string, held statuscache.Validators) (out statuscache.Fetched, fetchErr error) {
+	var httpStatus int
+	defer func() {
+		if fetchErr != nil {
+			fetchErr = &FetchError{HTTPStatus: httpStatus, cause: fetchErr}
+		}
+	}()
 	if u, err := url.Parse(uri); err != nil || u.Scheme != "https" || u.Host == "" {
 		return statuscache.Fetched{}, fmt.Errorf("statuslist: status list uri %q isn't an https URL", uri)
 	}
@@ -164,6 +198,7 @@ func (f Fetcher) fetch(ctx context.Context, uri, mediaType string, held statusca
 		return statuscache.Fetched{}, fmt.Errorf("statuslist: fetch %s: %w", uri, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	httpStatus = resp.StatusCode
 	res := statuscache.Fetched{
 		Validators: statuscache.Validators{ETag: resp.Header.Get("ETag"), LastModified: resp.Header.Get("Last-Modified")},
 		MaxAge:     freshFor(resp.Header),

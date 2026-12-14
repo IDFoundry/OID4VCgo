@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -185,7 +186,8 @@ func TestTransactions_StatusRefusalReasons(t *testing.T) {
 		}
 		var entry *statuslist.NotValidError
 		if tc.reason == verifier.ReasonStatusUnavailable {
-			if errors.As(refused, &entry) || !strings.Contains(refused.Error(), "503") {
+			var fetch *statuslist.FetchError
+			if errors.As(refused, &entry) || !errors.As(refused, &fetch) || fetch.HTTPStatus != 503 || !fetch.Retryable() {
 				t.Errorf("list outage: %v, want the HTTP failure", refused)
 			}
 		} else if !errors.As(refused, &entry) || entry.Status != tc.value {
@@ -221,6 +223,13 @@ func TestVerifyResponse_StatusRunsBeforeAccept(t *testing.T) {
 	var order []string
 	req := f.verify
 	req.Query, req.Response, req.ExpectedNonce, req.ResponseEncryptionKey = tx.Query, parsed, tx.Nonce, tx.ResponseDecryptionKey
+	cause := errors.New("application policy")
+	req.Accept = func(context.Context, string, verifier.VerifyResponseResult) error { return cause }
+	_, err = f.v.VerifyResponse(ctx, req)
+	var refusal *verifier.Error
+	if !errors.Is(err, cause) || !errors.As(err, &refusal) || refusal.Reason() != verifier.ReasonRefused {
+		t.Fatalf("application refusal: %v", err)
+	}
 	req.Status = &verifier.StatusPolicy{Checker: statuslist.Checker{Roots: x509.NewCertPool()}}
 	req.Accept = verifier.Chain(
 		func(context.Context, string, verifier.VerifyResponseResult) error {
@@ -254,5 +263,73 @@ func TestChain(t *testing.T) {
 	}
 	if err := verifier.Chain()(context.Background(), "id", verifier.VerifyResponseResult{}); err != nil {
 		t.Errorf("an empty Chain: %v", err)
+	}
+}
+
+func TestAcceptPreservesStatusReason(t *testing.T) {
+	list := teststatuslist.ServeJWT(t)
+	signer := teststatuslist.NewSigner(t)
+	list.Publish(t, signer.Key, signer.Chain, uint8(statuslist.StatusInvalid))
+	roots := x509.NewCertPool()
+	roots.AddCert(signer.CA)
+	check := verifier.RequireValidStatusFrom(statuslist.Checker{Roots: roots, Fetcher: list.Fetcher}, verifier.AnyStatusListSigner)
+	var hookErr error
+	hook := func(ctx context.Context, id string, result verifier.VerifyResponseResult) error {
+		if err := check(ctx, id, result); err != nil {
+			hookErr = fmt.Errorf("site status policy: %w", err)
+			return hookErr
+		}
+		return nil
+	}
+	f := newTxFixtureWithStatus(t, list.Claim(0), func(cfg *verifier.TransactionsConfig) { cfg.Accept = hook })
+	begun := f.begin("browser-binding-A", false)
+	answer := f.answer(begun, nil)
+	checkRefusal := func(t *testing.T, err error) {
+		t.Helper()
+		var typed *verifier.Error
+		var entry *statuslist.NotValidError
+		if hookErr == nil || !errors.Is(err, hookErr) || !errors.As(err, &typed) || typed.Reason() != verifier.ReasonRevoked ||
+			!errors.As(err, &entry) || entry.Status != statuslist.StatusInvalid {
+			t.Fatalf("got %v, want the hook error with a revoked status reason and its signed list decision", err)
+		}
+	}
+	t.Run("transaction", func(t *testing.T) {
+		_, err := f.txs.HandleResponse(t.Context(), answer)
+		checkRefusal(t, err)
+	})
+	t.Run("direct", func(t *testing.T) {
+		tx, err := f.store.Get(t.Context(), begun.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := f.verify
+		req.Query, req.ExpectedNonce, req.ResponseEncryptionKey, req.Accept = tx.Query, tx.Nonce, tx.ResponseDecryptionKey, hook
+		req.Response, err = f.v.ParseDirectPostJWTResponse(answer, tx.ResponseDecryptionKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hookErr = nil
+		_, err = f.v.VerifyResponse(t.Context(), req)
+		checkRefusal(t, err)
+	})
+}
+
+func TestApplicationRefusalKeepsPublicResponseGeneric(t *testing.T) {
+	cause := &verifier.ResponseError{Code: "access_denied"}
+	var observed error
+	f := newTxFixture(t, func(cfg *verifier.TransactionsConfig) {
+		cfg.Accept = func(context.Context, string, verifier.VerifyResponseResult) error { return cause }
+		cfg.OnRefused = func(_ context.Context, _ string, err error) { observed = err }
+	})
+	tx := f.begin("browser-binding-A", true)
+	answer := f.answer(tx, nil)
+	r := httptest.NewRequest(http.MethodPost, "/response", strings.NewReader(url.Values{"response": {answer}}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	f.txs.ResponseHandler().ServeHTTP(w, r)
+	var typed *verifier.Error
+	if w.Code != http.StatusBadRequest || strings.Contains(w.Body.String(), "access_denied") ||
+		!errors.As(observed, &typed) || typed.Reason() != verifier.ReasonRefused || !errors.Is(observed, cause) {
+		t.Fatalf("HTTP %d %s, application refusal %v", w.Code, w.Body, observed)
 	}
 }

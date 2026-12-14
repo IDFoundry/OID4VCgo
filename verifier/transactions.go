@@ -1104,6 +1104,10 @@ func (t *Transactions) HandleResponse(ctx context.Context, responseJWE string) (
 	}
 	result, err := t.verify(ctx, tx, responseJWE)
 	if err != nil {
+		if _, refused := err.(*acceptError); refused {
+			t.recordFailure(ctx, id, err)
+			return Answered{}, err
+		}
 		return t.answerRefused(ctx, tx, err)
 	}
 
@@ -1255,7 +1259,7 @@ func (t *Transactions) acceptVerified(ctx context.Context, tx Transaction, resul
 	}
 	if t.cfg.Accept != nil {
 		if err := t.cfg.Accept(ctx, tx.ID, result); err != nil {
-			return VerifyResponseResult{}, &acceptError{err}
+			return VerifyResponseResult{}, &acceptError{applicationRefusal(err)}
 		}
 	}
 	return result.forRetention(t.cfg.Verify.MinimizeResult), nil
@@ -1373,10 +1377,13 @@ func failureText(cause error) string {
 	var accepted *acceptError
 	var verr *Error
 	switch {
+	case errors.As(cause, &accepted):
+		if e, ok := accepted.err.(*Error); ok && e.Reason() == ReasonRefused {
+			return printableText(e.Unwrap().Error())
+		}
+		return printableText(accepted.err.Error())
 	case errors.As(cause, &walletErr):
 		return "an error response arrived: " + errorCodeOf(walletErr.Code)
-	case errors.As(cause, &accepted):
-		return printableText(accepted.err.Error())
 	case errors.As(cause, &verr):
 		return "the answer was refused: " + verr.Reason().description()
 	}
