@@ -57,6 +57,10 @@ class BoundaryTest {
     @Test
     fun abiAndTestBuild() {
         assertEquals(OID4VC.expectedABIVersion, OID4VC.abiVersion)
+        assertEquals(1, OID4VC.abiRevision)
+        OID4VC.checkABI(OID4VC.abiVersion)
+        val mismatch = runCatching { OID4VC.checkABI(OID4VC.abiVersion - 1) }.exceptionOrNull()
+        assertEquals(WalletException.Code.internal, (mismatch as WalletException).code)
         assertTrue("the instrumented tests need the test build", OID4VC.isTestBuild)
     }
 

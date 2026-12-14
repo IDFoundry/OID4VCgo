@@ -7,6 +7,15 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Android wallet and reader TLS after mobile ABI 18
+
+Rebuild the native wrappers and bindings together for ABI 19. Kotlin wallets
+and readers now apply the application's Android Network Security Configuration
+to Go HTTPS requests as well as normal certificate and pin checks.
+Direct gomobile production callers on Android must supply a PlatformTrust to
+NewWalletWithPlatformTrust or NewProximityReaderWithPlatformTrust. A host
+the app distrusts now fails its TLS handshake.
+
 ## Audience-restricted credentials and tokens after v0.104.0
 
 Direct SD-JWT verifiers should set `VerifyOptions.CredentialAudience` to their

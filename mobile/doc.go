@@ -21,9 +21,11 @@
 //   - A callback that can fail returns []byte or nothing besides its
 //     error: one returning a string isn't a throwing Swift method.
 //
-// The API, ABIVersion 18, is documented call by call in ABI.md. NewWallet
+// The mobile ABI is documented call by call in ABI.md. BindingVersion and
+// BindingRevision report the linked core. NewWallet
 // takes a JSON configuration and the app's KeyStore, CredentialStore and
-// WalletProvider; StartIssuance and StartPresentation return the
+// WalletProvider. Android production uses NewWalletWithPlatformTrust and
+// NewProximityReaderWithPlatformTrust. StartIssuance and StartPresentation return the
 // walletflow sessions, step by step, each step taking an Operation.
 // Over the Digital Credentials API, StartDCAPIPresentation answers
 // OpenID4VP and StartMdocPresentation org-iso-mdoc. In person,

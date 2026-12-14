@@ -1174,6 +1174,10 @@ on an emulator, in CI too (`mobile-android`).
 - **Tests:** Go builds for Android only, so the library's tests are
   instrumented, on an emulator: there's no host slice like the
   XCFramework's macOS one for `swift test`.
+  From ABI 19, production connections also pass the verified TLS peer and
+  hostname to Android's application trust manager. Domain-specific trust and
+  pins apply to background fetches through the same bridge. API 36 and later
+  receive stapled OCSP and SCT data when the peer supplies them.
 
 ### Phase 8 findings: the Android Keystore key store
 

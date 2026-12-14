@@ -343,8 +343,7 @@ public data class WalletConfiguration(
          * doesn't break the app, and keep a backup pin. They cover the
          * requests the SDK makes (issuers, Authorization Servers, Verifiers,
          * status lists), not the app's own, such as to its Wallet Provider:
-         * pin that client yourself (OkHttp's CertificatePinner, or a network
-         * security configuration).
+         * configure that client's host in the app's Network Security Configuration.
          */
         val tlsPins: Map<String, List<String>> = emptyMap(),
         /**
@@ -1054,12 +1053,7 @@ public class Wallet(
     private val httpWalletProvider: HttpWalletProvider? = provider as? HttpWalletProvider
 
     init {
-        if (OID4VC.abiVersion != OID4VC.expectedABIVersion) {
-            throw WalletException(
-                WalletException.Code.internal, null,
-                "the linked Go library has ABI ${OID4VC.abiVersion}, these sources ABI ${OID4VC.expectedABIVersion}: rebuild it",
-            )
-        }
+        OID4VC.checkABI()
         OID4VC.checkDevelopment(configuration.development != null)
         // Keys are made over the provider's attestation challenges, and
         // reach it with their attestation chains.
@@ -1068,7 +1062,7 @@ public class Wallet(
         val credentials = CredentialStoreAdapter(credentialStore)
         val wp = provider?.let { WalletProviderAdapter(it, keyStore, created) }
         val config = StatusCacheKey.configuration(json.encodeToString(WalletConfiguration.serializer(), configuration), configuration.status.cacheDir)
-        handle = OID4VC.wrap { Mobile.newWallet(config, keys, credentials, wp) }
+        handle = OID4VC.wrap { Mobile.newWalletWithPlatformTrust(config, keys, credentials, wp, AndroidPlatformTrust.takeIf { configuration.development == null }) }
         // The provider's registration key sweep refuses a store over this
         // wallet's keys.
         if (provider is HttpWalletProvider && keyStore is AndroidKeystoreKeyStore) provider.addWalletKeys(keyStore.options.aliasPrefix)

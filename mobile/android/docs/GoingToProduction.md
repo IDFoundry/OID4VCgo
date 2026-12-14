@@ -236,6 +236,10 @@ authorizations: it is for development only.
   for its process only: call it in `Application.onCreate`, which runs
   in each of the app's processes, so a component in its own
   `android:process` is allowed too.
+- Production wallets and proximity readers check Go HTTPS against both Go's
+  roots and the application's Android Network Security Configuration. Per-domain
+  restrictions also apply to background CRL and status fetches. API 36 and later
+  receive the handshake's OCSP response and signed certificate timestamps.
 - To pin your services' certificates, set `network.tlsPins`: host → base64
   SHA-256 digests of a certificate's SubjectPublicKeyInfo. Pin a CA's
   key, so a leaf renewal doesn't break the app, and keep a backup pin:

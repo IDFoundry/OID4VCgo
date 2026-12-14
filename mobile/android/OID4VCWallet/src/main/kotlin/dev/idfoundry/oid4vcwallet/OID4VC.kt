@@ -313,7 +313,10 @@ public object OID4VC {
     public fun displayURL(raw: String): String = Mobile.displayURL(raw)
 
     /** The ABI version of the Go side this library was built against. */
-    public val abiVersion: Int = Mobile.ABIVersion.toInt()
+    public val abiVersion: Int get() = try { Mobile.bindingVersion().toInt() } catch (_: LinkageError) { 0 }
+
+    /** Compatible additions in the current Go ABI. */
+    public val abiRevision: Int get() = try { Mobile.bindingRevision().toInt() } catch (_: LinkageError) { 0 }
 
     /**
      * The ABI version these Kotlin sources were written for. A wallet
@@ -321,7 +324,14 @@ public object OID4VC {
      * side changed without these sources — rather than misreading its
      * JSON. The Go tests keep it equal to the mobile package's.
      */
-    public const val expectedABIVersion: Int = 18
+    public const val expectedABIVersion: Int = 19
+
+    internal fun checkABI(version: Int = abiVersion) {
+        if (version != expectedABIVersion) {
+            throw WalletException(WalletException.Code.internal, null,
+                "the linked Go library has ABI $version, these sources ABI $expectedABIVersion: rebuild it")
+        }
+    }
 
     /**
      * Whether the linked Go library is the test build, carrying an

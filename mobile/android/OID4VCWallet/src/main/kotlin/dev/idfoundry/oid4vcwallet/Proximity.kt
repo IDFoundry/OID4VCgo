@@ -1080,11 +1080,20 @@ internal object ProximityReaderConfigurationSerializer : KSerializer<ProximityRe
  * key, [ProximityReaderConfiguration.ReaderAuthentication.keyID]; null for a reader
  * that doesn't sign.
  */
-public class ProximityReader(configuration: ProximityReaderConfiguration, keyStore: KeyStore? = null) {
+public class ProximityReader internal constructor(configuration: ProximityReaderConfiguration, keyStore: KeyStore?, version: Int) {
+    /** Opens a reader with the linked Go core. */
+    public constructor(configuration: ProximityReaderConfiguration, keyStore: KeyStore? = null) :
+        this(configuration, keyStore, OID4VC.abiVersion)
+
+    init { OID4VC.checkABI(version) }
     private val adapter = keyStore?.let(::KeyStoreAdapter)
     private val handle: MobileProximityReader = OID4VC.wrap {
         OID4VC.checkDevelopment(configuration.development != null)
-        Mobile.newProximityReader(StatusCacheKey.configuration(json.encodeToString(ProximityReaderConfiguration.serializer(), configuration), configuration.status.cacheDir), adapter)
+        val configJSON = json.encodeToString(ProximityReaderConfiguration.serializer(), configuration)
+        Mobile.newProximityReaderWithPlatformTrust(
+            StatusCacheKey.configuration(configJSON, configuration.status.cacheDir), adapter,
+            AndroidPlatformTrust.takeIf { configuration.development == null },
+        )
     }
 
     /**

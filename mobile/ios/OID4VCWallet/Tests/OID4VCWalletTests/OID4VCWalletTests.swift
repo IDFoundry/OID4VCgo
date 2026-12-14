@@ -7,6 +7,18 @@ import XCTest
 @testable import OID4VCWallet
 
 final class OID4VCWalletTests: XCTestCase {
+    func testBindingCompatibility() throws {
+        try OID4VC.checkABI()
+        XCTAssertGreaterThanOrEqual(OID4VC.abiRevision, 1)
+        XCTAssertThrowsError(try OID4VC.checkABI(OID4VC.expectedABIVersion - 1))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let config = ProximityReaderConfiguration(issuers: .init(roots: ""), status: .init(cacheDir: directory.path))
+        XCTAssertThrowsError(try ProximityReader(configuration: config, keys: nil, version: 0)) { error in
+            XCTAssertEqual((error as? WalletError)?.code, .internalError)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+    }
+
     func testStaticCredentialLogo() throws {
         let svg = #"<svg viewBox="30 10 12 6"><rect x="30" y="10" width="12" height="6" fill="blue"/></svg>"#
         let png = try XCTUnwrap(Logo.imageData(Data(svg.utf8)))
@@ -30,7 +42,7 @@ final class OID4VCWalletTests: XCTestCase {
     }
 
     func testABIVersion() {
-        XCTAssertEqual(OID4VC.abiVersion, 18)
+        XCTAssertEqual(OID4VC.abiVersion, OID4VC.expectedABIVersion)
         XCTAssertTrue(OID4VC.isTestBuild, "the tests run on the mobiletest build")
     }
 

@@ -1,7 +1,7 @@
 # OID4VCgo mobile ABI
 
 The API the Go `mobile` package exposes through gomobile: version
-**18** (`ABIVersion`). The Swift package `ios/OID4VCWallet` wraps it in
+**19** (`ABIVersion`). The Swift package `ios/OID4VCWallet` wraps it in
 typed Swift (`Wallet`, `Issuance`, `Presentation`, `WalletError`), and
 the Kotlin library `android/OID4VCWallet` in Kotlin (the same types,
 with suspend functions, `WalletException` and `StateFlow`s); this
@@ -1883,3 +1883,23 @@ and `NfcEngagementOptions(negotiated, nfcData)`. The returned
 `CombinedPresentation` exposes QR text, the existing state flow, respond,
 decline, cancel, selected-engagement flow, foreground preference and awaited
 close. See `android/docs/PresentingInPerson.md` for resume/pause/exit calls.
+
+## Android platform trust and native compatibility
+
+ABI 19, revision 1, adds NewWalletWithPlatformTrust and NewProximityReaderWithPlatformTrust.
+Android production callers supply PlatformTrust.Verify(host, chainDER, ocsp, sctList).
+The Kotlin library supplies the application's host-aware trust manager. Go verifies
+the peer first. Android production HTTPS requires a DNS hostname for the platform's
+per-host policy. A TLS connection without a hostname is refused.
+The chain argument contains concatenated DER certificates,
+leaf first. OCSP is the stapled response and sctList is the TLS-encoded timestamp
+list. Either can be empty. API 36 and later can pass both to the platform.
+Older Android versions use hostname-aware validation with the information
+available to their trust manager. An explicit development configuration in the
+Kotlin wrapper uses its configured development roots.
+
+BindingVersion() and BindingRevision() report the loaded core at runtime.
+Within an ABI, increment the revision for added capabilities or stricter
+configuration and record their effects here. An incompatible binding increments
+the ABI version. Both native wallets and standalone readers check compatibility
+before opening stores.
