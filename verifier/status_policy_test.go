@@ -185,7 +185,8 @@ func TestTransactions_StatusRefusalReasons(t *testing.T) {
 		}
 		var entry *statuslist.NotValidError
 		if tc.reason == verifier.ReasonStatusUnavailable {
-			if errors.As(refused, &entry) || !strings.Contains(refused.Error(), "503") {
+			var fetch *statuslist.FetchError
+			if errors.As(refused, &entry) || !errors.As(refused, &fetch) || fetch.HTTPStatus != 503 || !fetch.Retryable() {
 				t.Errorf("list outage: %v, want the HTTP failure", refused)
 			}
 		} else if !errors.As(refused, &entry) || entry.Status != tc.value {
@@ -221,6 +222,13 @@ func TestVerifyResponse_StatusRunsBeforeAccept(t *testing.T) {
 	var order []string
 	req := f.verify
 	req.Query, req.Response, req.ExpectedNonce, req.ResponseEncryptionKey = tx.Query, parsed, tx.Nonce, tx.ResponseDecryptionKey
+	cause := errors.New("application policy")
+	req.Accept = func(context.Context, string, verifier.VerifyResponseResult) error { return cause }
+	_, err = f.v.VerifyResponse(ctx, req)
+	var refusal *verifier.Error
+	if !errors.Is(err, cause) || !errors.As(err, &refusal) || refusal.Reason() != verifier.ReasonRefused {
+		t.Fatalf("application refusal: %v", err)
+	}
 	req.Status = &verifier.StatusPolicy{Checker: statuslist.Checker{Roots: x509.NewCertPool()}}
 	req.Accept = verifier.Chain(
 		func(context.Context, string, verifier.VerifyResponseResult) error {

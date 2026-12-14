@@ -428,3 +428,22 @@ func TestFetcherClient_Timeout(t *testing.T) {
 		}
 	}
 }
+
+func TestFetchErrorClassification(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		retry  bool
+	}{{404, false}, {429, true}, {503, true}, {200, false}} {
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/plain")
+			w.WriteHeader(tc.status)
+		}))
+		f := Fetcher{HTTP: srv.Client(), AllowLoopback: true}
+		_, err := f.Fetch(t.Context(), srv.URL, TokenMediaType)
+		srv.Close()
+		var failure *FetchError
+		if !errors.As(err, &failure) || failure.HTTPStatus != tc.status || failure.Retryable() != tc.retry {
+			t.Fatalf("HTTP %d: %v", tc.status, err)
+		}
+	}
+}

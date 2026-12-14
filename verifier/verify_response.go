@@ -615,7 +615,7 @@ func (v *Verifier) VerifyResponse(ctx context.Context, req VerifyResponseRequest
 	}
 	if req.Accept != nil {
 		if err := req.Accept(ctx, "", result); err != nil {
-			return VerifyResponseResult{}, err
+			return VerifyResponseResult{}, applicationRefusal(err)
 		}
 	}
 	return result.forRetention(req.MinimizeResult), nil

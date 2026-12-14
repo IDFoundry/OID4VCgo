@@ -378,10 +378,10 @@ func TestStatusListsMountedAtBaseURI(t *testing.T) {
 	ref := h.instanceKey(&h.newInstanceKey(in.ID, kindTEE).PublicKey).Status
 	base := strings.TrimPrefix(statusBase, identifier)
 	mux := http.NewServeMux()
-	mux.Handle(base+"/", http.StripPrefix(base, h.p.StatusLists()))
+	mux.Handle(base+"/", http.StripPrefix(base, statuslist.PublicListCORS(h.p.StatusLists())))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, ref.URI, nil))
-	if rec.Code != http.StatusOK {
+	if rec.Code != http.StatusOK || rec.Header().Get("Access-Control-Expose-Headers") != "ETag" {
 		t.Fatalf("GET %s: %d %s", ref.URI, rec.Code, rec.Body)
 	}
 }

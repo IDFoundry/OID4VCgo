@@ -12,6 +12,7 @@ import (
 )
 
 // Checker checks an MSO's identifier list reference end to end: it
+// reports retrieval failures as *statuslist.FetchError. It
 // fetches the list at ref.URI, then Checks it. Fetcher is
 // statuslist.Fetcher, with its https-only, redirect, content type,
 // size and public-address rules; a zero MaxBytes means

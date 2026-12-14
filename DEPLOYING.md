@@ -905,6 +905,19 @@ checker := statuslist.Checker{Fetcher: fetcher, Roots: roots, Cache: cache,
 txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{Sealer: sealer}), cfg)
 ```
 
+For browser-based readers, wrap each public status or identifier list with
+`statuslist.PublicListCORS` when mounting it. For a Wallet Provider, wrap
+`provider.StatusLists()`. Mount the wrapper on the list route only. Readers
+can use GET, HEAD and conditional requests and read the ETag without cookies.
+
+In the verifier's `OnRefused` callback, use `errors.As` with
+`*verifier.Error` to distinguish revoked, suspended and unavailable status
+from a refusal by the application's `Accept` policy. For unavailable status,
+`*statuslist.FetchError` identifies retrieval failures for either list type.
+Its `Retryable()` method identifies temporary failures. Apply a bounded
+retry while the request is pending. A malformed or untrusted signed list
+provides no status decision. The wallet receives the same generic refusal.
+
 ## Wallet Provider
 
 Monitor `Provider.SignerNotAfter()` for the first expiry in the attestation
