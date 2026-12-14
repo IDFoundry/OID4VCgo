@@ -816,6 +816,53 @@ func TestTransactions_ErrorResponses(t *testing.T) {
 	}
 }
 
+func TestWalletErrorCodeRedemption(t *testing.T) {
+	f := newTxFixture(t, nil)
+	ctx := context.Background()
+	const browser = "browser-binding-A"
+	tx := f.begin(browser, true)
+	state := f.stateOf(tx)
+	codeOf := func(answer verifier.Answered) string {
+		t.Helper()
+		u, err := url.Parse(answer.RedirectURI)
+		if err != nil || len(u.Query().Get("response_code")) != 32 {
+			t.Fatalf("expected a fresh response code in %q", answer.RedirectURI)
+		}
+		return u.Query().Get("response_code")
+	}
+	first := codeOf(f.txs.HandleUnencryptedError(ctx, "access_denied", state))
+	second, err := f.txs.HandleResponse(ctx, f.errorAnswer(tx, "access_denied", ""))
+	if !errors.As(err, new(*verifier.ResponseError)) {
+		t.Fatal(err)
+	}
+	current := codeOf(second)
+	if _, err := f.txs.Redeem(ctx, first, browser); first == current || !errors.Is(err, verifier.ErrTransactionUnknown) {
+		t.Fatalf("superseded error code: %v", err)
+	}
+	if _, err := f.txs.Redeem(ctx, current, "another browser"); !errors.Is(err, verifier.ErrWrongBrowser) {
+		t.Fatalf("wrong browser: %v", err)
+	}
+	view, err := f.txs.Redeem(ctx, current, browser)
+	if err != nil || view.Status != verifier.TransactionPending || view.Result != nil || !strings.Contains(view.LastError, "access_denied") {
+		t.Fatalf("redeemed error: %+v %v", view, err)
+	}
+	if _, err := f.txs.Redeem(ctx, current, browser); !errors.Is(err, verifier.ErrTransactionUnknown) {
+		t.Fatalf("redeemed error twice: %v", err)
+	}
+	success, err := f.txs.HandleResponse(ctx, f.answer(tx, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	late := codeOf(f.txs.HandleUnencryptedError(ctx, "access_denied", state))
+	if _, err := f.txs.Redeem(ctx, late, browser); !errors.Is(err, verifier.ErrTransactionUnknown) {
+		t.Fatalf("late error gained access to a result: %v", err)
+	}
+	view, err = f.txs.Redeem(ctx, codeOf(success), browser)
+	if err != nil || view.Result == nil {
+		t.Fatalf("successful result: %+v %v", view, err)
+	}
+}
+
 // stateOf is begun's state, as its Request Object carries it.
 func (f *txFixture) stateOf(begun verifier.Begun) string {
 	f.t.Helper()

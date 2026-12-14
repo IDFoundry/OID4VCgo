@@ -763,7 +763,8 @@ func resultKey(result verifier.VerifyResponseResult) string {
 // handleContinue is the same-device redirect_uri: the wallet sends the
 // browser here with the response_code it was given. Transactions
 // releases the result only if this browser presents the session cookie
-// of the one that created the request; otherwise it closes the request
+// of the one that created the request. An error return leads back to the
+// pending request page. A verified presentation returned to another browser closes the request
 // (HAIP 1.0 §5: the redirect back arriving in a different user session).
 func (a *App) handleContinue(w http.ResponseWriter, r *http.Request) {
 	var token string

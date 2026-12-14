@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/subtle"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -78,6 +79,11 @@ type VerifyResponseRequest struct {
 	// Response is REQUIRED: a parsed direct_post.jwt response, e.g.
 	// from ParseDirectPostJWTResponse.
 	Response ParsedResponse
+
+	// ExpectedState, when set, must match Response.State. Pass the state from
+	// BuildAuthorizationRequest for redirect flows. Consume it with the nonce
+	// when the presentation succeeds.
+	ExpectedState string
 
 	// ExpectedNonce is REQUIRED: the Nonce a prior
 	// BuildAuthorizationRequest call returned — checked against every
@@ -539,6 +545,9 @@ func (v *Verifier) checkVerifyResponseRequest(req VerifyResponseRequest) error {
 // MaxFailedPresentationsPerResponse of the response's presentations
 // have failed verification, the response is refused.
 func (v *Verifier) VerifyResponse(ctx context.Context, req VerifyResponseRequest) (VerifyResponseResult, error) {
+	if req.ExpectedState != "" && subtle.ConstantTimeCompare([]byte(req.Response.State), []byte(req.ExpectedState)) != 1 {
+		return VerifyResponseResult{}, newError(ReasonStateMismatch, "the response's state doesn't match the request", nil)
+	}
 	clock := req.Now
 	if clock == nil {
 		if at := verificationTime(ctx); !at.IsZero() {

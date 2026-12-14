@@ -197,7 +197,12 @@ func (t *Transactions) ResponseHandler() http.Handler {
 			// An unencrypted error response, which a Wallet that can't
 			// encrypt may send (§8.3.1): tied to its request by state.
 			body := map[string]string{}
-			if answered := t.HandleUnencryptedError(r.Context(), r.PostForm.Get("error"), r.PostForm.Get("state")); answered.RedirectURI != "" {
+			answered, err := t.handleUnencryptedError(r.Context(), r.PostForm.Get("error"), r.PostForm.Get("state"))
+			if err != nil {
+				t.writeServerError(w, r, err)
+				return
+			}
+			if answered.RedirectURI != "" {
 				body["redirect_uri"] = answered.RedirectURI
 			}
 			writeResponseJSON(w, body)

@@ -439,6 +439,24 @@ func rejectCaseSDJWTVC(t *testing.T, query dcql.Query, presAud, presNonce, expec
 	}
 }
 
+func TestVerifyExpectedState(t *testing.T) {
+	v := newTestVerifier(t)
+	req := rejectCaseSDJWTVC(t, testIdentityQuery(t), v.ClientID(), "nonce", "nonce")
+	req.ExpectedState = "initiating-state"
+	for _, state := range []string{"", "another-state", req.ExpectedState} {
+		req.Response.State = state
+		_, err := v.VerifyResponse(context.Background(), req)
+		var refusal *verifier.Error
+		if state == req.ExpectedState {
+			if err != nil {
+				t.Fatal(err)
+			}
+		} else if !errors.As(err, &refusal) || refusal.Reason() != verifier.ReasonStateMismatch {
+			t.Fatalf("state %q: %v", state, err)
+		}
+	}
+}
+
 // TestVerifyResponseRejects table-drives every dc+sd-jwt rejection
 // path VerifyResponse covers: a Holder Binding JWT bound to the wrong
 // nonce/audience, a Presentation missing a requested claim or carrying

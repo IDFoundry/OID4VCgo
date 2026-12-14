@@ -3,7 +3,6 @@ package verifier_test
 import (
 	"encoding/base64"
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"go.idfoundry.dev/oid4vcgo/dcql"
@@ -328,8 +327,13 @@ func TestBuildAuthorizationRequestState(t *testing.T) {
 	unbound := testQuery(t)
 	no := false
 	unbound.Credentials[0].RequireCryptographicHolderBinding = &no
-	if _, err := v.BuildAuthorizationRequest(verifier.BuildAuthorizationRequestRequest{Query: unbound}); err == nil || !strings.Contains(err.Error(), "state is required") {
-		t.Errorf("no holder binding, no state: %v, want state required", err)
+	first, err := v.BuildAuthorizationRequest(verifier.BuildAuthorizationRequestRequest{Query: unbound})
+	if err != nil || len(first.State) < 22 || requestObjectClaims(t, first.RequestObject)["state"] != first.State {
+		t.Fatalf("generated state does not match the signed request: %v", err)
+	}
+	second, err := v.BuildAuthorizationRequest(verifier.BuildAuthorizationRequestRequest{Query: unbound})
+	if err != nil || first.State == second.State {
+		t.Fatalf("reused state: %v", err)
 	}
 	if _, err := v.BuildAuthorizationRequest(verifier.BuildAuthorizationRequestRequest{Query: unbound, State: "s-1._~A9"}); err != nil {
 		t.Errorf("no holder binding, a state: %v", err)

@@ -62,11 +62,10 @@ type BuildAuthorizationRequestRequest struct {
 	// Credential(s)/claims being requested.
 	Query dcql.Query
 
-	// State is round-tripped back by the Wallet's own response. It is
-	// REQUIRED when any of Query's credentials doesn't require
-	// cryptographic holder binding (OID4VP 1.0 §5.3), and otherwise
-	// OPTIONAL; it may hold only ASCII letters, digits, "-", ".", "_"
-	// and "~".
+	// State is echoed by the wallet. Use a fresh, unpredictable value of at
+	// least 128 bits and bind it to the initiating session. When a credential
+	// permits presentation without holder binding, an empty State generates
+	// one (OpenID4VP §5.3). Supplied state must use URL-unreserved ASCII.
 	State string
 
 	// WalletNonce is OPTIONAL: the "wallet_nonce" value a Wallet sent
@@ -83,6 +82,10 @@ type BuildAuthorizationRequestRequest struct {
 // BuildAuthorizationRequestResult is returned by a successful
 // BuildAuthorizationRequest.
 type BuildAuthorizationRequestResult struct {
+	// State is the supplied or generated state. Retain it for ExpectedState
+	// and compare it on wallet error responses, including unencrypted errors.
+	State string
+
 	// RequestObject is the signed JWS (JAR Request Object, RFC9101) —
 	// what a caller hosts at a request_uri (or otherwise delivers to
 	// a Wallet) to actually initiate the flow. This package doesn't
@@ -149,7 +152,8 @@ func (v *Verifier) buildAuthorizationRequest(req BuildAuthorizationRequestReques
 	if err := v.checkQueryFormats(req.Query); err != nil {
 		return BuildAuthorizationRequestResult{}, fmt.Errorf("verifier: build authorization request: dcql_query: %w", err)
 	}
-	if err := checkRequestState(req.State, req.Query); err != nil {
+	state, err := v.requestState(req.State, req.Query)
+	if err != nil {
 		return BuildAuthorizationRequestResult{}, fmt.Errorf("verifier: build authorization request: %w", err)
 	}
 
@@ -162,13 +166,13 @@ func (v *Verifier) buildAuthorizationRequest(req BuildAuthorizationRequestReques
 		return BuildAuthorizationRequestResult{}, fmt.Errorf("verifier: build authorization request: %w", err)
 	}
 	requestObject, kid, err := v.signAuthorizationRequest(authorizationRequest{
-		query: req.Query, state: req.State, nonce: nonce, encKey: encKey, walletNonce: req.WalletNonce, times: times,
+		query: req.Query, state: state, nonce: nonce, encKey: encKey, walletNonce: req.WalletNonce, times: times,
 	})
 	if err != nil {
 		return BuildAuthorizationRequestResult{}, fmt.Errorf("verifier: build authorization request: %w", err)
 	}
 	return BuildAuthorizationRequestResult{
-		RequestObject: requestObject, ClientID: v.clientID, Nonce: nonce,
+		RequestObject: requestObject, ClientID: v.clientID, Nonce: nonce, State: state,
 		ResponseDecryptionKey: encKey, ResponseEncryptionKeyID: kid,
 	}, nil
 }
@@ -347,22 +351,22 @@ func (v *Verifier) requestX5C() []string {
 	return x5c
 }
 
-// checkRequestState checks a request's state: present when a credential
+// requestState checks a request's state: present when a credential
 // of query doesn't require cryptographic holder binding, as only state
 // then ties the response to this request (OID4VP 1.0 §5.3), and made of
 // URL-safe ASCII only (letters, digits, "-", ".", "_", "~").
-func checkRequestState(state string, query dcql.Query) error {
+func (v *Verifier) requestState(state string, query dcql.Query) (string, error) {
 	for _, c := range query.Credentials {
 		if !c.RequiresCryptographicHolderBinding() && state == "" {
-			return fmt.Errorf("state is required: credential %q doesn't require cryptographic holder binding (OID4VP 1.0 §5.3)", c.ID)
+			return randomToken(v.deps.Random)
 		}
 	}
 	for i := 0; i < len(state); i++ {
 		if !isStateByte(state[i]) {
-			return fmt.Errorf("state may hold only ASCII letters, digits, '-', '.', '_' and '~'")
+			return "", fmt.Errorf("state may hold only ASCII letters, digits, '-', '.', '_' and '~'")
 		}
 	}
-	return nil
+	return state, nil
 }
 
 // isStateByte reports whether b may appear in a state: an ASCII letter

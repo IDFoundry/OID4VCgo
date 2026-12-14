@@ -301,7 +301,7 @@ type TransactionsConfig struct {
 	// Verify is the verification every answer gets: its IssuerKeys,
 	// MdocIssuerKeys, TrustedAuthorities, MaxKeyBindingAge and Now. With an
 	// advertised SD-JWT VC format and IssuerKeys, set a positive MaxKeyBindingAge.
-	// Query, Response, ExpectedNonce and ResponseEncryptionKey are set
+	// Query, Response, ExpectedState, ExpectedNonce and ResponseEncryptionKey are set
 	// per request, and Origin and ExpectedOrigins per Digital
 	// Credentials API request (BeginDCAPI); leave them zero. An
 	// org-iso-mdoc answer (HandleMdocDCAPIResponse) is verified with its
@@ -373,12 +373,11 @@ type TransactionsConfig struct {
 	// to, with response_code added to its query (OpenID4VP §8.2).
 	// REQUIRED for Begin with sameDevice.
 	//
-	// A Wallet's error response sends the browser back with error added
-	// instead, its error code as Transaction.LastError records it: as
-	// sent when RFC 6749, RFC 9101 or OpenID4VP 1.0 §8.5 defines it for
-	// an error response, and otherwise "unrecognized_error". Anyone
-	// holding the request's QR code or link can send an error response,
-	// so don't show it as the holder declining.
+	// A wallet error also includes its normalized error code as a display hint.
+	// Redeem the response_code in the initiating browser to obtain the pending
+	// view and its LastError. Each new refusal replaces the previous error code.
+	// Anyone holding the request link can send an error, so a refusal is not
+	// evidence that the holder declined.
 	RedirectURI string
 
 	// Origins are the serialized origins of the pages that may make a
@@ -728,8 +727,8 @@ func (t *Transactions) readable(tx Transaction, id string) error {
 // checkTransactionsVerify refuses, in TransactionsConfig.Verify, the
 // fields Transactions sets per request or takes from its own config.
 func checkTransactionsVerify(verify VerifyResponseRequest) error {
-	if verify.Query.Credentials != nil || verify.ExpectedNonce != "" || verify.ResponseEncryptionKey != nil || verify.Origin != "" || verify.ExpectedOrigins != nil || verify.Response.VPToken != nil {
-		return errors.New("verifier: transactions: verify: query, response, expected_nonce, response_encryption_key, origin and expected_origins are set per request; leave them zero")
+	if verify.Query.Credentials != nil || verify.ExpectedNonce != "" || verify.ExpectedState != "" || verify.ResponseEncryptionKey != nil || verify.Origin != "" || verify.ExpectedOrigins != nil || verify.Response.VPToken != nil {
+		return errors.New("verifier: transactions: verify: query, response, expected_nonce, expected_state, response_encryption_key, origin and expected_origins are set per request; leave them zero")
 	}
 	if err := checkTimeBounds(verify); err != nil {
 		return err
@@ -1101,7 +1100,7 @@ func (t *Transactions) HandleResponse(ctx context.Context, responseJWE string) (
 		return Answered{}, ErrTransactionUnknown
 	}
 	if err := t.checkPending(tx); err != nil {
-		return t.answerNotPending(tx, responseJWE, err)
+		return t.answerNotPending(ctx, tx, responseJWE, err)
 	}
 	result, err := t.verify(ctx, tx, responseJWE)
 	if err != nil {
@@ -1143,11 +1142,11 @@ func (t *Transactions) HandleResponse(ctx context.Context, responseJWE string) (
 // which shows the refusal (HAIP 1.0 §5.1: in the same-device flow,
 // "Verifiers MUST include redirect_uri" in the response).
 func (t *Transactions) answerRefused(ctx context.Context, tx Transaction, err error) (Answered, error) {
-	t.recordFailure(ctx, tx.ID, err)
 	var walletErr *ResponseError
 	if errors.As(err, &walletErr) && tx.SameDevice {
-		return Answered{ID: tx.ID, RedirectURI: withQuery(t.cfg.RedirectURI, "error", errorCodeOf(walletErr.Code))}, err
+		return t.walletErrorRedirect(ctx, tx, walletErr, err)
 	}
+	t.recordFailure(ctx, tx.ID, err)
 	return Answered{}, err
 }
 
@@ -1159,17 +1158,45 @@ func (t *Transactions) answerRefused(ctx context.Context, tx Transaction, err er
 // a same-device request's redirect_uri — though not recorded, and
 // anything else is refused with notPending. It's decrypted either way,
 // as a pending request's answer is.
-func (t *Transactions) answerNotPending(tx Transaction, responseJWE string, notPending error) (Answered, error) {
+func (t *Transactions) answerNotPending(ctx context.Context, tx Transaction, responseJWE string, notPending error) (Answered, error) {
 	_, err := t.v.parseDirectPostJWTResponse(responseJWE, tx.ResponseDecryptionKey, &tx.Query)
 	var walletErr *ResponseError
 	if !errors.As(err, &walletErr) || subtle.ConstantTimeCompare([]byte(walletErr.State), []byte(tx.State)) != 1 {
 		return Answered{}, notPending
 	}
-	var answered Answered
+	refusal := fmt.Errorf("%w: %w", notPending, walletErr)
 	if tx.SameDevice {
-		answered = Answered{ID: tx.ID, RedirectURI: withQuery(t.cfg.RedirectURI, "error", errorCodeOf(walletErr.Code))}
+		return t.walletErrorRedirect(ctx, tx, walletErr, refusal)
 	}
-	return answered, fmt.Errorf("%w: %w", notPending, walletErr)
+	return Answered{}, refusal
+}
+
+// walletErrorRedirect returns the same shape of fresh redirect for every
+// matching wallet error. Only the latest error of a pending request is
+// redeemable. A concurrent successful answer keeps its own response code.
+func (t *Transactions) walletErrorRedirect(ctx context.Context, tx Transaction, walletErr *ResponseError, refusal error) (Answered, error) {
+	code, err := t.randomToken()
+	if err != nil {
+		return Answered{}, &serverFault{err}
+	}
+	if t.checkPending(tx) == nil {
+		t.cfg.Audit.Emit(ctx, "verifier.presentation", tx.ID, t.now(), 0, false)
+		if t.cfg.OnRefused != nil {
+			t.cfg.OnRefused(ctx, tx.ID, walletErr)
+		}
+		err = t.update(ctx, tx.ID, func(cur *Transaction) error {
+			if err := t.checkPending(*cur); err != nil {
+				return err
+			}
+			cur.LastError, cur.ResponseCodeHash = failureText(walletErr), hashToken(code)
+			return nil
+		})
+		if err != nil && !isTransactionOutcome(err) {
+			return Answered{}, &serverFault{err}
+		}
+	}
+	redirect := withQuery(t.cfg.RedirectURI, "error", errorCodeOf(walletErr.Code))
+	return Answered{ID: tx.ID, RedirectURI: withQuery(redirect, "response_code", code)}, refusal
 }
 
 // verify decrypts, checks state, verifies and accepts one answer.
@@ -1187,9 +1214,6 @@ func (t *Transactions) verify(ctx context.Context, tx Transaction, responseJWE s
 	case err != nil:
 		return VerifyResponseResult{}, err
 	}
-	if subtle.ConstantTimeCompare([]byte(parsed.State), []byte(tx.State)) != 1 {
-		return VerifyResponseResult{}, newError(ReasonStateMismatch, "the response's state doesn't match the request", nil)
-	}
 	return t.verifyParsed(ctx, tx, parsed)
 }
 
@@ -1199,6 +1223,11 @@ func (t *Transactions) verifyParsed(ctx context.Context, tx Transaction, parsed 
 	req.Query, req.Response, req.ExpectedNonce, req.ResponseEncryptionKey = tx.Query, parsed, tx.Nonce, tx.ResponseDecryptionKey
 	if tx.Origin != "" {
 		req.Origin, req.ExpectedOrigins = tx.Origin, []string{tx.Origin}
+	} else {
+		if tx.State == "" && parsed.State != "" {
+			return VerifyResponseResult{}, newError(ReasonStateMismatch, "unexpected state in response", nil)
+		}
+		req.ExpectedState = tx.State
 	}
 	req.statusByTransactions = true
 	original := t.transactionVerifier(tx)
@@ -1255,26 +1284,34 @@ const stateSeparator = "."
 // not recorded, so the reply doesn't tell whoever sent it whether the
 // holder has presented.
 func (t *Transactions) HandleUnencryptedError(ctx context.Context, code, state string) Answered {
+	answered, err := t.handleUnencryptedError(ctx, code, state)
+	if err != nil {
+		t.reportStoreError(ctx, "process wallet error response", err)
+	}
+	return answered
+}
+
+func (t *Transactions) handleUnencryptedError(ctx context.Context, code, state string) (Answered, error) {
 	id, _, ok := strings.Cut(state, stateSeparator)
 	if !ok || id == "" {
-		return Answered{}
+		return Answered{}, nil
 	}
 	tx, err := t.get(ctx, id)
 	if err != nil {
 		t.reportStoreError(ctx, "look up wallet error response", err)
-		return Answered{}
+		return Answered{}, nil
 	}
 	if tx.Origin != "" || subtle.ConstantTimeCompare([]byte(state), []byte(tx.State)) != 1 {
-		return Answered{}
+		return Answered{}, nil
 	}
 	walletErr := &ResponseError{Code: errorCodeOf(code)}
+	if tx.SameDevice {
+		return t.walletErrorRedirect(ctx, tx, walletErr, nil)
+	}
 	if t.checkPending(tx) == nil {
 		t.recordFailure(ctx, id, walletErr)
 	}
-	if !tx.SameDevice {
-		return Answered{ID: id}
-	}
-	return Answered{ID: id, RedirectURI: withQuery(t.cfg.RedirectURI, "error", walletErr.Code)}
+	return Answered{ID: id}, nil
 }
 
 // recordFailure notes why a pending answer was refused. The write is best
@@ -1295,7 +1332,7 @@ func (t *Transactions) recordFailure(ctx context.Context, id string, cause error
 			// (nor, under a Sealer, a seal).
 			return errFailureRecorded
 		}
-		cur.LastError = text
+		cur.LastError, cur.ResponseCodeHash = text, ""
 		return nil
 	})
 	if err != nil && !errors.Is(err, errFailureRecorded) {
@@ -1365,7 +1402,10 @@ func printableText(text string) string {
 }
 
 // Redeem releases a same-device request's result to the browser the
-// Wallet sent back with responseCode. The code is single-use. If
+// Wallet sent back with responseCode. An error redirect returns the pending
+// view, including LastError, only in the initiating browser. A newer error
+// redirect or a successful answer supersedes it. The code is single-use. If
+// the redirect is for a successful presentation and
 // browserBinding isn't the one the request began with — the redirect
 // arrived in another browser, e.g. a victim's in a session fixation
 // attempt — the request is closed and ErrWrongBrowser returned.
@@ -1385,11 +1425,19 @@ func (t *Transactions) Redeem(ctx context.Context, responseCode, browserBinding 
 	var wrongBrowser bool
 	err = t.update(ctx, id, func(cur *Transaction) error {
 		switch {
-		case cur.Status != TransactionAwaitingRedirect || cur.ResponseCodeHash == "" ||
+		case (cur.Status != TransactionAwaitingRedirect && cur.Status != TransactionPending) || cur.ResponseCodeHash == "" ||
 			subtle.ConstantTimeCompare([]byte(cur.ResponseCodeHash), []byte(codeHash)) != 1:
 			return ErrTransactionUnknown
 		case !t.now().Before(cur.ExpiresAt):
 			return ErrTransactionExpired
+		}
+		if cur.Status == TransactionPending {
+			if !bindingMatches(cur.BrowserBindingHash, browserBinding) {
+				return ErrWrongBrowser
+			}
+			cur.ResponseCodeHash = ""
+			view = t.viewOf(*cur, cur.Status)
+			return nil
 		}
 		cur.ResponseCodeHash = ""
 		if !bindingMatches(cur.BrowserBindingHash, browserBinding) {
