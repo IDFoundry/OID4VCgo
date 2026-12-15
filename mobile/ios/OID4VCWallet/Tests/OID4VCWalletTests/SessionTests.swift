@@ -60,6 +60,13 @@ final class TestEnv: Sendable {
 }
 
 final class SessionTests: XCTestCase {
+    func testBoundaryFailure() {
+        XCTAssertThrowsError(try OID4VC.call { MobileTestBoundaryFailure($0) }) { error in
+            XCTAssertEqual((error as? WalletError)?.code.rawValue, "internal")
+            XCTAssertFalse(String(describing: error).contains("private callback"))
+        }
+    }
+
     func testURLLabelPreservesDestination() {
         let raw = "https://wallet.example/a%2Fb?q=café"
         XCTAssertEqual(OID4VC.displayURL(raw), "https://wallet.example/a%2Fb?q=caf%C3%A9")

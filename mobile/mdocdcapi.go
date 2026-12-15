@@ -17,7 +17,8 @@ import (
 // (walletflow.MdocPresentation). Show Request, then Respond; to
 // decline, cancel the platform's request.
 type MdocPresentation struct {
-	p *walletflow.MdocPresentation
+	boundary sessionBoundary
+	p        *walletflow.MdocPresentation
 }
 
 // StartMdocPresentation parses requestData — the request's data, as the
@@ -25,7 +26,8 @@ type MdocPresentation struct {
 // requestData) — from the page at origin, the origin the platform
 // reports, serialized as scheme://host[:port] with no trailing slash.
 // It finds the held mdocs that can answer it, without answering.
-func (w *Wallet) StartMdocPresentation(op *Operation, requestData []byte, origin string) (*MdocPresentation, error) {
+func (w *Wallet) StartMdocPresentation(op *Operation, requestData []byte, origin string) (boundResult *MdocPresentation, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	p, err := w.w.StartMdocPresentation(op.context(), requestData, origin)
 	if err != nil {
 		return nil, classify(err)
@@ -60,7 +62,8 @@ func (d *mdocDocumentJSON) addAgeAttestations(r walletflow.MdocRequest, c wallet
 // underlying request. The actual request and answer are checked again
 // at presentation. The response contains abi and an answers object keyed
 // by requested ISO mDL age identifier.
-func (w *Wallet) MdocAgeAttestations(credentialID, elementsJSON string) (string, error) {
+func (w *Wallet) MdocAgeAttestations(credentialID, elementsJSON string) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	pairs, err := mdocElementsJSON(elementsJSON)
 	if err != nil {
 		return "", err
@@ -143,7 +146,8 @@ func (p *MdocPresentation) Request() string {
 // can be told before agreeing; Request says the same once it is. Every
 // held mdoc is listed, an expired, revoked or suspended one too, with
 // presentable false: the screen offers only the presentable ones.
-func (w *Wallet) MdocCandidates(origin string) (string, error) {
+func (w *Wallet) MdocCandidates(origin string) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	creds, err := w.w.Credentials(context.Background())
 	if err != nil {
 		return "", classify(err)
@@ -176,7 +180,11 @@ func (w *Wallet) MdocCandidates(origin string) (string, error) {
 // responseData), linkable whether the copy presented had been seen by
 // another Verifier. The holder key signs here, so a KeyStore requiring
 // user presence prompts now. Answered once.
-func (p *MdocPresentation) Respond(op *Operation, document int, credentialID, elementsJSON string) (string, error) {
+func (p *MdocPresentation) Respond(op *Operation, document int, credentialID, elementsJSON string) (boundResult string, boundErr error) {
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	elements, err := mdocElementsJSON(elementsJSON)
 	if err != nil {
 		return "", err
@@ -200,7 +208,11 @@ func (p *MdocPresentation) Respond(op *Operation, document int, credentialID, el
 // KeyStore requiring user presence prompts in turn; if one fails or the
 // holder cancels, nothing is returned and the request can be answered
 // again. Answered once.
-func (p *MdocPresentation) RespondDocuments(op *Operation, answersJSON string) (string, error) {
+func (p *MdocPresentation) RespondDocuments(op *Operation, answersJSON string) (boundResult string, boundErr error) {
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	answers, err := mdocAnswers(answersJSON)
 	if err != nil {
 		return "", err

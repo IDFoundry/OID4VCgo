@@ -369,13 +369,15 @@ func (w *Wallet) SetCallbackCanceller(c CallbackCanceller) {
 // issuance_profile is "openid4vci", the default, following the issuer's
 // metadata, or "haip", also refusing issuers outside HAIP 1.0, which
 // needs a provider and client_id.
-func NewWallet(configJSON string, keys KeyStore, credentials CredentialStore, provider WalletProvider) (*Wallet, error) {
+func NewWallet(configJSON string, keys KeyStore, credentials CredentialStore, provider WalletProvider) (boundResult *Wallet, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	return NewWalletWithPlatformTrust(configJSON, keys, credentials, provider, nil)
 }
 
 // NewWalletWithPlatformTrust constructs a wallet with an additional TLS trust
 // policy. The Kotlin wrapper supplies the app's system trust manager.
-func NewWalletWithPlatformTrust(configJSON string, keys KeyStore, credentials CredentialStore, provider WalletProvider, trust PlatformTrust) (*Wallet, error) {
+func NewWalletWithPlatformTrust(configJSON string, keys KeyStore, credentials CredentialStore, provider WalletProvider, trust PlatformTrust) (boundResult *Wallet, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	var cfg config
 	// A misspelled key, a require_* option say, is refused rather than
 	// silently left at its default.
@@ -547,7 +549,8 @@ func walletRevocationRoots(cfg config, named map[string]bool) []string {
 // distribution points configured it's invalid_input with detail
 // not_configured; cancelling op is cancelled. Safe to call while
 // presentations run.
-func (w *Wallet) RefreshCRLs(op *Operation) (string, error) {
+func (w *Wallet) RefreshCRLs(op *Operation) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	return w.crls.refresh(op.context())
 }
 
@@ -565,7 +568,8 @@ func (w *Wallet) RefreshCRLs(op *Operation) (string, error) {
 // didn't sign, so a forged one can't hold the genuine ones to it (only
 // lists such a CA signed are held to the older-list rule). Empty text
 // removes them all, and a role checked then fails closed.
-func (w *Wallet) SetCRLs(pemText string) error {
+func (w *Wallet) SetCRLs(pemText string) (boundErr error) {
+	defer recoverMobileError(&boundErr)
 	if err := w.crls.set(pemText); err != nil {
 		return newError(CodeInvalidInput, fmt.Errorf("crls: %w", err))
 	}
@@ -875,7 +879,8 @@ func certPool(pemText string) (*x509.CertPool, error) {
 // "credential_issuer", "configuration_id", "format", "vct", "doctype",
 // "received_at", "holder_key_present"}]}: every credential the wallet
 // holds.
-func (w *Wallet) Credentials() (string, error) {
+func (w *Wallet) Credentials() (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	creds, err := w.w.Credentials(context.Background())
 	if err != nil {
 		return "", classify(err)
@@ -897,7 +902,8 @@ func (w *Wallet) Credentials() (string, error) {
 // Credential returns one credential for display: its summary with
 // "claims" — an SD-JWT VC's claims, or an mdoc's namespace → element →
 // value, byte strings in base64 — or not_found.
-func (w *Wallet) Credential(id string) (string, error) {
+func (w *Wallet) Credential(id string) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	// One record read, not the whole store listed (and on Android each
 	// record's key unwrapped).
 	c, err := w.creds.Get(context.Background(), id)
@@ -938,7 +944,8 @@ func (w *Wallet) summary(c walletflow.StoredCredential) (credentialSummary, erro
 // or refresh in progress — or to none, left by one that never finished —
 // so an app sweeping orphaned keys at launch, before any issuance or
 // refresh, keeps these and may delete the rest.
-func (w *Wallet) HolderKeyIDs() (string, error) {
+func (w *Wallet) HolderKeyIDs() (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	ids, err := w.w.KeysInUse(context.Background())
 	if err != nil {
 		return "", classify(err)
@@ -973,7 +980,8 @@ func (w *Wallet) HolderKeyIDs() (string, error) {
 // the wallet knows is "unknown" unless a list it names too says
 // otherwise than valid. Each list covers many credentials, so fetching
 // it doesn't tell the issuer which one is checked.
-func (w *Wallet) CheckStatus(op *Operation, credentialID string) (string, error) {
+func (w *Wallet) CheckStatus(op *Operation, credentialID string) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	c, err := w.w.CheckStatus(op.context(), credentialID)
 	if err != nil {
 		return "", classify(err)
@@ -992,7 +1000,8 @@ func (w *Wallet) CheckStatus(op *Operation, credentialID string) (string, error)
 // keys, and its refresh grant once no other credential uses it, first
 // revoking the refresh token at the Authorization Server (RFC 7009),
 // best effort: a network request.
-func (w *Wallet) DeleteCredential(id string) error {
+func (w *Wallet) DeleteCredential(id string) (boundErr error) {
+	defer recoverMobileError(&boundErr)
 	return classify(w.w.DeleteCredential(context.Background(), id))
 }
 

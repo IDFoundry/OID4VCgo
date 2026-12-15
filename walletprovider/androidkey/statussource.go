@@ -111,8 +111,9 @@ type statusFetch struct {
 // it waits, at most until ctx ends, for a fetch. Its errors wrap
 // ErrStatusUnavailable.
 func (s *StatusSource) Current(ctx context.Context) (*StatusList, error) {
+	now := s.now()
 	s.mu.Lock()
-	list, f, err := s.currentLocked(ctx)
+	list, f, err := s.currentLocked(ctx, now)
 	s.mu.Unlock()
 	if f == nil {
 		return list, err
@@ -125,8 +126,7 @@ func (s *StatusSource) Current(ctx context.Context) (*StatusList, error) {
 
 // currentLocked returns the list to use, or the failure to report, or
 // the fetch to wait for. Callers hold s.mu.
-func (s *StatusSource) currentLocked(ctx context.Context) (*StatusList, *statusFetch, error) {
-	now := s.now()
+func (s *StatusSource) currentLocked(ctx context.Context, now time.Time) (*StatusList, *statusFetch, error) {
 	maxAge := s.maxAge()
 	retryAt := s.failedAt.Add(s.retryAfter())
 	retrying := s.failure != nil && now.Before(retryAt)
@@ -197,9 +197,21 @@ func (s *StatusSource) startLocked(ctx context.Context) *statusFetch {
 func (s *StatusSource) run(ctx context.Context, f *statusFetch) {
 	ctx, cancel := context.WithTimeout(ctx, DefaultStatusFetchTimeout)
 	defer cancel()
+	// Both the HTTP client and clock can call host code. Recover before
+	// acquiring the cache lock, and always complete this flight.
+	defer func() {
+		if recover() != nil {
+			s.mu.Lock()
+			f.err = fmt.Errorf("%w: status worker failed", ErrStatusUnavailable)
+			s.flight = nil
+			s.mu.Unlock()
+		}
+		close(f.done)
+	}()
 	list, err := s.fetch(ctx)
-	s.mu.Lock()
 	now := s.now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err == nil {
 		s.list, s.fetchedAt, s.failure = list, now, nil
 		f.list = list
@@ -211,8 +223,6 @@ func (s *StatusSource) run(ctx context.Context, f *statusFetch) {
 		}
 	}
 	s.flight = nil
-	s.mu.Unlock()
-	close(f.done)
 }
 
 func (s *StatusSource) maxAge() time.Duration { return orDefault(s.MaxAge, DefaultStatusMaxAge) }

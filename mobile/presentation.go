@@ -22,13 +22,15 @@ func DisplayURL(raw string) string { return walletflow.DisplayURL(raw) }
 // selection (or start from DefaultSelection), Preview it, then Respond
 // or Decline.
 type Presentation struct {
-	p *walletflow.Presentation
+	boundary sessionBoundary
+	p        *walletflow.Presentation
 }
 
 // StartPresentation fetches and verifies the request requestLink (an
 // openid4vp:// link) from a Verifier the configuration's verifier_roots
 // trust, and finds the credentials that can answer it.
-func (w *Wallet) StartPresentation(op *Operation, requestLink string) (*Presentation, error) {
+func (w *Wallet) StartPresentation(op *Operation, requestLink string) (boundResult *Presentation, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	p, err := w.w.StartPresentation(op.context(), requestLink)
 	w.recordRefusal(op, err)
 	if err != nil {
@@ -81,7 +83,8 @@ func (w *Wallet) TakeRefusalRedirect() string {
 // StartPresentation, but Respond and Decline send nothing: each returns
 // the response's data for the platform to hand back, in
 // "dcapi_response".
-func (w *Wallet) StartDCAPIPresentation(op *Operation, protocol string, requestData []byte, origin string) (*Presentation, error) {
+func (w *Wallet) StartDCAPIPresentation(op *Operation, protocol string, requestData []byte, origin string) (boundResult *Presentation, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	p, err := w.w.StartDCAPIPresentation(op.context(), protocol, requestData, origin)
 	if err != nil {
 		return nil, classify(err)
@@ -206,7 +209,11 @@ func (p *Presentation) Queries() string {
 // for an app with no policy of its own, or to start from: {"abi",
 // "selection": {query ID: [credential ID]}}. A request the wallet can't
 // answer is no_matching_credential.
-func (p *Presentation) DefaultSelection() (string, error) {
+func (p *Presentation) DefaultSelection() (boundResult string, boundErr error) {
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	sel, err := p.p.DefaultSelection(context.Background())
 	if err != nil {
 		return "", classify(err)
@@ -244,7 +251,11 @@ func selection(selectionJSON string) (walletflow.Selection, error) {
 // Verifier says it will keep (an mdoc's intent_to_retain): show that
 // with them. A selection that doesn't answer the request as it asks
 // is invalid_selection.
-func (p *Presentation) Preview(selectionJSON string) (string, error) {
+func (p *Presentation) Preview(selectionJSON string) (boundResult string, boundErr error) {
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	sel, err := selection(selectionJSON)
 	if err != nil {
 		return "", err
@@ -292,7 +303,11 @@ func (p *Presentation) Preview(selectionJSON string) (string, error) {
 // redirect_uri is set, open it in the browser. For a DC API request,
 // dcapi_response is the response's data, a JSON object as text, for the
 // platform to hand back: nothing was sent.
-func (p *Presentation) Respond(op *Operation, selectionJSON string) (string, error) {
+func (p *Presentation) Respond(op *Operation, selectionJSON string) (boundResult string, boundErr error) {
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	sel, err := selection(selectionJSON)
 	if err != nil {
 		return "", err
@@ -308,7 +323,11 @@ func (p *Presentation) Respond(op *Operation, selectionJSON string) (string, err
 // presentation result with an empty query_ids list. For a DC API request,
 // dcapi_response contains the unencrypted Appendix A.4 error
 // {"error":"access_denied"} for the platform.
-func (p *Presentation) Decline(op *Operation) (string, error) {
+func (p *Presentation) Decline(op *Operation) (boundResult string, boundErr error) {
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	presented, err := p.p.Decline(op.context())
 	if err != nil {
 		return "", classify(err)

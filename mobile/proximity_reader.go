@@ -228,13 +228,15 @@ func (r *ProximityReader) configureIssuerTrust(cfg proximityReaderConfig) error 
 // is checked and, when it is, how old a list may be. keys holds the
 // reader's key, reader_key_id; it may be nil for a reader that doesn't
 // sign.
-func NewProximityReader(configJSON string, keys KeyStore) (*ProximityReader, error) {
+func NewProximityReader(configJSON string, keys KeyStore) (boundResult *ProximityReader, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	return NewProximityReaderWithPlatformTrust(configJSON, keys, nil)
 }
 
 // NewProximityReaderWithPlatformTrust constructs a reader whose status,
 // identifier list and CRL requests apply the supplied platform TLS policy.
-func NewProximityReaderWithPlatformTrust(configJSON string, keys KeyStore, trust PlatformTrust) (*ProximityReader, error) {
+func NewProximityReaderWithPlatformTrust(configJSON string, keys KeyStore, trust PlatformTrust) (boundResult *ProximityReader, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	var cfg proximityReaderConfig
 	if err := decodeConfig(configJSON, &cfg); err != nil {
 		return nil, newError(CodeInvalidInput, fmt.Errorf("reader config: %w", err))
@@ -414,7 +416,8 @@ func (r *ProximityReader) configureRevocation(cfg proximityReaderConfig) error {
 // keeps each current list its CA signed that isn't older than the one
 // held, for sessions started before as well as after, as
 // Wallet.RefreshCRLs, returning the same JSON.
-func (r *ProximityReader) RefreshCRLs(op *Operation) (string, error) {
+func (r *ProximityReader) RefreshCRLs(op *Operation) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	return r.crls.refresh(op.context())
 }
 
@@ -422,7 +425,8 @@ func (r *ProximityReader) RefreshCRLs(op *Operation) (string, error) {
 // "revocation" roles are checked against with pemText's "X509 CRL"
 // blocks, for sessions started before as well as after: as
 // Wallet.SetCRLs.
-func (r *ProximityReader) SetCRLs(pemText string) error {
+func (r *ProximityReader) SetCRLs(pemText string) (boundErr error) {
+	defer recoverMobileError(&boundErr)
 	if err := r.crls.set(pemText); err != nil {
 		return newError(CodeInvalidInput, fmt.Errorf("crls: %w", err))
 	}
@@ -459,11 +463,12 @@ func parseChain(pemText string) ([]*x509.Certificate, error) {
 // the answer. The BLE transport is the app's (Engagement says its
 // role). Its methods are safe to call from any thread.
 type ProximityReaderSession struct {
-	r       *ProximityReader
-	mu      sync.Mutex
-	s       *proximity.ReaderSession
-	asked   bool
-	stopped bool
+	boundary sessionBoundary
+	r        *ProximityReader
+	mu       sync.Mutex
+	s        *proximity.ReaderSession
+	asked    bool
+	stopped  bool
 	// verified are the mdocs HandleMessage verified, for CheckStatus.
 	verified []proximity.Verified
 }
@@ -471,7 +476,8 @@ type ProximityReaderSession struct {
 // Start reads qrCode, the holder's QR code ("mdoc:…"), and derives the
 // session keys. A QR code this reader can't use — not an mdoc
 // engagement, no BLE, no cipher suite it supports — is invalid_input.
-func (r *ProximityReader) Start(qrCode string) (*ProximityReaderSession, error) {
+func (r *ProximityReader) Start(qrCode string) (boundResult *ProximityReaderSession, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	s, err := proximity.NewReaderSession(qrCode, r.opts...)
 	if err != nil {
 		return nil, newError(CodeInvalidInput, err)
@@ -483,7 +489,8 @@ func (r *ProximityReader) Start(qrCode string) (*ProximityReaderSession, error) 
 // Select NDEF message, without NLEN. It applies this reader's existing
 // signer and trust configuration. The platform performs NFC I/O and
 // then connects the BLE transport described by Engagement.
-func (r *ProximityReader) StartFromHandover(handoverSelect []byte) (*ProximityReaderSession, error) {
+func (r *ProximityReader) StartFromHandover(handoverSelect []byte) (boundResult *ProximityReaderSession, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	s, err := proximity.NewNFCReaderSession(handoverSelect, r.opts...)
 	if err != nil {
 		return nil, newError(CodeInvalidInput, err)
@@ -528,7 +535,11 @@ func (p *ProximityReaderSession) Engagement() string {
 // {"abi", "send"}: send the base64 "send", the SessionEstablishment,
 // once connected and State is 0x01. A reader key in a KeyStore that
 // requires user presence prompts now. Once per session.
-func (p *ProximityReaderSession) Request(docType, elementsJSON string) (string, error) {
+func (p *ProximityReaderSession) Request(docType, elementsJSON string) (boundResult string, boundErr error) {
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	var elements readerElements
 	if err := json.Unmarshal([]byte(elementsJSON), &elements); err != nil {
 		return "", newError(CodeInvalidInput, fmt.Errorf("elements: %w", err))
@@ -540,7 +551,11 @@ func (p *ProximityReaderSession) Request(docType, elementsJSON string) (string, 
 // requestsJSON is a JSON array of {"doctype", "elements"}, elements as
 // Request's, each document type once, at most eight. HandleMessage
 // then reports each document the holder answers in "documents".
-func (p *ProximityReaderSession) RequestDocuments(requestsJSON string) (string, error) {
+func (p *ProximityReaderSession) RequestDocuments(requestsJSON string) (boundResult string, boundErr error) {
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	dec := json.NewDecoder(strings.NewReader(requestsJSON))
 	dec.DisallowUnknownFields()
 	var in []struct {
@@ -733,7 +748,19 @@ func (p *ProximityReaderSession) TryHandleMessage(message []byte) string {
 }
 
 // handleMessage is HandleMessage, or, rejectable, TryHandleMessage.
-func (p *ProximityReaderSession) handleMessage(message []byte, rejectable bool) string {
+func (p *ProximityReaderSession) handleMessage(message []byte, rejectable bool) (event string) {
+	if p == nil || p.boundary.failed.Load() {
+		return failedProximityEvent()
+	}
+	defer func() {
+		if recover() != nil {
+			p.boundary.failed.Store(true)
+			if p.s != nil {
+				p.Terminate()
+			}
+			event = failedProximityEvent()
+		}
+	}()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	out := struct {
@@ -834,7 +861,11 @@ func verifiedOf(v proximity.Verified) *verifiedJSON {
 // first that is neither "valid" nor "none", or "valid" if any is. Under
 // "require_reference", each document must have a valid status. The first
 // other status is returned as the detail of a document_not_valid error.
-func (p *ProximityReaderSession) CheckStatus(op *Operation) (string, error) {
+func (p *ProximityReaderSession) CheckStatus(op *Operation) (boundResult string, boundErr error) {
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	p.mu.Lock()
 	vs := p.verified
 	p.mu.Unlock()

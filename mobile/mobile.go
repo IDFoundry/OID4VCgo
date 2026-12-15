@@ -3,7 +3,9 @@ package mobile
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.idfoundry.dev/oid4vcgo/wallet"
@@ -24,7 +26,12 @@ func BindingRevision() int { return 1 }
 
 // LogoImage prepares downloaded display metadata images for a bounded native
 // image decoder. Static SVG is returned as PNG. An unsupported image returns nil.
-func LogoImage(data []byte) []byte {
+func LogoImage(data []byte) (out []byte) {
+	defer func() {
+		if recover() != nil {
+			out = nil
+		}
+	}()
 	image, err := walletflow.LogoImage(data)
 	if err != nil {
 		return nil
@@ -147,6 +154,30 @@ func newError(code string, err error) error {
 	return &Error{Code: code, Message: cleanText(err.Error())}
 }
 
+var errBoundary = errors.New("wallet operation failed internally")
+
+// recoverMobileError translates a recoverable Go panic at the language boundary.
+// Native callers get the existing stable error code, without the panic payload.
+func recoverMobileError(err *error) {
+	if recover() != nil {
+		*err = newError(CodeInternal, errBoundary)
+	}
+}
+
+// sessionBoundary prevents another operation on a handle whose host callback
+// unwound through mutable session state. Closing the original handle still
+// releases its resources. New sessions are independent.
+type sessionBoundary struct{ failed atomic.Bool }
+
+func (s *sessionBoundary) contain(err *error) {
+	if recover() != nil {
+		s.failed.Store(true)
+		*err = newError(CodeInternal, errBoundary)
+	}
+}
+
+func failedSession() error { return newError(CodeInternal, errBoundary) }
+
 // result is the JSON envelope's common part.
 type result struct {
 	ABI int `json:"abi"`
@@ -154,7 +185,8 @@ type result struct {
 
 // PreviewOfferLink returns the first host an external offer would contact.
 // It performs no network access and exposes no grant codes.
-func PreviewOfferLink(link string) (string, error) {
+func PreviewOfferLink(link string) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	p, err := wallet.ParseCredentialOfferLink(link)
 	if err != nil {
 		return "", newError(CodeInvalidInput, err)
@@ -172,7 +204,8 @@ func PreviewOfferLink(link string) (string, error) {
 
 // ParseRequestLink parses an OpenID4VP request link (openid4vp://?…) and
 // returns {"abi", "client_id", "request_uri", "request_uri_method"}.
-func ParseRequestLink(link string) (string, error) {
+func ParseRequestLink(link string) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	parsed, err := wallet.ParseAuthorizationRequestLink(link)
 	if err != nil {
 		return "", newError(CodeInvalidInput, err)

@@ -72,3 +72,64 @@ func TestCheck_VerifyPanicPassesTurn(t *testing.T) {
 		t.Errorf("%d checks panicked, want 1: the panic reaches its caller", panics)
 	}
 }
+
+type failingLoad struct {
+	*memStore
+	started, release chan struct{}
+	first            atomic.Bool
+}
+
+func (s *failingLoad) Load(name string) ([]byte, error) {
+	if s.first.CompareAndSwap(false, true) {
+		close(s.started)
+		<-s.release
+		panic("private callback detail")
+	}
+	return s.memStore.Load(name)
+}
+
+func TestStoreFailureSettlesFlight(t *testing.T) {
+	s := &failingLoad{memStore: newMemStore(), started: make(chan struct{}), release: make(chan struct{})}
+	now := time.Now()
+	c := New(Options{Now: func() time.Time { return now }, Store: s})
+	var n counter
+	check := func(ctx context.Context) error {
+		return c.Check(ctx, "u", "m", "", plain(func(context.Context) ([]byte, error) { return []byte("token"), nil }), n.verify(Verified{Iat: now.Unix()}, nil), n.rechecks(nil))
+	}
+	joined := make(chan error, 2)
+	go func() { joined <- check(t.Context()) }()
+	<-s.started
+	go func() { joined <- check(t.Context()) }()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := check(ctx); err == nil {
+		t.Fatal("cancelled check succeeded")
+	}
+	// Observe both live callers in the same flight before releasing the store.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		c.mu.Lock()
+		users := 0
+		for _, f := range c.flights {
+			users += f.users
+		}
+		c.mu.Unlock()
+		if users == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("second caller did not join")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(s.release)
+	for range 2 {
+		err := <-joined
+		if err == nil || strings.Contains(err.Error(), "private") {
+			t.Fatalf("failure = %v", err)
+		}
+	}
+	if err := check(t.Context()); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+}
