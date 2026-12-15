@@ -389,7 +389,7 @@ struct ReaderSignatureLabel: View {
 private struct ConsentView: View {
     @Environment(InPersonModel.self) private var inPerson
     let request: ProximityPresentation.Request
-    @State private var unchosen: Set<String> = []
+    @State private var unchosen: Set<ConsentFieldChoice> = []
 
     /// A requested document the wallet can answer: its number in the
     /// request, and the held mdoc that answers it.
@@ -406,12 +406,11 @@ private struct ConsentView: View {
 
     private var missing: [MdocPresentation.Document] { request.documents.filter { $0.credentials.isEmpty } }
 
-    private func key(_ index: Int, _ e: MdocPresentation.Element) -> String { "\(index)/\(e.namespace)/\(e.identifier)" }
 
     /// A document goes in the response when any of its elements is ticked.
     private var answers: [MdocPresentation.Answer] {
         answerable.compactMap { a in
-            let chosen = a.document.elements.filter { !unchosen.contains(key(a.index, $0)) }
+            let chosen = ConsentFieldChoice.selected(a.document.elements, in: a.index, excluding: unchosen)
                 .compactMap { a.document.disclosure(for: $0, credentialID: a.credential.id) }
             return chosen.isEmpty ? nil : MdocPresentation.Answer(document: a.index, credentialID: a.credential.id, elements: chosen)
         }
@@ -431,12 +430,12 @@ private struct ConsentView: View {
             ForEach(answerable) { a in
                 Section("It asks for, from \(a.credential.display?.name ?? a.document.doctype)") {
                     ForEach(a.document.elements, id: \.self) { e in
-                        let k = key(a.index, e)
+                        let k = ConsentFieldChoice(a.index, e)
                         let age = e.namespace == "org.iso.18013.5.1" ? a.document.ageAttestations?[a.credential.id]?[e.identifier] : nil
                         Toggle(isOn: Binding(get: { !unchosen.contains(k) },
                                              set: { if $0 { unchosen.remove(k) } else { unchosen.insert(k) } })) {
                             VStack(alignment: .leading) {
-                                Text(elementLabel(e.identifier))
+                                ConsentFieldLabel(namespace: e.namespace, identifier: e.identifier)
                                 if let age {
                                     if let id = age.identifier, let value = age.value {
                                         Text("Shares \(elementLabel(id)): \(value ? "yes" : "no")").font(.caption)

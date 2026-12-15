@@ -151,7 +151,7 @@ struct RequestView: View {
             ForEach(a.elements, id: \.self) { e in
                 HStack {
                     VStack(alignment: .leading) {
-                        Text(e.identifier.replacingOccurrences(of: "_", with: " ").capitalized)
+                        ConsentFieldLabel(namespace: e.namespace, identifier: e.identifier)
                         if e.namespace == "org.iso.18013.5.1", let id = chosen[a.id],
                            let age = ages[a.id]?[id]?[e.identifier] {
                             if let actual = age.identifier, let value = age.value {

@@ -326,14 +326,14 @@ private fun InPersonConsent(model: WalletModel, request: ProximityPresentation.R
                     Modifier.padding(top = 16.dp, bottom = 8.dp).testTag("in-person-document"), fontWeight = FontWeight.SemiBold,
                 )
             }
-            items(document.elements, key = { "$i/" + it.namespace + "/" + it.identifier }) { e ->
+            items(document.elements, key = { choiceKey(i, it) }) { e ->
                 val key = choiceKey(i, e)
                 val available = document.disclosure(e, credential.id) != null
                 val age = if (e.namespace == "org.iso.18013.5.1") document.ageAttestations[credential.id]?.get(e.identifier) else null
                 Row(Modifier.fillMaxWidth().clickable(enabled = available) { chosen[key] = !(chosen[key] ?: false) }.testTag("in-person-element"), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(available && chosen[key] == true, { chosen[key] = it }, enabled = available)
                     Column(Modifier.weight(1f)) {
-                        Text(elementLabel(e.identifier))
+                        ConsentFieldLabel(e.namespace, e.identifier)
                         if (age != null) {
                             val actual = age.identifier
                             val text = if (actual != null) "Shares " + elementLabel(actual) + ": " + (if (age.value == true) "yes" else "no")
@@ -356,7 +356,7 @@ private fun InPersonConsent(model: WalletModel, request: ProximityPresentation.R
         item {
             // A document goes in the response when any of its elements is ticked.
             val answers = answerable.mapNotNull { (i, d, c) ->
-                d.elements.filter { chosen[choiceKey(i, it)] == true }.mapNotNull { d.disclosure(it, c.id) }
+                selectedConsentFields(i, d.elements, chosen).mapNotNull { d.disclosure(it, c.id) }
                     .distinct().takeIf { it.isNotEmpty() }?.let { MdocPresentation.Answer(i, c.id, it) }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -371,13 +371,16 @@ private fun InPersonConsent(model: WalletModel, request: ProximityPresentation.R
     }
 }
 
-/** The consent screen's key for element [e] of document number [document]. */
 @Composable
 internal fun ReaderSignatureLabel(signedByTrustedReader: Boolean) {
     Text(if (signedByTrustedReader) "A trusted reader signed the request details." else "The request details have no trusted reader signature.")
 }
 
-private fun choiceKey(document: Int, e: MdocPresentation.Element): String = "$document/${e.namespace}/${e.identifier}"
+internal fun selectedConsentFields(document: Int, elements: List<MdocPresentation.Element>, chosen: Map<String, Boolean>): List<MdocPresentation.Element> =
+    elements.filter { chosen[choiceKey(document, it)] == true }
+
+/** A stable Compose item key for arbitrary namespace and identifier strings. */
+internal fun choiceKey(document: Int, e: MdocPresentation.Element): String = "$document/${e.namespace.length}/${e.namespace}${e.identifier}"
 
 /** The reader as the wallet knows it: its name and how far it's verified. */
 @Composable

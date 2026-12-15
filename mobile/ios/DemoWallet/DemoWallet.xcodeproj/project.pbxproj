@@ -11,7 +11,9 @@
 		1BA4523D8941CEAF6047DCE0 /* DemoWalletUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 819D7D3167D5646D27BE809E /* DemoWalletUITests.swift */; };
 		212577FF75EB6D4DA46ED9C4 /* ScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13C76E55CD4881373A60A9E3 /* ScanView.swift */; };
 		22BEE44EFF06CBD3FDC082B6 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D97405F0E07310B8A204CF1 /* ContentView.swift */; };
+		276D63216B068A4AA07BF352 /* ConsentFieldLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 359C2DC640EDA0BA5841D2A6 /* ConsentFieldLabel.swift */; };
 		5E60F5A86802823A73C2F455 /* BoundedImagesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 350C73794B311F2BB1266332 /* BoundedImagesTests.swift */; };
+		5FAFF12180491714145E9E9E /* ConsentFieldLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 359C2DC640EDA0BA5841D2A6 /* ConsentFieldLabel.swift */; };
 		608C57FB8EB3DF21655FD11C /* DocumentProvider.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = 00AB5B3A9BC06AF71B88B018 /* DocumentProvider.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6BDA4B0484E846748B5C2344 /* HTTPWalletProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F0E54791828D5171B822733 /* HTTPWalletProvider.swift */; };
 		6E53D3C4AB6A5ABE13582248 /* ReaderSignatureLabelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC129286F943E2B76BA1FC50 /* ReaderSignatureLabelTests.swift */; };
@@ -77,6 +79,7 @@
 		2AFFCD3CFCF56E0310DC8DD0 /* QRCodeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRCodeTests.swift; sourceTree = "<group>"; };
 		2F0E54791828D5171B822733 /* HTTPWalletProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPWalletProvider.swift; sourceTree = "<group>"; };
 		350C73794B311F2BB1266332 /* BoundedImagesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundedImagesTests.swift; sourceTree = "<group>"; };
+		359C2DC640EDA0BA5841D2A6 /* ConsentFieldLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsentFieldLabel.swift; sourceTree = "<group>"; };
 		41948D518DEF59EB4E7AA4CC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		42F15B7F320A9C336CC7CBDC /* RequestView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RequestView.swift; sourceTree = "<group>"; };
 		53476392F3D2B71F29355950 /* DemoConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoConfiguration.swift; sourceTree = "<group>"; };
@@ -161,6 +164,7 @@
 		A8E04091D16B3CF1181D40BB /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				359C2DC640EDA0BA5841D2A6 /* ConsentFieldLabel.swift */,
 				53476392F3D2B71F29355950 /* DemoConfiguration.swift */,
 				CFF88E2B6EA38D11AAE88FF5 /* SharedWallet.swift */,
 			);
@@ -347,6 +351,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				740398C88A86C498E1A00531 /* BoundedImages.swift in Sources */,
+				276D63216B068A4AA07BF352 /* ConsentFieldLabel.swift in Sources */,
 				22BEE44EFF06CBD3FDC082B6 /* ContentView.swift in Sources */,
 				E50E0D87D6C92E1DC93F8EF6 /* DemoConfiguration.swift in Sources */,
 				C02517FB98677D16EA5E9C4F /* DemoWalletApp.swift in Sources */,
@@ -364,6 +369,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5FAFF12180491714145E9E9E /* ConsentFieldLabel.swift in Sources */,
 				7EE6AF1D034D088AFEBE5CE1 /* DemoConfiguration.swift in Sources */,
 				9A303E5D746609E1C33972E1 /* DocumentProvider.swift in Sources */,
 				AC3CAD4811E7514903B0EE9D /* RequestView.swift in Sources */,
