@@ -10,6 +10,8 @@ import (
 // for attestations (HAIP 1.0 §4.4.1, §4.5.1). A real one attests only
 // after checking platform evidence that the request comes from a genuine
 // instance of its wallet, holding the keys in secure hardware.
+// The walletprovider/flowclient package adapts walletprovider.Client to this
+// interface with application-provided key custody, registration and evidence.
 type WalletProvider interface {
 	// WalletAttestation returns a Wallet Attestation binding
 	// instanceKey to clientID: the wallet's client authentication at

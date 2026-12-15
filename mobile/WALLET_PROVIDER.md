@@ -8,6 +8,16 @@ with `walletprovider` (`Provider.Handler`), version **1**. The Go
 or Kotlin, or any other. The version is in the
 path: a change a version-1 client can't read gets a new one, `/v2/`.
 
+Go wallets using `walletflow` can pass the result of
+`flowclient.New(client, registrations, evidence)` as their Wallet Provider.
+The `walletprovider/flowclient` adapter reuses the installation's registration,
+including after restart. Supply a durable `RegistrationStore` that serializes
+access across all users of the installation, creates protected registration
+keys, and retires their handles when the provider revokes the registration.
+The `EvidenceSource` supplies registration and key evidence. If the platform
+attests a key when generating it, obtain the provider challenge before creating
+the key and retain the matching evidence until requested.
+
 A wallet uses it to register an *instance* (HAIP 1.0's Wallet
 Instance: one installation of the app on one device), then to get the
 two attestations HAIP 1.0 has a Credential Issuer rely on:
