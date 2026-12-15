@@ -535,6 +535,11 @@ cases, EUDIPLO's deviations, and moving the pin.
 
 ## Interop with ProtocolSoup
 
+The Swift and Kotlin wallet SDKs also redeem a ProtocolSoup offer, present
+the resulting SD-JWT VC, and check an untrusted verifier on an iOS
+simulator and Android emulator. See the [native wallet tests](../interop/protocolsoup/README.md#native-wallet-interoperability).
+
+
 `.github/workflows/protocolsoup-interop.yml` runs OID4VCgo against
 [ProtocolSoup](https://github.com/ParleSec/ProtocolSoup) (Go, its own
 SD-JWT VC, mdoc and protocol code, independent of FAPIgo, the

@@ -1,5 +1,8 @@
 package dev.idfoundry.oid4vcwallet
 
+import android.util.Base64
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assume.assumeNotNull
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -178,6 +181,31 @@ class SessionTest {
         w.deleteCredential(sdjwt)
         assertEquals(1, w.credentials().size)
         expectCode(WalletException.Code.notFound) { w.credential(sdjwt) }
+    }
+
+    /** interop/protocolsoup/native.py android starts the pinned issuer and verifier. */
+    @Test
+    fun protocolSoupWallet(): Unit = runBlocking {
+        val encoded = InstrumentationRegistry.getArguments().getString("protocolSoup")
+        assumeNotNull(encoded)
+        val fixture = json.parseToJsonElement(Base64.decode(requireNotNull(encoded), Base64.DEFAULT).decodeToString()).jsonObject
+        val config = json.decodeFromString(WalletConfiguration.serializer(), fixture.getValue("config").toString())
+        fun field(name: String) = fixture.getValue(name).jsonPrimitive.content
+        val store = InMemoryCredentialStore()
+        val keys = keyStore()
+        val wallet = Wallet(config, keys, store, null)
+        val issuance = wallet.startIssuance(field("offer"))
+        assertEquals(Offer.Grant.PRE_AUTHORIZED_CODE, issuance.offer.grant)
+        issuance.redeemPreAuthorizedCode("")
+        val received = issuance.requestCredentials()
+        issuance.close()
+        assertEquals(listOf("dc+sd-jwt"), received.credentials.map { it.format })
+        val wrongConfig = config.copy(verifiers = config.verifiers.copy(roots = field("otherRoot")))
+        val other = Wallet(wrongConfig, keys, store, null)
+        expectCode(WalletException.Code.untrustedVerifier) { other.startPresentation(field("otherRequest")) }
+        val presentation = wallet.startPresentation(field("request"))
+        assertEquals(listOf("degree"), presentation.queries.map { it.queryID })
+        assertEquals(listOf("degree"), presentation.respond(mapOf("degree" to listOf(received.credentials.single().id))).queryIDs)
     }
 
     @Test

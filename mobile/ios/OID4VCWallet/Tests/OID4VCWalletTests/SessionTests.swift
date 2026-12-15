@@ -187,6 +187,42 @@ final class SessionTests: XCTestCase {
         XCTAssertTrue(orphaned.allSatisfy { $0.holderKeyPresent == false }, "another key store holds none of the keys")
     }
 
+    // The runner in interop/protocolsoup supplies fresh offers and checks the
+    // independent verifier's result after XCTest returns.
+    func testProtocolSoupWallet() async throws {
+        guard let encoded = ProcessInfo.processInfo.environment["OID4VC_PROTOCOLSOUP_FIXTURE"] else {
+            throw XCTSkip("Run interop/protocolsoup/native.py ios to start the pinned peer")
+        }
+        struct Fixture: Decodable {
+            let config: WalletConfiguration
+            let offer, request, otherRequest, otherRoot: String
+        }
+        let fixture = try JSONDecoder().decode(Fixture.self, from: XCTUnwrap(Data(base64Encoded: encoded)))
+        let keys = keyStore()
+        let store = InMemoryCredentialStore()
+        let wallet = try Wallet(configuration: fixture.config, keyStore: keys, credentialStore: store, provider: nil)
+        let issuance = try await wallet.startIssuance(offer: fixture.offer)
+        XCTAssertEqual(issuance.offer.grant, .preAuthorizedCode)
+        try await issuance.redeemPreAuthorizedCode(pin: "")
+        let received = try await issuance.requestCredentials()
+        try await issuance.close()
+        XCTAssertEqual(received.credentials.map(\.format), ["dc+sd-jwt"])
+        let credential = try XCTUnwrap(received.credentials.first)
+        var untrusted = fixture.config
+        untrusted.verifiers.roots = fixture.otherRoot
+        let other = try Wallet(configuration: untrusted, keyStore: keys, credentialStore: store, provider: nil)
+        do {
+            _ = try await other.startPresentation(request: fixture.otherRequest)
+            XCTFail("accepted the verifier under an unrelated CA")
+        } catch let error as WalletError {
+            XCTAssertEqual(error.code, .untrustedVerifier)
+        }
+        let presentation = try await wallet.startPresentation(request: fixture.request)
+        XCTAssertEqual(presentation.queries.map(\.queryID), ["degree"])
+        let result = try await presentation.respond(selection: ["degree": [credential.id]])
+        XCTAssertEqual(result.queryIDs, ["degree"])
+    }
+
     func testPreAuthorizedCodeWithPIN() async throws {
         let env = try TestEnv()
         defer { env.close() }

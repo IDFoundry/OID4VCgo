@@ -628,6 +628,37 @@ mobile-android:
 # most, this the rest). Holder keys there can't require the holder
 # (that needs API 30), so no lock screen is needed; the unlock is best
 # effort, since API 26 may lack locksettings.
+# Both SDKs drive the same independent issuer and verifier. Use a fresh
+# fixture for each run; the peer checks the holder binding and disclosure.
+.protocolsoup-native:
+  rules:
+    - if: $SCHEDULE == "interop" || $SCHEDULE == "native-interop"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - interop/protocolsoup/native.py
+
+protocolsoup-native-ios:
+  extends: [.macos-go, .protocolsoup-native]
+  stage: test
+  timeout: 45m
+  script:
+    - export IOS_SIMULATOR_UDID=$(xcrun simctl list devices available --json | jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+    - python3 interop/protocolsoup/native.py ios
+
+protocolsoup-native-android:
+  extends: [.android-mac, .protocolsoup-native]
+  stage: test
+  timeout: 45m
+  resource_group: android-emulator-5560
+  variables:
+    ANDROID_SERIAL: emulator-5560
+  script:
+    - .gitlab/scripts/android-emulator.sh start 36
+    - mobile/build-aar.sh -tags mobiletest
+    - .gitlab/scripts/android-emulator.sh wait
+    - (cd mobile/android && ./unlock-emulator.sh)
+    - python3 interop/protocolsoup/native.py android
+
 mobile-android-api26:
   stage: test
   rules: *android_native_rules
