@@ -6,7 +6,7 @@ let the holder choose, and present exactly that.
 ## Overview
 
 A Verifier asks with an `openid4vp://` link, as a QR code or a link on
-its page. Register the `openid4vp` URL scheme in the app's Info.plist so
+its page. Register the `openid4vp` and `haip-vp` URL schemes in the app's Info.plist so
 links open the app, and hand the link to
 ``Wallet/startPresentation(request:)``. It fetches the Verifier's
 signed request, checks its certificate against

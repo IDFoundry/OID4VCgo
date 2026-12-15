@@ -3,8 +3,8 @@
 Receive the credentials a Credential Offer offers, with either grant,
 and look after them once they're held.
 
-An issuer offers credentials with an `openid-credential-offer://` link,
-as a QR code or a link the holder opens. Declare that scheme in an
+An issuer offers credentials with an `openid-credential-offer://` or `haip-vci://` link,
+as a QR code or a link the holder opens. Declare both schemes in an
 intent filter so links open the app, and hand the link to
 `Wallet.startIssuance`. It resolves the offer and the issuer's metadata,
 and returns an `Issuance` whose `offer` you show the holder: who is

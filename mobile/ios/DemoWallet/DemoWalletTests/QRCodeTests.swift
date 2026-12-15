@@ -9,6 +9,18 @@ final class QRCodeTests: XCTestCase {
         XCTAssertEqual(try QRCode.walletLink(in: image)?.absoluteString, link)
     }
 
+    @MainActor
+    func testExternalWalletLinksWaitForConfirmation() throws {
+        let model = WalletModel()
+        for (scheme, kind) in [("openid-credential-offer", WalletLink.offer), ("haip-vci", .offer),
+                               ("openid4vp", .request), ("haip-vp", .request)] {
+            let url = try XCTUnwrap(URL(string: "\(scheme)://?example=1"))
+            XCTAssertEqual(WalletLink(url), kind)
+            model.openFromOutside(url)
+            XCTAssertEqual(model.linkToConfirm, url)
+        }
+    }
+
     func testIgnoresOtherLinks() throws {
         let image = try XCTUnwrap(QRCode.image(of: "https://example.com/not-a-wallet-link"))
         XCTAssertNil(try QRCode.walletLink(in: image))

@@ -129,7 +129,7 @@ struct ContentView: View {
                 Button("Open") { model.confirmLink() }
                 Button("Cancel", role: .cancel) { model.linkToConfirm = nil }
             } message: {
-                Text("Another app opened this link. Opening it contacts the \(model.linkToConfirm?.scheme == "openid4vp" ? "verifier" : "issuer") it names; nothing is shared until you agree.")
+                Text("Another app opened this link. Opening it contacts the \(WalletLink(model.linkToConfirm) == .request ? "verifier" : "issuer") it names; nothing is shared until you agree.")
             }
             .sheet(isPresented: requestShown) { RequestView() }
         }
@@ -152,7 +152,7 @@ struct ContentView: View {
     }
 
     private var linkTitle: String {
-        model.linkToConfirm?.scheme == "openid4vp" ? "Open this presentation request?" : "Open this credential offer?"
+        WalletLink(model.linkToConfirm) == .request ? "Open this presentation request?" : "Open this credential offer?"
     }
 
     private var linkShown: Binding<Bool> {

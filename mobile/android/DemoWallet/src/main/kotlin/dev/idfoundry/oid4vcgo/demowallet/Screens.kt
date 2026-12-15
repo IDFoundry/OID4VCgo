@@ -125,7 +125,7 @@ fun DemoApp(model: WalletModel, authorize: suspend (String) -> AuthorizationRedi
             )
         }
         model.linkToConfirm?.let { link ->
-            val request = link.scheme == WalletModel.REQUEST_SCHEME
+            val request = WalletModel.isRequest(link)
             AlertDialog(
                 onDismissRequest = { model.linkToConfirm = null },
                 title = { Text(if (request) "Open this presentation request?" else "Open this credential offer?") },

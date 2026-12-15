@@ -37,6 +37,8 @@
                 <data android:scheme="dev.idfoundry.oid4vcgo.demowallet" />
                 <data android:scheme="openid-credential-offer" />
                 <data android:scheme="openid4vp" />
+                <data android:scheme="haip-vci" />
+                <data android:scheme="haip-vp" />
             </intent-filter>
             <!-- An mdoc's device engagement (ISO/IEC 18013-5 §8.2.2.3), for
                  reader mode: what the holder's QR code carries. -->

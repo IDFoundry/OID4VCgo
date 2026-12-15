@@ -212,7 +212,7 @@ final class WalletModel {
             }
             return
         }
-        guard url.scheme == "openid-credential-offer" || url.scheme == "openid4vp" else {
+        guard WalletLink(url) != nil else {
             open(url)
             return
         }
@@ -233,16 +233,15 @@ final class WalletModel {
             if issuance == nil { Task { await resume(redirect: url) } }
             return
         }
-        guard url.scheme == "openid-credential-offer" || url.scheme == "openid4vp" else { return }
+        guard let link = WalletLink(url) else { return }
         if busy {
             notice = "Finish or cancel the current request before opening another."
             return
         }
         notice = nil
-        switch url.scheme {
-        case "openid-credential-offer": Task { await start(offer: url.absoluteString) }
-        case "openid4vp": Task { await startPresentation(request: url.absoluteString) }
-        default: break
+        switch link {
+        case .offer: Task { await start(offer: url.absoluteString) }
+        case .request: Task { await startPresentation(request: url.absoluteString) }
         }
     }
 

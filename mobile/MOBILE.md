@@ -1655,7 +1655,7 @@ Decisions taken 2026-10-06 (tracked in [#482](https://github.com/IDFoundry/OID4V
   set, and nothing refused it. The Swift wrapper now refuses it in a
   release build unless the app calls `OID4VC.allowDevelopmentInRelease()`;
   the Kotlin library, which can't see the app's build type, refuses it
-  unless the app calls `OID4VC.allowDevelopment()`, from a debuggable
+  unless the app calls `OID4VC.allowDevelopment(context)`, from a debuggable
   build. The test frameworks need neither.
 
 ### Phase 10 findings: the Android SDK

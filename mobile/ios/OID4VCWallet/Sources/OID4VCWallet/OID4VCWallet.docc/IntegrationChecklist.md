@@ -65,7 +65,7 @@ is a complete, working app on this package to compare against.
 
 ### 2. Receiving credentials
 
-- The `openid-credential-offer` URL scheme is registered in the
+- The `openid-credential-offer` and `haip-vci` URL schemes are registered in the
   Info.plist, and each link goes to ``Wallet/startIssuance(offer:)``.
   Show ``Issuance/offer`` (who is offering what) before going on.
 - ``WalletConfiguration/redirectURI`` uses the app's own scheme, a
@@ -103,7 +103,7 @@ is a complete, working app on this package to compare against.
 
 ### 3. Presenting from a link
 
-- The `openid4vp` URL scheme is registered in the Info.plist, and each
+- The `openid4vp` and `haip-vp` URL schemes are registered in the Info.plist, and each
   link goes to ``Wallet/startPresentation(request:)``. An
   ``WalletError/Code/untrustedVerifier`` error is shown as such, with
   nothing presented.

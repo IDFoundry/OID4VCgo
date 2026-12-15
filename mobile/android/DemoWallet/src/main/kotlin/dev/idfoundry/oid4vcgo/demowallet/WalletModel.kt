@@ -113,7 +113,7 @@ class WalletModel(application: Application) : AndroidViewModel(application) {
     init {
         // The demo runs development configurations (a loopback or tunnelled
         // issuer); only a debuggable build may.
-        if (application.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) OID4VC.allowDevelopment()
+        OID4VC.allowDevelopment(application)
         prefs.getStringSet(BLE_MODES, null)?.let { saved ->
             ProximityBLEMode.entries.filter { it.name in saved }.toSet().takeIf { it.isNotEmpty() }?.let { bleModes = it }
         }
@@ -249,7 +249,7 @@ class WalletModel(application: Application) : AndroidViewModel(application) {
         when {
             uri.scheme.equals("mdoc", ignoreCase = true) ->
                 if (readerAvailable) engagementToRead = uri.toString() else notice = "This wallet has no reader in its configuration."
-            uri.scheme == OFFER_SCHEME || uri.scheme == REQUEST_SCHEME -> linkToConfirm = uri
+            isWalletLink(uri) -> linkToConfirm = uri
             else -> open(uri)
         }
     }
@@ -272,14 +272,14 @@ class WalletModel(application: Application) : AndroidViewModel(application) {
             if (issuance == null) viewModelScope.launch { resume(uri.toString()) }
             return
         }
-        if (uri.scheme != OFFER_SCHEME && uri.scheme != REQUEST_SCHEME) return
+        if (!isWalletLink(uri)) return
         if (busy) {
             notice = "Finish or cancel the current request before opening another."
             return
         }
         notice = null
         viewModelScope.launch {
-            if (uri.scheme == OFFER_SCHEME) start(offer = uri.toString()) else startPresentation(uri.toString())
+            if (isRequest(uri)) startPresentation(uri.toString()) else start(offer = uri.toString())
         }
     }
 
@@ -1311,8 +1311,9 @@ class WalletModel(application: Application) : AndroidViewModel(application) {
         private const val ENGAGEMENT = "demo-in-person-engagement"
 
         /** Credential Offer links' scheme, and presentation requests'. */
-        const val OFFER_SCHEME = "openid-credential-offer"
-        const val REQUEST_SCHEME = "openid4vp"
+        fun isRequest(uri: Uri): Boolean = uri.scheme in setOf("openid4vp", "haip-vp")
+        fun isWalletLink(uri: Uri): Boolean =
+            isRequest(uri) || uri.scheme in setOf("openid-credential-offer", "haip-vci")
 
         /** An error as the holder sees it: the wallet's own sentence, and — for the demo — its code. */
         fun describe(e: Throwable): String {
