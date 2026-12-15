@@ -201,6 +201,12 @@ func (v *Verifier) VerifyAttestation(attestationObject, clientDataHash []byte) (
 	if err := v.checkConfig(clientDataHash); err != nil {
 		return nil, err
 	}
+	return v.verifyAttestation(attestationObject, clientDataHash)
+}
+
+// verifyAttestation verifies the object against the exact client data supplied
+// to App Attest. VerifyAttestation enforces this provider's SHA-256 input.
+func (v *Verifier) verifyAttestation(attestationObject, clientDataHash []byte) (*Attestation, error) {
 	if len(attestationObject) == 0 || len(attestationObject) > MaxAttestationBytes {
 		return nil, fail(ErrMalformed, "a %d-byte attestation object, want 1 to %d", len(attestationObject), MaxAttestationBytes)
 	}

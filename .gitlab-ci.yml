@@ -1333,6 +1333,8 @@ attestation-roots:
   script:
     - go test ./.gitlab/scripts/attestationroots
     - go run ./.gitlab/scripts/attestationroots
+    - curl --fail --silent --show-error --location --retry 3 --max-time 60 --output /tmp/apple-attestation-guide.json https://developer.apple.com/tutorials/data/documentation/devicecheck/attestation-object-validation-guide.json
+    - APPLE_ATTESTATION_GUIDE=/tmp/apple-attestation-guide.json go test -count=1 -run '^TestAppleValidationGuide$' ./walletprovider/appattest
 
 conformance-newer-suite:
   stage: test
