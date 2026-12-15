@@ -285,6 +285,32 @@ implementation that relies on the latitude. Most aren't needed for the
 security of an exchange both sides run as this library does; those that
 guard against a third party say so.
 
+- **Credential Issuer selection at consent.** OpenID4VCI 1.0 §5.1.2
+  recommends the issuer identifier as the RFC 8707 resource when the metadata
+  lists an Authorization Server. The consent helper grants only the intended
+  issuer. With no effective resource it grants only when the issuer accepts
+  a token addressed to the Authorization Server. A consent refusal reaches the
+  wallet as `access_denied`. With resource indicators enabled, FAPIgo uses a
+  client's single `AllowedResources` entry as its default. With several entries
+  the wallet must name a resource or PAR returns `invalid_target`.
+- **Batch proof nonces.** The issuer requires every JWT proof in one Credential
+  Request to carry the same `c_nonce`. It consumes the nonce once for the
+  request, including when several keys are proved.
+- **JSON member names and key sets.** OpenID4VCI metadata, offers and token,
+  nonce and credential responses, and OpenID4VP Request Objects, client and
+  wallet metadata and DCQL queries match known JSON member names exactly.
+  A case variant of a known member is refused. Ordinary unrecognised extension
+  names are handled by the enclosing protocol. A JWK Set uses the RFC 7517
+  object with a `keys` array. A bare array is refused. The JOSE certificate
+  path rule below also applies to a JWT proof whose binding key comes from
+  `x5c`.
+- **Repeated identifiers in a DCQL option.** A `claim_sets` option may name
+  each claim once, and a `credential_sets` option may name each credential
+  query once. Repeating an identifier within one option adds no alternative.
+  A wallet that cannot parse the Request Object fields cannot establish a
+  trusted response destination from them. It returns the parse error to the
+  caller. The wallet can send protocol errors for supported refusal cases
+  after it has validated the request and its response destination.
 - **Token authorization details.** In an OpenID4VCI §6.2 token response,
   the wallet and issuer match the RFC 9396 `type` and the registered
   `openid_credential` members by exact JSON name. Case variants of known

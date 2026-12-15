@@ -484,9 +484,10 @@ Use each detail's `Type` to select its profile before reading its fields.
   `storage.RegisteredClientConfig.AllowedResources` (and
   `server.Config.AutomaticRegistration.AllowedResources`), listing
   each: the Authorization Server then issues no token addressed to
-  itself, and every Wallet must name its Credential Issuer as its
-  `resource` (`invalid_target` otherwise), the co-hosted one's
-  included, though its metadata lists no `authorization_servers`.
+  itself. With resource indicators enabled, one allowed resource becomes
+  the client's default for a request that omits it. With several allowed
+  resources, each Wallet must name its Credential Issuer as its `resource`
+  (`invalid_target` otherwise), including the co-hosted issuer.
   `issuer.New` can't tell an Authorization Server serving others, so
   it checks neither.
 - [ ] **Grants from before v0.82.0.** Their refresh tokens carry no

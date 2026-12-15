@@ -55,11 +55,8 @@ type NonceRecord struct {
 // only way to check a nonce, and it always retires the record it
 // returns, so a captured nonce can never be presented twice.
 //
-// §8.2's own example shows several key proofs in one Credential
-// Request sharing a single c_nonce (batch issuance) — Consume is still
-// called once per request, not once per proof, since freshness is a
-// property of the request as a whole, not of each individual proof
-// within it.
+// The issuer requires one c_nonce across the key proofs in a batch
+// and consumes it once for the whole Credential Request.
 type NonceStore interface {
 	Issue(ctx context.Context, issuance NonceIssuance) error
 

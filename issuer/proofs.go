@@ -25,11 +25,8 @@ import (
 // key conveyed via "jwk", "kid" or "x5c" (see resolveProofBindingKey),
 // the JWS signature (self-consistency — a proof is signed by the very
 // key it declares, proving possession), and the body's aud/iat/nonce
-// claims. §8.2's own batch-issuance example shares one c_nonce across
-// every proof in the request — this consumes it once, from the first
-// proof, and requires every other proof to declare that same value,
-// matching NonceStore's own doc comment ("Consume is still called once
-// per request, not once per proof").
+// claims. This issuer requires the proofs in one request to share a
+// c_nonce so it can consume the batch's nonce once.
 //
 // A proof carrying a key_attestation header (Appendix D.1, F.1) is
 // resolved to the keys that attestation attests: see
