@@ -14,12 +14,14 @@ import (
 // data elements may use (which this package never constructs or
 // inspects — see the package doc comment).
 var (
-	encMode = mustEncMode()
-	decMode = mustDecMode()
+	encMode  = mustEncMode(cbor.SortCoreDeterministic)
+	itemMode = mustEncMode(cbor.SortNone) // Annex D outer IssuerSignedItem field order
+	decMode  = mustDecMode()
 )
 
-func mustEncMode() cbor.EncMode {
+func mustEncMode(sort cbor.SortMode) cbor.EncMode {
 	mode, err := cbor.EncOptions{
+		Sort:          sort,
 		Time:          cbor.TimeRFC3339,
 		TimeTag:       cbor.EncTagRequired,
 		ShortestFloat: cbor.ShortestFloat16, // ISO/IEC 18013-5 second-edition CD §8.3, RFC 8949 §4.2.1
