@@ -430,7 +430,9 @@ type Dependencies struct {
 	// random choice of the lists an established instance's key takes
 	// an index on (Config.RecentInstanceStatusLists), which hides
 	// recent instances' keys among established ones only while it's
-	// unpredictable. Nil uses crypto/rand.Reader.
+	// unpredictable. Nil uses crypto/rand.Reader. Production rejects known test
+	// readers and logs the type of a custom source. The operator must ensure a
+	// custom source supplies concurrency-safe cryptographic randomness.
 	Random io.Reader
 
 	// Logger receives Handler's record of each request it refuses, with

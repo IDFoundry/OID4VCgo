@@ -188,10 +188,18 @@ type InstanceStore interface {
 	List(ctx context.Context, after string, limit int) ([]Instance, error)
 }
 
+// RegistrationKeyLookup reports whether any current instance owns a registration
+// key. Implement it together with atomic cross-role checks in both stores'
+// Create operations when several providers share the stores.
+type RegistrationKeyLookup interface {
+	HasRegistrationKey(ctx context.Context, thumbprint string) (bool, error)
+}
+
 // MemoryInstanceStore is an InstanceStore held in memory, safe for
 // concurrent use; its zero value is ready to use. It isn't durable: a
 // restart forgets every instance. For tests and demos.
 type MemoryInstanceStore struct {
+	roleMu             sync.Mutex // serializes provider writes across both memory stores
 	mu                 sync.Mutex
 	instances          map[string]Instance
 	revoked            map[[sha256.Size]byte]struct{}
@@ -202,6 +210,27 @@ type MemoryInstanceStore struct {
 func (*MemoryInstanceStore) Durable() bool { return false }
 
 var _ InstanceStore = (*MemoryInstanceStore)(nil)
+
+// HasRegistrationKey implements RegistrationKeyLookup.
+func (s *MemoryInstanceStore) HasRegistrationKey(ctx context.Context, thumbprint string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, in := range s.instances {
+		if in.KeyThumbprint == thumbprint {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (s *MemoryInstanceStore) withKeyRoles(fn func() error) error {
+	s.roleMu.Lock()
+	defer s.roleMu.Unlock()
+	return fn()
+}
 
 // Get implements InstanceStore.
 func (s *MemoryInstanceStore) Get(ctx context.Context, id string) (Instance, error) {

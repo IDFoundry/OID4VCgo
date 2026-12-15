@@ -921,6 +921,20 @@ provides no status decision. The wallet receives the same generic refusal.
 
 ## Wallet Provider
 
+Use distinct keys for registration, wallet instances, and credential holders.
+The supplied stores serialize competing registration and instance-key writes.
+Place both SQL stores in the same tenant database and upgrade every writer
+before relying on that guarantee. Existing records are checked in place.
+A custom instance store can expose `walletprovider.RegistrationKeyLookup`
+and enforce the opposite-role check atomically in both stores' create
+operations. Older stores retain the provider's own-registration and recorded
+instance-key checks. Holder keys are checked at issuance without storing a
+history of which credentials a wallet held.
+
+Leave `Dependencies.Random` unset to use system randomness. A production
+custom reader must be concurrency-safe and cryptographically unpredictable.
+The provider refuses known test readers and logs the type of other overrides.
+
 Monitor `Provider.SignerNotAfter()` for the first expiry in the attestation
 and status-list signing chain. Call `Provider.CheckSigningCertificate(at)`
 with the end of the deployment's renewal lead time. Renew the chain and

@@ -69,13 +69,6 @@ func (p *Provider) Register(ctx context.Context, req RegisterRequest) (out Insta
 	if !ok {
 		return Instance{}, fmt.Errorf("%w: the evidence doesn't vouch for the registration key", ErrEvidenceRejected)
 	}
-	switch _, err := p.deps.InstanceKeys.Get(ctx, key.thumbprint); {
-	case err == nil:
-		return Instance{}, fmt.Errorf("%w: the registration key is an instance key", ErrInstanceKeyRegistered)
-	case !errors.Is(err, ErrNotFound):
-		return Instance{}, fmt.Errorf("walletprovider: reading instance key: %w", err)
-	}
-
 	now := p.now()
 	in := Instance{
 		KeyThumbprint: key.thumbprint, Key: key.json,
@@ -99,7 +92,12 @@ func (p *Provider) Register(ctx context.Context, req RegisterRequest) (out Insta
 	if in.ID, err = randomID(p.deps.Random); err != nil {
 		return Instance{}, err
 	}
-	if err := p.deps.Instances.Create(ctx, in); err != nil {
+	if err := p.withKeyRoles(func() error {
+		if err := p.requireUnusedInstanceKey(ctx, in.KeyThumbprint); err != nil {
+			return err
+		}
+		return p.deps.Instances.Create(ctx, in)
+	}); err != nil {
 		// A random 128-bit ID doesn't collide: an existing record is
 		// one with the same registration key or credential.
 		if errors.Is(err, ErrExists) {
