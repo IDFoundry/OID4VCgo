@@ -27,7 +27,7 @@ func TestResponseKeyID_RoutesAWalletResponseToItsRequest(t *testing.T) {
 		t.Fatalf("ResponseEncryptionKeyID = %q (other request %q), want a distinct, non-empty kid per request", built.ResponseEncryptionKeyID, other.ResponseEncryptionKeyID)
 	}
 
-	authReq, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	authReq, err := wallet.ParseAuthorizationRequestContext(t.Context(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: built.RequestObject, ClientID: built.ClientID, VerifierTrust: wallet.NoVerifierTrust{},
 	})
 	if err != nil {

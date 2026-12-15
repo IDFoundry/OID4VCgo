@@ -128,7 +128,7 @@ func (f *txFixture) answerWith(begun verifier.Begun, alter func(*wallet.Authoriz
 	if want := txBase + "/" + begun.ID; link.Query().Get("request_uri") != want {
 		f.t.Fatalf("request_uri = %q, want %q", link.Query().Get("request_uri"), want)
 	}
-	req, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	req, err := wallet.ParseAuthorizationRequestContext(f.t.Context(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: object, ClientID: link.Query().Get("client_id"), VerifierTrust: wallet.NoVerifierTrust{},
 	})
 	if err != nil {
@@ -167,7 +167,7 @@ func (f *txFixture) errorAnswerWithState(begun verifier.Begun, code, description
 		f.t.Fatalf("RequestObject: %v", err)
 	}
 	link, _ := url.Parse(begun.Link)
-	req, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	req, err := wallet.ParseAuthorizationRequestContext(f.t.Context(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: object, ClientID: link.Query().Get("client_id"), VerifierTrust: wallet.NoVerifierTrust{},
 	})
 	if err != nil {
@@ -871,7 +871,7 @@ func (f *txFixture) stateOf(begun verifier.Begun) string {
 		f.t.Fatal(err)
 	}
 	link, _ := url.Parse(begun.Link)
-	req, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	req, err := wallet.ParseAuthorizationRequestContext(f.t.Context(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: object, ClientID: link.Query().Get("client_id"), VerifierTrust: wallet.NoVerifierTrust{},
 	})
 	if err != nil {

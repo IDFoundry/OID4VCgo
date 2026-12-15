@@ -223,7 +223,13 @@ func TestWallet_ParseDCAPIRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if req, err := newTestWalletTrusting(t, trust, nil).ParseDCAPIRequest(built.RequestObject, testDCAPIOrigin); err != nil || req.Origin != testDCAPIOrigin {
+	w := newTestWalletTrusting(t, trust, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := w.ParseDCAPIRequestContext(ctx, built.RequestObject, testDCAPIOrigin); !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled request: got %v, want context.Canceled", err)
+	}
+	if req, err := w.ParseDCAPIRequestContext(t.Context(), built.RequestObject, testDCAPIOrigin); err != nil || req.Origin != testDCAPIOrigin {
 		t.Errorf("trusting wallet: %+v, %v", req, err)
 	}
 	_, _, otherTrust := newTestVerifier(t)

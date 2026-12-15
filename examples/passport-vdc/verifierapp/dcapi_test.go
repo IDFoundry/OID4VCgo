@@ -288,7 +288,7 @@ func openID4VPAnswerer(t *testing.T, c *dcapiClient, iss dcapiIssuer) func(origi
 	}
 	return func(origin string) string {
 		data, _ := json.Marshal(c.openID)
-		req, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+		req, err := wallet.ParseDCAPIRequestDataContext(t.Context(), wallet.ParseDCAPIRequestDataParams{
 			Protocol: wallet.DCAPIProtocolSigned, Data: data, Origin: dcapiOrigin, VerifierTrust: wallet.NoVerifierTrust{},
 		})
 		if err != nil {
@@ -415,7 +415,7 @@ func TestDCAPI_SignedAsAReader(t *testing.T) {
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(c.app.ReaderCACertificate())
-	reader, err := in.VerifyReaderTrust(mdocdcapi.ReaderTrust{Roots: roots, LeafPolicy: mdocdcapi.RequireReaderAuthenticationEKU})
+	reader, err := in.VerifyReaderTrustContext(t.Context(), mdocdcapi.ReaderTrust{Roots: roots, LeafPolicy: mdocdcapi.RequireReaderAuthenticationEKU})
 	if err != nil {
 		t.Fatal(err)
 	}

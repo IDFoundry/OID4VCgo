@@ -321,6 +321,8 @@ func (in Incoming) VerifyReader(roots *x509.CertPool, now time.Time) (*x509.Cert
 // so it can't have taken another reader's signature for its own; and
 // no DeviceRequestInfo is shown here, so no unsigned information
 // passes as signed.
+//
+// Deprecated: Use [Incoming.VerifyReaderTrustContext] to pass the caller's context.
 func (in Incoming) VerifyReaderTrust(t ReaderTrust) (*x509.Certificate, error) {
 	return in.VerifyReaderTrustContext(context.Background(), t)
 }

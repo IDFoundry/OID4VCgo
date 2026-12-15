@@ -129,7 +129,7 @@ func ExampleNewTransactions() {
 	}
 	verifierRoots := x509.NewCertPool()
 	verifierRoots.AddCert(verifierCA)
-	req, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	req, err := wallet.ParseAuthorizationRequestContext(ctx, wallet.ParseAuthorizationRequestParams{
 		RequestObject: requestObject, ClientID: v.ClientID(), VerifierTrust: wallet.X5CVerifierRoots{Roots: verifierRoots},
 	})
 	if err != nil {

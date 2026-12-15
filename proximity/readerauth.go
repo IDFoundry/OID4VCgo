@@ -106,6 +106,8 @@ type ReaderAuthentication struct {
 // ItemsRequestBytes, by the certificate it carries, which should chain
 // to t.Roots. Call it after HandleSessionEstablishment, before the
 // consent prompt, which shows the result.
+//
+// Deprecated: Use [DeviceSession.VerifyReaderAuthContext] to pass the caller's context.
 func (s *DeviceSession) VerifyReaderAuth(req DocRequest, t ReaderTrust) ReaderAuthentication {
 	return s.VerifyReaderAuthContext(context.Background(), req, t)
 }
@@ -117,6 +119,8 @@ func (s *DeviceSession) VerifyReaderAuthContext(ctx context.Context, req DocRequ
 
 // VerifyReaderAuth is DeviceSession.VerifyReaderAuth for the session
 // whose SessionTranscriptBytes is sessionTranscriptBytes.
+//
+// Deprecated: Use [VerifyReaderAuthContext] to pass the caller's context.
 func VerifyReaderAuth(req DocRequest, sessionTranscriptBytes []byte, t ReaderTrust) ReaderAuthentication {
 	return VerifyReaderAuthContext(context.Background(), req, sessionTranscriptBytes, t)
 }

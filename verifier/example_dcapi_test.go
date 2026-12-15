@@ -88,7 +88,7 @@ func ExampleVerifier_BuildDCAPIAuthorizationRequest() {
 	// vp_token to the Verifier's key.
 	verifierRoots := x509.NewCertPool()
 	verifierRoots.AddCert(verifierCA)
-	authReq, err := wallet.ParseDCAPIRequest(wallet.ParseDCAPIRequestParams{
+	authReq, err := wallet.ParseDCAPIRequestContext(context.Background(), wallet.ParseDCAPIRequestParams{
 		Request: built.RequestObject, Origin: origin,
 		VerifierTrust: wallet.X5CVerifierRoots{Roots: verifierRoots},
 	})

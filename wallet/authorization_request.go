@@ -277,6 +277,8 @@ type wireJWKKid struct {
 // produces — and with params.AcceptX509SANDNS "x509_san_dns", whose
 // DNS name response_uri's host must then be (OpenID4VP 1.0 §5.9.3).
 // Any other prefix is refused.
+//
+// Deprecated: Use [ParseAuthorizationRequestContext] to pass the caller's context.
 func ParseAuthorizationRequest(params ParseAuthorizationRequestParams) (AuthorizationRequest, error) {
 	return ParseAuthorizationRequestContext(context.Background(), params)
 }
@@ -612,6 +614,8 @@ func (w *Wallet) FetchAuthorizationRequestPost(ctx context.Context, requestURI, 
 // obtained some other way than FetchAuthorizationRequest or
 // FetchAuthorizationRequestPost; walletNonce is the wallet_nonce sent
 // for it, or empty when none was.
+//
+// Deprecated: Use [Wallet.ParseAuthorizationRequestContext] to pass the caller's context.
 func (w *Wallet) ParseAuthorizationRequest(requestObject, clientID, walletNonce string) (AuthorizationRequest, error) {
 	return w.ParseAuthorizationRequestContext(context.Background(), requestObject, clientID, walletNonce)
 }

@@ -35,7 +35,7 @@ func TestTransactions_RefusesTokenDenseAnswersEarly(t *testing.T) {
 			t.Fatal(err)
 		}
 		link, _ := url.Parse(begun.Link)
-		req, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+		req, err := wallet.ParseAuthorizationRequestContext(t.Context(), wallet.ParseAuthorizationRequestParams{
 			RequestObject: object, ClientID: link.Query().Get("client_id"), VerifierTrust: wallet.NoVerifierTrust{},
 		})
 		if err != nil {

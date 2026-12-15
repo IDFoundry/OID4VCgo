@@ -147,7 +147,7 @@ func ExampleVerifier_VerifyResponse() {
 	// chains to the verifier CA (OID4VP §5.9.3).
 	verifierRoots := x509.NewCertPool()
 	verifierRoots.AddCert(verifierCA)
-	authReq, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	authReq, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: built.RequestObject, ClientID: built.ClientID,
 		VerifierTrust: wallet.X5CVerifierRoots{Roots: verifierRoots},
 	})

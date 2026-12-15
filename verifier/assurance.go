@@ -119,20 +119,7 @@ func checkKeySourceAssurance(name string, source any) error {
 	return nil
 }
 
-// checkProductionKeySources runs checkKeySourceAssurance against
-// whichever of req's issuer-key resolvers is configured, and requires
-// each to verify issuer chains to roots that aren't the system pool —
-// called only once v's own Config.Assurance is known to be
-// AssuranceProduction.
-func checkProductionKeySources(req VerifyResponseRequest) error {
-	if err := checkProductionSDJWTVCIssuerKeys(req); err != nil {
-		return err
-	}
-	return checkProductionMdocIssuerKeys(req.MdocIssuerKeys)
-}
-
-// checkProductionSDJWTVCIssuerKeys is checkProductionKeySources for
-// req.IssuerKeys.
+// checkProductionSDJWTVCIssuerKeys checks the SD-JWT issuer resolver in production.
 func checkProductionSDJWTVCIssuerKeys(req VerifyResponseRequest) error {
 	if req.IssuerKeys == nil {
 		return nil
@@ -159,8 +146,7 @@ func checkProductionSDJWTVCIssuerKeys(req VerifyResponseRequest) error {
 	return nil
 }
 
-// checkProductionMdocIssuerKeys is checkProductionKeySources for
-// MdocIssuerKeys.
+// checkProductionMdocIssuerKeys checks the mdoc issuer resolver in production.
 func checkProductionMdocIssuerKeys(keys MdocIssuerKeyResolver) error {
 	if keys == nil {
 		return nil
