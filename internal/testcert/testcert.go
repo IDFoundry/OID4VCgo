@@ -87,6 +87,23 @@ func CAWithSubject(t testing.TB, subject pkix.Name) (*x509.Certificate, *ecdsa.P
 	return cert, key
 }
 
+// CAWithPathLenZero is a self-signed authority that permits no
+// non-self-issued intermediate CA certificates below it.
+func CAWithPathLenZero(t testing.TB, name string) (*x509.Certificate, *ecdsa.PrivateKey) {
+	t.Helper()
+	ca, key := CA(t, name)
+	ca.MaxPathLen, ca.MaxPathLenZero = 0, true
+	der, err := x509.CreateCertificate(rand.Reader, ca, ca, ca.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca, err = x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ca, key
+}
+
 // Intermediate issues an intermediate CA certificate under
 // parent/parentKey, for a fresh EC P-256 key: a chain's middle link.
 func Intermediate(t testing.TB, commonName string, parent *x509.Certificate, parentKey *ecdsa.PrivateKey) (*x509.Certificate, *ecdsa.PrivateKey) {
