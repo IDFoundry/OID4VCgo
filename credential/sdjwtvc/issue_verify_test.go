@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"strconv"
 	"strings"
@@ -174,8 +175,8 @@ func TestVerify_RejectsMissingRequiredKeyBinding(t *testing.T) {
 		t.Fatalf("Issue: %v", err)
 	}
 	_, _, err = Verify(sdjwt, &issuerKey.PublicKey, jose.ES256, VerifyOptions{RequireKeyBinding: KeyBindingRequired})
-	if err == nil {
-		t.Errorf("Verify accepted a bare SD-JWT when RequireKeyBinding was set")
+	if err == nil || !strings.Contains(err.Error(), "key binding is required") {
+		t.Errorf("Verify without key binding = %v", err)
 	}
 }
 
@@ -265,8 +266,8 @@ func TestVerify_RejectsWrongKeyBindingNonce(t *testing.T) {
 		ExpectedNonce:     "wrong-nonce",
 		MaxKeyBindingAge:  time.Hour,
 	})
-	if err == nil {
-		t.Errorf("Verify accepted a key binding JWT with the wrong nonce")
+	if !errors.Is(err, ErrNotThisRequest) || !strings.Contains(err.Error(), "nonce") {
+		t.Errorf("Verify with another nonce = %v", err)
 	}
 }
 
