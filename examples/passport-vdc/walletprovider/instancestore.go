@@ -56,8 +56,9 @@ type instanceFile struct {
 }
 
 var (
-	_ wp.InstanceStore    = (*fileInstanceStore)(nil)
-	_ wp.InstanceKeyStore = fileInstanceKeyStore{}
+	_ wp.InstanceStore         = (*fileInstanceStore)(nil)
+	_ wp.RegistrationKeyLookup = (*fileInstanceStore)(nil)
+	_ wp.InstanceKeyStore      = fileInstanceKeyStore{}
 )
 
 // openFileInstanceStore reads the store saved at path, empty when there
@@ -149,6 +150,26 @@ func (s *fileInstanceStore) Get(ctx context.Context, id string) (wp.Instance, er
 	return cloneInstance(in), nil
 }
 
+// HasRegistrationKey implements wp.RegistrationKeyLookup.
+func (s *fileInstanceStore) HasRegistrationKey(ctx context.Context, thumbprint string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.state.hasRegistrationKey(thumbprint), nil
+}
+
+// The caller holds the store lock.
+func (f *instanceFile) hasRegistrationKey(thumbprint string) bool {
+	for _, in := range f.Instances {
+		if in.KeyThumbprint == thumbprint {
+			return true
+		}
+	}
+	return false
+}
+
 // Create implements wp.InstanceStore, saving the instance before it
 // returns; should saving fail, it stores nothing.
 func (s *fileInstanceStore) Create(ctx context.Context, in wp.Instance) error {
@@ -157,6 +178,9 @@ func (s *fileInstanceStore) Create(ctx context.Context, in wp.Instance) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, ok := s.state.InstanceKeys[in.KeyThumbprint]; ok {
+		return wp.ErrInstanceKeyRegistered
+	}
 	if _, ok := s.state.Instances[in.ID]; ok {
 		return wp.ErrExists
 	}
@@ -252,6 +276,9 @@ func (k fileInstanceKeyStore) Create(ctx context.Context, ik wp.InstanceKey) err
 	}
 	k.s.mu.Lock()
 	defer k.s.mu.Unlock()
+	if k.s.state.hasRegistrationKey(ik.Thumbprint) {
+		return wp.ErrInstanceKeyRegistered
+	}
 	if len(k.s.state.InstanceKeys) >= 2*k.s.swept+64 {
 		for tp, stored := range k.s.state.InstanceKeys {
 			if !stored.RetainUntil.IsZero() && stored.RetainUntil.Before(ik.CreatedAt) {
