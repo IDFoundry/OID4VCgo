@@ -2,7 +2,6 @@ package walletprovider
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	mathrand "math/rand"
 	randv2 "math/rand/v2"
@@ -23,8 +22,7 @@ const (
 	// build a provider with: walletprovidertest.FakeVerifier among
 	// Dependencies.Evidence, stores that don't seal their records
 	// (unless Config.RequireSealedStore), and the evidence verifiers'
-	// development settings. An omitted Config.Assurance selects it with a
-	// startup warning. Choose a level explicitly in new deployments.
+	// development settings.
 	AssuranceDevelopment
 
 	// AssuranceProduction refuses what production mustn't run with.
@@ -55,21 +53,8 @@ const (
 // Assurance reports the effective level selected at construction.
 func (p *Provider) Assurance() AssuranceLevel { return p.cfg.Assurance }
 
-func (p *Provider) warnImplicitAssurance(ctx context.Context) {
-	var kinds []string
-	for _, v := range p.deps.Evidence {
-		if testonly.Is(v) {
-			kinds = append(kinds, v.Kind())
-		}
-	}
-	p.logger().WarnContext(ctx, "Config.Assurance is unset, so the Wallet Provider runs at AssuranceDevelopment",
-		"test_evidence_kinds", kinds, "unsealed_stores", p.deps.unsealedStores())
-}
-
-// validate refuses a level other than zero, AssuranceDevelopment and
-// AssuranceProduction.
 func (a AssuranceLevel) validate() error {
-	if a > AssuranceProduction {
+	if a != AssuranceDevelopment && a != AssuranceProduction {
 		return fmt.Errorf("the assurance level %d is neither AssuranceDevelopment nor AssuranceProduction", a)
 	}
 	return nil
@@ -78,8 +63,7 @@ func (a AssuranceLevel) validate() error {
 // ConfigurationCheck is implemented by an EvidenceVerifier that checks
 // its own configuration, as androidkey's and appattest's
 // EvidenceVerifier do. New calls CheckConfiguration, with the
-// provider's assurance level (AssuranceDevelopment for a zero
-// Config.Assurance), on each of Dependencies.Evidence that implements
+// configured assurance level, on each of Dependencies.Evidence that implements
 // it, and refuses what it reports, as issuer.New does with its
 // dependencies' issuer.ConfigurationCheck. A verifier of your own that
 // embeds one of them (to count its calls, say) has its method

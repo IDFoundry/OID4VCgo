@@ -1,14 +1,12 @@
 package walletprovider_test
 
 import (
-	"bytes"
 	"context"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"errors"
 	"io"
-	"log/slog"
 	"net/url"
 	"reflect"
 	"slices"
@@ -167,6 +165,9 @@ func TestNewRefuses(t *testing.T) {
 			sealAll(d)
 			d.InstanceKeys = sealedInstanceKeys{d.InstanceKeys, false}
 		}, "InstanceKeys doesn't seal"},
+		{"an omitted assurance level", func(_ *testing.T, c *walletprovider.Config, _ *walletprovider.Dependencies) {
+			c.Assurance = 0
+		}, "neither AssuranceDevelopment nor AssuranceProduction"},
 		{"an unknown assurance level", func(_ *testing.T, c *walletprovider.Config, _ *walletprovider.Dependencies) {
 			c.Assurance = walletprovider.AssuranceProduction + 1
 		}, "Assurance"},
@@ -250,7 +251,7 @@ func (v checkedVerifier) CheckConfiguration(level walletprovider.AssuranceLevel)
 	return nil
 }
 
-// TestNewAssurance: AssuranceDevelopment, like a zero Assurance, takes
+// TestNewAssurance: AssuranceDevelopment takes
 // FakeVerifier, unsealed stores and the evidence verifiers' development
 // settings; AssuranceProduction takes the other verifiers, androidkey's
 // AllowUncheckedLegacyEvidence among their settings, with sealed
@@ -264,17 +265,14 @@ func TestNewAssurance(t *testing.T) {
 		devFlags bool   // the verifiers' development settings
 		mutate   func(*walletprovider.Config, *walletprovider.Dependencies)
 	}{
-		{"zero", 0, kindFake, true, nil},
 		{"development", walletprovider.AssuranceDevelopment, kindFake, true, nil},
 		{"production, sealed", walletprovider.AssuranceProduction, kindTEE, false, func(_ *walletprovider.Config, d *walletprovider.Dependencies) { sealAll(d) }},
 		{"production, UnsealedStores", walletprovider.AssuranceProduction, kindTEE, false, func(c *walletprovider.Config, _ *walletprovider.Dependencies) { c.UnsealedStores = true }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var checked walletprovider.AssuranceLevel
-			var logs bytes.Buffer
 			h := newHarness(t, func(cfg *walletprovider.Config, d *walletprovider.Dependencies) {
 				cfg.Assurance = c.level
-				d.Logger = slog.New(slog.NewTextHandler(&logs, nil))
 				if c.level == walletprovider.AssuranceProduction {
 					d.Evidence = withoutFakes(d.Evidence)
 					d.Instances = struct{ walletprovider.InstanceStore }{d.Instances}
@@ -305,14 +303,10 @@ func TestNewAssurance(t *testing.T) {
 			} else {
 				h.register(c.kind)
 			}
-			if got := h.p.Assurance(); got != max(c.level, walletprovider.AssuranceDevelopment) {
+			if got := h.p.Assurance(); got != c.level {
 				t.Errorf("effective assurance %d", got)
 			}
-			if zero := c.level == 0; strings.Contains(logs.String(), "Config.Assurance is unset") != zero ||
-				zero && (!strings.Contains(logs.String(), c.kind) || !strings.Contains(logs.String(), "InstanceKeys")) {
-				t.Errorf("startup assurance log: %s", logs.String())
-			}
-			if want := max(c.level, walletprovider.AssuranceDevelopment); checked != want {
+			if want := c.level; checked != want {
 				t.Fatalf("CheckConfiguration was called with level %d, want %d", checked, want)
 			}
 		})
