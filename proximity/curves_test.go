@@ -101,11 +101,14 @@ func TestSessionWithNISTCurveEDeviceKey(t *testing.T) {
 			fx := issueFixtureOn(t, curve, curve, curve)
 			for _, mac := range []bool{false, true} {
 				f := establishOn(t, newDeviceSessionOn(t, curve))
-				if f.reader.eReaderKey.Curve != curve || f.holder.EReaderKey().Curve != curve {
-					t.Fatalf("EReaderKey on %s", f.reader.eReaderKey.Curve.Params().Name)
+				ephemeral, err := f.holder.EReaderKey().ECDH()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if f.reader.eReaderKey.Curve() != ephemeral.Curve() || f.holder.EReaderKey().Curve != curve {
+					t.Fatalf("EReaderKey on %s", f.reader.eReaderKey.Curve())
 				}
 				var resp []byte
-				var err error
 				if mac {
 					resp, err = BuildDeviceResponseMAC(f.req, fx.issuerSigned, agreeOnlyKey{fx.deviceKey}, f.holder.EReaderKey(), f.holder.SessionTranscriptBytes(), f.req.Elements)
 				} else {
@@ -206,15 +209,19 @@ func TestDecodeEDeviceKeyCompressedNISTCurves(t *testing.T) {
 		}
 		size := (len(raw) - 1) / 2
 		x, odd := raw[1:1+size], raw[len(raw)-1]&1 == 1
+		expected, err := key.PublicKey.ECDH()
+		if err != nil {
+			t.Fatal(err)
+		}
 		got, err := decodeEDeviceKey(compressed(t, crv, x, odd))
-		if err != nil || !got.Equal(&key.PublicKey) {
+		if err != nil || !got.Equal(expected) {
 			t.Errorf("%s: %v", curve.Params().Name, err)
 		}
 		uncompressed, err := encodeCoseKey(&key.PublicKey)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, err := decodeEDeviceKey(uncompressed); err != nil || !got.Equal(&key.PublicKey) {
+		if got, err := decodeEDeviceKey(uncompressed); err != nil || !got.Equal(expected) {
 			t.Errorf("%s uncompressed: %v", curve.Params().Name, err)
 		}
 		other := crv%3 + 1

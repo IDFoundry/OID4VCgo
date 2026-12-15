@@ -60,8 +60,8 @@
 //   - Session keys (§9.1.5.2): ECDH, then HKDF-SHA256 with salt
 //     SHA-256(SessionTranscriptBytes) and info "SKReader" or
 //     "SKDevice". The mdoc generates its EDeviceKey on P-256; a reader
-//     accepts one on P-256, P-384 or P-521 and generates its EReaderKey
-//     on the same curve. The brainpool curves cipher suite 1 also
+//     accepts one on P-256, P-384, P-521 or X25519 and generates its EReaderKey
+//     on the same curve. X25519 sessions use device signatures. X448 and the brainpool curves cipher suite 1 also
 //     lists aren't in Go's standard library, and aren't supported.
 //   - Signatures: IssuerAuth, the device signature and readerAuth
 //     verify with ES256, ES384, ES512 or EdDSA, the algorithm of the

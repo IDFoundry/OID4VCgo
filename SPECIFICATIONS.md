@@ -266,7 +266,8 @@ trust check.
   ES512 (P-521) and EdDSA (Ed25519) for issuer, device and reader
   authentication and for CWT status and identifier lists, and P-256,
   P-384 and P-521 for a proximity session's ephemeral keys and device
-  MAC. The brainpool curves (brainpoolP256r1, P320r1, P384r1, P512r1)
+  MAC. Readers also accept X25519 ephemeral agreement with a device signature.
+  X448 agreement is unsupported. The brainpool curves (brainpoolP256r1, P320r1, P384r1, P512r1)
   and Ed448 are refused with an error naming the curve
   (`credential/mdoc`'s package doc, "Algorithm and curve support"). A
   proximity holder generates its own ephemeral key on P-256, and the

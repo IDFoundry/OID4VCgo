@@ -2,6 +2,7 @@ package mdoc
 
 import (
 	"crypto"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/sha256"
 	"fmt"
@@ -326,11 +327,21 @@ func VerifyDeviceMAC(
 	signed DeviceSigned, deviceKey *ecdsa.PublicKey, readerPriv *ecdsa.PrivateKey,
 	sessionTranscriptBytes []byte, docType string,
 ) error {
+	key, err := readerPriv.ECDH()
+	if err != nil {
+		return fmt.Errorf("mdoc: reader key: %w", err)
+	}
+	return VerifyDeviceMACWithReaderKey(signed, deviceKey, key, sessionTranscriptBytes, docType)
+}
+
+// VerifyDeviceMACWithReaderKey verifies a DeviceMAC using the reader's
+// ephemeral agreement key. Both keys must use the same NIST curve.
+func VerifyDeviceMACWithReaderKey(signed DeviceSigned, deviceKey *ecdsa.PublicKey, reader *ecdh.PrivateKey, sessionTranscriptBytes []byte, docType string) error {
 	authBytes, err := signed.deviceAuthBytes(DeviceAuthMAC, sessionTranscriptBytes, docType)
 	if err != nil {
 		return err
 	}
-	key, err := deriveEMacKey(readerPriv, deviceKey, sessionTranscriptBytes)
+	key, err := agreementEMacKey(reader, deviceKey, sessionTranscriptBytes)
 	if err != nil {
 		return err
 	}
@@ -354,6 +365,13 @@ func deriveEMacKey(priv *ecdsa.PrivateKey, peerPub *ecdsa.PublicKey, sessionTran
 	ecdhPriv, err := priv.ECDH()
 	if err != nil {
 		return nil, fmt.Errorf("mdoc: convert private key to ECDH: %w", err)
+	}
+	return agreementEMacKey(ecdhPriv, peerPub, sessionTranscriptBytes)
+}
+
+func agreementEMacKey(ecdhPriv *ecdh.PrivateKey, peerPub *ecdsa.PublicKey, sessionTranscriptBytes []byte) ([]byte, error) {
+	if ecdhPriv == nil || peerPub == nil {
+		return nil, fmt.Errorf("mdoc: DeviceMac requires both keys")
 	}
 	ecdhPub, err := peerPub.ECDH()
 	if err != nil {

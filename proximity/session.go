@@ -163,6 +163,30 @@ func encodeCoseKey(pub *ecdsa.PublicKey) ([]byte, error) {
 	return b, nil
 }
 
+// encodeAgreementKey encodes the reader's ephemeral agreement key. EC2 uses
+// uncompressed coordinates and OKP uses only x (RFC 9053 §7).
+func encodeAgreementKey(pub *ecdh.PublicKey) ([]byte, error) {
+	point := pub.Bytes()
+	key := mdoc.CoseKey{Kty: 2}
+	switch pub.Curve() {
+	case ecdh.X25519():
+		key = mdoc.CoseKey{Kty: 1, Crv: 4, X: point}
+	case ecdh.P256():
+		key.Crv = 1
+	case ecdh.P384():
+		key.Crv = 2
+	case ecdh.P521():
+		key.Crv = 3
+	default:
+		return nil, fmt.Errorf("proximity: unsupported agreement curve %v", pub.Curve())
+	}
+	if key.Kty == 2 {
+		size := (len(point) - 1) / 2
+		key.X, key.Y = point[1:1+size], point[1+size:]
+	}
+	return encMode.Marshal(key)
+}
+
 // decodeCoseKey decodes an ephemeral key's COSE_Key bytes, which cipher
 // suite 1 requires to be on one of its ECDH curves (§9.1.5.2): of
 // those, Go's standard library has P-256, P-384 and P-521.
@@ -262,14 +286,31 @@ type compressedCoseKey struct {
 // decodeEDeviceKey decodes the mdoc's ephemeral key's COSE_Key bytes,
 // which, unlike EReaderKey, may hold a compressed point (ISO/IEC 18013-5
 // second edition §12.7.2): y the bool sign bit.
-func decodeEDeviceKey(b []byte) (*ecdsa.PublicKey, error) {
+func decodeEDeviceKey(b []byte) (*ecdh.PublicKey, error) {
 	var key compressedCoseKey
 	if err := decMode.Unmarshal(b, &key); err != nil {
 		return nil, fmt.Errorf("proximity: decode COSE_Key: %w: %w", ErrCBORDecoding, err)
 	}
+	if key.Kty == 1 {
+		switch key.Crv {
+		case 4: // RFC 9053, X25519 OKP
+			if key.Y != nil {
+				return nil, fmt.Errorf("proximity: X25519 key contains a y coordinate")
+			}
+			return ecdh.X25519().NewPublicKey(key.X)
+		case 5:
+			return nil, fmt.Errorf("proximity: X448 key agreement is unsupported")
+		default:
+			return nil, fmt.Errorf("proximity: unsupported OKP agreement curve %d", key.Crv)
+		}
+	}
 	var odd bool
 	if key.Y == nil || decMode.Unmarshal(key.Y, &odd) != nil {
-		return decodeCoseKey(b)
+		pub, err := decodeCoseKey(b)
+		if err != nil {
+			return nil, err
+		}
+		return pub.ECDH()
 	}
 	curve, ok := ephemeralCurve(key.Crv)
 	if key.Kty != 2 || !ok {
@@ -295,7 +336,7 @@ func decodeEDeviceKey(b []byte) (*ecdsa.PublicKey, error) {
 	if err != nil {
 		return nil, fmt.Errorf("proximity: COSE_Key: %w", err)
 	}
-	return pub, nil
+	return pub.ECDH()
 }
 
 // ephemeralCurve is the curve an ephemeral key's COSE curve identifier
