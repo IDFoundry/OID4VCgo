@@ -111,13 +111,16 @@ func TestCheckDocumentSigner(t *testing.T) {
 // panic.
 func TestCheckDocumentSigner_EmptyPaths(t *testing.T) {
 	verified := mdoc.VerifiedMSO{ValidityInfo: mdoc.ValidityInfo{Signed: time.Now()}}
-	for name, chains := range map[string][][]*x509.Certificate{
-		"nil leaf":             {{nil}},
-		"empty second path":    {signerChain(t, "US", "", "DE", ""), {}},
-		"nil in a second path": {signerChain(t, "US", "", "DE", ""), {nil, nil}},
+	for name, tc := range map[string]struct {
+		chains [][]*x509.Certificate
+		reason string
+	}{
+		"nil leaf":             {[][]*x509.Certificate{{nil}}, "document signer"},
+		"empty second path":    {[][]*x509.Certificate{signerChain(t, "US", "", "DE", ""), {}}, "empty document signer certificate path"},
+		"nil in a second path": {[][]*x509.Certificate{signerChain(t, "US", "", "DE", ""), {nil, nil}}, "empty document signer certificate path"},
 	} {
-		if _, err := mdoc.CheckDocumentSigner(verified, chains); err == nil {
-			t.Errorf("%s: accepted", name)
+		if _, err := mdoc.CheckDocumentSigner(verified, tc.chains); err == nil || !strings.Contains(err.Error(), tc.reason) {
+			t.Errorf("%s: got %v, want %q", name, err, tc.reason)
 		}
 	}
 }

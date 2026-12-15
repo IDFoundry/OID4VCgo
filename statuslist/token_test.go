@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -164,8 +165,8 @@ func TestVerifyToken_RejectsExpired(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IssueToken: %v", err)
 	}
-	if _, err := VerifyToken(token, &key.PublicKey, jose.ES256, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
-		t.Errorf("VerifyToken accepted an expired token")
+	if _, err := VerifyToken(token, &key.PublicKey, jose.ES256, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil || !strings.Contains(err.Error(), "expired") {
+		t.Errorf("VerifyToken with a past expiry = %v", err)
 	}
 }
 
@@ -207,8 +208,8 @@ func TestIssueToken_RequiresSub(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	if _, err := IssueToken(key, jose.ES256, TokenClaims{Iat: 1, StatusList: sl}, ""); err == nil {
-		t.Errorf("IssueToken accepted TokenClaims with no Sub")
+	if _, err := IssueToken(key, jose.ES256, TokenClaims{Iat: 1, StatusList: sl}, ""); err == nil || !strings.Contains(err.Error(), "Sub is required") {
+		t.Errorf("IssueToken without a subject = %v", err)
 	}
 }
 

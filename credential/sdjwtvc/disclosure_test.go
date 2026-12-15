@@ -1,6 +1,10 @@
 package sdjwtvc
 
-import "testing"
+import (
+	"os"
+	"strings"
+	"testing"
+)
 
 // Known-answer tests reproducing RFC 9901's own worked examples
 // verbatim (§4.2.1, §4.2.2, §4.2.3, §4.2.4.2) — these must match the
@@ -173,5 +177,22 @@ func TestParseDisclosureRefusesNullAndDuplicates(t *testing.T) {
 	}
 	if _, err := ParseDisclosure(b64.EncodeToString([]byte(`["salt","given_name","Erika"]`))); err != nil {
 		t.Errorf("a valid disclosure: %v", err)
+	}
+}
+
+// RFC 9901 section 5.2 publishes the complete presentation and the holder's
+// expected hash. Use its original issuer JWT and selected disclosures.
+func TestPresentationHashRFC9901(t *testing.T) {
+	raw, err := os.ReadFile("testdata/rfc9901-section-5-2.sd-jwt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := Parse(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.SDHash(SHA256)
+	if err != nil || got != "0_Af-2B-EhLWX5ydh_w2xzwmO6iM66B_2QCEanI4fUY" {
+		t.Fatalf("presentation hash = %q, %v", got, err)
 	}
 }

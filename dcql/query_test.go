@@ -2,6 +2,7 @@ package dcql_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"go.idfoundry.dev/oid4vcgo/dcql"
@@ -146,42 +147,45 @@ func TestOptionalArrays(t *testing.T) {
 func TestQueryValidateRejects(t *testing.T) {
 	validMeta := func(t *testing.T) json.RawMessage { return mustSDJWTVCMeta(t, "vct") }
 
-	cases := map[string]func(t *testing.T) dcql.Query{
-		"empty credentials": func(t *testing.T) dcql.Query {
+	cases := map[string]struct {
+		want  string
+		build func(t *testing.T) dcql.Query
+	}{
+		"empty credentials": {"credentials must be non-empty", func(t *testing.T) dcql.Query {
 			return dcql.Query{}
-		},
-		"duplicate credential id": func(t *testing.T) dcql.Query {
+		}},
+		"duplicate credential id": {"duplicate id", func(t *testing.T) dcql.Query {
 			return dcql.Query{Credentials: []dcql.CredentialQuery{
 				{ID: "a", Format: "dc+sd-jwt", Meta: validMeta(t)},
 				{ID: "a", Format: "dc+sd-jwt", Meta: validMeta(t)},
 			}}
-		},
-		"missing id": func(t *testing.T) dcql.Query {
+		}},
+		"missing id": {"id must be a non-empty string", func(t *testing.T) dcql.Query {
 			return dcql.Query{Credentials: []dcql.CredentialQuery{{Format: "dc+sd-jwt", Meta: validMeta(t)}}}
-		},
-		"id with invalid characters": func(t *testing.T) dcql.Query {
+		}},
+		"id with invalid characters": {"id must be a non-empty string", func(t *testing.T) dcql.Query {
 			return dcql.Query{Credentials: []dcql.CredentialQuery{{ID: "not valid!", Format: "dc+sd-jwt", Meta: validMeta(t)}}}
-		},
-		"missing format": func(t *testing.T) dcql.Query {
+		}},
+		"missing format": {"format is required", func(t *testing.T) dcql.Query {
 			return dcql.Query{Credentials: []dcql.CredentialQuery{{ID: "a", Meta: validMeta(t)}}}
-		},
-		"missing meta": func(t *testing.T) dcql.Query {
+		}},
+		"missing meta": {"meta is required", func(t *testing.T) dcql.Query {
 			return dcql.Query{Credentials: []dcql.CredentialQuery{{ID: "a", Format: "dc+sd-jwt"}}}
-		},
-		"meta not an object": func(t *testing.T) dcql.Query {
+		}},
+		"meta not an object": {"meta must be a JSON object", func(t *testing.T) dcql.Query {
 			return dcql.Query{Credentials: []dcql.CredentialQuery{{ID: "a", Format: "dc+sd-jwt", Meta: json.RawMessage(`"nope"`)}}}
-		},
-		"meta invalid json": func(t *testing.T) dcql.Query {
+		}},
+		"meta invalid json": {"meta is not valid JSON", func(t *testing.T) dcql.Query {
 			return dcql.Query{Credentials: []dcql.CredentialQuery{{ID: "a", Format: "dc+sd-jwt", Meta: json.RawMessage(`{`)}}}
-		},
-		"claim id required with claim_sets": func(t *testing.T) dcql.Query {
+		}},
+		"claim id required with claim_sets": {"id is required when", func(t *testing.T) dcql.Query {
 			return dcql.Query{Credentials: []dcql.CredentialQuery{{
 				ID: "a", Format: "dc+sd-jwt", Meta: validMeta(t),
 				Claims:    []dcql.ClaimsQuery{{Path: dcql.Path{dcql.PathKey("x")}}},
 				ClaimSets: [][]string{{"missing-id"}},
 			}}}
-		},
-		"duplicate claim id": func(t *testing.T) dcql.Query {
+		}},
+		"duplicate claim id": {"duplicate id", func(t *testing.T) dcql.Query {
 			return dcql.Query{Credentials: []dcql.CredentialQuery{{
 				ID: "a", Format: "dc+sd-jwt", Meta: validMeta(t),
 				Claims: []dcql.ClaimsQuery{
@@ -189,8 +193,8 @@ func TestQueryValidateRejects(t *testing.T) {
 					{ID: "x", Path: dcql.Path{dcql.PathKey("y")}},
 				},
 			}}}
-		},
-		"duplicate claim path": func(t *testing.T) dcql.Query {
+		}},
+		"duplicate claim path": {"path references the same claim", func(t *testing.T) dcql.Query {
 			return dcql.Query{Credentials: []dcql.CredentialQuery{{
 				ID: "a", Format: "dc+sd-jwt", Meta: validMeta(t),
 				Claims: []dcql.ClaimsQuery{
@@ -198,50 +202,50 @@ func TestQueryValidateRejects(t *testing.T) {
 					{Path: dcql.Path{dcql.PathKey("x")}},
 				},
 			}}}
-		},
-		"claim_sets references unknown claim id": func(t *testing.T) dcql.Query {
+		}},
+		"claim_sets references unknown claim id": {"references unknown claim id", func(t *testing.T) dcql.Query {
 			return dcql.Query{Credentials: []dcql.CredentialQuery{{
 				ID: "a", Format: "dc+sd-jwt", Meta: validMeta(t),
 				Claims:    []dcql.ClaimsQuery{{ID: "x", Path: dcql.Path{dcql.PathKey("x")}}},
 				ClaimSets: [][]string{{"nonexistent"}},
 			}}}
-		},
-		"empty claim path": func(t *testing.T) dcql.Query {
+		}},
+		"empty claim path": {"path must be non-empty", func(t *testing.T) dcql.Query {
 			return dcql.Query{Credentials: []dcql.CredentialQuery{{
 				ID: "a", Format: "dc+sd-jwt", Meta: validMeta(t),
 				Claims: []dcql.ClaimsQuery{{Path: dcql.Path{}}},
 			}}}
-		},
-		"trusted authority missing type": func(t *testing.T) dcql.Query {
+		}},
+		"trusted authority missing type": {"type is required", func(t *testing.T) dcql.Query {
 			return dcql.Query{Credentials: []dcql.CredentialQuery{{
 				ID: "a", Format: "dc+sd-jwt", Meta: validMeta(t),
 				TrustedAuthorities: []dcql.TrustedAuthoritiesQuery{{Values: []string{"x"}}},
 			}}}
-		},
-		"trusted authority missing values": func(t *testing.T) dcql.Query {
+		}},
+		"trusted authority missing values": {"values must be non-empty", func(t *testing.T) dcql.Query {
 			return dcql.Query{Credentials: []dcql.CredentialQuery{{
 				ID: "a", Format: "dc+sd-jwt", Meta: validMeta(t),
 				TrustedAuthorities: []dcql.TrustedAuthoritiesQuery{{Type: dcql.TrustedAuthorityAKI}},
 			}}}
-		},
-		"credential_sets empty options": func(t *testing.T) dcql.Query {
+		}},
+		"credential_sets empty options": {"options must be non-empty", func(t *testing.T) dcql.Query {
 			return dcql.Query{
 				Credentials:    []dcql.CredentialQuery{{ID: "a", Format: "dc+sd-jwt", Meta: validMeta(t)}},
 				CredentialSets: []dcql.CredentialSetQuery{{}},
 			}
-		},
-		"credential_sets references unknown credential id": func(t *testing.T) dcql.Query {
+		}},
+		"credential_sets references unknown credential id": {"references unknown credential id", func(t *testing.T) dcql.Query {
 			return dcql.Query{
 				Credentials:    []dcql.CredentialQuery{{ID: "a", Format: "dc+sd-jwt", Meta: validMeta(t)}},
 				CredentialSets: []dcql.CredentialSetQuery{{Options: [][]string{{"nonexistent"}}}},
 			}
-		},
+		}},
 	}
-	for name, build := range cases {
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			q := build(t)
-			if err := q.Validate(); err == nil {
-				t.Fatalf("Validate(%s) = nil error, want error", name)
+			q := tc.build(t)
+			if err := q.Validate(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Validate() = %v, want %q", err, tc.want)
 			}
 		})
 	}
