@@ -22,7 +22,8 @@ type Issuance struct {
 
 // StartIssuance resolves the Credential Offer offerURI and fetches the
 // issuer's metadata.
-func (w *Wallet) StartIssuance(op *Operation, offerURI string) (*Issuance, error) {
+func (w *Wallet) StartIssuance(op *Operation, offerURI string) (boundResult *Issuance, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	s, err := w.w.StartIssuance(op.context(), offerURI)
 	if err != nil {
 		return nil, classify(err)
@@ -36,7 +37,8 @@ func (w *Wallet) StartIssuance(op *Operation, offerURI string) (*Issuance, error
 // Issuance ready for RequestCredentials; Close it when done. A redirect
 // no authorization in progress matches — not this wallet's, already
 // completed, or expired — is a not_found error.
-func (w *Wallet) ResumeIssuance(op *Operation, redirect string) (*Issuance, error) {
+func (w *Wallet) ResumeIssuance(op *Operation, redirect string) (boundResult *Issuance, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	s, err := w.w.ResumeIssuance(op.context(), redirect)
 	if errors.Is(err, walletflow.ErrNoAuthorization) {
 		return nil, newError(CodeNotFound, err)
@@ -118,20 +120,23 @@ func txCode(t oid4vci.TxCode) *txCodeJSON {
 // BeginAuthorization sends the Pushed Authorization Request and returns
 // the authorization URL to open in a browser
 // (ASWebAuthenticationSession).
-func (s *Issuance) BeginAuthorization(op *Operation) (string, error) {
+func (s *Issuance) BeginAuthorization(op *Operation) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	u, err := s.s.BeginAuthorization(op.context())
 	return u, classify(err)
 }
 
 // CompleteAuthorization takes the redirect back to the wallet's
 // redirect URI and gets the access token.
-func (s *Issuance) CompleteAuthorization(op *Operation, redirect string) error {
+func (s *Issuance) CompleteAuthorization(op *Operation, redirect string) (boundErr error) {
+	defer recoverMobileError(&boundErr)
 	return classify(s.s.CompleteAuthorization(op.context(), redirect))
 }
 
 // RedeemPreAuthorizedCode redeems the offer's pre-authorized code with
 // the PIN the holder entered ("" when the offer asks for none).
-func (s *Issuance) RedeemPreAuthorizedCode(op *Operation, txCode string) error {
+func (s *Issuance) RedeemPreAuthorizedCode(op *Operation, txCode string) (boundErr error) {
+	defer recoverMobileError(&boundErr)
 	return classify(s.s.RedeemPreAuthorizedCode(op.context(), txCode))
 }
 
@@ -175,7 +180,8 @@ func deferredOf(d *walletflow.Deferred) deferredJSON {
 // again: the retry requests only the credentials not yet obtained, and
 // returns everything obtained by every call (what an earlier, failed
 // call stored is in the CredentialStore already).
-func (s *Issuance) RequestCredentials(op *Operation) (string, error) {
+func (s *Issuance) RequestCredentials(op *Operation) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	received, err := s.s.RequestCredentials(op.context())
 	if err != nil {
 		return "", classify(err)
@@ -209,7 +215,8 @@ const (
 // "access_token_expires_at" (when known)}]}: the credentials issuers
 // have deferred and not yet settled, oldest first — including ones from
 // before the app last quit. Listing makes no network calls.
-func (w *Wallet) Deferred() (string, error) {
+func (w *Wallet) Deferred() (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	pending, err := w.w.Deferred(context.Background())
 	if err != nil {
 		return "", classify(err)
@@ -231,7 +238,8 @@ func (w *Wallet) Deferred() (string, error) {
 // pending. An unusable delay saved by an older wallet gives reissue_required.
 // AbandonDeferred can remove that record. The first poll of a usable record
 // after the app relaunches fetches the issuer's metadata.
-func (w *Wallet) PollDeferred(op *Operation, deferredID string) (string, error) {
+func (w *Wallet) PollDeferred(op *Operation, deferredID string) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	d, err := w.deferred(deferredID)
 	if err != nil {
 		return "", err
@@ -256,7 +264,8 @@ func (w *Wallet) PollDeferred(op *Operation, deferredID string) (string, error) 
 // AbandonDeferred gives up on the deferred credential deferredID names — its
 // access token has expired, say, or the holder doesn't want it — and
 // deletes it and its keys.
-func (w *Wallet) AbandonDeferred(deferredID string) error {
+func (w *Wallet) AbandonDeferred(deferredID string) (boundErr error) {
+	defer recoverMobileError(&boundErr)
 	d, err := w.deferred(deferredID)
 	if err != nil {
 		return err
@@ -279,7 +288,8 @@ func (w *Wallet) deferred(id string) (*walletflow.Deferred, error) {
 
 // Close ends the issuance, deleting its keys but those its deferred
 // credentials still poll with. Safe to call more than once.
-func (s *Issuance) Close() error {
+func (s *Issuance) Close() (boundErr error) {
+	defer recoverMobileError(&boundErr)
 	err := s.s.Close(context.Background())
 	if err != nil && !errors.Is(err, walletflow.ErrWrongStep) {
 		return classify(err)

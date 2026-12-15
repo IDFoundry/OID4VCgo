@@ -245,6 +245,12 @@ a refusal or decline has no response data. Cancel the platform call.
 
 ## Error codes
 
+A recoverable Go panic in an error-returning wallet operation is reported as
+`internal` with a fixed message. A proximity message handler reports the
+terminal `ended` event. An NFC holder returns status word `6F00` after an
+internal APDU failure and a new holder must be started. Panic payloads do
+not cross the binding.
+
 | Code | Meaning |
 |---|---|
 | `invalid_input` | an argument or the configuration is malformed, or, with the detail `not_configured`, the configuration lacks what the call needs (`verifier_roots` to present, say): the message names the key |

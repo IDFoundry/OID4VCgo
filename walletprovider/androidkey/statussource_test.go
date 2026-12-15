@@ -366,3 +366,22 @@ func TestStatusSource_Concurrent(t *testing.T) {
 		t.Errorf("%d fetches, want 1", n)
 	}
 }
+
+func TestStatusWorkerPanicAndRetry(t *testing.T) {
+	server := newStatusServer(t)
+	s := server.source(t, &testClock{t: statusEpoch})
+	var once atomic.Bool
+	s.Now = func() time.Time {
+		if once.CompareAndSwap(false, true) {
+			panic("private clock data")
+		}
+		return statusEpoch
+	}
+	// Refresh calls the clock in the background worker.
+	if err := s.Refresh(t.Context()); !errors.Is(err, androidkey.ErrStatusUnavailable) || strings.Contains(err.Error(), "private") {
+		t.Fatalf("refresh: %v", err)
+	}
+	if err := s.Refresh(t.Context()); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+}

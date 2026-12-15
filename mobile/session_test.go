@@ -1163,3 +1163,33 @@ func TestSessions_PreviewShowsAlwaysDisclosed(t *testing.T) {
 		t.Errorf("Preview = %s, want always_disclosed naming nationality", preview)
 	}
 }
+
+type failingMobileStore struct {
+	*goCredentialStore
+	fail bool
+}
+
+func (s *failingMobileStore) ListPrefixed(prefix string, excluding bool) ([]byte, error) {
+	if s.fail {
+		panic("private credential")
+	}
+	return s.goCredentialStore.ListPrefixed(prefix, excluding)
+}
+func (s *failingMobileStore) List() ([]byte, error) { return s.ListPrefixed("", true) }
+
+func TestMobileBoundaryContainsCallbackFailure(t *testing.T) {
+	h := newHarness(t, false)
+	s := &failingMobileStore{goCredentialStore: h.creds}
+	w, err := NewWallet(h.env.ConfigJSON(), h.keys, s, h.env.Provider())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.fail = true
+	if text, err := w.Credentials(); text != "" || err == nil || !strings.HasPrefix(err.Error(), "[internal]") || strings.Contains(err.Error(), "private") {
+		t.Fatalf("result %q, error %v", text, err)
+	}
+	s.fail = false
+	if _, err := w.Credentials(); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+}

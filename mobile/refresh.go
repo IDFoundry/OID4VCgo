@@ -165,7 +165,8 @@ func refreshGrant(raw []byte) (walletflow.RefreshGrant, error) {
 // the new one, the credential as it was and the deferred credential to
 // poll, which replaces it under the same ID once issued. A credential that can't be
 // refreshed is reissue_required: receive it again from a new offer.
-func (w *Wallet) RefreshCredential(op *Operation, credentialID string) (string, error) {
+func (w *Wallet) RefreshCredential(op *Operation, credentialID string) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	c, d, err := w.w.RefreshCredential(op.context(), credentialID)
 	if err != nil {
 		return "", classify(err)

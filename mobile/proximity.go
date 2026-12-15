@@ -32,7 +32,8 @@ type ProximityPresentation struct {
 
 // StartProximityPresentation starts a session in mdoc peripheral server
 // mode, generating its ephemeral key and service UUID.
-func (w *Wallet) StartProximityPresentation() (*ProximityPresentation, error) {
+func (w *Wallet) StartProximityPresentation() (boundResult *ProximityPresentation, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	return w.StartProximityPresentationWithModes(`["peripheral_server"]`)
 }
 
@@ -41,7 +42,8 @@ func (w *Wallet) StartProximityPresentation() (*ProximityPresentation, error) {
 // both, each with its own service UUID (Engagement's ble_modes).
 // Offering both, the app advertises and scans until the reader connects
 // one way; a reader offered both should choose central client mode.
-func (w *Wallet) StartProximityPresentationWithModes(modesJSON string) (*ProximityPresentation, error) {
+func (w *Wallet) StartProximityPresentationWithModes(modesJSON string) (boundResult *ProximityPresentation, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	return w.startProximityPresentationWithModes(modesJSON, w.w.StartProximityPresentation)
 }
 
@@ -50,7 +52,8 @@ func (w *Wallet) StartProximityPresentationWithModes(modesJSON string) (*Proximi
 // Expose HandoverSelect as the Type 4 NDEF message (without NLEN), retain
 // the handle through the BLE transaction, and use the existing consent
 // and response methods. This does not register a platform HCE service.
-func (w *Wallet) StartNFCProximityPresentationWithModes(modesJSON string) (*ProximityPresentation, error) {
+func (w *Wallet) StartNFCProximityPresentationWithModes(modesJSON string) (boundResult *ProximityPresentation, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	return w.startProximityPresentationWithModes(modesJSON, w.w.StartNFCProximityPresentation)
 }
 
@@ -137,6 +140,11 @@ func (p *ProximityPresentation) Engagement() string {
 }
 
 // proximityEventJSON is HandleMessage's result.
+func failedProximityEvent() string {
+	text, _ := marshal(proximityEventJSON{result: result{ABIVersion}, Event: "ended", Reason: "error", Error: newError(CodeInternal, errBoundary).Error()})
+	return text
+}
+
 type proximityEventJSON struct {
 	result
 	// Event is "request" (Request describes it), "ended", "rejected"
@@ -166,7 +174,15 @@ type proximityEventJSON struct {
 //     HandleMessage. The session waits on, however many arrive: the
 //     request timeout bounds the wait (added within ABI 15);
 //   - "none": nothing to do.
-func (p *ProximityPresentation) HandleMessage(op *Operation, message []byte) string {
+func (p *ProximityPresentation) HandleMessage(op *Operation, message []byte) (event string) {
+	defer func() {
+		if recover() != nil {
+			if p != nil && p.p != nil {
+				p.p.Terminate()
+			}
+			event = failedProximityEvent()
+		}
+	}()
 	ev := p.p.HandleMessage(op.context(), message)
 	out := proximityEventJSON{result: result{ABIVersion}, Event: "none"}
 	if ev.Send != nil {
@@ -467,7 +483,8 @@ func requestInfoOf(info *proximity.RequestInfo) *requestInfoJSON {
 // ends the session, then disconnect. The holder key signs here, so a
 // KeyStore requiring user presence prompts now. On an error nothing is
 // sent and the session goes on: try again, or Terminate.
-func (p *ProximityPresentation) Respond(op *Operation, document int, credentialID, elementsJSON string) (string, error) {
+func (p *ProximityPresentation) Respond(op *Operation, document int, credentialID, elementsJSON string) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	elements, err := mdocElementsJSON(elementsJSON)
 	if err != nil {
 		return "", err
@@ -492,7 +509,8 @@ func (p *ProximityPresentation) Respond(op *Operation, document int, credentialI
 // presence prompts in turn. On an error — one prompt cancelled, say —
 // nothing is sent, the keys after it aren't asked, and the session
 // goes on: try again, or Terminate.
-func (p *ProximityPresentation) RespondDocuments(op *Operation, answersJSON string) (string, error) {
+func (p *ProximityPresentation) RespondDocuments(op *Operation, answersJSON string) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	answers, err := mdocAnswers(answersJSON)
 	if err != nil {
 		return "", err

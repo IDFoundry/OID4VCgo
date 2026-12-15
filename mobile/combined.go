@@ -5,7 +5,8 @@ import "go.idfoundry.dev/oid4vcgo/proximity"
 // StartCombinedProximityPresentation prepares independent QR and NFC offers.
 // Omit QR when Bluetooth permission is unavailable and nfcData is true.
 // NFC-only uses command/response limits 255/256. All existing APIs are unchanged.
-func (w *Wallet) StartCombinedProximityPresentation(modesJSON string, negotiated, nfcData, omitQR bool) (*ProximityPresentation, error) {
+func (w *Wallet) StartCombinedProximityPresentation(modesJSON string, negotiated, nfcData, omitQR bool) (boundResult *ProximityPresentation, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	modes, err := parseProximityModes(modesJSON)
 	if err != nil {
 		return nil, err
@@ -25,7 +26,8 @@ func (w *Wallet) StartCombinedProximityPresentation(modesJSON string, negotiated
 func (p *ProximityPresentation) IsCombined() bool { return p.p.IsCombined() }
 
 // SelectEngagement claims NFC when true, QR otherwise. The loser cannot attach.
-func (p *ProximityPresentation) SelectEngagement(nfc bool) error {
+func (p *ProximityPresentation) SelectEngagement(nfc bool) (boundErr error) {
+	defer recoverMobileError(&boundErr)
 	if err := p.p.SelectEngagement(nfc); err != nil {
 		return newError(CodeWrongStep, err)
 	}

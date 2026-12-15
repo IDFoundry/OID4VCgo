@@ -893,9 +893,15 @@ func cancellable(ctx context.Context, call func() ([]byte, error), cancel func()
 	done := make(chan answer, 1)
 	finished := make(chan struct{})
 	go func() {
-		jwt, err := call()
-		done <- answer{jwt, err}
-		close(finished)
+		var a answer
+		defer func() {
+			if recover() != nil {
+				a = answer{err: errBoundary}
+			}
+			close(finished)
+			done <- a
+		}()
+		a.jwt, a.err = call()
 	}()
 	select {
 	case a := <-done:

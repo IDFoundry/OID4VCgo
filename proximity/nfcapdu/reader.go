@@ -41,7 +41,18 @@ type exchangeStep struct {
 func newExchange(sequence func(transceive func(command []byte, wait time.Duration) ([]byte, error)) ([]byte, error)) *Exchange {
 	e := &Exchange{steps: make(chan exchangeStep), responses: make(chan []byte), quit: make(chan struct{})}
 	go func() {
-		result, err := sequence(func(command []byte, wait time.Duration) ([]byte, error) {
+		var last exchangeStep
+		defer func() {
+			if recover() != nil {
+				last = exchangeStep{err: errors.New("nfcapdu: exchange failed")}
+			}
+			last.done = true
+			select {
+			case e.steps <- last:
+			case <-e.quit:
+			}
+		}()
+		last.result, last.err = sequence(func(command []byte, wait time.Duration) ([]byte, error) {
 			select {
 			case e.steps <- exchangeStep{command: command, wait: wait}:
 			case <-e.quit:
@@ -54,10 +65,6 @@ func newExchange(sequence func(transceive func(command []byte, wait time.Duratio
 				return nil, errExchangeClosed
 			}
 		})
-		select {
-		case e.steps <- exchangeStep{done: true, result: result, err: err}:
-		case <-e.quit:
-		}
 	}()
 	e.current = <-e.steps
 	return e

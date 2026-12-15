@@ -462,6 +462,15 @@ func (c *Cache) fly(ctx context.Context, fk flightKey, f *flight, fetch Fetch, h
 	if f.storeCancel != nil {
 		defer f.storeCancel()
 	}
+	defer func() {
+		if recover() != nil {
+			c.mu.Lock()
+			f.err = errors.New("statuscache: background operation panicked")
+			c.endFlight(fk, f)
+			c.mu.Unlock()
+		}
+		close(f.done)
+	}()
 	if f.prior == nil && useStore {
 		if f.stored = c.load(ctx, fk.key); f.stored != nil {
 			held = f.stored.validators()
@@ -471,16 +480,15 @@ func (c *Cache) fly(ctx context.Context, fk flightKey, f *flight, fetch Fetch, h
 	at := c.opts.Now()
 	res, digest, fromStore, err := settleFetched(res, err, f.stored, f.prior, held)
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	f.token, f.digest, f.at, f.err, f.fetched = res.Token, digest, at, err, true
 	f.notModified, f.fromStore, f.fetchMeta = res.NotModified, fromStore, fetchMeta{validators: res.Validators, maxAge: res.MaxAge}
 	if err != nil && (f.storeCancel == nil || f.users > 0) {
-		c.storeFailure(&entry{failure: &fk, err: err, at: at})
+		c.storeFailure(&entry{failure: &fk, err: err, at: at}, at)
 	}
 	if err != nil || f.users == 0 {
 		c.endFlight(fk, f)
 	}
-	c.mu.Unlock()
-	close(f.done)
 }
 
 // callFetch is fetch(ctx, held), a panic returned as its error: fly
@@ -488,8 +496,8 @@ func (c *Cache) fly(ctx context.Context, fk flightKey, f *flight, fetch Fetch, h
 // rather than fail the checks waiting on the flight.
 func callFetch(ctx context.Context, fetch Fetch, held Validators) (res Fetched, err error) {
 	defer func() {
-		if r := recover(); r != nil {
-			res, err = Fetched{}, fmt.Errorf("statuscache: the fetch panicked: %v", r)
+		if recover() != nil {
+			res, err = Fetched{}, errors.New("statuscache: the fetch panicked")
 		}
 	}()
 	if err := ctx.Err(); err != nil {
@@ -706,6 +714,7 @@ func (c *Cache) store(k key, digest [sha256.Size]byte, v Verified, at time.Time,
 // refuse keeps f's token, which a check refused, as a failure under fk,
 // unless the token is the verified entry's, whose recheck then stands.
 func (c *Cache) refuse(fk flightKey, f *flight) {
+	now := c.opts.Now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	failure := &entry{failure: &fk, digest: f.digest, at: f.at, fetchMeta: f.fetchMeta}
@@ -715,17 +724,17 @@ func (c *Cache) refuse(fk flightKey, f *flight) {
 	if old, ok := c.failures[fk]; ok && old.digest == failure.digest && old.err == nil {
 		return
 	}
-	c.storeFailure(failure)
+	c.storeFailure(failure, now)
 }
 
 // storeFailure keeps failure for MaxFailureAge after its fetch; c.mu
 // is held.
-func (c *Cache) storeFailure(failure *entry) {
+func (c *Cache) storeFailure(failure *entry, now time.Time) {
 	if old, ok := c.failures[*failure.failure]; ok {
 		c.remove(old)
 	}
 	failure.expires = failure.at.Add(c.opts.MaxFailureAge)
-	if !c.opts.Now().Before(failure.expires) || failure.size > c.opts.MaxBytes {
+	if !now.Before(failure.expires) || failure.size > c.opts.MaxBytes {
 		return
 	}
 	c.insert(failure)

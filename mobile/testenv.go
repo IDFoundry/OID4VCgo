@@ -29,6 +29,13 @@ type TestEnv struct {
 	dcapi map[string]*walletflowtest.DCAPIRequest
 }
 
+// TestBoundaryFailure simulates a recoverable internal failure for the
+// Swift and Kotlin error adapters. Only the test framework exposes it.
+func TestBoundaryFailure() (err error) {
+	defer recoverMobileError(&err)
+	panic("simulated private callback detail")
+}
+
 // StartTestEnv starts a TestEnv; deferIssuance has the issuer defer
 // every credential until Decide.
 func StartTestEnv(deferIssuance bool) (*TestEnv, error) {

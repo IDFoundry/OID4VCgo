@@ -139,7 +139,13 @@ const (
 // tellCancelled calls cancel when ctx is done before finished is
 // closed, and again every cancelRetryInterval, up to cancelRetries
 // times, until it is. It reports whether it called cancel.
-func tellCancelled(ctx context.Context, finished <-chan struct{}, cancel func()) bool {
+func tellCancelled(ctx context.Context, finished <-chan struct{}, cancel func()) (told bool) {
+	// A host canceller is best effort. The operation already reports cancellation.
+	defer func() {
+		if recover() != nil {
+			told = true
+		}
+	}()
 	select {
 	case <-finished:
 		return false
@@ -285,8 +291,7 @@ func (p *platformKey) use(call func()) bool {
 	finished := make(chan struct{})
 	told := make(chan bool, 1)
 	go func() { told <- tellCancelled(p.ctx, finished, func() { c.CancelKeyUse(p.id) }) }()
-	call()
-	close(finished)
+	func() { defer close(finished); call() }()
 	return <-told
 }
 
@@ -381,7 +386,8 @@ func (p *platformKey) Sign(_ io.Reader, digest []byte, opts crypto.SignerOpts) (
 // key up again, deletes it, and checks it's gone. It returns
 // {"abi", "checked": [purposes]} or the first failure. A store that asks
 // for user presence on holder keys prompts once here.
-func CheckKeyStore(store KeyStore) (string, error) {
+func CheckKeyStore(store KeyStore) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	if store == nil {
 		return "", newError(CodeInvalidInput, errors.New("no key store"))
 	}
@@ -462,7 +468,8 @@ func checkPurpose(ctx context.Context, ks keyStore, w *wallet.Wallet, purpose wa
 // key. It returns {"abi", "key_agreement"}: "supported", or
 // "unsupported" when ka reports the holder key can't agree keys (the
 // wallet then signs), or the first failure.
-func CheckKeyAgreement(store KeyStore, ka KeyAgreement) (string, error) {
+func CheckKeyAgreement(store KeyStore, ka KeyAgreement) (boundResult string, boundErr error) {
+	defer recoverMobileError(&boundErr)
 	if store == nil || ka == nil {
 		return "", newError(CodeInvalidInput, errors.New("a key store and a key agreement are required"))
 	}
