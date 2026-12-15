@@ -1,8 +1,12 @@
 package walletprovider
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	mathrand "math/rand"
+	randv2 "math/rand/v2"
+	"strings"
 
 	"go.idfoundry.dev/oid4vcgo/internal/testonly"
 )
@@ -99,6 +103,10 @@ func checkConfiguration(v EvidenceVerifier, assurance AssuranceLevel) error {
 // stores that don't seal their records. The verifiers' own checks
 // (checkConfiguration) run at every level.
 func (d Dependencies) checkProduction(unsealed bool) error {
+	switch d.Random.(type) {
+	case *bytes.Reader, *bytes.Buffer, *strings.Reader, *mathrand.Rand, *randv2.ChaCha8, testonly.Marked:
+		return fmt.Errorf("AssuranceProduction refuses deterministic random source %T", d.Random)
+	}
 	for i, v := range d.Evidence {
 		if testonly.Is(v) {
 			return fmt.Errorf("the EvidenceVerifier at Evidence[%d] (Kind %q) is, or embeds, walletprovidertest.FakeVerifier, whose evidence anyone can write: AssuranceProduction refuses it", i, v.Kind())

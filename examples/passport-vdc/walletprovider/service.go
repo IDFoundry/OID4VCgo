@@ -974,6 +974,10 @@ func parseP256Key(raw json.RawMessage) (*ecdsa.PublicKey, string, error) {
 }
 
 func writeAttestation(w http.ResponseWriter, jwt string, err error) {
+	if errors.Is(err, wp.ErrInstanceKeyRegistered) {
+		writeError(w, http.StatusConflict, "this key is already registered")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not issue the attestation")
 		return

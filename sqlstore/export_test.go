@@ -36,3 +36,5 @@ const PostgresSweepLock = postgresSweepLock
 // COMMITTED transaction from the start: Migrate or CheckSchema found the
 // database's default isolation level isn't READ COMMITTED.
 func PinsIsolation(d *DB) bool { return d.pinIsolation.Load() }
+
+const PostgresKeyRoleLock = postgresKeyRoleLock

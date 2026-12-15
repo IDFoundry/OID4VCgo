@@ -89,11 +89,11 @@ func TestService_IOSAppsTurnOffTheDemoProtocol(t *testing.T) {
 	srv := httptest.NewTLSServer(s)
 	defer srv.Close()
 	outside := Client{URL: srv.URL, HTTP: srv.Client()}
-	key := &p256(t).PublicKey
-	if _, err := outside.WalletAttestation(ctx, "wallet-1", key); err == nil || !strings.Contains(err.Error(), "HTTP 403") {
+	instanceKey, holderKey := &p256(t).PublicKey, &p256(t).PublicKey
+	if _, err := outside.WalletAttestation(ctx, "wallet-1", instanceKey); err == nil || !strings.Contains(err.Error(), "HTTP 403") {
 		t.Fatalf("Wallet Attestation over the demo protocol with IOSApps: %v, want HTTP 403", err)
 	}
-	if _, err := outside.KeyAttestation(ctx, key, []*ecdsa.PublicKey{key}, "n"); err == nil || !strings.Contains(err.Error(), "HTTP 403") {
+	if _, err := outside.KeyAttestation(ctx, instanceKey, []*ecdsa.PublicKey{holderKey}, "n"); err == nil || !strings.Contains(err.Error(), "HTTP 403") {
 		t.Fatalf("Key Attestation over the demo protocol with IOSApps: %v, want HTTP 403", err)
 	}
 	resp, err := srv.Client().Post(srv.URL+ChallengePath, "application/json", strings.NewReader(`{"purpose":"instance"}`))
@@ -106,16 +106,19 @@ func TestService_IOSAppsTurnOffTheDemoProtocol(t *testing.T) {
 	}
 
 	inside := Client{URL: "https://127.0.0.1:6443", HTTP: s.InProcessClient()}
-	if _, err := inside.WalletAttestation(ctx, "wallet-1", key); err != nil {
+	if _, err := inside.WalletAttestation(ctx, "wallet-1", instanceKey); err != nil {
 		t.Fatalf("Wallet Attestation in process: %v", err)
 	}
-	if _, err := inside.KeyAttestation(ctx, key, []*ecdsa.PublicKey{key}, "n"); err != nil {
+	if _, err := inside.KeyAttestation(ctx, instanceKey, []*ecdsa.PublicKey{instanceKey}, "n"); err == nil || !strings.Contains(err.Error(), "HTTP 409") {
+		t.Fatalf("instance key offered as a holder key: %v, want HTTP 409", err)
+	}
+	if _, err := inside.KeyAttestation(ctx, instanceKey, []*ecdsa.PublicKey{holderKey}, "n"); err != nil {
 		t.Fatalf("Key Attestation in process: %v", err)
 	}
 
 	// Without IOSApps, the endpoints attest as before.
 	_, open := newService(t)
-	if _, err := open.WalletAttestation(ctx, "wallet-1", key); err != nil {
+	if _, err := open.WalletAttestation(ctx, "wallet-1", instanceKey); err != nil {
 		t.Fatalf("Wallet Attestation without IOSApps: %v", err)
 	}
 }

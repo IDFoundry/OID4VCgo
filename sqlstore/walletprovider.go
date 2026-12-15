@@ -34,15 +34,17 @@ func insertNew[T any](t *table[T], ctx context.Context, id string, v T) error {
 	if err != nil {
 		return err
 	}
-	var n int64
-	err = t.d.writeOne(ctx, func(q querier) error {
-		res, err := q.ExecContext(ctx, t.sql.insert, append([]any{id}, vals...)...)
-		if err != nil {
-			return err
-		}
-		n, err = res.RowsAffected()
-		return err
+	return t.d.writeOne(ctx, func(q querier) error {
+		return insertProviderRow(ctx, q, t.sql.insert, id, vals)
 	})
+}
+
+func insertProviderRow(ctx context.Context, q querier, statement, id string, vals []any) error {
+	res, err := q.ExecContext(ctx, statement, append([]any{id}, vals...)...)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
 	switch {
 	case err != nil:
 		return err
@@ -147,6 +149,34 @@ func (s *InstanceStore) Get(ctx context.Context, id string) (walletprovider.Inst
 	return in, wpNotFound("wallet instance", id, err)
 }
 
+// HasRegistrationKey reports ownership using the indexed thumbprint, including
+// instances registered before cross-role checks were introduced.
+func (s *InstanceStore) HasRegistrationKey(ctx context.Context, tp string) (bool, error) {
+	var exists bool
+	err := s.t.d.db.QueryRowContext(ctx, s.t.d.sql.wpRegistrationKeyExists, tp).Scan(&exists)
+	return exists, err
+}
+
+// guardKeyRole holds the SQLite write lock or a transaction-scoped Postgres
+// lock for this key until insertion. At READ COMMITTED the lookup sees the
+// preceding writer's commit.
+func (d *DB) guardKeyRole(ctx context.Context, q querier, tp, otherRole string) error {
+	if d.dialect == Postgres {
+		table := tableName(d.schema, "walletprovider_instances")
+		if _, err := q.ExecContext(ctx, postgresKeyRoleLock, tp, table); err != nil {
+			return err
+		}
+	}
+	var exists bool
+	if err := q.QueryRowContext(ctx, otherRole, tp).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return walletprovider.ErrInstanceKeyRegistered
+	}
+	return nil
+}
+
 // Create atomically claims registration credentials and records the instance.
 // A uniqueness or storage failure rolls back every claim.
 func (s *InstanceStore) Create(ctx context.Context, in walletprovider.Instance) error {
@@ -159,21 +189,13 @@ func (s *InstanceStore) Create(ctx context.Context, in walletprovider.Instance) 
 		return err
 	}
 	err = s.t.d.write(ctx, func(q querier) error {
+		if err := s.t.d.guardKeyRole(ctx, q, in.KeyThumbprint, s.t.d.sql.wpInstanceKeyExists); err != nil {
+			return err
+		}
 		if _, err := s.t.d.reserveRegistration(ctx, q, in, true); err != nil {
 			return err
 		}
-		res, err := q.ExecContext(ctx, s.t.sql.insert, append([]any{in.ID}, vals...)...)
-		if err != nil {
-			return err
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return walletprovider.ErrExists
-		}
-		return nil
+		return insertProviderRow(ctx, q, s.t.sql.insert, in.ID, vals)
 	})
 	return wpNotFound("create wallet instance", in.ID, err)
 }
@@ -355,7 +377,20 @@ func (s *InstanceKeyStore) Get(ctx context.Context, thumbprint string) (walletpr
 // a row holds the key's thumbprint, whatever its instance.
 func (s *InstanceKeyStore) Create(ctx context.Context, k walletprovider.InstanceKey) error {
 	k.Revision = 1
-	return wpNotFound("create instance key", k.Thumbprint, insertNew(s.t, ctx, k.Thumbprint, k))
+	if !storableKeys(k.Thumbprint) || !storableArgs(s.t.rowOf(k).extra) {
+		return errUnstorableKey
+	}
+	vals, err := s.t.values(ctx, k.Thumbprint, k)
+	if err != nil {
+		return err
+	}
+	err = s.t.d.write(ctx, func(q querier) error {
+		if err := s.t.d.guardKeyRole(ctx, q, k.Thumbprint, s.t.d.sql.wpRegistrationKeyExists); err != nil {
+			return err
+		}
+		return insertProviderRow(ctx, q, s.t.sql.insert, k.Thumbprint, vals)
+	})
+	return wpNotFound("create instance key", k.Thumbprint, err)
 }
 
 // Update implements walletprovider.InstanceKeyStore: one UPDATE … WHERE

@@ -969,3 +969,45 @@ func TestKeyAttestationEvidenceBounds(t *testing.T) {
 		}
 	})
 }
+
+func TestProviderKeyRoles(t *testing.T) {
+	h := newHarness(t, nil)
+	first, reg := h.register(kindStrongBox)
+	second, otherReg := h.register(kindStrongBox)
+	instance := h.newInstanceKey(first.ID, kindStrongBox)
+	other := h.newInstanceKey(second.ID, kindStrongBox)
+	for _, held := range []*ecdsa.PrivateKey{reg, otherReg, instance, other} {
+		result, err := h.keyAttestation(first.ID, &instance.PublicKey, []*ecdsa.PrivateKey{held}, kindStrongBox)
+		if !errors.Is(err, walletprovider.ErrInstanceKeyRegistered) || result.JWT != "" {
+			t.Fatalf("overlapping holder key: %v", err)
+		}
+	}
+	if _, err := h.walletAttestation(first.ID, &otherReg.PublicKey, kindStrongBox); !errors.Is(err, walletprovider.ErrInstanceKeyRegistered) {
+		t.Fatalf("another registration key: %v", err)
+	}
+	if _, err := h.keyAttestation(first.ID, &instance.PublicKey, []*ecdsa.PrivateKey{newKey(t)}, kindStrongBox); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCompetingProviderKeyRoles(t *testing.T) {
+	h := newHarness(t, nil)
+	in, _ := h.register(kindStrongBox)
+	key := newKey(t)
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	reg := h.challenge(walletprovider.PurposeRegistration)
+	regReq := walletprovider.RegisterRequest{Challenge: reg, RegistrationKey: &key.PublicKey, Evidence: evidence(t, kindStrongBox, reg, &key.PublicKey)}
+	ch := h.challenge(walletprovider.PurposeInstance)
+	req := walletprovider.WalletAttestationRequest{InstanceID: in.ID, ClientID: clientID, InstanceKey: &key.PublicKey, Challenge: ch, Evidence: evidence(t, kindStrongBox, ch, &key.PublicKey)}
+	go func() { <-start; _, err := h.p.Register(t.Context(), regReq); results <- err }()
+	go func() { <-start; _, err := h.p.WalletAttestation(t.Context(), req); results <- err }()
+	close(start)
+	a, b := <-results, <-results
+	if a != nil {
+		a, b = b, a
+	}
+	if a != nil || !errors.Is(b, walletprovider.ErrInstanceKeyRegistered) {
+		t.Fatalf("competing roles: %v / %v", a, b)
+	}
+}

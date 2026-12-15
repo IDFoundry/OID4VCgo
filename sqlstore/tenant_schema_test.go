@@ -141,6 +141,7 @@ func checkTenantSchemas(t *testing.T, raw *sql.DB) {
 	}
 	checkFAPITenantRevocations(t, raw, schemas)
 	checkTenantStatuses(t, directA, a, b)
+	checkTenantKeyRoleLock(t, schemas[0], b)
 	checkTenantSweep(t, schemas[0], a, b)
 }
 
@@ -194,6 +195,26 @@ func checkTenantStatuses(t *testing.T, directA, a, b *sqlstore.DB) {
 		if err != nil || got != tc.status {
 			t.Fatalf("tenant %s signed list: %v, %v, want %v", tc.name, got, err, tc.status)
 		}
+	}
+}
+
+// Holding a role lock for A allows B to register the same thumbprint.
+func checkTenantKeyRoleLock(t *testing.T, schema string, b *sqlstore.DB) {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := postgres.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	in := testInstance("cross-tenant-role")
+	if _, err := tx.ExecContext(ctx, sqlstore.PostgresKeyRoleLock, in.KeyThumbprint, schema+".oid4vc_walletprovider_instances"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := b.WalletProviderInstances().Create(ctx, in); err != nil {
+		t.Fatalf("tenant B registering a key while tenant A holds its role lock: %v", err)
 	}
 }
 

@@ -90,6 +90,8 @@ func newPostgresQueries(schema string) queries {
 		wpRegistrationRelease:    "DELETE FROM " + table("walletprovider_registrations") + " WHERE digest = $1",
 		wpInstanceRetire:         "DELETE FROM " + table("walletprovider_instances") + " WHERE id = $1 AND revision = $2",
 		wpInstanceKeyPrune:       "DELETE FROM " + table("walletprovider_instance_keys") + " WHERE instance_id = $1 AND sweep_after < $2",
+		wpRegistrationKeyExists:  "SELECT EXISTS (SELECT 1 FROM " + table("walletprovider_instances") + " WHERE key_thumbprint = $1)",
+		wpInstanceKeyExists:      "SELECT EXISTS (SELECT 1 FROM " + table("walletprovider_instance_keys") + " WHERE id = $1)",
 		wpInstanceInsert:         "INSERT INTO " + table("walletprovider_instances") + " (id, owner, sweep_after, record, key_thumbprint, revision, credential_id) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING",
 		wpInstanceGet:            "SELECT record FROM " + table("walletprovider_instances") + " WHERE id = $1",
 		wpInstanceUpdate:         "UPDATE " + table("walletprovider_instances") + " SET sweep_after = $1, record = $2, revision = $3 WHERE id = $4 AND revision = $5 AND key_thumbprint = $6 AND credential_id IS NOT DISTINCT FROM $7",
@@ -143,3 +145,8 @@ const postgresMigrationLock = "SELECT pg_catalog.pg_advisory_xact_lock(183562430
 // postgresLegacyMigrationLock's one key, from postgresMigrationLock's
 // first, and from FAPIgo sqlstore's.
 const postgresSweepLock = "SELECT pg_catalog.pg_try_advisory_xact_lock(1937204581, pg_catalog.hashtext(COALESCE(NULLIF($1::text, ''), pg_catalog.current_schema()::text, '')))"
+
+// postgresKeyRoleLock serializes competing key roles for one tenant. Seed
+// the thumbprint hash with the physical table OID so explicit and default
+// schemas resolving to the same store share its lock.
+const postgresKeyRoleLock = "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1, $2::pg_catalog.regclass::pg_catalog.oid::pg_catalog.int8))"

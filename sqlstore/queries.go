@@ -54,6 +54,7 @@ type queries struct {
 	statusTokenHead, statusTokenGet, statusTokenClaim, statusTokenPut, statusTokenRelease string
 
 	// oid4vc_walletprovider_instances: walletprovider.InstanceStore.
+	wpRegistrationKeyExists, wpInstanceKeyExists                                          string
 	wpInstanceInsert, wpInstanceGet, wpInstanceUpdate, wpInstanceRevision, wpInstanceList string
 	wpPeriodInsert, wpPeriodGet, wpRuleInsert, wpRuleDelete, wpRuleMatch                  string
 

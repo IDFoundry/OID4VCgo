@@ -41,6 +41,36 @@ func TestFileInstanceStore_Contract(t *testing.T) {
 	}
 }
 
+func TestFileInstanceStoreSeparatesKeyRoles(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "instances.json")
+	s, err := openFileInstanceStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Create(ctx, wp.Instance{ID: "a", KeyThumbprint: "registration"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.keys().Create(ctx, wp.InstanceKey{InstanceID: "a", Thumbprint: "instance"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.keys().Create(ctx, wp.InstanceKey{InstanceID: "a", Thumbprint: "registration"}); !errors.Is(err, wp.ErrInstanceKeyRegistered) {
+		t.Fatalf("registration key used for an instance key: %v", err)
+	}
+	if err := s.Create(ctx, wp.Instance{ID: "b", KeyThumbprint: "instance"}); !errors.Is(err, wp.ErrInstanceKeyRegistered) {
+		t.Fatalf("instance key used for registration: %v", err)
+	}
+	again, err := openFileInstanceStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]bool{"registration": true, "instance": false} {
+		if got, err := again.HasRegistrationKey(ctx, key); err != nil || got != want {
+			t.Fatalf("reopened registration lookup for %s: %t, %v", key, got, err)
+		}
+	}
+}
+
 // TestFileInstanceStore_DropsExpiredKeys: Create drops the instance
 // keys whose RetainUntil is before the new one's CreatedAt, keeping
 // those with none, and saves their absence.

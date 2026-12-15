@@ -694,3 +694,32 @@ func TestWalletProviderUpdateAtTheLastRevision(t *testing.T) {
 		}
 	})
 }
+
+func TestConcurrentWalletKeyRoles(t *testing.T) {
+	forEachSealing(t, func(t *testing.T, e *env) {
+		open := e.storage()
+		instances, keys := open().WalletProviderInstances(), open().WalletProviderInstanceKeys()
+		in := testInstance("registrant")
+		ik := testInstanceKey(in.KeyThumbprint, "owner")
+		start := make(chan struct{})
+		results := make(chan error, 2)
+		go func() { <-start; results <- instances.Create(t.Context(), in) }()
+		go func() { <-start; results <- keys.Create(t.Context(), ik) }()
+		close(start)
+		a, b := <-results, <-results
+		if a != nil {
+			a, b = b, a
+		}
+		if a != nil || !errors.Is(b, walletprovider.ErrInstanceKeyRegistered) {
+			t.Fatalf("competing roles: %v / %v", a, b)
+		}
+		registered, err := instances.HasRegistrationKey(t.Context(), in.KeyThumbprint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = keys.Get(t.Context(), ik.Thumbprint)
+		if registered && !errors.Is(err, walletprovider.ErrNotFound) || !registered && err != nil {
+			t.Fatalf("registration %v, instance lookup %v", registered, err)
+		}
+	})
+}

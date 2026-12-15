@@ -77,6 +77,8 @@ var sqliteQueries = queries{ //nolint:gosec // G101: field names such as keyGet 
 	wpRegistrationRelease:    "DELETE FROM oid4vc_walletprovider_registrations WHERE digest = ?",
 	wpInstanceRetire:         "DELETE FROM oid4vc_walletprovider_instances WHERE id = ? AND revision = ?",
 	wpInstanceKeyPrune:       "DELETE FROM oid4vc_walletprovider_instance_keys WHERE instance_id = ? AND sweep_after < ?",
+	wpRegistrationKeyExists:  "SELECT EXISTS (SELECT 1 FROM oid4vc_walletprovider_instances WHERE key_thumbprint = ?)",
+	wpInstanceKeyExists:      "SELECT EXISTS (SELECT 1 FROM oid4vc_walletprovider_instance_keys WHERE id = ?)",
 	wpInstanceInsert:         "INSERT INTO oid4vc_walletprovider_instances (id, owner, sweep_after, record, key_thumbprint, revision, credential_id) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
 	wpInstanceGet:            "SELECT record FROM oid4vc_walletprovider_instances WHERE id = ?",
 	wpInstanceUpdate:         "UPDATE oid4vc_walletprovider_instances SET sweep_after = ?, record = ?, revision = ? WHERE id = ? AND revision = ? AND key_thumbprint = ? AND credential_id IS NOT DISTINCT FROM ?",

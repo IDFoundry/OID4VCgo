@@ -157,6 +157,9 @@ func (p *Provider) instanceKeyFor(ctx context.Context, in Instance, key marshale
 	if key.thumbprint == in.KeyThumbprint {
 		return InstanceKey{}, fmt.Errorf("%w: the instance key is the instance's registration key", ErrInstanceKeyRegistered)
 	}
+	if err := p.requireUnusedRegistrationKey(ctx, key.thumbprint); err != nil {
+		return InstanceKey{}, err
+	}
 	ik, err := p.deps.InstanceKeys.Get(ctx, key.thumbprint)
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -231,7 +234,13 @@ func (p *Provider) recordInstanceKey(ctx context.Context, in Instance, key marsh
 		return InstanceKey{}, err
 	}
 	ik.RetainUntil = p.retainUntil(p.periodStart(ik.CreatedAt))
-	switch err := p.deps.InstanceKeys.Create(ctx, ik); {
+	createErr := p.withKeyRoles(func() error {
+		if err := p.requireUnusedRegistrationKey(ctx, ik.Thumbprint); err != nil {
+			return err
+		}
+		return p.deps.InstanceKeys.Create(ctx, ik)
+	})
+	switch err := createErr; {
 	case errors.Is(err, ErrExists):
 		// Recorded meanwhile, by a concurrent request: this instance's
 		// keeps its record, another's is refused.
@@ -296,6 +305,9 @@ func (p *Provider) recordedInstanceKey(ctx context.Context, in Instance, pub cry
 		// The same refusal as for an unknown key: whose it is isn't
 		// this instance's business.
 		return InstanceKey{}, ErrUnknownInstanceKey
+	}
+	if err := p.requireUnusedRegistrationKey(ctx, key.thumbprint); err != nil {
+		return InstanceKey{}, err
 	}
 	return ik, p.checkRecordedInstanceKey(ctx, in, ik)
 }
@@ -411,6 +423,26 @@ func (p *Provider) KeyAttestation(ctx context.Context, req KeyAttestationRequest
 	}
 	ik, err := p.recordedInstanceKey(ctx, in, req.InstanceKey)
 	if err != nil {
+		return KeyAttestationResult{}, err
+	}
+	if err := p.withKeyRoles(func() error {
+		for _, pub := range req.Keys {
+			key, err := marshalKey(pub)
+			if err != nil {
+				return err
+			}
+			if key.thumbprint == in.KeyThumbprint {
+				return fmt.Errorf("%w: holder key is the registration key", ErrInstanceKeyRegistered)
+			}
+			if err := p.requireUnusedInstanceKey(ctx, key.thumbprint); err != nil {
+				return err
+			}
+			if err := p.requireUnusedRegistrationKey(ctx, key.thumbprint); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
 		return KeyAttestationResult{}, err
 	}
 	challenge, err := p.consumeChallenge(ctx, req.Challenge, PurposeHolder)
