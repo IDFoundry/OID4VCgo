@@ -194,6 +194,16 @@ FAPIgo v0.66.0 it also refuses a signer certificate issued for another
 role (`server.DefaultAttesterLeafPolicy`) and an `x5c` carrying the
 trust anchor.
 
+## Wallet Provider revocation storage
+
+The SQL store authenticates each sealed instance-key record returned by
+a lookup, including its owning instance. Revoking an installation also
+depends on the database returning every key for that instance and
+preserving the current, unsealed status-index rows. Restrict database
+writes and restore permissions to trusted services and operators. After
+restoring a backup, reconcile subsequent revocations before publishing
+status lists or resuming issuance.
+
 ## Known limitations
 
 On Android, production Kotlin wallets and readers apply the app's hostname-aware

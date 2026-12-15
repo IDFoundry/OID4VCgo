@@ -63,6 +63,8 @@ type NotificationRecord struct {
 // for the same notification_id, it returns success") means a
 // notification_id must keep validating after use, not be retired by
 // the first Notification Request that presents it.
+//
+// Implementations must support concurrent Issue and Get calls.
 type NotificationStore interface {
 	// Issue persists a freshly generated notification_id — see
 	// IssueNotificationID. Store every record field, including Reference.

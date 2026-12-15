@@ -267,8 +267,10 @@
 // thumbprint and revision columns, and an instance key's instance_id
 // and revision, stay readable. Unsealed, a record still names its own ID, thumbprint
 // or challenge value, so one moved to another row is refused, and an
-// instance key's record names its instance, so List refuses one moved
-// to another instance.
+// instance key's record names its instance, so List validates ownership of
+// each returned key. Enumeration depends on the readable instance_id index.
+// Revocation requires a complete listing and current status rows. Restrict
+// writes to trusted operators and services, including backup restoration.
 // KeyStore refuses to work without a Sealer. StatusIndices' rows aren't
 // sealed: a Status List publishes every status, and the indices, which
 // Referenced Tokens carry, aren't secret either.

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -723,6 +724,32 @@ func testGetIsRepeatable(t *testing.T, seed func() error, get func() error, why 
 	}
 }
 
+// Check concurrent writes to distinct records and repeatable reads on the
+// same store. A record's reference distinguishes each writer's result.
+func testConcurrentRecords(t *testing.T, write func(string) error, read func(string) (string, error)) {
+	t.Helper()
+	var group sync.WaitGroup
+	start := make(chan struct{})
+	for i := range contractConcurrentAttempts {
+		id := "concurrent-" + strconv.Itoa(i)
+		group.Go(func() {
+			<-start
+			if err := write(id); err != nil {
+				t.Errorf("write %q: %v", id, err)
+				return
+			}
+			for range 2 {
+				if got, err := read(id); err != nil || got != id {
+					t.Errorf("read %q: got %q, %v", id, got, err)
+					return
+				}
+			}
+		})
+	}
+	close(start)
+	group.Wait()
+}
+
 // testGetUnknownFails runs the shared "Get an unseeded key fails"
 // check several contract tests in this file need: with an error
 // wrapping unknown, when the store's interface defines one.
@@ -766,6 +793,18 @@ func TestCredentialOfferStoreContract(t *testing.T, factory func() issuer.Creden
 		if !got.ExpiresAt.Equal(exp) {
 			t.Errorf(msgExpiresAtMismatch, got.ExpiresAt, exp)
 		}
+	})
+
+	t.Run("ConcurrentRecords", func(t *testing.T) {
+		store := factory()
+		ctx := t.Context()
+		exp := time.Now().Add(time.Hour)
+		testConcurrentRecords(t, func(id string) error {
+			return store.Store(ctx, issuer.CredentialOfferRecord{Reference: id, ExpiresAt: exp})
+		}, func(id string) (string, error) {
+			got, err := store.Get(ctx, id)
+			return got.Reference, err
+		})
 	})
 
 	t.Run("GetIsRepeatable", func(t *testing.T) {
@@ -814,6 +853,18 @@ func TestNotificationStoreContract(t *testing.T, factory func() issuer.Notificat
 		if got != want {
 			t.Errorf("Get after Issue = %+v, want %+v", got, want)
 		}
+	})
+
+	t.Run("ConcurrentRecords", func(t *testing.T) {
+		store := factory()
+		ctx := t.Context()
+		exp := time.Now().Add(time.Hour)
+		testConcurrentRecords(t, func(id string) error {
+			return store.Issue(ctx, id, issuer.NotificationRecord{Reference: id, ExpiresAt: exp, ClientID: contractClientID})
+		}, func(id string) (string, error) {
+			got, err := store.Get(ctx, id)
+			return got.Reference, err
+		})
 	})
 
 	t.Run("GetIsRepeatable", func(t *testing.T) {

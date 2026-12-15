@@ -277,6 +277,9 @@ func freshFor(header http.Header) *time.Duration {
 // Verifier normally uses instead of calling Check directly
 // (verifier.TransactionsConfig.Status, mdocdcapi.VerifyParams.Status,
 // proximity.WithStatus).
+//
+// A configured Checker can serve concurrent calls. Keep roots and
+// options immutable and supply concurrency-safe cache, fetch and trust dependencies.
 type Checker struct {
 	Fetcher Fetcher
 

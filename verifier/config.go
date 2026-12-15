@@ -149,6 +149,9 @@ type Dependencies struct {
 // OID4VCgo analog of issuer.Issuer/wallet.Wallet, built on this
 // repo's own JOSE primitives rather than FAPIgo (see the package doc
 // comment for why).
+//
+// A Verifier can serve concurrent requests. Keep its trust configuration
+// immutable and supply signers, clocks and resolvers that allow concurrent calls.
 type Verifier struct {
 	cfg              Config
 	deps             Dependencies

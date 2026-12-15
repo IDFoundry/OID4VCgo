@@ -321,8 +321,9 @@ type instanceKeyRecord struct {
 // list index and its evidence's summary: nothing secret, but which
 // instance keys are one instance's is what the provider keeps from
 // issuers, so the table is as private as the instances'; sealing keeps
-// a database writer from altering a record, or moving it to another
-// instance, unnoticed. Update is one UPDATE … WHERE id = ? AND
+// each returned record bound to its key and instance. The readable index
+// determines which records List returns. The provider trusts the database
+// for a complete listing when updating an instance's key statuses. Update is one UPDATE … WHERE id = ? AND
 // revision = ?, on the readable revision column, as InstanceStore's
 // is. sweep_after is the record's RetainUntil, which Create and Update
 // store: Sweep deletes the record once it has passed, and never one

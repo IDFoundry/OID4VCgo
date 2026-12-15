@@ -32,6 +32,9 @@ import (
 // signer's chain and revocation, and its times, but doesn't verify its
 // signature or parse it again. Check copies the cached identifiers'
 // slice for its caller; RequireNotRevoked doesn't need to.
+//
+// A configured Checker can serve concurrent calls. Keep its options immutable
+// and use cache, fetch and trust dependencies that support concurrent calls.
 type Checker struct {
 	Fetcher statuslist.Fetcher
 

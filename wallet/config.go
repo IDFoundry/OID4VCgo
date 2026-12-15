@@ -224,6 +224,9 @@ type Dependencies struct {
 
 // Wallet is this Wallet's own role implementation — the OID4VCgo
 // analog of issuer.Issuer, built on fapigo/client.
+//
+// A Wallet can be shared by concurrent operations. Configure it before use
+// and ensure its key, trust, time and storage dependencies support concurrent calls.
 type Wallet struct {
 	cfg         Config
 	deps        Dependencies
