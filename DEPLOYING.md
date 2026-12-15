@@ -218,6 +218,10 @@ once 0013 has committed. If recovery requires a database restore, follow the
 database recovery procedure above to reconcile reservations and revocations
 before reopening traffic.
 
+## Wallet replicas sharing refresh grants
+
+Keep the clocks of wallets sharing a `walletflow.GrantStore` synchronized to well within 15 seconds. A wallet claims a refresh token for two minutes and cancels its outbound redemption 15 seconds before the stored expiry. Time spent preparing the request counts against that lease. If another replica sees the lease expire early, or the authorization server processes a request after cancellation, overlapping redemptions can cause a rotating refresh-token family to be revoked and the holder to need a new authorization.
+
 ## HTTP deployment
 
 ### Production assurance by role

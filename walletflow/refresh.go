@@ -88,7 +88,8 @@ func (g RefreshGrant) keyIDs() []string {
 // GrantStore keeps refresh grants. Several Wallets — in several
 // processes — may share one: walletflow changes a stored grant only
 // through UpdateGrant, which the store makes atomic across all of them,
-// so a refresh token is never redeemed twice. A refresh token is a
+// to claim a refresh token before redeeming it. Replicas must keep their
+// clocks synchronized well within the 15-second redemption margin. A refresh token is a
 // secret: outside Development, New refuses a store that doesn't declare
 // it seals its records (sealing.Store), as for the CredentialStore,
 // unless Config.UnsealedStores accepts it.
@@ -588,7 +589,14 @@ func (s *Issuance) redeemGrant(ctx context.Context, g RefreshGrant) error {
 // redeem sends g's token request, within its claim: cancelled
 // redemptionMargin before the claim lapses.
 func (s *Issuance) redeem(ctx context.Context, g RefreshGrant) (refreshResult, error) {
-	ctx, cancel := context.WithTimeout(ctx, redemptionLease-redemptionMargin)
+	if err := ctx.Err(); err != nil {
+		return refreshResult{}, err
+	}
+	remaining := g.RedemptionExpiresAt.Sub(s.w.deps.Clock()) - redemptionMargin
+	if remaining <= 0 {
+		return refreshResult{}, fmt.Errorf("walletflow: refresh grant redemption deadline: %w", context.DeadlineExceeded)
+	}
+	ctx, cancel := context.WithTimeout(ctx, remaining)
 	defer cancel()
 	asMeta, err := s.w.core.FetchAuthorizationServerMetadata(ctx, g.AuthorizationServer)
 	if err != nil {

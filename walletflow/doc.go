@@ -24,7 +24,8 @@
 // (AuthorizationStore.ConsumeAuthorization, CredentialStore.Update,
 // GrantStore.UpdateGrant), so no two of them complete one
 // authorization, present one copy as unused, or redeem one refresh token
-// at once (ErrRefreshInProgress). What a Wallet knows only in memory —
+// under a live claim (ErrRefreshInProgress). Replicas sharing a GrantStore
+// need synchronized clocks with skew well below 15 seconds. What a Wallet knows only in memory —
 // the keys and grants its open issuances hold — isn't shared: sweep
 // keys (KeysInUse) only while no Wallet sharing the stores has an
 // issuance or refresh under way.
