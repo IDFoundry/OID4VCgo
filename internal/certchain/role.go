@@ -12,6 +12,11 @@ import (
 // identifier from ISO/IEC 18013-5:2021 Annex B.1.4.
 func MDLDocumentSignerEKU() asn1.ObjectIdentifier { return asn1.ObjectIdentifier{1, 0, 18013, 5, 1, 2} }
 
+// GenericDocumentSignerEKU returns the id-mdoc-kp-mdocDS purpose.
+func GenericDocumentSignerEKU() asn1.ObjectIdentifier {
+	return asn1.ObjectIdentifier{1, 0, 23220, 4, 1, 2}
+}
+
 // ReaderAuthenticationEKU returns an independent copy of the reader
 // identifier from ISO/IEC 18013-5:2021 Annex B.1.7.
 func ReaderAuthenticationEKU() asn1.ObjectIdentifier {
@@ -21,8 +26,9 @@ func ReaderAuthenticationEKU() asn1.ObjectIdentifier {
 // isoRoleNames name the certificates the ISO/IEC 18013-5 extended key
 // usages above mark, for errors.
 var isoRoleNames = map[string]string{
-	MDLDocumentSignerEKU().String():    "an mDL document signer certificate",
-	ReaderAuthenticationEKU().String(): "an mdoc reader authentication certificate",
+	GenericDocumentSignerEKU().String(): "an mdoc document signer certificate",
+	MDLDocumentSignerEKU().String():     "an mDL document signer certificate",
+	ReaderAuthenticationEKU().String():  "an mdoc reader authentication certificate",
 }
 
 // otherRoleEKUs are the extended key usages (RFC 5280 §4.2.1.12, and

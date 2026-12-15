@@ -7,6 +7,16 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Certificates issued for generic mdoc signing
+
+The default reader, registrar and key-attestation certificate checks now
+recognize the generic document signer purpose (1.0.23220.4.1.2). Use a
+certificate issued for each of those roles when moving from an installation
+that reused a generic document signer certificate. To verify credentials
+issued with this purpose, configure `mdoc.GenericDocumentSignerPolicy` on
+the wallet, verifier or proximity reader. The default document signer
+policy continues to require the mDL signer purpose.
+
 ## Android wallet and reader TLS after mobile ABI 18
 
 Rebuild the native wrappers and bindings together for ABI 19. Kotlin wallets

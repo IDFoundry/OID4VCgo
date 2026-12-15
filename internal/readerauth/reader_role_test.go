@@ -20,6 +20,7 @@ func TestReaderCertificatePurposes(t *testing.T) {
 	}{
 		{"unspecified", x509.Certificate{KeyUsage: x509.KeyUsageDigitalSignature}, true},
 		{"reader", x509.Certificate{UnknownExtKeyUsage: []asn1.ObjectIdentifier{certchain.ReaderAuthenticationEKU()}}, true},
+		{"generic document signer", x509.Certificate{UnknownExtKeyUsage: []asn1.ObjectIdentifier{certchain.GenericDocumentSignerEKU()}}, false},
 		{"document signer", x509.Certificate{UnknownExtKeyUsage: []asn1.ObjectIdentifier{certchain.MDLDocumentSignerEKU()}}, false},
 		{"TLS only", x509.Certificate{ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}, false},
 	} {
