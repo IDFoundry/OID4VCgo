@@ -3,6 +3,7 @@ package proximity
 import (
 	"context"
 	"crypto"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/x509"
@@ -29,7 +30,7 @@ import (
 type ReaderSession struct {
 	// replyToVerified is set after an authenticated DeviceResponse left the session open.
 	replyToVerified bool
-	eReaderKey      *ecdsa.PrivateKey
+	eReaderKey      *ecdh.PrivateKey
 	eReaderKeyBytes []byte // the COSE_Key, as sent in EReaderKeyBytes
 	engagement      parsedEngagement
 
@@ -330,12 +331,16 @@ func newReaderSession(key *ecdsa.PrivateKey, deviceEngagement []byte, handover c
 	if err != nil {
 		return nil, err
 	}
+	var agreement *ecdh.PrivateKey
 	if key == nil {
-		if key, err = ecdsa.GenerateKey(pe.eDeviceKey.Curve, rand.Reader); err != nil {
-			return nil, fmt.Errorf("proximity: generate EReaderKey: %w", err)
-		}
+		agreement, err = pe.eDeviceKey.Curve().GenerateKey(rand.Reader)
+	} else {
+		agreement, err = key.ECDH()
 	}
-	eReaderKeyBytes, err := encodeCoseKey(&key.PublicKey)
+	if err != nil {
+		return nil, fmt.Errorf("proximity: generate EReaderKey: %w", err)
+	}
+	eReaderKeyBytes, err := encodeAgreementKey(agreement.PublicKey())
 	if err != nil {
 		return nil, err
 	}
@@ -343,12 +348,12 @@ func newReaderSession(key *ecdsa.PrivateKey, deviceEngagement []byte, handover c
 	if err != nil {
 		return nil, err
 	}
-	cs, err := newSessionCipher(key, pe.eDeviceKey, transcript, true)
+	cs, err := newCipherState(agreement, pe.eDeviceKey, transcript, true)
 	if err != nil {
 		return nil, err
 	}
 	return &ReaderSession{
-		eReaderKey: key, eReaderKeyBytes: eReaderKeyBytes, engagement: pe,
+		eReaderKey: agreement, eReaderKeyBytes: eReaderKeyBytes, engagement: pe,
 		sessionTranscriptBytes: transcript, cipher: cs,
 	}, nil
 }
@@ -840,7 +845,10 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 		if !ok {
 			return Verified{}, fmt.Errorf("proximity: DeviceMAC needs an EC device key, the MSO has %T", verified.DeviceKey)
 		}
-		if err := mdoc.VerifyDeviceMAC(doc.deviceSigned, deviceKey, r.eReaderKey, r.sessionTranscriptBytes, req.docType); err != nil {
+		if r.eReaderKey.Curve() == ecdh.X25519() {
+			return Verified{}, errors.New("proximity: X25519 sessions require a device signature")
+		}
+		if err := mdoc.VerifyDeviceMACWithReaderKey(doc.deviceSigned, deviceKey, r.eReaderKey, r.sessionTranscriptBytes, req.docType); err != nil {
 			return Verified{}, fmt.Errorf("proximity: %w", err)
 		}
 	default:

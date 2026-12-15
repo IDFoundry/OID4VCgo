@@ -87,7 +87,8 @@ func TestAnnexDDeviceEngagement(t *testing.T) {
 		t.Error("Annex D's engagement advertises extended request support")
 	}
 	key := annexDKey(t, annexDEphemeralDeviceKeyD, annexDEphemeralDeviceKeyX, annexDEphemeralDeviceKeyY)
-	if !pe.eDeviceKey.Equal(&key.PublicKey) {
+	expected, err := key.PublicKey.ECDH()
+	if err != nil || !pe.eDeviceKey.Equal(expected) {
 		t.Error("EDeviceKey does not match Annex D's ephemeral device key")
 	}
 	if !pe.ble || pe.bleMode != CentralClient {
@@ -101,7 +102,7 @@ func TestAnnexDDeviceEngagement(t *testing.T) {
 	if pe.bleMode == CentralClient {
 		peripheralUUID, centralUUID = nil, pe.uuid
 	}
-	encoded, err := encodeDeviceEngagement(pe.eDeviceKey, peripheralUUID, centralUUID, true)
+	encoded, err := encodeDeviceEngagement(&key.PublicKey, peripheralUUID, centralUUID, true)
 	if err != nil {
 		t.Fatalf("encodeDeviceEngagement: %v", err)
 	}

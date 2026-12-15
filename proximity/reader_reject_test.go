@@ -205,7 +205,11 @@ func TestTrySessionEstablishment_RefusesReaderChosenKeyParameters(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			cs, err := newSessionCipher(readerKey, pe.eDeviceKey, transcript, true)
+			own, err := readerKey.ECDH()
+			if err != nil {
+				t.Fatal(err)
+			}
+			cs, err := newCipherState(own, pe.eDeviceKey, transcript, true)
 			if err != nil {
 				t.Fatal(err)
 			}

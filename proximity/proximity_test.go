@@ -848,7 +848,7 @@ func TestNewReaderSessionRejects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	coseKey, _ := encodeCoseKey(pe.eDeviceKey)
+	coseKey, _ := encodeAgreementKey(pe.eDeviceKey)
 	keyBytes := cbor.Tag{Number: 24, Content: coseKey}
 	engagement := func(t *testing.T, suite int, methods any) string {
 		return "mdoc:" + base64.RawURLEncoding.EncodeToString(mustMarshal(t, map[int]any{0: "1.0", 1: []any{suite, keyBytes}, 2: methods}))
