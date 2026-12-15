@@ -593,9 +593,16 @@ mobile-android:
     - '[ "$status" = 0 ]'
     # Resolve wallet links through the installed demo and check holder confirmation.
     - |
-      (cd mobile/android && ./gradlew --console=plain :DemoWallet:connectedDebugAndroidTest -Poid4vc.testFramework=true -Pandroid.testInstrumentationRunnerArguments.class=dev.idfoundry.oid4vcgo.demowallet.WalletLinkTest,dev.idfoundry.oid4vcgo.demowallet.ReaderSignatureLabelTest)
-      grep -qs '<testcase name="incomingLinksWaitForConfirmation"' mobile/android/DemoWallet/build/outputs/androidTest-results/connected/debug/*.xml
-      grep -qs '<testcase name="consentDisclosesOnlyTheSelectedPrivateField"' mobile/android/DemoWallet/build/outputs/androidTest-results/connected/debug/*.xml
+      cd mobile/android
+      for selected in WalletLinkTest:incomingLinksWaitForConfirmation ReaderSignatureLabelTest:consentDisclosesOnlyTheSelectedPrivateField; do
+        ./gradlew --console=plain :DemoWallet:connectedDebugAndroidTest -Poid4vc.testFramework=true \
+          "-Pandroid.testInstrumentationRunnerArguments.class=dev.idfoundry.oid4vcgo.demowallet.${selected%%:*}"
+        grep -qs "<testcase name=\"${selected#*:}\"" DemoWallet/build/outputs/androidTest-results/connected/debug/*.xml || {
+          echo "Missing instrumented test ${selected#*:}" >&2
+          exit 1
+        }
+      done
+      cd "$CI_PROJECT_DIR"
     - .gitlab/scripts/android-emulator.sh stop
     # What an app ships: the release build, without TestEnv.
     - mobile/build-aar.sh
