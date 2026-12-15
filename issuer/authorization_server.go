@@ -109,7 +109,7 @@ import (
 //
 //	resources, err := iss.AuthorizationResources(action.Interaction.Resources)
 //	if err != nil {
-//		result = server.Deny("the request names another resource")
+//		result = server.Deny("the request does not name this Credential Issuer as its resource")
 //	} else {
 //		result = server.Authorize(subject, authCtx, server.GrantedAuthorization{
 //			Scope: granted, Resources: resources,
@@ -365,7 +365,7 @@ var ErrResourceNotThisIssuer = errors.New("issuer: the authorization request doe
 // Server (Config.AuthorizationServers is empty, so the Authorization
 // Server's identifier is Config.Issuer), or when
 // Config.AcceptedAccessTokenAudiences lists one. Otherwise it's refused
-// as a foreign resource is: OpenID4VCI 1.0 §5.1.2 has a Wallet send the
+// as a foreign resource is: OpenID4VCI 1.0 §5.1.2 recommends sending the
 // Credential Issuer's identifier as its resource when the metadata
 // lists authorization_servers.
 //
