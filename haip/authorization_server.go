@@ -80,8 +80,10 @@ const RecommendedClientAttestationAlgorithm = fapi.ES256
 // Attestation's status claim (OID4VCI 1.0 Appendix E):
 // WalletAttestationStatusList for Wallet Providers that publish a Token
 // Status List, binding each list's signer to the attestation's
-// (server.New runs its CheckConfiguration at Config.Assurance), or
-// server.NoClientAttestationStatusCheck{} when they publish no status.
+// (server.New runs its CheckConfiguration at Config.Assurance). Set
+// RequireStatus when every trusted provider publishes status for its
+// attestations. Use the same policy on issuer.StatusListAttestationStatus.
+// Use server.NoClientAttestationStatusCheck{} to decline status checking.
 // To take openid_credential authorization_details, register
 // issuer.AuthorizationDetailRARDefinition, built from the Credential
 // Issuer's issuer.Config, in Config.RAR: it refuses a Wallet's own
