@@ -72,6 +72,11 @@ verified results show the actual NFC-only/Bluetooth data transport and BLE
 role. Foreground preference refusal is surfaced to the holder. Focused
 Compose instrumentation checks the transport labels separately from RF tests.
 
+The native ProtocolSoup check uses the Swift and Kotlin issuance and
+presentation APIs with a pinned independent issuer and verifier. The peer
+records the disclosed family name and the holder binding. A separate request
+checks the wallet's verifier trust decision. See the [native run instructions](../interop/protocolsoup/README.md#native-wallet-interoperability).
+
 A cross-platform wallet SDK, compiled with `gomobile bind` into an iOS
 XCFramework and an Android AAR, covering the wallet's side of the
 credential lifecycle:

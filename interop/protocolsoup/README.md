@@ -25,6 +25,29 @@ mdoc (CBOR, COSE) and protocol code is its own, on `go-jose`,
 with FAPIgo, OID4VCgo, the `@openid4vc`/`@sd-jwt`/`@owf/mdoc` libraries
 Credo and EUDIPLO build on, or the EUDI reference libraries.
 
+## Native wallet interoperability
+
+The Swift and Kotlin SDK tests redeem a fresh pre-authorized offer for a
+university degree, approve disclosure of the family name and present the
+holder-bound SD-JWT VC to ProtocolSoup. The runner checks the peer's
+recorded audience, nonce, expiry, holder binding and disclosed claim. A
+second wallet configuration trusts a different verifier CA. The SDK must
+report an untrusted verifier and that request must stay pending at the peer.
+
+Run either command from the repository root with the platform's mobile
+build prerequisites and Python 3. Set `IOS_SIMULATOR_UDID` to an available
+iOS simulator or `ANDROID_SERIAL` to a booted, unlocked Android emulator.
+The runner builds the same ProtocolSoup revision as `run.sh`. A clean
+checkout at that revision can be reused through `PROTOCOLSOUP_SRC`.
+
+```sh
+python3 interop/protocolsoup/native.py ios
+python3 interop/protocolsoup/native.py android
+```
+
+The GitLab `SCHEDULE=native-interop` pipeline runs both jobs, as does the
+pinned `SCHEDULE=interop` pipeline. Both use software transports.
+
 ## OpenID Certification
 
 Checked on openid.net on 2026-11-26: ProtocolSoup is listed in
