@@ -3,8 +3,10 @@ package walletflow_test
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -653,5 +655,66 @@ func TestRefreshCredential_AnotherWalletRedeeming(t *testing.T) {
 	}
 	if _, _, err := w.RefreshCredential(ctx, c.ID); err != nil {
 		t.Errorf("RefreshCredential after the race = %v: the grant should still work", err)
+	}
+}
+
+func TestRefreshCredentialRedemptionDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name                        string
+		preparation, caller, budget time.Duration
+	}{
+		{"preparation uses lease", 100 * time.Second, time.Minute, 5 * time.Second},
+		{"caller expires first", 75 * time.Second, 4 * time.Second, 4 * time.Second},
+		{"margin reached", 105 * time.Second, time.Minute, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t, walletflowtest.Options{BatchSize: 1})
+			grants := walletflow.NewMemoryGrantStore()
+			first := f.newRefreshingWallet(t, nil, grants)
+			held := receive(t, f, first, walletflowtest.SDJWTConfigurationID)[0]
+			var offset atomic.Int64
+			var calls atomic.Int32
+			var deadline time.Time
+			base := time.Now().Add(-tc.preparation)
+			client := *f.env.HTTP
+			client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if strings.Contains(req.URL.Path, "openid-credential-issuer") {
+					offset.Store(int64(tc.preparation))
+				}
+				if req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/token") {
+					calls.Add(1)
+					deadline, _ = req.Context().Deadline()
+				}
+				return f.env.HTTP.Transport.RoundTrip(req)
+			})
+			second, err := walletflow.New(walletflow.Config{
+				ClientID: walletflowtest.ClientID, RedirectURI: walletflowtest.RedirectURI, CredentialIssuers: []string{f.env.IssuerURL}, IssuerRoots: f.env.IssuerRoots,
+				Development: true, RequestRefresh: true,
+			}, walletflow.Dependencies{Keys: f.keys, Credentials: f.store, Provider: f.env.Provider, HTTP: &client, Grants: grants,
+				Clock: func() time.Time { return base.Add(time.Duration(offset.Load())) },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			ctx, cancel := context.WithTimeout(t.Context(), tc.caller)
+			defer cancel()
+			_, _, err = second.RefreshCredential(ctx, held.ID)
+			if tc.budget == 0 {
+				if !errors.Is(err, context.DeadlineExceeded) || calls.Load() != 0 {
+					t.Fatalf("expired claim: got %v and %d token requests", err, calls.Load())
+				}
+				if _, _, err := first.RefreshCredential(t.Context(), held.ID); err != nil {
+					t.Fatalf("another wallet could not use the released claim: %v", err)
+				}
+				return
+			}
+			if err != nil || calls.Load() != 1 {
+				t.Fatalf("refresh: %v, %d token requests", err, calls.Load())
+			}
+			if delta := deadline.Sub(start) - tc.budget; delta < -time.Second || delta > time.Second {
+				t.Errorf("outbound deadline after %v, want %v", deadline.Sub(start), tc.budget)
+			}
+		})
 	}
 }
