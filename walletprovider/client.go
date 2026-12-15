@@ -81,6 +81,9 @@ const CodeInstanceKeyRegistered = "instance_key_registered"
 // Attestation does, can't make it for that key again.
 const CodeEvidenceRequired = "evidence_required"
 
+// CodeClockSkew identifies an authenticated signed request outside the provider's time window.
+const CodeClockSkew = "clock_skew"
+
 // CodeRateLimited is the refusal of a request Config.InstanceLimit
 // refused (ErrRateLimited), answered with HTTP 429 and, when the limit
 // said when, a Retry-After. It's transient: retry later, with a new
@@ -110,6 +113,8 @@ func CodeError(code string) error {
 		return ErrInstanceKeyRegistered
 	case CodeEvidenceRequired:
 		return ErrEvidenceRequired
+	case CodeClockSkew:
+		return ErrRequestClockSkew
 	case CodeRateLimited:
 		return ErrRateLimited
 	}
@@ -131,6 +136,8 @@ func CodeStatus(code string) int {
 		return http.StatusConflict
 	case CodeEvidenceRequired:
 		return http.StatusBadRequest
+	case CodeClockSkew:
+		return http.StatusUnauthorized
 	case CodeRateLimited:
 		return http.StatusTooManyRequests
 	}

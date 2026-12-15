@@ -91,7 +91,7 @@ func TestVerifyRequest(t *testing.T) {
 				t.Fatal(err)
 			}
 			return walletprovider.Request{JWT: jwt, Method: "POST", Path: requestPath, Body: []byte(requestBody)}
-		}, walletprovider.ErrInvalidRequest},
+		}, walletprovider.ErrRequestClockSkew},
 		{"another typ", func() walletprovider.Request {
 			body := sha256.Sum256([]byte(requestBody))
 			payload, err := json.Marshal(map[string]any{
@@ -114,7 +114,7 @@ func TestVerifyRequest(t *testing.T) {
 				t.Fatal(err)
 			}
 			return walletprovider.Request{JWT: jwt, Method: "POST", Path: requestPath, Body: []byte(requestBody)}
-		}, walletprovider.ErrInvalidRequest},
+		}, walletprovider.ErrRequestClockSkew},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

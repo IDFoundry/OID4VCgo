@@ -1,6 +1,9 @@
 package walletprovider
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // The errors a Provider's methods return, possibly wrapped, for a
 // request it refuses. An HTTP layer maps them to responses; any other
@@ -92,6 +95,10 @@ var (
 	// too many keys, a key listed twice, or a signed request that
 	// doesn't verify or doesn't match.
 	ErrInvalidRequest = errors.New("walletprovider: invalid request")
+
+	// ErrRequestClockSkew means the authenticated request's signing time is outside
+	// the provider's window. The client can correct its clock and request a new challenge.
+	ErrRequestClockSkew = fmt.Errorf("%w: signed request clock skew", ErrInvalidRequest)
 
 	// ErrNoKeyAttested: no key in a Key Attestation request has evidence
 	// that passed and a security level the Policy accepts.

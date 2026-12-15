@@ -134,6 +134,7 @@ Clients decide on `error` and the status code, never the description.
 | 400 | `unknown_instance_key` | A Key Attestation request's `instance_key` isn't one a Wallet Attestation recorded for this instance, or the provider has deleted its record (retention). |
 | 400 | `unknown_client` | The provider doesn't attest that client ID. |
 | 401 | `invalid_signed_request` | The signed request didn't verify (see below). It carries `WWW-Authenticate: Wallet-Provider-Request`. |
+| 401 | `clock_skew` | The registration key signed the request for this method, path and body, but the signing time is outside the provider's window. Correct the device clock and retry with a new challenge. The registration is retained. |
 | 403 | `instance_not_active` | The instance is suspended. |
 | 403 | `instance_revoked` | The instance is revoked, for good: register a new one. |
 | 403 | `no_key_attested` | None of the holder keys could be attested. |
@@ -347,8 +348,9 @@ changes the hash. Each signed request needs a fresh `request`
 challenge, which the request uses up, so it's accepted once.
 
 The provider verifies the signature, method, path, body hash and `iat`
-before anything else. Every way a signed request can fail that check —
-malformed or stale, signed by another key, for another path or body,
+before consuming the challenge. An authenticated request with an out-of-window
+signing time receives `401 clock_skew`. Other invalid requests —
+malformed, signed by another key, for another path or body,
 naming an unknown instance, or naming a challenge that is unknown or
 used — gets the same `401 invalid_signed_request`, so a client can't
 tell an unknown instance from a wrong key, and such a request leaves

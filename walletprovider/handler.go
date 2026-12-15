@@ -41,7 +41,7 @@ import (
 // object {"error","error_description"} whose error is one of the
 // protocol's codes and whose description is fixed text: the internal
 // error is logged (Dependencies.Logger), never sent. A signed request
-// that doesn't verify — its JWT malformed or stale, its signature not
+// that doesn't verify — its JWT malformed, its signature not
 // the registration key's, its challenge unknown or used, its instance
 // unknown — is answered with one and the same 401, so it can't tell
 // an unknown instance from a wrong key, and it doesn't use up the
@@ -94,6 +94,7 @@ var (
 	errMalformed     = apiError{http.StatusBadRequest, "invalid_request", "The request is malformed."}
 	errTooLarge      = apiError{http.StatusRequestEntityTooLarge, "invalid_request", "The request body is too large."}
 	errMediaType     = apiError{http.StatusUnsupportedMediaType, "invalid_request", "The request body must be application/json."}
+	errClockSkew     = apiError{http.StatusUnauthorized, CodeClockSkew, "Check the device date and time and retry with a fresh challenge."}
 	errUnauthorized  = apiError{http.StatusUnauthorized, "invalid_signed_request", "The signed request didn't verify."}
 	errBadChallenge  = apiError{http.StatusBadRequest, "invalid_challenge", "The challenge is unknown, used, expired, or for another purpose."}
 	errNoEvidence    = apiError{http.StatusBadRequest, "evidence_required", "Platform evidence is required."}
@@ -357,6 +358,8 @@ func (p *Provider) readSigned(w http.ResponseWriter, r *http.Request, v any) (In
 		return in, p.decodeBody(w, r, body, v)
 	case errors.Is(err, ErrRateLimited):
 		p.fail(r, w, errRateLimited, err)
+	case errors.Is(err, ErrRequestClockSkew):
+		p.fail(r, w, errClockSkew, err)
 	case errors.Is(err, ErrInstanceRevoked):
 		p.fail(r, w, errRevoked, err)
 	case errors.Is(err, ErrInstanceNotActive):
