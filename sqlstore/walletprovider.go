@@ -162,7 +162,8 @@ func (s *InstanceStore) HasRegistrationKey(ctx context.Context, tp string) (bool
 // preceding writer's commit.
 func (d *DB) guardKeyRole(ctx context.Context, q querier, tp, otherRole string) error {
 	if d.dialect == Postgres {
-		if _, err := q.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", tp); err != nil {
+		table := tableName(d.schema, "walletprovider_instances")
+		if _, err := q.ExecContext(ctx, postgresKeyRoleLock, tp, table); err != nil {
 			return err
 		}
 	}

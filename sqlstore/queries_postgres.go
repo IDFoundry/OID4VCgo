@@ -145,3 +145,8 @@ const postgresMigrationLock = "SELECT pg_catalog.pg_advisory_xact_lock(183562430
 // postgresLegacyMigrationLock's one key, from postgresMigrationLock's
 // first, and from FAPIgo sqlstore's.
 const postgresSweepLock = "SELECT pg_catalog.pg_try_advisory_xact_lock(1937204581, pg_catalog.hashtext(COALESCE(NULLIF($1::text, ''), pg_catalog.current_schema()::text, '')))"
+
+// postgresKeyRoleLock serializes competing key roles for one tenant. Seed
+// the thumbprint hash with the physical table OID so explicit and default
+// schemas resolving to the same store share its lock.
+const postgresKeyRoleLock = "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1, $2::pg_catalog.regclass::pg_catalog.oid::pg_catalog.int8))"
