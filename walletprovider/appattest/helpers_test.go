@@ -22,8 +22,8 @@ const testAppID = "ABCDE12345.dev.example.wallet"
 
 // fakeApple stands in for Apple's App Attest service: a root and an
 // intermediate that issue credential certificates as Apple's do.
-// Apple publishes no test vectors, so the attestations here follow its
-// documented format.
+// These keys let each test choose its own inputs. The validation guide's
+// independent attestation is exercised by TestAppleValidationGuide.
 type fakeApple struct {
 	root, inter       *x509.Certificate
 	rootKey, interKey *ecdsa.PrivateKey
