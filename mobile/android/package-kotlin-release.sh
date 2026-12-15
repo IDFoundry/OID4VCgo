@@ -59,7 +59,7 @@ gitlab)
 	MAVEN_REPO="https://gitlab.com/api/v4/groups/${REPO%%/*}/-/packages/maven"
 	VERIFY="its signature with its Sigstore bundle,
 \`oid4vcwallet-$VERSION.aar.sigstore.json\`, from the release:
-\`cosign verify-blob --bundle oid4vcwallet-$VERSION.aar.sigstore.json --certificate-identity https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main --certificate-oidc-issuer https://gitlab.com oid4vcwallet-$VERSION.aar\`. The signed CycloneDX inventory \`oid4vcwallet-$VERSION.aar.cdx.json\` records the archive digest, toolchain and selected Go and Maven modules. Verify the inventory using its accompanying Sigstore bundle and the same certificate identity."
+\`cosign verify-blob --bundle oid4vcwallet-$VERSION.aar.sigstore.json --certificate-identity https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main --certificate-oidc-issuer https://gitlab.com oid4vcwallet-$VERSION.aar\`. The signed CycloneDX inventory \`oid4vcwallet-$VERSION.aar.cdx.json\` records the archive digest, toolchain and selected Go and Maven modules. Check both signatures, the SDK version, platform and intended source commit with the [release verifier]($BLOB/mobile/README.md#verify-a-published-swift-or-kotlin-sdk)."
 	PUBLISHER="jobs publish"
 	;;
 *) echo "OID4VC_WALLET_HOST is github or gitlab, not $OID4VC_WALLET_HOST" >&2; exit 2 ;;

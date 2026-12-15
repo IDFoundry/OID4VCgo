@@ -271,6 +271,23 @@ registry, creates the tagged release linking them, and checks that the
 published files are the ones it built. CI runs the same script on every
 change, without publishing.
 
+### Verify a published Swift or Kotlin SDK
+
+Select the SDK version and its expected full OID4VCgo source commit from
+the release you intend to deploy. Download the archive, its CycloneDX
+inventory (`.cdx.json`) and both Sigstore bundles (`.sigstore.json`) into
+one directory. With cosign and Python 3 installed, run the verifier
+from a trusted OID4VCgo checkout. For example, for SDK 0.50.0:
+
+```sh
+python3 .gitlab/scripts/wallet-inventory.py downloads/Mobile.xcframework.zip 0.50.0 --verify-release swift --source-commit "$EXPECTED_COMMIT"
+python3 .gitlab/scripts/wallet-inventory.py downloads/oid4vcwallet-0.50.0.aar 0.50.0 --verify-release kotlin --source-commit "$EXPECTED_COMMIT"
+```
+
+The verifier authenticates both files under the GitLab source project's
+main-branch CI identity, then checks the archive's SHA-256, SDK name,
+version, platform targets and source commit against the signed inventory.
+
 The library's API reference is built with Dokka
 (`./gradlew :OID4VCWallet:dokkaGenerate`, into
 `OID4VCWallet/build/dokka/html`), from its KDoc and
