@@ -27,6 +27,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/teststatuslist"
 	"go.idfoundry.dev/oid4vcgo/issuer"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 const walletProvider = "https://wallet-provider.example.com"
@@ -224,7 +225,8 @@ func TestAttestationStatusAgePolicy(t *testing.T) {
 				}
 			}
 			want := tc.valid && (tc.maxAge > 0 || tc.anyAge)
-			for _, err := range []error{k.CheckConfiguration(issuer.AssuranceProduction), w.CheckConfiguration(server.AssuranceProduction)} {
+			v := &verifier.StatusPolicy{Checker: c, AnyListAge: tc.anyAge}
+			for _, err := range []error{k.CheckConfiguration(issuer.AssuranceProduction), w.CheckConfiguration(server.AssuranceProduction), verifier.CheckStatusDecision(verifier.AssuranceProduction, v, false)} {
 				if (err == nil) != want {
 					t.Errorf("production CheckConfiguration = %v, want accepted %t", err, want)
 				}
@@ -262,6 +264,23 @@ func TestAttestationStatusChecksSignedAge(t *testing.T) {
 		for _, err := range []error{k.CheckAttestationStatus(t.Context(), ka), w.CheckClientAttestationStatus(t.Context(), wa)} {
 			if err == nil || errors.Is(err, issuer.ErrKeyAttestationRevoked) || errors.Is(err, server.ErrClientAttestationRevoked) {
 				t.Fatalf("over-age list: got %v, want indeterminate status", err)
+			}
+		}
+	}
+}
+
+func TestStatusFetchPolicyAcrossRoles(t *testing.T) {
+	for _, unsafe := range []bool{false, true} {
+		c := statuslist.Checker{Roots: x509.NewCertPool(), Cache: statuslist.NewCache(statuslist.CacheOptions{}),
+			Options: statuslist.VerifyOptions{MaxAge: time.Hour, Revocation: certrevocation.NoCheck{}}}
+		c.Fetcher.AllowPrivate = unsafe
+		for name, err := range map[string]error{
+			"issuer":               (issuer.StatusListAttestationStatus{Checker: c}).CheckConfiguration(issuer.AssuranceProduction),
+			"authorization server": (haip.WalletAttestationStatusList{Checker: c}).CheckConfiguration(server.AssuranceProduction),
+			"verifier":             verifier.CheckStatusDecision(verifier.AssuranceProduction, &verifier.StatusPolicy{Checker: c}, false),
+		} {
+			if unsafe && (err == nil || !strings.Contains(err.Error(), "HardenedForProduction")) || !unsafe && err != nil {
+				t.Errorf("%s allowPrivate=%t: %v", name, unsafe, err)
 			}
 		}
 	}

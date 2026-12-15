@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
+	"go.idfoundry.dev/oid4vcgo/internal/statuspolicy"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
@@ -115,7 +116,7 @@ type StatusPolicy struct {
 // in all these cases and leaves the request pending for another presentation.
 // Each is an *Error wrapping the list check's original error.
 func (p *StatusPolicy) Check(ctx context.Context, vcs ...VerifiedCredential) error {
-	if err := checkSignerUnbound(p.Checker.Options); err != nil {
+	if err := statuspolicy.Unbound("Status.Checker", p.Checker.Options); err != nil {
 		return fmt.Errorf("verifier: credential status: %w", err)
 	}
 	if p.RequireReference {
@@ -142,57 +143,18 @@ func (p *StatusPolicy) Check(ctx context.Context, vcs ...VerifiedCredential) err
 // decided its list signers' revocation, or that leaves a list's age
 // unbounded without AnyListAge.
 func (p *StatusPolicy) validate(assurance AssuranceLevel) error {
-	if p.Checker.Roots == nil {
-		return errors.New("Status.Checker.Roots is required: the trust anchors for status list signers")
-	}
-	if err := checkSignerUnbound(p.Checker.Options); err != nil {
+	production := assurance == AssuranceProduction
+	if err := statuspolicy.Validate("Status.Checker", p.Checker, p.AnyListAge, production); err != nil {
 		return err
 	}
-	if p.AnyListAge && p.Checker.Options.MaxAge != 0 {
-		return errors.New("set Status.Checker.Options.MaxAge or Status.AnyListAge, not both")
-	}
-	if assurance != AssuranceProduction {
+	if !production {
 		return nil
-	}
-	if !p.Checker.Fetcher.HardenedForProduction() {
-		return errors.New("under AssuranceProduction, Status.Checker.Fetcher must be HardenedForProduction with address restrictions and verified TLS")
-	}
-	if p.Checker.Cache == nil {
-		return errors.New("under AssuranceProduction, Status.Checker.Cache is required (statuslist.NewCache, one shared by the process): without one every answer fetches each issuer's status list again, ignoring its ttl")
 	}
 	if _, err := assurancecheck.Clock(p.Checker.Options.Now, true, p.AllowClockOffset); err != nil {
 		return fmt.Errorf("Status.Checker.Options.Now: %w", err)
 	}
 	if err := p.Checker.Cache.ValidateForProduction(p.AllowClockOffset); err != nil {
 		return fmt.Errorf("Status.Checker.Cache: %w", err)
-	}
-	if err := checkListAge(p); err != nil {
-		return err
-	}
-	return validateRevocation("Status.Checker.Options", p.Checker.Options.Revocation)
-}
-
-// checkListAge refuses, under AssuranceProduction, a policy that
-// doesn't bound how long ago a list may have been signed, unless it
-// declines that with AnyListAge.
-func checkListAge(p *StatusPolicy) error {
-	switch age := p.Checker.Options.MaxAge; {
-	case age < 0:
-		return fmt.Errorf("Status.Checker.Options.MaxAge is %s: it must be positive", age)
-	case age == 0 && !p.AnyListAge:
-		return errors.New("under AssuranceProduction, Status.Checker.Options.MaxAge is required: how long ago a status or identifier list may have been signed, so a list from before a revocation isn't accepted until its exp (24 hours where issuers sign their lists daily); or set Status.AnyListAge to accept a list of any age")
-	}
-	return nil
-}
-
-// checkSignerUnbound refuses Options that bind a Status List Token's
-// signer for every credential: statuslist.VerifyOptions.Issuer or
-// IssuerKey, set, would replace the binding each check installs as
-// UnboundSigner, so another issuer's list could decide a credential's
-// status (ISO/IEC 18013-5 §12.3.6.2, and StatusIssuers' rule).
-func checkSignerUnbound(o statuslist.VerifyOptions) error {
-	if o.Issuer != "" || o.IssuerKey != nil || o.UnboundSigner != nil {
-		return errors.New("Status.Checker.Options's Issuer, IssuerKey and UnboundSigner must be unset: each check binds the list's signer to the credential's")
 	}
 	return nil
 }

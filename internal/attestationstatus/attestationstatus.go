@@ -16,6 +16,7 @@ import (
 	"slices"
 
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/statuspolicy"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 
 	"go.idfoundry.dev/oid4vcgo/internal/x509sig"
@@ -61,34 +62,10 @@ type Attestation struct {
 // decided its list signers' revocation, or that would fetch the list
 // afresh on every request. Errors name the field as Checker.
 func (p Policy) Validate(production bool) error {
-	const prefix = "Checker"
-	o := p.Checker.Options
-	switch {
-	case p.Checker.Roots == nil:
-		return fmt.Errorf("%s.Roots is required: the trust anchors for status list signers", prefix)
-	case o.Issuer != "" || o.IssuerKey != nil || o.UnboundSigner != nil:
-		return fmt.Errorf("%s.Options's Issuer, IssuerKey and UnboundSigner must be unset: each check binds the list's signer to the attestation's", prefix)
-	case o.MaxAge < 0:
-		return fmt.Errorf("%s.Options.MaxAge must be non-negative", prefix)
-	case o.MaxAge > 0 && p.AnyListAge:
-		return fmt.Errorf("choose one of %s.Options.MaxAge and AnyListAge", prefix)
-	case !production:
-		return nil
-	case !p.Checker.Fetcher.HardenedForProduction():
-		return fmt.Errorf("under production assurance, %s.Fetcher must be HardenedForProduction: none of AllowLoopback, AllowPrivate, AllowProxy and UncheckedTransport", prefix)
-	case o.Revocation == nil:
-		return fmt.Errorf("under production assurance, %s.Options.Revocation is required: pass certrevocation.CRLs{...}, your own certrevocation.Checker, or certrevocation.NoCheck{} to decline", prefix)
-	case o.MaxAge == 0 && !p.AnyListAge:
-		return fmt.Errorf("under production assurance, set %s.Options.MaxAge or explicitly select AnyListAge", prefix)
-	case p.Checker.Cache == nil:
-		return fmt.Errorf("under production assurance, %s.Cache is required (statuslist.NewCache): without one every request fetches the attester's status list again, ignoring its ttl", prefix)
+	if p.Checker.Options.MaxAge < 0 {
+		return errors.New("Checker.Options.MaxAge must be non-negative")
 	}
-	if v, ok := o.Revocation.(interface{ Validate() error }); ok {
-		if err := v.Validate(); err != nil {
-			return fmt.Errorf("%s.Options.Revocation: %w", prefix, err)
-		}
-	}
-	return nil
+	return statuspolicy.Validate("Checker", p.Checker, p.AnyListAge, production)
 }
 
 // Check checks a's status as p says: nil when it's VALID, or has no
