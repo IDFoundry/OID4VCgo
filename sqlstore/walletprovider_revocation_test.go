@@ -37,6 +37,7 @@ func newRevocationFleet(t *testing.T) *revocationFleet {
 	cert, signer := testcert.Issue(t, &x509.Certificate{URIs: []*url.URL{id}, KeyUsage: x509.KeyUsageDigitalSignature}, ca, caKey)
 	f := &revocationFleet{now: time.Now().UTC()}
 	f.cfg = walletprovider.Config{
+		Assurance:  walletprovider.AssuranceDevelopment,
 		Identifier: id.String(), ClientIDs: []string{"wallet"}, WalletName: "Wallet", WalletLink: "https://wallet.example",
 		StatusListBaseURI: id.String() + "/status", StatusListSize: 1024, StatusListPeriod: 24 * time.Hour,
 		Policy: walletprovider.Policy{Platforms: map[walletprovider.Platform]walletprovider.PlatformPolicy{
