@@ -1219,6 +1219,14 @@ renewed signer.
   neither revokes nor suspends the instance. `androidkey.Facts.Expiry`
   says when an instance's (`InstanceFacts`) or instance key's
   (`InstanceKeyFacts`) chain expires.
+- [ ] **Bound Android evidence revocation age.** Set
+  `androidkey.Verifier.RequireFreshRevocation` and supply a `*androidkey.StatusSource`.
+  Choose its `MaxAge` and `Grace`. A negative grace ends use at `MaxAge`.
+  For offline updates, call `Set` with the time the list was actually obtained.
+  Expired data makes enrollment and stored-evidence rechecks retryable until a
+  current list becomes available. Re-enroll records without verification facts.
+  Deployments migrating a custom status provider can keep the flag unset and
+  use the existing production warnings until their source supplies bounded data.
 - [ ] **Records from before an upgrade: `AllowUncheckedLegacyEvidence`.**
   An Android instance registered with v0.75.3 or before has no facts,
   an instance key recorded with v0.80.0 or before has none, and facts

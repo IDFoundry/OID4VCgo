@@ -348,6 +348,16 @@ func TestStatusSource_Set(t *testing.T) {
 	}
 }
 
+func TestStatusSourceFutureObservation(t *testing.T) {
+	srv := newStatusServer(t)
+	srv.fail.Store(true)
+	source := srv.source(t, &testClock{t: statusEpoch})
+	source.Set(statusFixture(t), statusEpoch.Add(time.Hour))
+	if list, err := source.Current(t.Context()); list != nil || !errors.Is(err, androidkey.ErrStatusUnavailable) {
+		t.Fatalf("future observation after failed refresh returned list %v and error %v", list != nil, err)
+	}
+}
+
 // TestStatusSource_Concurrent: concurrent callers share the source
 // safely.
 func TestStatusSource_Concurrent(t *testing.T) {
