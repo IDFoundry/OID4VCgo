@@ -51,7 +51,7 @@ import com.google.mlkit.vision.common.InputImage
 fun mdocEngagement(text: String?): Uri? = text?.trim()?.let(Uri::parse)?.takeIf { it.scheme.equals("mdoc", ignoreCase = true) }
 
 fun walletLink(text: String?): Uri? =
-    text?.trim()?.let(Uri::parse)?.takeIf { it.scheme == WalletModel.OFFER_SCHEME || it.scheme == WalletModel.REQUEST_SCHEME }
+    text?.trim()?.let(Uri::parse)?.takeIf { WalletModel.isWalletLink(it) }
 
 /**
  * Scans QR codes live with the camera, or reads one from an image —

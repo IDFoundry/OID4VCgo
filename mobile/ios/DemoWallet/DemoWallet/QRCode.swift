@@ -20,7 +20,7 @@ enum QRCode {
     }
 
     static func isWalletLink(_ url: URL) -> Bool {
-        url.scheme == "openid-credential-offer" || url.scheme == "openid4vp"
+        WalletLink(url) != nil
     }
 
     /// An mdoc's device engagement ("mdoc:…", ISO/IEC 18013-5 §8.2.2.3), for reader mode.
@@ -36,4 +36,17 @@ enum QRCode {
 
 struct QRCodeError: LocalizedError {
     var errorDescription: String? { "QR code detection isn't available" }
+}
+
+/// Invocations accepted from URLs, scans, and pasted links.
+enum WalletLink {
+    case offer, request
+
+    init?(_ url: URL?) {
+        switch url?.scheme?.lowercased() {
+        case "openid-credential-offer", "haip-vci": self = .offer
+        case "openid4vp", "haip-vp": self = .request
+        default: return nil
+        }
+    }
 }

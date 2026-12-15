@@ -7,7 +7,7 @@ and look after them once they're held.
 
 An issuer offers credentials with an `openid-credential-offer://` link,
 as a QR code or a link the holder opens. Register the
-`openid-credential-offer` URL scheme in the app's Info.plist so links
+`openid-credential-offer` and `haip-vci` URL schemes in the app's Info.plist so links
 open the app, and hand the link to ``Wallet/startIssuance(offer:)``. It
 resolves the offer and the issuer's metadata, and returns an
 ``Issuance`` whose ``Issuance/offer`` you show the holder: who is

@@ -180,7 +180,7 @@ Then, in your app's Info.plist and capabilities:
   use; without it, iOS asks for the passcode instead.
 - A URL type (`CFBundleURLTypes`) for your redirect URI's private-use
   scheme (`com.example.wallet`), registered with issuers, and for the
-  `openid-credential-offer` and `openid4vp` schemes your app opens.
+  `openid-credential-offer`, `haip-vci`, `openid4vp` and `haip-vp` schemes your app opens.
 - The App Attest capability, for `HttpWalletProvider`.
 - `NSBluetoothAlwaysUsageDescription`, for in-person presentation.
 

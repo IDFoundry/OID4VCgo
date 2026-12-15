@@ -37,6 +37,16 @@ import kotlin.time.TimeSource
 @RunWith(AndroidJUnit4::class)
 class BoundaryTest {
     @Test
+    fun developmentOptInChecksHostFlags() {
+        val host = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        fun hostWith(flags: Int) = object : android.content.ContextWrapper(host) {
+            override fun getApplicationInfo() = android.content.pm.ApplicationInfo().also { it.flags = flags }
+        }
+        assertEquals(false, OID4VC.allowDevelopment(hostWith(0)))
+        assertEquals(true, OID4VC.allowDevelopment(hostWith(android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)))
+    }
+
+    @Test
     fun staticCredentialLogo() {
         val svg = """<svg viewBox="30 10 12 6"><rect x="30" y="10" width="12" height="6" fill="blue"/></svg>"""
         val png = requireNotNull(Logo.imageData(svg.toByteArray()))

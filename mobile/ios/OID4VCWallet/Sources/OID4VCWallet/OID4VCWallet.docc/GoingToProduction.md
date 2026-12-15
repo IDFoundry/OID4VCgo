@@ -154,7 +154,7 @@ along with its Wallet Attestations (the Wallet Provider protocol's
   ``OID4VC/allowDevelopmentInRelease()``: a staging configuration
   shipped by mistake fails instead of relaxing production's checks. A
   debug build (`DEBUG`) allows it without the call, which Android's
-  library doesn't: there every build calls `OID4VC.allowDevelopment()`.
+  library doesn't: there every build calls `OID4VC.allowDevelopment(context)`.
   The call lasts for its process only: an internal release build's
   document provider extension, in its own process, makes it too.
 - To pin your services' certificates, set

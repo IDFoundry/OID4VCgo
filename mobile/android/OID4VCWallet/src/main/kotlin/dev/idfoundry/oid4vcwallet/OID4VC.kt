@@ -1,5 +1,7 @@
 package dev.idfoundry.oid4vcwallet
 
+import android.content.Context
+import android.content.pm.ApplicationInfo
 import dev.idfoundry.oid4vcwallet.gomobile.mobile.Mobile
 import dev.idfoundry.oid4vcwallet.gomobile.mobile.Operation
 import kotlinx.coroutines.CancellationException
@@ -344,18 +346,18 @@ public object OID4VC {
     private var developmentAllowed = false
 
     /**
-     * Lets this process make a [Wallet] or [ProximityReader] from a configuration with
-     * `development` set, which it otherwise refuses (`invalid_input`): `development` relaxes what
-     * production requires, so a staging configuration shipped by mistake must not take effect.
-     * The library can't see the app's build type: call it from a debuggable build only, e.g.
-     * `if (BuildConfig.DEBUG) OID4VC.allowDevelopment()`. The test build ([isTestBuild]) needs no
-     * call. A debug build needs it too, unlike with OID4VCWallet for iOS, which allows
-     * `development` in a `DEBUG` build by itself.
-     *
-     * It lasts for this process only: call it in `Application.onCreate`, which runs in each of
-     * the app's processes, so a component in a process of its own (`android:process`) is allowed
-     * too.
+     * Enables development configurations for this process when the installed application
+     * is debuggable. Call from Application.onCreate before constructing a [Wallet] or
+     * [ProximityReader]. Returns whether this host qualifies for the opt-in.
      */
+    public fun allowDevelopment(context: Context): Boolean {
+        val debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        if (debuggable) developmentAllowed = true
+        return debuggable
+    }
+
+    /** Compatibility opt-in. Callers must enforce their host's debug-build check. */
+    @Deprecated("Use allowDevelopment(context) to check the installed application's flags")
     public fun allowDevelopment() {
         developmentAllowed = true
     }
@@ -365,7 +367,7 @@ public object OID4VC {
         if (development && !developmentAllowed && !isTestBuild) {
             throw WalletException(
                 WalletException.Code.invalidInput, null,
-                "development is set, but OID4VC.allowDevelopment() wasn't called: never ship a development configuration",
+                "development requires a debuggable host opted in with OID4VC.allowDevelopment(context)",
             )
         }
     }

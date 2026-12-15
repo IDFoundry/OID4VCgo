@@ -21,11 +21,10 @@ is a complete, working app on this library to compare against.
   AAR's SHA-256 matches the release's `SHA256SUMS`.
 - [ ] The app refuses to run on a test build: `OID4VC.isTestBuild` is
   false in what you ship.
-- [ ] A build with `development` set calls `OID4VC.allowDevelopment()`
-  in `Application.onCreate`, behind `BuildConfig.DEBUG`: every build
-  needs it (unlike on iOS, a debug build too), and it lasts for its
-  process only. *Check:* the release build refuses a `development`
-  configuration (`invalid_input`).
+- [ ] Call `OID4VC.allowDevelopment(this)` in `Application.onCreate` before
+  constructing a development wallet or reader. It checks the installed app's
+  debuggable flag in each process. Verify that a release build refuses a
+  development configuration.
 - [ ] Keys come from `AndroidKeystoreKeyStore`, credentials live in
   `FileCredentialStore`, and the Wallet Provider is `HttpWalletProvider`
   or a `WalletProvider` of the app's own making the checks
@@ -77,7 +76,7 @@ is a complete, working app on this library to compare against.
 
 ## 2. Receiving credentials
 
-- [ ] An intent filter opens `openid-credential-offer://` links in the
+- [ ] An intent filter opens `openid-credential-offer://` and `haip-vci://` links in the
   app, and each goes to `Wallet.startIssuance`. Show `offer` (who is
   offering what) before going on.
 - [ ] `redirectURI` uses the app's own scheme, a domain name in reverse
@@ -110,7 +109,7 @@ is a complete, working app on this library to compare against.
 
 ## 3. Presenting from a link
 
-- [ ] An intent filter opens `openid4vp://` links in the app, and each
+- [ ] An intent filter opens `openid4vp://` and `haip-vp://` links in the app, and each
   goes to `Wallet.startPresentation`. An `untrustedVerifier` error is
   shown as such, with nothing presented.
 - [ ] Show `verifier` (and its `registration` when there is one), each

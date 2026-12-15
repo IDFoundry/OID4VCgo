@@ -3,8 +3,8 @@
 Answer a Verifier's OpenID4VP request: show who is asking and what, let
 the holder choose, and present exactly that.
 
-A Verifier asks with an `openid4vp://` link, as a QR code or a link on
-its page. Declare that scheme in an intent filter so links open the
+A Verifier asks with an `openid4vp://` or `haip-vp://` link, as a QR code or a link on
+its page. Declare both schemes in an intent filter so links open the
 app, and hand the link to `Wallet.startPresentation`. It fetches the
 Verifier's signed request, checks its certificate against
 `WalletConfiguration.verifiers.roots`, and finds the credentials that can
