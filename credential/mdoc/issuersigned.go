@@ -15,22 +15,9 @@ const randomMinLength = 16
 
 // IssuerSignedItem is one disclosed data element, plus the DigestID and
 // salt an mdoc reader needs to check it against the MSO's valueDigests
-// (§10.3.3, §12.3.5). Field order matches §10.3.3's own CDDL — this
-// package's CBOR encoder preserves Go struct field order (it isn't
-// configured for canonical/sorted map keys), so changing this order
-// changes IssuerSignedItemBytes' encoding and therefore its digest.
-//
-// If ElementValue is (or contains) a native Go map, encoding it twice
-// can produce different bytes each time — Go deliberately randomizes
-// map iteration order, and this package isn't configured to sort map
-// keys (doing so would also reorder struct fields like this one's,
-// breaking byte-for-byte compatibility with real issuers — see
-// IssuerSigned's own doc comment for how this package avoids that
-// trap for the two paths that matter, Issue/Marshal and
-// UnmarshalIssuerSigned/Verify). Prefer a typed struct with cbor tags
-// (as this package's own tests do for array-of-object element values)
-// over a raw map for any ElementValue you construct by hand outside of
-// Issue.
+// (§10.3.3, §12.3.5). The fixed outer members retain Annex D's field
+// order. Newly encoded element values use core deterministic map ordering.
+// A cbor.RawMessage preserves a previously encoded element value verbatim.
 type IssuerSignedItem struct {
 	DigestID          uint64      `cbor:"digestID"`
 	Random            []byte      `cbor:"random"`
@@ -156,7 +143,16 @@ func UnmarshalIssuerSignedMax(data []byte, maxBytes int) (IssuerSigned, error) {
 // Only called where no cached copy already exists — see IssuerSigned's
 // doc comment.
 func issuerSignedItemBytes(item IssuerSignedItem) ([]byte, error) {
-	b, err := wrapTag24(item)
+	value, err := encMode.Marshal(item.ElementValue)
+	if err != nil {
+		return nil, fmt.Errorf("mdoc: encode element value: %w", err)
+	}
+	item.ElementValue = cbor.RawMessage(value)
+	inner, err := itemMode.Marshal(item)
+	if err != nil {
+		return nil, fmt.Errorf("mdoc: encode IssuerSignedItem: %w", err)
+	}
+	b, err := encMode.Marshal(cbor.Tag{Number: tag24, Content: inner})
 	if err != nil {
 		return nil, fmt.Errorf("mdoc: encode IssuerSignedItemBytes: %w", err)
 	}

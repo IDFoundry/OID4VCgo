@@ -54,7 +54,9 @@ func coseCurveID(curve elliptic.Curve) (int64, bool) {
 // CoseKey is an untagged COSE_Key (RFC 9052 §7), used for
 // DeviceKeyInfo.DeviceKey (§12.3.4) — the mdoc holder authentication
 // public key, the analog of SD-JWT VC's cnf.jwk. Field order matches
-// RFC 9053's own EC2/OKP examples; Y is absent for an OKP key.
+// RFC 9053's EC2/OKP examples. Y is absent for an OKP key. Under the mdoc
+// profile (§12.7.2) the key type and curve select the operation. Additional
+// COSE parameters, including alg and key_ops, are ignored on receipt.
 type CoseKey struct {
 	Kty int64  `cbor:"1,keyasint"`
 	Crv int64  `cbor:"-1,keyasint"`

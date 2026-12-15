@@ -35,11 +35,8 @@ const (
 // SignDeviceSignature and ComputeDeviceMAC are DeviceSigned's real
 // constructors, and — together with UnmarshalDeviceSigned — cache the
 // exact DeviceNameSpacesBytes internally (nameSpacesBytes) the same
-// way IssuerSigned caches rawItems, and for the same reason: a native
-// Go map's encoding isn't stable across repeated calls, so Marshal
-// must reuse the bytes that were actually authenticated rather than
-// re-derive them. See IssuerSigned's own doc comment for the full
-// rationale.
+// way IssuerSigned caches rawItems. This preserves a peer's original
+// authenticated encoding when a holder forwards the namespaces.
 type DeviceSigned struct {
 	NameSpaces map[string]map[string]interface{}
 	DeviceAuth []byte // an encoded, detached COSE_Sign1 or COSE_Mac0 — see AuthType

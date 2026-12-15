@@ -595,8 +595,16 @@ func (raw rawSign1) headers() (protected, unprotected Headers, err error) {
 // the reader, and only one of them is integrity protected.
 func decodeHeaders(protectedBytes []byte, unprotectedMap map[int]interface{}) (protected, unprotected Headers, err error) {
 	var protectedMap map[int]interface{}
-	if err := decMode.Unmarshal(protectedBytes, &protectedMap); err != nil {
-		return Headers{}, Headers{}, fmt.Errorf("cose: unmarshal protected headers: %w", err)
+	if protectedBytes == nil {
+		return Headers{}, Headers{}, errors.New("cose: protected headers must be a byte string")
+	}
+	if len(protectedBytes) != 0 {
+		if protectedBytes[0]>>5 != 5 {
+			return Headers{}, Headers{}, errors.New("cose: protected headers must encode a map")
+		}
+		if err := decMode.Unmarshal(protectedBytes, &protectedMap); err != nil {
+			return Headers{}, Headers{}, fmt.Errorf("cose: unmarshal protected headers: %w", err)
+		}
 	}
 	for label := range unprotectedMap {
 		if _, ok := protectedMap[label]; ok {

@@ -73,14 +73,11 @@
 // more than credential/sdjwtvc has an opinion on the claims inside
 // Claims.Additional.
 //
-// If an element's value is (or contains) a native Go map, encoding it
-// twice can produce different bytes each time — Go deliberately
-// randomizes map iteration order. IssuerSigned and DeviceSigned both
-// cache the exact bytes they authenticated internally (see their own
-// doc comments) precisely so this doesn't matter for the real
-// Issue/Sign → Marshal → Unmarshal → Verify pipeline; it only matters
-// if you build one of those types directly as a struct literal rather
-// than through this package's own constructors.
+// Newly encoded maps use RFC 8949 §4.2.1 key ordering, with the fixed
+// IssuerSignedItem wrapper retaining Annex D field order. Decoding accepts
+// otherwise valid indefinite lengths, non-minimal encodings and alternate key
+// order within the decoder limits. IssuerSigned and DeviceSigned authenticate
+// and forward the original bytes, including encodings from older issuers.
 //
 // # Presenting a subset of what was issued
 //

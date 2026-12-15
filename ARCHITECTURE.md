@@ -286,13 +286,10 @@ changes whether *every* bullet below is `(done)`.
     (namespace/data-element digest+salt selective disclosure, §10.3.3),
     the Mobile Security Object (§12.3.4), and `IssuerAuth` (built on
     `internal/cose`), plus `CoseKey` for `DeviceKeyInfo.DeviceKey` (the
-    mdoc analog of SD-JWT VC's `cnf.jwk`). Field order in
-    `IssuerSignedItem`/`MobileSecurityObject` matches §10.3.3/§12.3.4's
-    own CDDL exactly and the package's CBOR encoder isn't configured for
-    canonical/sorted map keys — both deliberate, since together they
-    make the encoding reproduce a real issuer's byte-for-byte: its tests
-    include five of ISO/IEC 18013-5's own Annex D.4.1.2 worked-example
-    digests (string, tagged-date, and array-of-structs element values),
+    mdoc analog of SD-JWT VC's `cnf.jwk`). New maps use core deterministic
+    key ordering. The outer `IssuerSignedItem` retains Annex D's member
+    order. Five Annex D.4.1.2 worked-example digests, including a
+    previously encoded array of driving privileges, are
     checked against the exact SHA-256 values that worked example
     publishes, not just round-trip checks. `IssuerSigned.Marshal`/
     `UnmarshalIssuerSigned` handle the actual §10.3.3 CBOR wire form.
@@ -319,14 +316,8 @@ changes whether *every* bullet below is `(done)`.
   - Both `IssuerSigned` and `DeviceSigned` cache the exact bytes they
     authenticated (`rawItems`/`nameSpacesBytes`) rather than re-deriving
     them from the decoded Go value on every `Marshal`/`Verify` call —
-    necessary because Go randomizes map iteration order, so a
-    native-map-typed element value could otherwise encode differently
-    each time, breaking a previously-valid digest or signature purely
-    from re-encoding, not any real tampering. Both types' own doc
-    comments cover this; both have a regression test (a multi-key native
-    map element, verified reliably across many Issue/Sign →
-    Marshal/Unmarshal → Verify cycles) that fails deterministically
-    without the cache and passes reliably with it.
+    preserving every peer's original map order and encoding, including
+    credentials issued by older releases.
   - MSO revocation (the optional `status` member, §12.3.6) is wired in
     for both of its mechanisms: `Status` on
     `MobileSecurityObject` now carries either `StatusListRef`

@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"strings"
 	"testing"
 
 	"github.com/fxamacker/cbor/v2"
@@ -531,5 +532,37 @@ func TestVerifyRefusesShortEd25519Key(t *testing.T) {
 	}
 	if _, _, _, err := Verify(EdDSA, pub[:31], sign1, nil); err == nil {
 		t.Error("a 31-byte Ed25519 key verified")
+	}
+}
+
+func TestEmptyProtectedHeaders(t *testing.T) {
+	for _, bucket := range [][]byte{{}, {0xa0}} {
+		sign, err := encMode.Marshal([]any{bucket, map[int]int{}, []byte("content"), []byte{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ph, _, _, err := DecodeUnverified(sign)
+		if err != nil || ph.Alg != 0 {
+			t.Fatalf("decode %x: %v, %v", bucket, ph, err)
+		}
+		if _, _, _, err := Verify(ES256, nil, sign, nil); err == nil || !strings.Contains(err.Error(), "protected alg") {
+			t.Errorf("Sign1 %x: %v", bucket, err)
+		}
+		mac, err := encMode.Marshal([]any{bucket, map[int]int{}, nil, []byte{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := VerifyMAC(nil, mac, []byte("content"), nil); err == nil || !strings.Contains(err.Error(), "protected alg") {
+			t.Errorf("Mac0 %x: %v", bucket, err)
+		}
+	}
+	for _, bucket := range []any{nil, []byte{0xf6}, []byte{0x80}} {
+		wire, err := encMode.Marshal([]any{bucket, map[int]int{}, []byte("content"), []byte{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, err := DecodeUnverified(wire); err == nil {
+			t.Errorf("accepted protected bucket %v", bucket)
+		}
 	}
 }
