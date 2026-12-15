@@ -143,6 +143,30 @@ func evidenceEqual(a, b walletprovider.VerifiedEvidence) bool {
 
 // TestEvidenceVerifierRefuses: evidence the adapter or its Verifier
 // refuses.
+func TestFreshRevocationPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		status                   androidkey.StatusProvider
+		optional, legacy, wantOK bool
+	}{
+		{"managed", &androidkey.StatusSource{}, false, false, true},
+		{"static", &androidkey.StatusList{}, false, false, false},
+		{"no source", nil, true, false, false},
+		{"nil managed source", (*androidkey.StatusSource)(nil), false, false, false},
+		{"optional", &androidkey.StatusSource{}, true, false, false},
+		{"unchecked legacy records", &androidkey.StatusSource{}, false, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := &androidkey.Verifier{Apps: []androidkey.AllowedApp{testApp}, Revocation: tc.status, RevocationOptional: tc.optional, RequireFreshRevocation: true}
+			e := androidkey.EvidenceVerifier{Verifier: v, AllowUncheckedLegacyEvidence: tc.legacy}
+			err := e.CheckConfiguration(walletprovider.AssuranceProduction)
+			if (err == nil) != tc.wantOK || (err != nil && !errors.Is(err, androidkey.ErrConfig)) {
+				t.Fatalf("production registration policy returned %v, want accepted %t", err, tc.wantOK)
+			}
+		})
+	}
+}
+
 func TestOptionalRevocationAuditedAtStartupAndUse(t *testing.T) {
 	c := newChain(t, goodSpec(t), chainOpts{})
 	v := verifierFor(t, c)

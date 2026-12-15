@@ -131,7 +131,7 @@ func (s *StatusSource) currentLocked(ctx context.Context, now time.Time) (*Statu
 	retryAt := s.failedAt.Add(s.retryAfter())
 	retrying := s.failure != nil && now.Before(retryAt)
 	age := now.Sub(s.fetchedAt)
-	if s.list == nil || age >= maxAge+s.grace() {
+	if s.list == nil || age < 0 || age >= maxAge+s.grace() {
 		if retrying {
 			return nil, nil, retryAfterError{s.failure, retryAt.Sub(now)}
 		}
@@ -162,7 +162,8 @@ func (s *StatusSource) Refresh(ctx context.Context) error {
 
 // Set replaces the held list with list, as fetched at fetchedAt: one
 // persisted across a restart, say. It is used until it is MaxAge old,
-// or MaxAge plus Grace while fetching a newer one fails.
+// or MaxAge plus Grace while fetching a newer one fails. A future
+// observation time requires a new fetch before the list can be used.
 func (s *StatusSource) Set(list *StatusList, fetchedAt time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -218,7 +219,7 @@ func (s *StatusSource) run(ctx context.Context, f *statusFetch) {
 	} else {
 		s.failure, s.failedAt = fmt.Errorf("%w: %w", ErrStatusUnavailable, err), now
 		f.err = retryAfterError{s.failure, s.retryAfter()}
-		if s.list != nil && now.Sub(s.fetchedAt) < s.maxAge()+s.grace() {
+		if age := now.Sub(s.fetchedAt); s.list != nil && age >= 0 && age < s.maxAge()+s.grace() {
 			f.list = s.list // within Grace, as Current now answers
 		}
 	}

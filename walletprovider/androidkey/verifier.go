@@ -70,6 +70,12 @@ type Verifier struct {
 	// ErrStatusUnavailable (or ErrConfig, for a nil Revocation).
 	RevocationOptional bool
 
+	// RequireFreshRevocation requires a StatusSource with its bounded MaxAge
+	// and Grace for verification and stored evidence rechecks. It excludes
+	// RevocationOptional and static lists. An offline deployment can call
+	// StatusSource.Set with the time the list was obtained.
+	RequireFreshRevocation bool
+
 	// Apps are the apps whose keys are accepted; required.
 	Apps []AllowedApp
 
@@ -199,6 +205,12 @@ func (v *Verifier) checkPolicyConfig() error {
 		return fail(ErrConfig, "no allowed apps")
 	case v.Revocation == nil && !v.RevocationOptional:
 		return fail(ErrConfig, "no Revocation status provider: configure StatusSource with a current status list")
+	}
+	if v.RequireFreshRevocation {
+		source, ok := v.Revocation.(*StatusSource)
+		if !ok || source == nil || v.RevocationOptional {
+			return fail(ErrConfig, "RequireFreshRevocation requires a StatusSource and mandatory revocation checks")
+		}
 	}
 	for _, app := range v.Apps {
 		if app.Package == "" || len(app.SigningCertificateDigests) == 0 {

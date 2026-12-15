@@ -125,6 +125,9 @@ func (e EvidenceVerifier) CheckConfiguration(assurance walletprovider.AssuranceL
 		return err
 	}
 	v := e.Verifier
+	if v.RequireFreshRevocation && e.AllowUncheckedLegacyEvidence {
+		return fail(ErrConfig, "RequireFreshRevocation conflicts with AllowUncheckedLegacyEvidence")
+	}
 	_, statusSource := v.Revocation.(*StatusSource)
 	customRoots := slices.ContainsFunc(v.Roots, func(root *x509.Certificate) bool {
 		return !slices.ContainsFunc(googleRoots(), func(g *x509.Certificate) bool { return g.Equal(root) })

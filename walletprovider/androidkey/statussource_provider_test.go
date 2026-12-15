@@ -15,7 +15,7 @@ import (
 // with src, under ca's root.
 func statusProvider(t *testing.T, src *androidkey.StatusSource) (*providerFixture, attestationCA) {
 	ca := newAttestationCA(t)
-	v := &androidkey.Verifier{Roots: []*x509.Certificate{ca.root}, Revocation: src, Apps: []androidkey.AllowedApp{testApp}}
+	v := &androidkey.Verifier{Roots: []*x509.Certificate{ca.root}, Revocation: src, RequireFreshRevocation: true, Apps: []androidkey.AllowedApp{testApp}}
 	return newProviderFixture(t, androidkey.EvidenceVerifier{Verifier: v}), ca
 }
 
@@ -74,11 +74,19 @@ func TestStatusSource_UnavailableIsRetryable(t *testing.T) {
 	src.Grace = -1
 	f, ca := statusProvider(t, src)
 	ctx := context.Background()
+	list, err := androidkey.ParseStatusList([]byte(`{"entries":{}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src.Set(list, statusEpoch)
 	id, reg, err := registerWith(ctx, t, f, ca, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	if got := srv.requests.Load(); got != 0 {
+		t.Fatalf("registration with the offline list made %d requests", got)
+	}
 	srv.fail.Store(true)
 	clock.set(statusEpoch.Add(androidkey.DefaultStatusMaxAge))
 	expect503 := func(what string, err error) {

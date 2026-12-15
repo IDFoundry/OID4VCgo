@@ -409,7 +409,7 @@ func InstanceKeyFacts(in walletprovider.Instance, k walletprovider.InstanceKey) 
 // (warnUnchecked), when AllowUncheckedLegacyEvidence, a refusal saying
 // what, and remedy, otherwise.
 func (e EvidenceVerifier) unchecked(ctx context.Context, what, remedy string, attrs ...slog.Attr) error {
-	if e.AllowUncheckedLegacyEvidence {
+	if e.AllowUncheckedLegacyEvidence && e.Verifier != nil && !e.Verifier.RequireFreshRevocation {
 		e.warnUnchecked(ctx, what, attrs)
 		return nil
 	}
@@ -431,7 +431,7 @@ func (e EvidenceVerifier) recheck(ctx context.Context, f *Facts, remedy string, 
 	if e.Verifier == nil {
 		return fail(ErrConfig, "EvidenceVerifier has no Verifier")
 	}
-	checked, err := e.Verifier.recheck(ctx, f, e.AllowUncheckedLegacyEvidence)
+	checked, err := e.Verifier.recheck(ctx, f, e.AllowUncheckedLegacyEvidence && !e.Verifier.RequireFreshRevocation)
 	switch {
 	case err == nil:
 		if !checked {
