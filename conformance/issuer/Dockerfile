@@ -6,7 +6,7 @@
 # GO_BUILD_TAGS=conformance_production builds the production setup
 # (cmd/conformance-issuer/production.go), whose stores are sqlstore's:
 # that build needs a Go workspace holding ./sqlstore as well.
-FROM golang:1.26.11@sha256:6e59e17a20f13c102e49d82dffab66d41cffe6c266b225d82794328aea859ab5 AS build
+FROM golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f AS build
 ARG GO_BUILD_TAGS=""
 WORKDIR /src
 COPY . .
