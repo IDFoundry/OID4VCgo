@@ -17,6 +17,8 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
 
@@ -506,5 +508,31 @@ func TestDeviceSession_VerifyDeviceRequest(t *testing.T) {
 	req := mustDecode(t, testRequest{docs: testDocs(1, nil), all: []testSigner{a}}.build(t, testTranscriptBytes(t, "x")))
 	if got := holder.VerifyDeviceRequest(req, ReaderTrust{Roots: a.roots}); got.Reader.Status != ReaderInvalid {
 		t.Errorf("before the session is established: %v, want invalid", got.Reader.Status)
+	}
+}
+
+func TestReaderAuthIACARollover(t *testing.T) {
+	old, oldKey := testcert.CAWithPathLenZero(t, "Reader authority")
+	next, nextKey := testcert.CA(t, old.Subject.CommonName)
+	link := testcert.CrossCertify(t, next, old, oldKey)
+	leaf, key := testcert.Issue(t, &x509.Certificate{KeyUsage: x509.KeyUsageDigitalSignature,
+		UnknownExtKeyUsage: []asn1.ObjectIdentifier{ReaderAuthenticationEKU}}, next, nextKey)
+	f := establishReader(t, mDL, ageOver18, WithReaderAuth(key, []*x509.Certificate{leaf, link}))
+	roots, err := mdoc.NewIACARootPool(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trust := ReaderTrust{Roots: roots, LeafPolicy: RequireReaderAuthenticationEKU}
+	if got := f.holder.VerifyReaderAuthContext(t.Context(), f.req, trust); got.Status != ReaderTrusted {
+		t.Fatal(got.Err)
+	}
+	current := testcert.CRL(t, next, nextKey)
+	trust.Revocation = testcert.ListsOf(current, testcert.CRL(t, old, oldKey))
+	if got := f.holder.VerifyReaderAuthContext(t.Context(), f.req, trust); got.Status != ReaderTrusted {
+		t.Fatal(got.Err)
+	}
+	trust.Revocation = testcert.ListsOf(current, testcert.CRL(t, old, oldKey, link.SerialNumber))
+	if got := f.holder.VerifyReaderAuthContext(t.Context(), f.req, trust); !errors.Is(got.Err, certrevocation.ErrRevoked) {
+		t.Fatalf("revoked rollover link: %v", got.Err)
 	}
 }

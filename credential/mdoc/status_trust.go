@@ -66,7 +66,7 @@ func revocationListTrust(certificate []byte, documentSignerPath []*x509.Certific
 			return StatusSignerTrust{}, fmt.Errorf("mdoc: status certificate: %w", err)
 		}
 		roots := x509.NewCertPool()
-		roots.AddCert(cert)
+		addStatusAnchor(roots, cert)
 		return StatusSignerTrust{Roots: roots}, nil
 	}
 	if len(documentSignerPath) == 0 || documentSignerPath[0] == nil {
@@ -99,7 +99,7 @@ func revocationListTrust(certificate []byte, documentSignerPath []*x509.Certific
 				return nil
 			}
 		}
-		return errors.New("the revocation list's signer isn't under the CA that signed the document signer (ISO/IEC 18013-5 §12.3.6.2)")
+		return errors.New("the revocation list's signer isn't under the CA that signed the document signer on any verified path (ISO/IEC 18013-5 second-edition CD §12.3.6.2)")
 	}}, nil
 }
 

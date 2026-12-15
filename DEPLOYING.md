@@ -28,6 +28,29 @@ module the Annex C HPKE implementation also uses external-IV AES-GCM.
 Check the module selected at build time when evaluating Annex C. [Go FIPS
 configuration](https://go.dev/doc/security/fips140)
 
+## Rotating an mdoc issuing authority
+
+Build the mdoc reader's roots with `mdoc.NewIACARootPool` when an IACA
+certifies its new key under its existing name. Supply the configured roots
+to the mdoc issuer resolver, proximity reader, reader-authentication verifier
+and the status or identifier list checker as applicable. The pool applies
+the configured anchor's path length to ordinary intermediate CAs. A
+same-name key rollover retains the complete signed path for verification
+and revocation checks. Existing custom root pools keep their own constraints.
+
+| Documents in circulation | Publication during the overlap |
+|---|---|
+| Signed under the old IACA, with no explicit list certificate in the MSO | Keep serving a list whose signer verifies through that IACA. A new list signer can present its issuing authority's same-name link signed by the old key. |
+| Signed under the new IACA | Distribute the new root before issuing these documents. Keep the old root available while older documents and reader certificates remain valid. |
+| MSO explicitly names a list certificate | Keep a valid path to that named trust point for the lifetime of the document. |
+
+Install the old and new revocation information before switching list signers.
+Where the CAs share a name, configure the CRL checker for the two issuers and
+test both generations of documents with both list formats. Installing a new
+root alone does not authorize its list signer for documents bound to the old
+IACA. For a change of CA name or a deployment with custom anchor restrictions,
+keep a signer directly certified by the old IACA for its outstanding documents.
+
 ## Every role: the database
 
 - [ ] **One `sqlstore.DB` per process** over one `*sql.DB`
