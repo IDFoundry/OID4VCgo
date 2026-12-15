@@ -707,7 +707,10 @@ func TestConcurrentWalletKeyRoles(t *testing.T) {
 		go func() { <-start; results <- keys.Create(t.Context(), ik) }()
 		close(start)
 		a, b := <-results, <-results
-		if !(a == nil && errors.Is(b, walletprovider.ErrInstanceKeyRegistered) || b == nil && errors.Is(a, walletprovider.ErrInstanceKeyRegistered)) {
+		if a != nil {
+			a, b = b, a
+		}
+		if a != nil || !errors.Is(b, walletprovider.ErrInstanceKeyRegistered) {
 			t.Fatalf("competing roles: %v / %v", a, b)
 		}
 		registered, err := instances.HasRegistrationKey(t.Context(), in.KeyThumbprint)
