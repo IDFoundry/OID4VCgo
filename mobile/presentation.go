@@ -22,7 +22,8 @@ func DisplayURL(raw string) string { return walletflow.DisplayURL(raw) }
 // selection (or start from DefaultSelection), Preview it, then Respond
 // or Decline.
 type Presentation struct {
-	p *walletflow.Presentation
+	boundary sessionBoundary
+	p        *walletflow.Presentation
 }
 
 // StartPresentation fetches and verifies the request requestLink (an
@@ -209,7 +210,10 @@ func (p *Presentation) Queries() string {
 // "selection": {query ID: [credential ID]}}. A request the wallet can't
 // answer is no_matching_credential.
 func (p *Presentation) DefaultSelection() (boundResult string, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	sel, err := p.p.DefaultSelection(context.Background())
 	if err != nil {
 		return "", classify(err)
@@ -248,7 +252,10 @@ func selection(selectionJSON string) (walletflow.Selection, error) {
 // with them. A selection that doesn't answer the request as it asks
 // is invalid_selection.
 func (p *Presentation) Preview(selectionJSON string) (boundResult string, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	sel, err := selection(selectionJSON)
 	if err != nil {
 		return "", err
@@ -297,7 +304,10 @@ func (p *Presentation) Preview(selectionJSON string) (boundResult string, boundE
 // dcapi_response is the response's data, a JSON object as text, for the
 // platform to hand back: nothing was sent.
 func (p *Presentation) Respond(op *Operation, selectionJSON string) (boundResult string, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	sel, err := selection(selectionJSON)
 	if err != nil {
 		return "", err
@@ -314,7 +324,10 @@ func (p *Presentation) Respond(op *Operation, selectionJSON string) (boundResult
 // dcapi_response contains the unencrypted Appendix A.4 error
 // {"error":"access_denied"} for the platform.
 func (p *Presentation) Decline(op *Operation) (boundResult string, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	presented, err := p.p.Decline(op.context())
 	if err != nil {
 		return "", classify(err)

@@ -463,11 +463,12 @@ func parseChain(pemText string) ([]*x509.Certificate, error) {
 // the answer. The BLE transport is the app's (Engagement says its
 // role). Its methods are safe to call from any thread.
 type ProximityReaderSession struct {
-	r       *ProximityReader
-	mu      sync.Mutex
-	s       *proximity.ReaderSession
-	asked   bool
-	stopped bool
+	boundary sessionBoundary
+	r        *ProximityReader
+	mu       sync.Mutex
+	s        *proximity.ReaderSession
+	asked    bool
+	stopped  bool
 	// verified are the mdocs HandleMessage verified, for CheckStatus.
 	verified []proximity.Verified
 }
@@ -535,7 +536,10 @@ func (p *ProximityReaderSession) Engagement() string {
 // once connected and State is 0x01. A reader key in a KeyStore that
 // requires user presence prompts now. Once per session.
 func (p *ProximityReaderSession) Request(docType, elementsJSON string) (boundResult string, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	var elements readerElements
 	if err := json.Unmarshal([]byte(elementsJSON), &elements); err != nil {
 		return "", newError(CodeInvalidInput, fmt.Errorf("elements: %w", err))
@@ -548,7 +552,10 @@ func (p *ProximityReaderSession) Request(docType, elementsJSON string) (boundRes
 // Request's, each document type once, at most eight. HandleMessage
 // then reports each document the holder answers in "documents".
 func (p *ProximityReaderSession) RequestDocuments(requestsJSON string) (boundResult string, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	dec := json.NewDecoder(strings.NewReader(requestsJSON))
 	dec.DisallowUnknownFields()
 	var in []struct {
@@ -742,9 +749,13 @@ func (p *ProximityReaderSession) TryHandleMessage(message []byte) string {
 
 // handleMessage is HandleMessage, or, rejectable, TryHandleMessage.
 func (p *ProximityReaderSession) handleMessage(message []byte, rejectable bool) (event string) {
+	if p == nil || p.boundary.failed.Load() {
+		return failedProximityEvent()
+	}
 	defer func() {
 		if recover() != nil {
-			if p != nil && p.s != nil {
+			p.boundary.failed.Store(true)
+			if p.s != nil {
 				p.Terminate()
 			}
 			event = failedProximityEvent()
@@ -851,7 +862,10 @@ func verifiedOf(v proximity.Verified) *verifiedJSON {
 // "require_reference", each document must have a valid status. The first
 // other status is returned as the detail of a document_not_valid error.
 func (p *ProximityReaderSession) CheckStatus(op *Operation) (boundResult string, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	p.mu.Lock()
 	vs := p.verified
 	p.mu.Unlock()

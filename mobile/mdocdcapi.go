@@ -17,7 +17,8 @@ import (
 // (walletflow.MdocPresentation). Show Request, then Respond; to
 // decline, cancel the platform's request.
 type MdocPresentation struct {
-	p *walletflow.MdocPresentation
+	boundary sessionBoundary
+	p        *walletflow.MdocPresentation
 }
 
 // StartMdocPresentation parses requestData — the request's data, as the
@@ -180,7 +181,10 @@ func (w *Wallet) MdocCandidates(origin string) (boundResult string, boundErr err
 // another Verifier. The holder key signs here, so a KeyStore requiring
 // user presence prompts now. Answered once.
 func (p *MdocPresentation) Respond(op *Operation, document int, credentialID, elementsJSON string) (boundResult string, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	elements, err := mdocElementsJSON(elementsJSON)
 	if err != nil {
 		return "", err
@@ -205,7 +209,10 @@ func (p *MdocPresentation) Respond(op *Operation, document int, credentialID, el
 // holder cancels, nothing is returned and the request can be answered
 // again. Answered once.
 func (p *MdocPresentation) RespondDocuments(op *Operation, answersJSON string) (boundResult string, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	answers, err := mdocAnswers(answersJSON)
 	if err != nil {
 		return "", err

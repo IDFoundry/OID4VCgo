@@ -27,7 +27,10 @@ func (p *ProximityPresentation) IsCombined() bool { return p.p.IsCombined() }
 
 // SelectEngagement claims NFC when true, QR otherwise. The loser cannot attach.
 func (p *ProximityPresentation) SelectEngagement(nfc bool) (boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if p == nil || p.boundary.failed.Load() {
+		return failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	if err := p.p.SelectEngagement(nfc); err != nil {
 		return newError(CodeWrongStep, err)
 	}

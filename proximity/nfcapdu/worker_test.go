@@ -1,6 +1,7 @@
 package nfcapdu
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ func TestExchangeWorkerFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := x.Result()
-	if result != nil || err == nil || strings.Contains(err.Error(), "private") {
+	if result != nil || !errors.Is(err, ErrExchangeFailed) || strings.Contains(err.Error(), "private") {
 		t.Fatalf("result %x, %v", result, err)
 	}
 }

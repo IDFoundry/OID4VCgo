@@ -246,8 +246,9 @@ a refusal or decline has no response data. Cancel the platform call.
 ## Error codes
 
 A recoverable Go panic in an error-returning wallet operation is reported as
-`internal` with a fixed message. A proximity message handler reports the
-terminal `ended` event. An NFC holder returns status word `6F00` after an
+`internal` with a fixed message. Start a new session after an operation on its
+handle fails this way. The original handle can still be closed. A proximity
+message handler reports the terminal `ended` event. An NFC holder returns status word `6F00` after an
 internal APDU failure and a new holder must be started. Panic payloads do
 not cross the binding.
 

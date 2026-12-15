@@ -1,8 +1,8 @@
 package mobile
 
 import (
+	"errors"
 	"sync"
-	"sync/atomic"
 
 	"go.idfoundry.dev/oid4vcgo/proximity"
 	"go.idfoundry.dev/oid4vcgo/proximity/nfcapdu"
@@ -28,8 +28,8 @@ func ClassifyNFCCommand(apdu []byte) int { return int(nfcapdu.Classify(apdu)) }
 // handover and, with NFC data retrieval, the session's messages, one
 // command APDU at a time.
 type NFCHolder struct {
-	h      *nfcapdu.Holder
-	failed atomic.Bool
+	h        *nfcapdu.Holder
+	boundary sessionBoundary
 }
 
 // NFCStep is what NFCHolder did with one command APDU.
@@ -61,7 +61,10 @@ type NFCDeactivation struct {
 // TNEP negotiated when negotiated is set, static otherwise, and NFC data
 // retrieval when nfcData is set.
 func (p *ProximityPresentation) NFCHolder(negotiated, nfcData bool) (boundResult *NFCHolder, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if p == nil || p.boundary.failed.Load() {
+		return nil, failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	opts := nfcapdu.HolderOptions{Data: nfcData}
 	if negotiated {
 		opts.Negotiate = p.p.HandleHandoverRequest
@@ -80,13 +83,13 @@ func (h *NFCHolder) Process(apdu []byte) (step *NFCStep) {
 	defer func() {
 		if recover() != nil {
 			if h != nil && h.h != nil {
-				h.failed.Store(true)
+				h.boundary.failed.Store(true)
 				h.h.Close()
 			}
 			step = &NFCStep{Response: []byte{0x6f, 0x00}}
 		}
 	}()
-	if h.failed.Load() {
+	if h == nil || h.boundary.failed.Load() {
 		return &NFCStep{Response: []byte{0x6f, 0x00}}
 	}
 	return nfcStep(h.h.Process(apdu))
@@ -95,10 +98,10 @@ func (h *NFCHolder) Process(apdu []byte) (step *NFCStep) {
 // Respond answers the pending session message, returning the response
 // APDU for it.
 func (h *NFCHolder) Respond(message []byte) (boundResult *NFCStep, boundErr error) {
-	defer recoverMobileError(&boundErr)
-	if h.failed.Load() {
-		return nil, newError(CodeInternal, errBoundary)
+	if h == nil || h.boundary.failed.Load() {
+		return nil, failedSession()
 	}
+	defer h.boundary.contain(&boundErr)
 	step, err := h.h.Respond(message)
 	if err != nil {
 		return nil, newError(CodeWrongStep, err)
@@ -132,6 +135,7 @@ func nfcStep(s nfcapdu.Step) *NFCStep {
 // sequence holds a goroutine, so Close an exchange abandoned before
 // then: the tag lost, or the reader cancelled.
 type NFCExchange struct {
+	boundary   sessionBoundary
 	mu         sync.Mutex
 	e          *nfcapdu.Exchange
 	negotiated func() bool
@@ -155,6 +159,9 @@ func NewNFCTransact(maxTransceive, maxCommand, maxResponse int, message []byte) 
 
 // Done reports the exchange is over: Result holds its outcome.
 func (x *NFCExchange) Done() bool {
+	if x == nil || x.boundary.failed.Load() {
+		return true
+	}
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	return x.e.Command() == nil
@@ -176,7 +183,10 @@ func (x *NFCExchange) WaitMillis() int64 {
 
 // Next passes the response to Command.
 func (x *NFCExchange) Next(response []byte) (boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if x == nil || x.boundary.failed.Load() {
+		return failedSession()
+	}
+	defer x.boundary.contain(&boundErr)
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if err := x.e.Next(response); err != nil {
@@ -188,10 +198,17 @@ func (x *NFCExchange) Next(response []byte) (boundErr error) {
 // Result is the outcome once Command is nil: the Handover Select read,
 // or the mdoc's answer.
 func (x *NFCExchange) Result() (boundResult []byte, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if x == nil || x.boundary.failed.Load() {
+		return nil, failedSession()
+	}
+	defer x.boundary.contain(&boundErr)
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	b, err := x.e.Result()
+	if errors.Is(err, nfcapdu.ErrExchangeFailed) {
+		x.boundary.failed.Store(true)
+		return nil, failedSession()
+	}
 	if err != nil {
 		return nil, newError(CodeInvalidInput, err)
 	}

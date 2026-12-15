@@ -10,6 +10,10 @@ import (
 	"go.idfoundry.dev/oid4vcgo/proximity"
 )
 
+// ErrExchangeFailed reports an unexpected internal failure of the exchange
+// sequence. The exchange has ended and its result cannot be used.
+var ErrExchangeFailed = errors.New("nfcapdu: exchange failed")
+
 // errExchangeClosed ends an Exchange's sequence when it is closed.
 var errExchangeClosed = errors.New("nfcapdu: exchange closed")
 
@@ -44,7 +48,7 @@ func newExchange(sequence func(transceive func(command []byte, wait time.Duratio
 		var last exchangeStep
 		defer func() {
 			if recover() != nil {
-				last = exchangeStep{err: errors.New("nfcapdu: exchange failed")}
+				last = exchangeStep{err: ErrExchangeFailed}
 			}
 			last.done = true
 			select {

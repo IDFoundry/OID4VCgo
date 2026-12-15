@@ -27,7 +27,8 @@ import (
 // for the reader's and connects as GATT client. Its methods are safe to
 // call from any thread.
 type ProximityPresentation struct {
-	p *walletflow.ProximityPresentation
+	boundary sessionBoundary
+	p        *walletflow.ProximityPresentation
 }
 
 // StartProximityPresentation starts a session in mdoc peripheral server
@@ -175,9 +176,13 @@ type proximityEventJSON struct {
 //     request timeout bounds the wait (added within ABI 15);
 //   - "none": nothing to do.
 func (p *ProximityPresentation) HandleMessage(op *Operation, message []byte) (event string) {
+	if p == nil || p.boundary.failed.Load() {
+		return failedProximityEvent()
+	}
 	defer func() {
 		if recover() != nil {
-			if p != nil && p.p != nil {
+			p.boundary.failed.Store(true)
+			if p.p != nil {
 				p.p.Terminate()
 			}
 			event = failedProximityEvent()
@@ -484,7 +489,10 @@ func requestInfoOf(info *proximity.RequestInfo) *requestInfoJSON {
 // KeyStore requiring user presence prompts now. On an error nothing is
 // sent and the session goes on: try again, or Terminate.
 func (p *ProximityPresentation) Respond(op *Operation, document int, credentialID, elementsJSON string) (boundResult string, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	elements, err := mdocElementsJSON(elementsJSON)
 	if err != nil {
 		return "", err
@@ -510,7 +518,10 @@ func (p *ProximityPresentation) Respond(op *Operation, document int, credentialI
 // nothing is sent, the keys after it aren't asked, and the session
 // goes on: try again, or Terminate.
 func (p *ProximityPresentation) RespondDocuments(op *Operation, answersJSON string) (boundResult string, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if p == nil || p.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	answers, err := mdocAnswers(answersJSON)
 	if err != nil {
 		return "", err

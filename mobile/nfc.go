@@ -90,7 +90,10 @@ func (w *Wallet) StartNFCNegotiatedProximityPresentationWithModes(modesJSON stri
 // and returns a copy of Hs. Repeated identical requests are idempotent
 // before establishment; a different request cannot replace the session.
 func (p *ProximityPresentation) HandleHandoverRequest(hr []byte) (boundResult []byte, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if p == nil || p.boundary.failed.Load() {
+		return nil, failedSession()
+	}
+	defer p.boundary.contain(&boundErr)
 	hs, err := p.p.HandleHandoverRequest(hr)
 	if errors.Is(err, proximity.ErrSessionClosed) {
 		return nil, newError(CodeWrongStep, err)

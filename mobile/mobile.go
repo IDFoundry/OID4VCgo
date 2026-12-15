@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.idfoundry.dev/oid4vcgo/wallet"
@@ -25,7 +26,12 @@ func BindingRevision() int { return 1 }
 
 // LogoImage prepares downloaded display metadata images for a bounded native
 // image decoder. Static SVG is returned as PNG. An unsupported image returns nil.
-func LogoImage(data []byte) []byte {
+func LogoImage(data []byte) (out []byte) {
+	defer func() {
+		if recover() != nil {
+			out = nil
+		}
+	}()
 	image, err := walletflow.LogoImage(data)
 	if err != nil {
 		return nil
@@ -157,6 +163,20 @@ func recoverMobileError(err *error) {
 		*err = newError(CodeInternal, errBoundary)
 	}
 }
+
+// sessionBoundary prevents another operation on a handle whose host callback
+// unwound through mutable session state. Closing the original handle still
+// releases its resources. New sessions are independent.
+type sessionBoundary struct{ failed atomic.Bool }
+
+func (s *sessionBoundary) contain(err *error) {
+	if recover() != nil {
+		s.failed.Store(true)
+		*err = newError(CodeInternal, errBoundary)
+	}
+}
+
+func failedSession() error { return newError(CodeInternal, errBoundary) }
 
 // result is the JSON envelope's common part.
 type result struct {

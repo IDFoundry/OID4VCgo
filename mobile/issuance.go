@@ -17,7 +17,8 @@ import (
 // the Wallet (Wallet.PollDeferred), and survives Close and the app
 // quitting.
 type Issuance struct {
-	s *walletflow.Issuance
+	boundary sessionBoundary
+	s        *walletflow.Issuance
 }
 
 // StartIssuance resolves the Credential Offer offerURI and fetches the
@@ -121,7 +122,10 @@ func txCode(t oid4vci.TxCode) *txCodeJSON {
 // the authorization URL to open in a browser
 // (ASWebAuthenticationSession).
 func (s *Issuance) BeginAuthorization(op *Operation) (boundResult string, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if s == nil || s.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer s.boundary.contain(&boundErr)
 	u, err := s.s.BeginAuthorization(op.context())
 	return u, classify(err)
 }
@@ -129,14 +133,20 @@ func (s *Issuance) BeginAuthorization(op *Operation) (boundResult string, boundE
 // CompleteAuthorization takes the redirect back to the wallet's
 // redirect URI and gets the access token.
 func (s *Issuance) CompleteAuthorization(op *Operation, redirect string) (boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if s == nil || s.boundary.failed.Load() {
+		return failedSession()
+	}
+	defer s.boundary.contain(&boundErr)
 	return classify(s.s.CompleteAuthorization(op.context(), redirect))
 }
 
 // RedeemPreAuthorizedCode redeems the offer's pre-authorized code with
 // the PIN the holder entered ("" when the offer asks for none).
 func (s *Issuance) RedeemPreAuthorizedCode(op *Operation, txCode string) (boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if s == nil || s.boundary.failed.Load() {
+		return failedSession()
+	}
+	defer s.boundary.contain(&boundErr)
 	return classify(s.s.RedeemPreAuthorizedCode(op.context(), txCode))
 }
 
@@ -181,7 +191,10 @@ func deferredOf(d *walletflow.Deferred) deferredJSON {
 // returns everything obtained by every call (what an earlier, failed
 // call stored is in the CredentialStore already).
 func (s *Issuance) RequestCredentials(op *Operation) (boundResult string, boundErr error) {
-	defer recoverMobileError(&boundErr)
+	if s == nil || s.boundary.failed.Load() {
+		return "", failedSession()
+	}
+	defer s.boundary.contain(&boundErr)
 	received, err := s.s.RequestCredentials(op.context())
 	if err != nil {
 		return "", classify(err)

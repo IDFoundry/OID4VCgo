@@ -1169,6 +1169,13 @@ type failingMobileStore struct {
 	fail bool
 }
 
+func (s *failingMobileStore) Get(id string) ([]byte, error) {
+	if s.fail {
+		panic("private credential")
+	}
+	return s.goCredentialStore.Get(id)
+}
+
 func (s *failingMobileStore) ListPrefixed(prefix string, excluding bool) ([]byte, error) {
 	if s.fail {
 		panic("private credential")
@@ -1191,5 +1198,43 @@ func TestMobileBoundaryContainsCallbackFailure(t *testing.T) {
 	s.fail = false
 	if _, err := w.Credentials(); err != nil {
 		t.Fatalf("retry: %v", err)
+	}
+}
+
+func TestFailedPresentationRejectsLaterOperations(t *testing.T) {
+	h := newHarness(t, false)
+	received := h.receive(t)
+	var id string
+	for _, credential := range received {
+		if credential.Format == "dc+sd-jwt" {
+			id = credential.ID
+		}
+	}
+	s := &failingMobileStore{goCredentialStore: h.creds}
+	w, err := NewWallet(h.env.ConfigJSON(), h.keys, s, h.env.Provider())
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := func() *Presentation {
+		t.Helper()
+		req := decode[struct{ Link string }](t, mustText(t)(h.env.Request("dc+sd-jwt")))
+		p, err := w.StartPresentation(NewOperation(0), req.Link)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	chosen := fmt.Sprintf(`{"pid":[%q]}`, id)
+	p := start()
+	s.fail = true
+	if out, err := p.Respond(NewOperation(0), chosen); out != "" || code(err) != CodeInternal {
+		t.Fatalf("store callback failure: %q, %v", out, err)
+	}
+	s.fail = false
+	if _, err := p.Decline(NewOperation(0)); code(err) != CodeInternal {
+		t.Fatalf("decline after internal failure: %v", err)
+	}
+	if _, err := start().Respond(NewOperation(0), chosen); err != nil {
+		t.Fatalf("respond from another session: %v", err)
 	}
 }
