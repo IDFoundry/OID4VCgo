@@ -447,6 +447,19 @@ guard against a third party say so.
   every element of the request required, as each claim of an OpenID4VP
   request's Credential Query is. A Wallet whose holder left an element
   out gets no completed presentation.
+- **mdoc reader inputs.** Proximity cipher suite 1 accepts an EC2 reader key
+  with its curve and coordinates. Optional `kid` bytes and text `alg` values
+  are limited to 64 bytes. An integer `alg` is also accepted. Other key
+  parameters are refused and the encoded reader key is limited to 1,024 bytes.
+  The MSO decoder requires HTTPS URLs for its status and identifier lists.
+  Proximity and Annex C readers refuse unrequested elements, with the signed
+  mDL age-over substitution permitted by ISO/IEC 18013-5 §7.2.5.
+- **mdoc document signer purpose.** The default checks the mDL signer EKU.
+  Applications that also accept the generic mdoc signer EKU (1.0.23220.4.1.2)
+  can configure `mdoc.GenericDocumentSignerPolicy` on the reader or wallet
+  issuer resolver. A matching leaf purpose must be permitted through the
+  intermediates of one verified path.
+
 - **A presented certificate chain** (`x5c`, `x5chain`, a reader's
   chain, a status list's, a Request Object's, a proof's or Key
   Attestation's) must list its certificates in order, leaf first, each

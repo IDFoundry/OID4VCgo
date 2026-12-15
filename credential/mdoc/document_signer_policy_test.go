@@ -4,9 +4,15 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
+	"strings"
 	"testing"
 
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/issuer"
+	"go.idfoundry.dev/oid4vcgo/registration"
+	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 // An OCSP signer, a certificate whose key usage doesn't allow digital
@@ -64,5 +70,51 @@ func TestDefaultDocumentSignerPolicy_Intermediate(t *testing.T) {
 	}
 	if err := mdoc.DefaultDocumentSignerPolicy(ds, [][]*x509.Certificate{{ds, readerCA, root}, {ds, root}}); err != nil {
 		t.Errorf("a document signer with a path directly under the root: %v", err)
+	}
+}
+
+func TestGenericDocumentSignerAtResolver(t *testing.T) {
+	ca, caKey := testcert.CA(t, "IACA")
+	roots := x509.NewCertPool()
+	roots.AddCert(ca)
+	generic := asn1.ObjectIdentifier{1, 0, 23220, 4, 1, 2}
+	mdl := asn1.ObjectIdentifier{1, 0, 18013, 5, 1, 2}
+	reader := asn1.ObjectIdentifier{1, 0, 18013, 5, 1, 6}
+	for _, tc := range []struct {
+		name               string
+		leaf, intermediate []asn1.ObjectIdentifier
+		strict, generic    bool
+	}{
+		{"mDL", []asn1.ObjectIdentifier{mdl}, nil, true, true},
+		{"generic", []asn1.ObjectIdentifier{generic}, []asn1.ObjectIdentifier{generic}, false, true},
+		{"incompatible path", []asn1.ObjectIdentifier{generic}, []asn1.ObjectIdentifier{mdl}, false, false},
+		{"two leaf purposes", []asn1.ObjectIdentifier{mdl, generic}, []asn1.ObjectIdentifier{generic}, false, true},
+		{"reader", []asn1.ObjectIdentifier{reader}, nil, false, false},
+		{"no purpose", nil, nil, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			intermediate, key := testcert.Issue(t, &x509.Certificate{Subject: pkix.Name{CommonName: "issuing CA"}, IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign, UnknownExtKeyUsage: tc.intermediate}, ca, caKey)
+			leaf, _ := testcert.Issue(t, &x509.Certificate{KeyUsage: x509.KeyUsageDigitalSignature, UnknownExtKeyUsage: tc.leaf}, intermediate, key)
+			r := verifier.X5ChainIssuerKeyResolver{Roots: roots, Revocation: certrevocation.NoCheck{}}
+			path := [][]byte{leaf.Raw, intermediate.Raw}
+			_, err := r.ResolveMdocIssuerChains(t.Context(), path, "test")
+			if (err == nil) != tc.strict {
+				t.Errorf("default: %v", err)
+			}
+			r.LeafPolicy = mdoc.GenericDocumentSignerPolicy
+			_, err = r.ResolveMdocIssuerChains(t.Context(), path, "test")
+			if (err == nil) != tc.generic {
+				t.Errorf("generic: %v", err)
+			}
+			if tc.name == "incompatible path" && (err == nil || !strings.Contains(err.Error(), "intermediate")) {
+				t.Errorf("wrong refusal: %v", err)
+			}
+		})
+	}
+	leaf := &x509.Certificate{UnknownExtKeyUsage: []asn1.ObjectIdentifier{generic}}
+	for _, policy := range []func(*x509.Certificate, [][]*x509.Certificate) error{issuer.DefaultAttestationLeafPolicy, registration.DefaultRegistrarLeafPolicy} {
+		if err := policy(leaf, nil); err == nil || !strings.Contains(err.Error(), "document signer") {
+			t.Errorf("other role accepted document signer: %v", err)
+		}
 	}
 }

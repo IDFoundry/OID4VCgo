@@ -494,7 +494,7 @@ func chainEndsAtAnchorFor(chains [][]*x509.Certificate, anchors []AttestationAnc
 // signer nor an mdoc reader is one.
 var attestationRole = certchain.LeafRole{
 	Name:         "the attestation signing certificate",
-	OtherISOEKUs: []asn1.ObjectIdentifier{certchain.MDLDocumentSignerEKU(), certchain.ReaderAuthenticationEKU()},
+	OtherISOEKUs: []asn1.ObjectIdentifier{certchain.MDLDocumentSignerEKU(), certchain.GenericDocumentSignerEKU(), certchain.ReaderAuthenticationEKU()},
 	Strict:       true,
 }
 

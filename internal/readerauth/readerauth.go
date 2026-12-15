@@ -24,7 +24,7 @@ import (
 var EKU = certchain.ReaderAuthenticationEKU()
 
 var readerRole = certchain.LeafRole{
-	Name: "the reader certificate", OtherISOEKUs: []asn1.ObjectIdentifier{certchain.MDLDocumentSignerEKU()},
+	Name: "the reader certificate", OtherISOEKUs: []asn1.ObjectIdentifier{certchain.MDLDocumentSignerEKU(), certchain.GenericDocumentSignerEKU()},
 }
 
 // RequireEKU is a Trust.LeafPolicy refusing a reader certificate

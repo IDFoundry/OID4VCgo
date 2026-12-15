@@ -2,6 +2,7 @@ package mdoc
 
 import (
 	"crypto/x509"
+	"encoding/asn1"
 	"errors"
 	"fmt"
 	"slices"
@@ -37,7 +38,10 @@ var MDLDocumentSignerEKU = certchain.MDLDocumentSignerEKU()
 // it.
 const documentSignerName = "the document signer certificate"
 
-func init() { certchain.RegisterSeparating(DefaultDocumentSignerPolicy) }
+func init() {
+	certchain.RegisterSeparating(DefaultDocumentSignerPolicy)
+	certchain.RegisterSeparating(GenericDocumentSignerPolicy)
+}
 
 // DefaultDocumentSignerPolicy is the document signer check made where
 // no other is configured — verifier.X5ChainIssuerKeyResolver with no
@@ -57,8 +61,8 @@ func init() { certchain.RegisterSeparating(DefaultDocumentSignerPolicy) }
 //
 // LenientDocumentSignerPolicy also accepts a certificate with no
 // extended key usage extension, for document signers issued without
-// one; a deployment whose document signers carry another extended key
-// usage sets its own policy.
+// one. GenericDocumentSignerPolicy also accepts the generic mdoc signer
+// purpose. A deployment can supply a custom policy for other purposes.
 func DefaultDocumentSignerPolicy(leaf *x509.Certificate, chains [][]*x509.Certificate) error {
 	if err := certchain.CheckSigningLeaf(documentSignerName, leaf); err != nil {
 		return fmt.Errorf("mdoc: %w", err)
@@ -71,6 +75,32 @@ func DefaultDocumentSignerPolicy(leaf *x509.Certificate, chains [][]*x509.Certif
 		return fmt.Errorf("mdoc: %w", err)
 	}
 	return nil
+}
+
+// GenericDocumentSignerPolicy accepts the mDL document signer purpose
+// or id-mdoc-kp-mdocDS (1.0.23220.4.1.2, ISO/IEC 18013-5 second-edition
+// CD Annex B). The leaf and every constrained intermediate on at least
+// one path must permit the same signing purpose.
+func GenericDocumentSignerPolicy(leaf *x509.Certificate, chains [][]*x509.Certificate) error {
+	if leaf == nil {
+		return errors.New("mdoc: no document signer certificate")
+	}
+	if err := certchain.CheckSigningLeaf(documentSignerName, leaf); err != nil {
+		return fmt.Errorf("mdoc: %w", err)
+	}
+	var pathErr error
+	for _, purpose := range []asn1.ObjectIdentifier{certchain.MDLDocumentSignerEKU(), certchain.GenericDocumentSignerEKU()} {
+		if slices.ContainsFunc(leaf.UnknownExtKeyUsage, purpose.Equal) {
+			pathErr = certchain.EKUInIntermediates(chains, purpose)
+			if pathErr == nil {
+				return nil
+			}
+		}
+	}
+	if pathErr != nil {
+		return fmt.Errorf("mdoc: %w", pathErr)
+	}
+	return errors.New("mdoc: the document signer certificate lacks the mDL or generic mdoc document signing extended key usage")
 }
 
 // LenientDocumentSignerPolicy is DefaultDocumentSignerPolicy, except
@@ -103,7 +133,7 @@ func init() { certchain.RegisterNonSeparating(LenientDocumentSignerPolicy) }
 // anchor (IACA) last; it returns the one the checks passed on:
 //
 //   - the IACA's countryName equals the DS's, and so does
-//     stateOrProvinceName when both carry one (ISO/IEC 18013-5:2021 §9.3.3);
+//     stateOrProvinceName when the IACA carries one (ISO/IEC 18013-5:2021 §9.3.3);
 //   - the MSO was signed within the DS certificate's validity
 //     (ISO/IEC 18013-5:2021 §9.3.1);
 //   - an issuing_country disclosed in the mDL, ISO/IEC 23220-2 or EU
