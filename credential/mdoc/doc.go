@@ -46,7 +46,7 @@
 // # Algorithm and curve support
 //
 // Matches internal/cose's set exactly: ES256 (P-256), ES384 (P-384),
-// ES512 (P-521) and EdDSA (Ed25519) for IssuerAuth's and
+// ES512 (P-521) and Ed25519 (COSE -8 or -19) for IssuerAuth's and
 // DeviceSignature's signatures, and the corresponding COSE_Key types
 // for DeviceKeyInfo.DeviceKey (CoseKey: EC2 crv 1, 2 and 3, OKP crv
 // 6). DeviceMac takes the three NIST curves, with the device key and

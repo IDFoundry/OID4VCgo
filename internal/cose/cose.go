@@ -41,6 +41,9 @@ const (
 	// parameter Sign/Verify take is the raw signing input, not a
 	// pre-hash, since Ed25519 signs the message itself.
 	EdDSA Alg = -8
+
+	// Ed25519 is the fully specified identifier for pure Ed25519 (RFC 9864 §2.2).
+	Ed25519 Alg = -19
 )
 
 // IsSupportedSigningAlg reports whether alg is one Sign1/Verify
@@ -55,7 +58,7 @@ const (
 // Sign1/Verify's own switch to catch an unsupported value.
 func IsSupportedSigningAlg(alg Alg) bool {
 	switch alg {
-	case ES256, ES384, ES512, EdDSA:
+	case ES256, ES384, ES512, EdDSA, Ed25519:
 		return true
 	default:
 		return false
@@ -429,7 +432,7 @@ func verifySign1(alg Alg, pub crypto.PublicKey, raw rawSign1, externalAAD, sigPa
 	if err != nil {
 		return Headers{}, Headers{}, nil, err
 	}
-	if !sameAlg(protected.Alg, alg) {
+	if !MatchesAlgorithm(protected.Alg, alg) {
 		return Headers{}, Headers{}, nil, fmt.Errorf("cose: protected alg %d does not match expected %d", protected.Alg, alg)
 	}
 
@@ -639,7 +642,7 @@ func signBytes(alg Alg, signer crypto.Signer, toSign []byte) ([]byte, error) {
 		}
 		return ecdsafixed.ToFixed(der, p.size())
 	}
-	if alg != EdDSA {
+	if alg != EdDSA && alg != Ed25519 {
 		return nil, fmt.Errorf("cose: unsupported algorithm %d", alg)
 	}
 	if _, ok := signer.Public().(ed25519.PublicKey); !ok {
@@ -680,7 +683,7 @@ func verifyBytes(alg Alg, pub crypto.PublicKey, toVerify, sig []byte) error {
 		}
 		return nil
 	}
-	if alg != EdDSA {
+	if alg != EdDSA && alg != Ed25519 {
 		return fmt.Errorf("cose: unsupported algorithm %d", alg)
 	}
 	edPub, ok := pub.(ed25519.PublicKey)
@@ -821,14 +824,16 @@ const (
 	esp512 Alg = -52
 )
 
-// sameAlg reports whether a header's alg names the signature algorithm
-// alg verifies with: the same identifier, or its fully-specified ESP
-// alias.
-func sameAlg(header, alg Alg) bool {
+// MatchesAlgorithm reports whether a header's alg names the signature algorithm
+// alg verifies with: the same identifier, or its fully specified
+// form when a key-derived algorithm is expected.
+func MatchesAlgorithm(header, alg Alg) bool {
 	if header == alg {
 		return true
 	}
 	switch alg {
+	case EdDSA:
+		return header == Ed25519
 	case ES256:
 		return header == esp256
 	case ES384:
