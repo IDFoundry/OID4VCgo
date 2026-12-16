@@ -136,12 +136,9 @@ type Dependencies struct {
 	// self-inconsistent request. REQUIRED.
 	Signer crypto.Signer
 
-	// Random is this Verifier's source of cryptographically secure
-	// randomness — for the Authorization Request's own "nonce"
-	// (§5.2/§14.1.2) and the ephemeral P-256 key pair generated per
-	// request for response encryption (HAIP §5's own "fresh
-	// ephemeral encryption key per Authorization Request" MUST).
-	// Nil selects crypto/rand.Reader. Production requires this source.
+	// Random supplies request nonces. Nil selects crypto/rand.Reader, which
+	// production requires. The supported Go toolchain uses crypto/rand for
+	// ephemeral key generation by default, independently of this reader.
 	Random io.Reader
 }
 

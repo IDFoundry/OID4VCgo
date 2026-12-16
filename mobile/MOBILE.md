@@ -447,12 +447,11 @@ SubjectPublicKeyInfo. The check runs in Go, as each handshake's
 over the chains that verified, so a pin only adds to verification. A
 mismatch fails before the request is sent, as `tls_pin`.
 
-- **What's covered:** every request Go makes: issuers, Authorization
-  Servers, Verifiers, status lists, in development too. Not the
-  platform code's requests, such as `HttpWalletProvider`'s to the
-  Wallet Provider (attestations), which takes no session or client of
-  the app's: the app pins its provider's host with the platform's own
-  pinning, `NSPinnedDomains` in Info.plist on iOS, which `URLSession`
+- **Coverage.** Go applies the pins to protocol requests to issuers,
+  authorization servers and verifiers, and to status fetches. The CA CRL
+  refresh has a separate HTTP client and verifies the CA's CRL signature.
+  For native Wallet Provider requests the app pins the provider using
+  the platform configuration, `NSPinnedDomains` on iOS, which `URLSession`
   follows, and a network security configuration's `<pin-set>` on
   Android, which `HttpURLConnection` follows. Until the 2026-11-18
   audit (WPA-3e) the guides told the app to pin "that client"

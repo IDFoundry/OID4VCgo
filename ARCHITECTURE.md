@@ -93,13 +93,11 @@ Wallet Attestation client authentication — that one *was* worth a
 cross-repo change: FAPIgo now has `storage.ClientAuthMethodAttestation`
 and `internal/clientattestation` (draft-07 Client Attestation + PoP JWT
 verification), gated behind `server.Config.AttestationBasedClientAuthentication`
-(default off). `attestation` (below) builds the OID4VCI-specific pieces
-on top of that — Key Attestation is fully self-contained here since
-FAPIgo has no reason to know about it at all, while the Wallet Attestation
-extra claims (`wallet_name`/`wallet_link`/`status`) needed their own
-reader in this repo because FAPIgo's `clientattestation.VerifiedAttestation`
-only exposes `ClientID`/`ExpiresAt`/`ConfirmationJWK` — it discards every
-claim it doesn't itself model, the OID4VCI-specific ones included.
+(default off). OID4VCgo issues and verifies Key Attestations. For Wallet
+Attestations, FAPIgo verifies client authentication and supplies the signed
+claims to its `server.ClientAttestationStatusChecker` hook in
+`server.VerifiedClientAttestation.Claims`. The HAIP status checker reads
+the status reference from that hook.
 
 ## Package layout
 
@@ -212,27 +210,12 @@ changes whether *every* bullet below is `(done)`.
   (`CredentialRequest.RequestEncryption`/`.ResponseEncryption` and
   `DeferredCredentialRequest`'s own — see each package's own bullet
   below).
-- **`internal/jwk`** (done) — a small, self-contained JWK (RFC 7517)
-  marshaler/parser for the two key types `internal/jose` signs with
-  (P-256 EC, Ed25519 OKP). Originally `attestation`'s own private
-  `marshalJWK`/`matchesPublicKey` (encode-and-compare only); factored
-  out once `issuer`'s Credential Endpoint also needed the reverse
-  direction — parsing a Wallet-supplied `jwk` proof header into a
-  `crypto.PublicKey` — rather than duplicating the encoding logic a
-  second time. `attestation`'s own functions are now thin wrappers
-  calling into this package, keeping their existing signatures (and
-  every one of `attestation`'s own already-merged tests) unchanged.
-  `JWK.Thumbprint()` computes the RFC 7638 JWK thumbprint (SHA-256
-  digest of the key's required members in lexicographic order,
-  base64url-encoded) directly from `JWK`'s own already-base64url X/Y/Crv
-  fields, rather than re-deriving coordinates from a parsed
-  `crypto.PublicKey` the way `fapigo/internal/jose`'s own equivalent
-  does (that package isn't reusable here — a different module's
-  `internal/` package). Cross-checked against Python's `jwcrypto`
-  (`JWK(**jwk).thumbprint()`), the same independent-verification
-  discipline `internal/jwe`'s own ECDH-ES tests already apply, since
-  this is exactly the same kind of precisely-specified-but-easy-to-get-
-  subtly-wrong construction.
+- **`internal/jwk`** marshals and parses EC keys on P-256, P-384
+  and P-521, and Ed25519 OKP keys. For a parseable key, `JWK.Thumbprint`
+  re-encodes its public coordinates before hashing the RFC 7638 members.
+  If parsing fails for a supported key type and curve, it hashes the
+  supplied members. Use `PublicKey` when the caller needs a validated key.
+  The P-256 thumbprint test uses an independent Python jwcrypto result.
 - **`internal/certchain`** (done) — the one certificate-chain primitive
   every X5C-shaped resolver shares: parse a leaf-first chain and verify
   it against trust anchors (at a caller-given time, `VerifyChainsAt`),
@@ -265,11 +248,11 @@ changes whether *every* bullet below is `(done)`.
   explicit opt-out. Its design mirrors
   FAPIgo's `server.ClientCertificateCRLs` for client certificates. No
   OCSP client: OCSP, or any other source, implements `Checker`. The
-  verifier's issuer key resolvers require one; every other trust role
-  (wallet issuer, Verifier and metadata trust, registrars, mdoc readers
-  and document signers, status list signers, key attestations and
-  proofs) takes an optional one, nil checking nothing, and `walletflow`
-  configures each role separately.
+  verifier's issuer key resolvers and the proximity reader require an
+  explicit revocation policy. Other roles have their own constructor
+  checks. For example, production wallet trust and status list signer
+  verification require an explicit choice for the configured role.
+  `walletflow` configures these roles separately. See [DEPLOYING.md](DEPLOYING.md).
 - **`internal/readerauth`** (done) — ISO/IEC 18013-5 §9.1.4 mdoc
   reader authentication, shared by `mdocdcapi` and `proximity` so what
   a reader signs is what a holder checks: a COSE_Sign1 with a detached
@@ -362,12 +345,12 @@ changes whether *every* bullet below is `(done)`.
   `StatusListRef.CWTStatusClaim`/`ParseCWTStatusClaim` — the same shape
   `credential/sdjwtvc`'s `Claims.Status` expects for JOSE, and covered by
   a test that wires the two packages together), and `Check`/`CheckCWT`,
-  the §8.3 steps 3-7 orchestration for each. Around those, `Fetcher`
-  fetches a Status List Token over https (at most three https redirects, content type
-  checked, size capped, and only from public addresses unless
-  `AllowLoopback`/`AllowPrivate` is set, checked when the connection
-  is dialled, through a transport built once per address policy and
-  reused, so connections and TLS sessions are kept alive), `Checker`
+  the §8.3 steps 3–7 orchestration for each. `Fetcher` follows up to
+  three HTTPS redirects, checks the content type and size, and enforces
+  its address policy at dial time. `AllowLoopback`, `AllowPrivate`,
+  `AllowProxy` and `UncheckedTransport` relax that policy and fail
+  `HardenedForProduction`. `AllowedPrivateHosts` permits named private
+  services while retaining the other checks. `Checker`
   fetches and checks a Referenced Token's status against a trust anchor
   pool in one call, and `Cache` keeps the tokens Checkers verified, by
   uri and media type, until the earliest of the token's exp, its iat
@@ -446,19 +429,14 @@ changes whether *every* bullet below is `(done)`.
   that require it. `verifier.StatusPolicy` (and `RequireValidStatus`)
   checks a presented mdoc's identifier list with an
   `identifierlist.Checker` built from its `statuslist.Checker`.
-- **`attestation`** (done) — OID4VCI Appendix D, Key Attestation: fully
-  self-contained `Issue`/`Parse`/`Verify`, plus `VerifiedClaims.KeyAttested`
-  implementing Appendix D.1's own MUST ("the Credential Issuer MUST
-  validate that the JWT used as a proof is signed by a key contained in
-  the attestation") via a minimal JWK marshal/match for the two key types
-  `internal/jose` supports (P-256 EC, Ed25519 OKP). Also Appendix E's
-  three OID4VCI-specific Wallet Attestation claims
-  (`ParseWalletAttestationClaims`) — deliberately *not* the base
-  Client Attestation JWT handshake itself, which lives in FAPIgo's
-  `internal/clientattestation` (see "Relationship to FAPIgo" above for
-  why this package only reads claims FAPIgo's own verification discards,
-  never re-verifies a signature FAPIgo already checked). Tests include
-  OID4VCI 1.0's own Appendix D.1 and Appendix E worked examples.
+- **`attestation`** implements issuance, parsing and verification of
+  Appendix D Key Attestations. `VerifiedClaims.KeyAttested` checks a
+  proof's signing key against the attested keys. For Appendix E,
+  `IssueWalletAttestation` issues Wallet Attestations, and FAPIgo passes
+  verified claims to the authorization server's status hook.
+  `ParseWalletAttestationClaims` only decodes a compact JWT. Use it
+  only when the exact input was already authenticated. Tests include
+  the OID4VCI 1.0 Appendix D.1 and Appendix E examples.
 - **`walletprovider`** (done) — the Wallet
   Provider role, which decides whether to mint what `attestation`
   mints: it registers wallet instances from platform evidence, records
@@ -580,9 +558,10 @@ changes whether *every* bullet below is `(done)`.
     duplicate or case-folded members refused, a key's members among
     them); refusals are fixed error codes and
     descriptions, the internal error going to `Dependencies.Logger`
-    only; every signed request that doesn't verify — unknown instance,
-    wrong key, used challenge — gets one identical 401. Rate limiting
-    is the integrator's: wrap the handler.
+    only. Authentication failures share a 401 response. An authenticated
+    request with a clock error receives a distinct response so the client
+    can correct its clock. Rate-limit callers at the HTTP boundary and use
+    `Config.InstanceLimit` to limit an instance after its signature verifies.
     [`mobile/WALLET_PROVIDER.md`](mobile/WALLET_PROVIDER.md) is the
     protocol's contract: the Kotlin and Swift libraries'
     `HttpWalletProvider` and this package's `Client` are its clients.
@@ -636,13 +615,9 @@ changes whether *every* bullet below is `(done)`.
   nil caps at exactly 1 (reading §12.2.4's own "the presence of this
   parameter means the issuer supports more than one key proof" as
   implying absence means it doesn't), a set value caps at `BatchSize`.
-  The cap is on the array's own size, not the number of Credentials
-  ultimately issued: an attestation proof's own `attested_keys` can
-  still fan out to more Credentials than that, since the fan-out
-  happens *within* one array entry, not across it (confirmed by a
-  dedicated test sending one attestation proof with two attested keys
-  against an issuer with no `BatchCredentialIssuance` configured at
-  all, which still succeeds). Top-level `display` (§12.2.4 —
+  The cap covers both the proof array and the total number of keys
+  that will receive credentials, including multiple keys in a single
+  attestation proof. Top-level `display` (§12.2.4 —
   `Config.Display`), and
   `credential_metadata` (Appendix A — `CredentialConfiguration.CredentialMetadata`,
   covering its own `display` and `claims` arrays, shared verbatim by
@@ -748,14 +723,12 @@ changes whether *every* bullet below is `(done)`.
   response encryption), `DeferredCredentialHandler`,
   `NotificationEndpointHandler`, and `NewMetadataHandler` (the
   Credential Issuer Metadata, signed per §12.2.3 to a Wallet that
-  asks for `application/jwt`). New error type `Error` (§8.3.1.2's own
-  closed set of Credential Request/Response error codes, all HTTP 400) with a
-  `WriteJSON` mirroring `fapigo/resource.Error`'s own shape (Code/
-  PublicDescription safe to expose, Unwrap for logs only). See
-  `CredentialRequest`'s own doc comment for what's deliberately out of
-  scope (`di_vp`, unbound credentials — add each when a concrete
-  consumer needs it; `RequestCredential` itself never defers issuance,
-  see the Deferred Credential Endpoint below for that half).
+  asks for `application/jwt`). `issuer.Error` covers credential and token
+  endpoint errors. Its HTTP writer maps `invalid_token` to 401 and
+  `insufficient_scope` to 403. Protocol request errors generally return
+  400. The public response carries the code and description. Wrapped
+  causes are for the server's logs. A credential request with
+  `CredentialRequest.Defer` can create a deferred transaction.
   `credential_identifier`-based requests (§8.2, RFC 9396's own
   `authorization_details` mechanism) are supported too: a new
   `AuthorizedRequest.AuthorizationDetails []oid4vci.AuthorizationDetail`
@@ -805,30 +778,24 @@ changes whether *every* bullet below is `(done)`.
   a Wallet makes to dereference one (§4.1.3) — served at
   `Config.CredentialOfferEndpoint`, deliberately not part of `Endpoints`
   since, unlike Credential/Nonce, this URL is never advertised in
-  Credential Issuer Metadata. A pre-authorized_code grant's own code
-  (and an authorization_code grant's own issuer_state) remain
-  caller-supplied at offer-construction time — issuing one is still the
-  caller's job (see `PreAuthorizedCodeStore`'s own doc comment) — but
-  redeeming a pre-authorized_code is now this package's own job too,
-  via `ExchangePreAuthorizedCode` (see below); redeeming issuer_state
-  is still the Authorization Endpoint's job, via
+  Credential Issuer Metadata. For pre-authorized offers,
+  `CreatePreAuthorizedOffer` generates and stores the code with the offer.
+  `IssuePreAuthorizedCode` allows a caller-supplied code in development.
+  `ExchangePreAuthorizedCode` redeems the code. The authorization endpoint
+  redeems an authorization-code offer's `issuer_state` through
   `oid4vci.IssuerStateExtension`.
   Also implements the Deferred Credential Endpoint's own polling
-  protocol (§9): `RequestDeferredCredential` retrieves a
-  `DeferredTransactionRecord` by its `transaction_id` from a new
-  `Dependencies.DeferredTransactions` (`DeferredTransactionStore`),
-  checks it's bound to the requesting client (when both the record and
-  the request resolve to a known `ClientID`), and either returns the finished
-  `credentials` (invalidating the transaction per §9.1's own MUST), a
-  `transaction_id`/`interval` pair (`Config.Limits.DeferredIssuancePollInterval`)
-  when still pending, or `credential_request_denied` when this issuer
-  can no longer issue it. `Endpoints.DeferredCredential` is now
+  protocol (§9). `RequestDeferredCredential` loads the transaction and
+  checks its recorded client, subject and grant against the authenticated
+  request. Pending transactions return a transaction ID and polling
+  interval. A completed transaction returns the credentials once. A
+  denied transaction returns `credential_request_denied`.
+  `Endpoints.DeferredCredential` is
   advertised in Metadata's own `deferred_credential_endpoint`, unlike
-  `CredentialOfferEndpoint`. This package never creates or resolves a
-  Deferred Issuance transaction itself — deciding a Credential isn't
-  ready yet, and later deciding it is, is an entirely deployment-
-  specific business process that writes directly to the store; see
-  `DeferredTransactionRecord`'s own doc comment. Also implements the
+  `CredentialOfferEndpoint`. The initial credential request records a
+  deferred transaction when requested. The deployment's decision can
+  later be applied through `IssueDeferredCredential` or
+  `DenyDeferredCredential`. Also implements the
   Notification Endpoint (§11): `RequestNotification` validates a
   Notification Request's shape (`notification_id`, one of the three
   `NotificationEvent` values, and an `event_description` restricted to
@@ -1052,11 +1019,12 @@ changes whether *every* bullet below is `(done)`.
   `RequestAttestationChallenge` fetches an Authorization Server's
   Attestation Challenge (attestation-based client auth §8) for the next
   Client Attestation PoP. `FetchCredentialIssuerMetadata` fetches the
-  Credential Issuer Metadata (§12.2) over the hardened fetcher; with
-  `Config.IssuerMetadataRoots` it asks for the signed form (§12.2.3,
-  HAIP 1.0 §4.1) and uses it only once its `x5c` chains to those roots
-  and its `sub` names the issuer, and `Config.RequireSignedIssuerMetadata`
-  refuses metadata that isn't signed that way. `BuildAuthorizationRequest`
+  Credential Issuer Metadata (§12.2) over the hardened fetcher. With
+  `Config.IssuerMetadataRoots` it requests signed metadata and verifies
+  the chain and issuer subject. `RequireIssuerMetadataName` additionally
+  binds the signing certificate's name to the issuer, and
+  `RequireSignedIssuerMetadata` requires a signed response.
+  `BuildAuthorizationRequest`
   translates a resolved Credential Offer's own `authorization_code`
   grant (its `issuer_state`, via `fapigo/extension.Set`) and the
   caller's own resolved scope(s) into a `client.BeginAuthorizationRequest`
@@ -1221,10 +1189,10 @@ changes whether *every* bullet below is `(done)`.
 - **`mdocdcapi`** (done) — both sides of `org-iso-mdoc`, ISO/IEC TS
   18013-7 Annex C: an mdoc requested and presented over the W3C Digital
   Credentials API without OpenID4VP, the only protocol Safari supports.
-  `BuildRequest` builds the `DeviceRequest` (one `DocRequest`, signed by
-  each reader as a `ReaderAuthAll` and by the first as its
-  `ReaderAuth`) and the `EncryptionInfo` (a nonce and a fresh P-256
-  key); `VerifyResponse` opens the HPKE-encrypted `DeviceResponse`
+  `BuildRequest` accepts one document or up to `MaxDocRequests`
+  distinct document types. Each configured reader signs a `ReaderAuthAll`
+  and the first also supplies per-document `ReaderAuth`. The encryption
+  info carries a nonce and fresh P-256 key. `VerifyResponse` opens the HPKE-encrypted `DeviceResponse`
   (`crypto/hpke`: DHKEM P-256, HKDF-SHA256, AES-128-GCM, the session
   transcript as `info`) and verifies the document with
   `credential/mdoc`, the device signature over the Annex C session
@@ -1304,12 +1272,11 @@ changes whether *every* bullet below is `(done)`.
   and AES-256-GCM SessionEstablishment/SessionData with implicit
   per-direction counters, so replayed or reordered messages fail to
   decrypt. `ParseDeviceRequest` keeps the request's element order and
-  exact `ItemsRequestBytes`. `BuildDeviceResponse` reuses
-  `credential/mdoc`'s `SelectNameSpaces`/`SignDeviceSignature` and
-  `oid4vpmdoc.MarshalDeviceResponse`, whose encoding is the
-  single-document DeviceResponse exactly. The reader parses responses
-  itself, because `oid4vpmdoc.UnmarshalDeviceResponse` refuses a
-  response with only `documentErrors`. `ReaderSession.Verify` checks
+  exact `ItemsRequestBytes`. `BuildDeviceResponse` uses
+  `credential/mdoc` for selective disclosure and device signing. The
+  shared `internal/mdocresponse` encoder and parser support responses
+  with several documents and responses carrying document errors.
+  `ReaderSession.Verify` checks
   the issuer chain at a caller-given time
   (`internal/certchain.VerifyChainsAt`, added for this), `mdoc.Verify`,
   the device signature or MAC over its own transcript, key
@@ -1510,29 +1477,15 @@ changes whether *every* bullet below is `(done)`.
   `dcql.CredentialQuery.SatisfiedByMdocClaims`.
   `TestVerifyMdocResponse`/`TestVerifyMdocResponseDCAPI` are the same
   real end-to-end round trip, for this format, one per flow.
-  Scope, explicitly: DCQL's own selection rules are now all
-  implemented. `multiple` (§6.1): `verifyCredentialQuery` verifies
-  *every* Presentation `req.Response.VPToken` carries for a Credential
-  Query's own id — one when `Multiple` is false (§8.1's own "the array
-  MUST contain only one Presentation" — more than one is a hard
-  error), any number when true — and `VerifyResponse` flattens them
-  all into `VerifyResponseResult.Credentials` (several entries can
-  share one `CredentialQueryID`). `credential_sets` (§6.4.2): a private
-  `satisfiableCredentialSetOption` tries each
-  `dcql.CredentialSetQuery.Options` entry in order (most-preferred
-  first), returning the first one whose every referenced Credential
-  Query id actually verifies; a required
-  (`dcql.CredentialSetQuery.IsRequired`) Credential Set with no
-  satisfiable option fails `VerifyResponse` entirely, per §6.4.2's own
-  "MUST NOT return any Credential(s)", while an optional one is
-  silently omitted from `VerifyResponseResult` — and a Credential Query
-  not referenced by any Credential Set Query is never checked at all,
-  matching §6.4.2's own "otherwise, the Verifier requests presentations
-  satisfying credential_sets" (i.e. *only* what `credential_sets`
-  references, once it's present). When `req.Query.CredentialSets` is
-  empty, behavior is unchanged: every Credential Query in
-  `req.Query.Credentials` is required. `claim_sets` (§6.4.1): see the
-  `dcql` bullet's own `claimsSatisfiedBy`. A presentation disclosing a
+  For each query ID the verifier checks the presentations in its
+  `vp_token` entry. The default permits one presentation per query.
+  `Multiple` permits several. `dcql.Query.CheckAnswered` checks the IDs
+  against the request. Without credential sets, all query IDs must be
+  answered. With sets, the IDs must equal the union of one option from
+  each required set and up to one from each optional set. The wallet
+  selects among satisfiable options before sending the response. The
+  verifier checks the submitted IDs and the IDs that survive verification.
+  A presentation disclosing a
   claim its Credential Query doesn't name — a selectively disclosable
   SD-JWT VC claim (the disclosures `sdjwtvc.SelectDisclosuresAt` would
   pick for the query's paths, the wallet's own selection) or an mdoc
@@ -1554,14 +1507,10 @@ changes whether *every* bullet below is `(done)`.
   Ecosystem to choose redirect-only, DC-API-only, or both (HAIP §9.3);
   actually *invoking* the W3C Digital Credentials API is still a
   browser/OS platform concern outside a Go library's own transport
-  responsibilities regardless. `VerifyResponse` doesn't check
-  revocation: each `VerifiedCredential` carries its status reference —
-  `Claims["status"]` for an SD-JWT VC, `MdocStatus` (the MSO's
-  issuer-signed status) for an mdoc — and `StatusListRef` extracts it
-  from either, for the caller to resolve with `statuslist.Checker`;
-  a status naming no mechanism this library knows is an error, not "no
-  status". Every time check,
-  mdoc validity included, uses `VerifyResponseRequest.Now`.
+  responsibilities. A verified credential exposes the signed status
+  reference in its SD-JWT VC claims or `MdocStatus`. `StatusListRef`
+  extracts the reference and reports an unrecognized mechanism.
+  Verification uses `VerifyResponseRequest.Now` for time checks.
   Revocation is a decision of its own, separate from `Accept` (the
   Verifier's business checks, composed with `Chain`): a `StatusPolicy`,
   as `TransactionsConfig.Status`, `VerifyResponseRequest.Status` or
@@ -1578,13 +1527,10 @@ changes whether *every* bullet below is `(done)`.
   explicitly) and accept an issuer or document signer certificate only
   through a verified path that passes it; `VerifyResponse`,
   `NewTransactions` and `mdocdcapi.VerifyResponse` refuse a resolver
-  without one before any credential reaches it. The other certificate
-  roles check revocation when given an optional `certrevocation.Checker`
-  (a status list signer through `statuslist.VerifyOptions.Revocation`,
-  which a `StatusPolicy` passes on and `AssuranceProduction` requires
-  of it), and are otherwise trusted from
-  their chain to the configured roots and their validity period alone; a
-  credential itself is revoked only through its own status list.
+  without one before any credential reaches it. Certificate revocation
+  for the configured trust roles is checked independently of a credential's
+  own status. Production status verification requires an explicit
+  revocation policy for status list signers in `statuslist.VerifyOptions`.
   `Transactions` runs a whole presentation session over a
   `TransactionStore`: `Begin` creates the signed Request Object and the
   link or QR payload for it, `HandleResponse` routes an encrypted
@@ -1662,17 +1608,12 @@ changes whether *every* bullet below is `(done)`.
   is needed, the same precedent `BuildAuthorizationRequest`/
   `DPoPAccessTokenHash` already set); the calls that fetch, verify or
   send a request are `*Wallet` methods too (see the end of this
-  bullet): `HeldCredential` (a credential
-  this Wallet holds — `Format`/`Credential`/`HolderKey`/
-  `HolderKeyAlg`/`MdocDocType`, the last two format-specific — paired
-  with the key its own proof-of-possession is bound to; this package
-  never verifies a held credential's own Issuer signature itself, the
-  same "resolving trust is a caller's own job" split
-  `RequestCredential`'s own `CredentialResult` already establishes at
-  receipt time), `MatchDCQLQuery` (evaluates a `dcql.Query` against
-  `[]HeldCredential` via `dcql.CredentialQuery.SatisfiedBySDJWTVCClaims`/
-  `SatisfiedByMdocClaims` — the exact same shared checks
-  `verifier.VerifyResponse` uses, so a credential that would satisfy a
+  bullet). `HeldCredential` pairs a credential with its holder key.
+  `wallet.VerifyIssuedCredential` verifies the issuer signature and checks
+  the expected holder binding at receipt. `MatchDCQLQuery` assumes the wallet has
+  accepted its stored credentials and evaluates their claims against
+  the query using format-specific DCQL selectors. These selectors
+  evaluate the available claims, so a credential that would satisfy a
   Verifier is also what this package picks; this is the `dcql.Path`
   *evaluation* half `dcql` itself deliberately doesn't own — for
   `mso_mdoc`, matching reads `IssuerSigned.NameSpaces` directly, no
@@ -1716,10 +1657,9 @@ changes whether *every* bullet below is `(done)`.
   index-aligned with `NameSpaces` — see that type's own doc comment on
   why `Marshal`/`Verify` must never re-derive an item's bytes from its
   decoded `ElementValue`) is a private field only that package can keep
-  correctly aligned while filtering; a `Path` that isn't exactly the
-  two-component mdoc form (`dcql.Path.MdocNamespaceAndElement`) falls
-  back to full disclosure, the same narrow, currently-costless cut
-  `PresentSDJWTVCSelective` takes for a Wildcard/Index component. And
+  correctly aligned while filtering. A requested mdoc path must identify
+  a namespace and element. An invalid path returns an error. SD-JWT VC
+  selection supports array indices and wildcards for applicable paths.
   `PresentCredentials` (dispatches by format, combining `MatchDCQLQuery`
   with a new private `presentSDJWTVCSelectively` (calling
   `SelectedSDJWTVCClaimPaths` then `PresentSDJWTVCSelective`, so its
@@ -1730,23 +1670,12 @@ changes whether *every* bullet below is `(done)`.
   `PresentationRequest.Origin`, when set, presents for the DC API flow
   instead of the redirect flow: each Presentation is bound to Appendix
   A.4's own `"origin:"`-prefixed audience rather than `Audience`, and
-  `PresentMdocParams.Origin` is threaded through the same way). Same
-  scope as
-  `verifier.VerifyResponse`, now that both packages implement DCQL's
-  selection rules fully: `MatchDCQLQuery` returns `map[string][]HeldCredential`
-  (a breaking change from the single-`HeldCredential`-per-id shape
-  earlier phases had) — `matchCredentialQuery` collects *every*
-  candidate satisfying a Credential Query via the new
-  `matchAllSDJWTVCQuery`/`matchAllMdocQuery`, trimming to the first
-  when `Multiple` is false (§6.1's own default); `PresentCredentials`
-  presents each one, so a `Multiple: true` query's own `vp_token` entry
-  naturally carries more than one Presentation. `credential_sets`
-  (§6.4.2) orchestration is the same private `satisfiableCredentialSetOption`
-  structured identically to `verifier`'s own (matching `HeldCredential`s
-  against `candidates` rather than verifying Presentations against a
-  response) — so `PresentCredentials`' own `vp_token` naturally omits
-  an unsatisfied optional Credential Set without any change to its own
-  dispatch logic.
+  `PresentMdocParams.Origin` is threaded through the same way).
+  `MatchDCQLQuery` returns the selected held credentials per query ID.
+  A query with `Multiple` can contribute several presentations.
+  The wallet chooses a satisfiable option from each required credential
+  set, can omit an unsatisfied optional set, and checks the selected IDs
+  with `dcql.Query.CheckAnswered` before disclosure.
   `TestWalletVerifierPresentationRoundTrip`/
   `TestWalletVerifierDCAPIPresentationRoundTrip`/
   `TestWalletVerifierMdocPresentationRoundTrip` drive the full OID4VP

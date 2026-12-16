@@ -10,26 +10,11 @@
 //     "the Credential Issuer MUST validate that the JWT used as a proof
 //     is signed by a key contained in the attestation").
 //
-//   - Appendix E, Wallet Attestation: OID4VCI does not define a new
-//     client-authentication mechanism here — it reuses OAuth 2.0
-//     Attestation-Based Client Authentication (draft-07) wholesale,
-//     adding three OID4VCI-specific claims (wallet_name, wallet_link,
-//     status) on top. The base Client Attestation JWT handshake —
-//     everything except those three claims — lives in FAPIgo's
-//     internal/clientattestation, not here (see ARCHITECTURE.md's
-//     "Relationship to FAPIgo"). walletattestation.go covers only what
-//     FAPIgo's server-side verification doesn't surface: FAPIgo's
-//     clientattestation.VerifiedAttestation exposes ClientID/ExpiresAt/
-//     ConfirmationJWK and nothing else, so an OID4VCI issuer that wants
-//     wallet_name/wallet_link/status has to read them itself.
-//     ParseWalletAttestationClaims does exactly that — from the same
-//     compact JWT string an HTTP adapter already has in hand (the
-//     OAuth-Client-Attestation header value), without re-verifying the
-//     signature FAPIgo's server already checked authoritatively. It is
-//     not a substitute for that verification and must never be used to
-//     make an authentication decision on its own. On the Wallet
-//     Provider's side, IssueWalletAttestation mints a Wallet
-//     Attestation JWT — base claims plus those three — since FAPIgo
-//     only consumes one (fapigo/client via its AttestationSource,
-//     fapigo/server by verifying it).
+//   - Appendix E, Wallet Attestation. IssueWalletAttestation issues the
+//     Client Attestation JWT with wallet_name, wallet_link and status.
+//     FAPIgo verifies the Client Attestation and proof of possession.
+//     Its server.ClientAttestationStatusChecker receives the signed claims
+//     in server.VerifiedClientAttestation.Claims. The HAIP status checker
+//     reads status there. ParseWalletAttestationClaims is a decoder for
+//     callers that already authenticated the exact compact JWT.
 package attestation

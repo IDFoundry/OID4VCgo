@@ -5,10 +5,10 @@ import (
 	"net/http"
 )
 
-// HardenedForProduction checks the address policy and the TLS settings
-// on the transport used for fetches. Private RootCAs and additional
-// certificate verification callbacks are supported when ordinary HTTPS
-// hostname, chain, time and protocol-version checks remain in force.
+// HardenedForProduction checks the address policy and TLS settings.
+// AllowLoopback, AllowPrivate, AllowProxy and UncheckedTransport fail this
+// check. Named private hosts, private roots and additional certificate
+// verification callbacks retain the ordinary transport checks.
 func (f Fetcher) HardenedForProduction() bool {
 	if f.AllowLoopback || f.AllowPrivate || f.AllowProxy || f.UncheckedTransport {
 		return false

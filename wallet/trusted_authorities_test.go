@@ -63,8 +63,7 @@ func TestMatchDCQLQuery_ChecksTrustedAuthorities_ExcludesUntrustedCandidate(t *t
 
 // TestMatchDCQLQueryMdoc_RejectsMissingTrustedAuthoritiesDependency
 // mirrors TestMatchDCQLQuery_RejectsMissingTrustedAuthoritiesDependency
-// for the "mso_mdoc" match path (matchAllMdocQuery's own separate
-// TrustedAuthorities check) — same fail-closed gate, different format.
+// for mso_mdoc, which also requires a trusted-authorities policy.
 func TestMatchDCQLQueryMdoc_RejectsMissingTrustedAuthoritiesDependency(t *testing.T) {
 	f := testmdoc.Issue(t)
 	held := heldMdoc(t, f)
