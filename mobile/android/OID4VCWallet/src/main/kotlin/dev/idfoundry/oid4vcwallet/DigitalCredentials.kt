@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
 import android.util.Base64
+import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.credentials.DigitalCredential
 import androidx.credentials.ExperimentalDigitalCredentialApi
@@ -220,14 +221,41 @@ public object DigitalCredentials {
      * (on some builds, many are) isn't trusted to vouch for a caller's
      * origin.
      */
-    internal fun isCredentialManager(pm: PackageManager, caller: String, apps: List<CredentialManagerApp>): Boolean {
+    internal fun isCredentialManager(
+        pm: PackageManager,
+        caller: String,
+        apps: List<CredentialManagerApp>,
+        onUnknownSigner: (String, List<String>) -> Unit = { pkg, fingerprints ->
+            Log.w("OID4VCWallet", "Unrecognised Credential Manager signer for $pkg; current SHA-256: " +
+                fingerprints.joinToString().ifEmpty { "unavailable" })
+        },
+    ): Boolean {
         val platform = isPlatformCredentialManager(
             caller,
             signedByPlatform = { pm.checkSignatures("android", caller) == PackageManager.SIGNATURE_MATCH },
             applicationFlags = { runCatching { pm.getApplicationInfo(caller, 0).flags }.getOrNull() },
         )
         if (platform) return true
-        return apps.any { app -> app.packageName == caller && app.certificateSHA256.any { signedWith(pm, caller, it) } }
+        val configured = apps.filter { it.packageName == caller }
+        if (configured.isEmpty()) return false
+        if (configured.any { app -> app.certificateSHA256.any { signedWith(pm, caller, it) } }) return true
+        onUnknownSigner(caller, currentSignerFingerprints(pm, caller))
+        return false
+    }
+
+    @Suppress("DEPRECATION")
+    private fun currentSignerFingerprints(pm: PackageManager, caller: String): List<String> {
+        val signatures = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pm.getPackageInfo(caller, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo?.apkContentsSigners
+            } else {
+                pm.getPackageInfo(caller, PackageManager.GET_SIGNATURES).signatures
+            }
+        }.getOrNull()
+        return signatures.orEmpty().map { signature ->
+            MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+                .joinToString(":") { "%02X".format(java.util.Locale.ROOT, it) }
+        }
     }
 
     internal fun isPlatformCredentialManager(

@@ -204,7 +204,15 @@ class DigitalCredentialsCallerTest {
         // The right package, signed with another key: an app squatting
         // on Credential Manager's package name.
         val otherKey = DigitalCredentials.CredentialManagerApp(pkg, listOf(wrong(sha256)))
-        assertFalse(DigitalCredentials.isCredentialManager(pm, pkg, listOf(otherKey)))
+        val diagnostics = mutableListOf<Pair<String, List<String>>>()
+        val report: (String, List<String>) -> Unit = { name, fingerprints -> diagnostics.add(name to fingerprints) }
+        assertFalse(DigitalCredentials.isCredentialManager(pm, pkg, listOf(otherKey), report))
+        val current = sha256.joinToString(":") { "%02X".format(java.util.Locale.ROOT, it) }
+        assertEquals(listOf(pkg to listOf(current)), diagnostics)
+        diagnostics.clear()
+        assertTrue(DigitalCredentials.isCredentialManager(pm, pkg, listOf(DigitalCredentials.CredentialManagerApp(pkg, listOf(sha256))), report))
+        assertFalse(DigitalCredentials.isCredentialManager(pm, pkg, emptyList(), report))
+        assertTrue(diagnostics.isEmpty())
         assertFalse(DigitalCredentials.isCredentialManager(pm, pkg, listOf(DigitalCredentials.CredentialManagerApp(pkg, emptyList()))))
         // The right certificate under another package name.
         val otherPackage = DigitalCredentials.CredentialManagerApp("$pkg.other", listOf(sha256))
