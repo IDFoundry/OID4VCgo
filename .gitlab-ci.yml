@@ -186,6 +186,15 @@ lint:
     - .github/scripts/check-fuzz-matrix.sh
     - !reference [.golangci-lint, script]
 
+fips:
+  stage: test
+  extends: [.min-go, .mr]
+  parallel:
+    matrix:
+      - GOFIPS140: ["v1.0.0", "v1.26.0"]
+  script:
+    - bash .gitlab/scripts/check-fips.sh
+
 test:
   stage: test
   extends: [.min-go, .mr]
@@ -194,15 +203,6 @@ test:
     - go build ./...
     # The wallet release's API helper (./... skips .gitlab).
     - go vet ./.gitlab/scripts/walletrelease && go test -race ./.gitlab/scripts/walletrelease
-    # AES-GCM wire formats, HKDF, offer storage and certificate checks in
-    # FIPS-only mode. A subshell, so the settings don't leak further.
-    - |
-      (
-        set -e
-        GOFIPS140=v1.0.0 GODEBUG=fips140=only go test -count=1 -run '^(TestAESGCMSealer_SealsAndBinds|TestEncryptDecryptRoundTrip|TestVectorRFC5869Case[123])$' ./sealing ./internal/jwe ./internal/hkdf
-        GODEBUG=fips140=only go test -count=1 -run '^TestOfferStorageFIPSOnly$' ./issuer
-        GODEBUG=fips140=only go test -count=1 -run '^(TestDerivedIdentifiersForP256|TestCertificateAndCRLAlgorithmPolicy)$' ./internal/certchain ./internal/x509sig
-      )
     - go test -race -coverpkg=./... -coverprofile=coverage.out ./...
     - go tool cover -func=coverage.out | tail -1
     # A second run in go test's -json event format, for SonarCloud's
