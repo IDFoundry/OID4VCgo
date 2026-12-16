@@ -150,6 +150,21 @@ func ApprovedChains(leaf *x509.Certificate, chains [][]*x509.Certificate, policy
 	return approved, nil
 }
 
+// CheckLeafSignature runs signed, if set, with the key of ders' leaf,
+// not yet trusted: a credential whose signature doesn't verify with it
+// is refused before its chain costs a check. A leaf that doesn't parse,
+// or whose key the chain check would refuse, is left to that check.
+func CheckLeafSignature(ders [][]byte, signed func(crypto.PublicKey) error) error {
+	if signed == nil || len(ders) == 0 {
+		return nil
+	}
+	leaf, err := x509.ParseCertificate(ders[0])
+	if err != nil || CheckKeySize(leaf) != nil {
+		return nil
+	}
+	return signed(leaf.PublicKey)
+}
+
 // VerifyTrustedChainsAt is VerifyChainsAt, then ApprovedChains with
 // policy, then NotRevokedChains with revocation: the leaf, and the
 // verified paths from it that policy approves each on its own and that
