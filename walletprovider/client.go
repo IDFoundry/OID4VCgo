@@ -42,6 +42,11 @@ var ErrRefused = errors.New("walletprovider: the provider refused the request")
 
 // RefusedError is a refusal the provider answered with.
 type RefusedError struct {
+	// Path is the protocol endpoint that refused, such as ChallengePath.
+	// Client sets it independently of the response body. A manually
+	// constructed refusal may leave it empty.
+	Path string
+
 	// Status is the HTTP status code.
 	Status int
 	// Code is the protocol's error code ("evidence_rejected", ...), and
@@ -141,6 +146,11 @@ func CodeStatus(code string) int {
 // the code's status (CodeStatus), so a wallet can tell what to send
 // fresh evidence for with errors.Is.
 func (e *RefusedError) Is(target error) bool {
+	// A challenge has no instance or keys. Its response cannot invalidate
+	// their registration or evidence. Rate limits can apply to challenges.
+	if e.Path == ChallengePath && e.Code != CodeRateLimited {
+		return false
+	}
 	sentinel := CodeError(e.Code)
 	return sentinel != nil && target == sentinel && e.Status == CodeStatus(e.Code)
 }
@@ -401,7 +411,7 @@ func (c *Client) post(ctx context.Context, path string, body any, sign func(*url
 		if err := json.Unmarshal(data, &e); err != nil || e.Error == "" {
 			return fmt.Errorf("walletprovider: %s: HTTP %d", path, resp.StatusCode)
 		}
-		return &RefusedError{Status: resp.StatusCode, Code: e.Error, Description: e.Description}
+		return &RefusedError{Path: path, Status: resp.StatusCode, Code: e.Error, Description: e.Description}
 	}
 	if err := strictjson.Unmarshal(data, out); err != nil {
 		return fmt.Errorf("walletprovider: %s: malformed response: %w", path, err)
