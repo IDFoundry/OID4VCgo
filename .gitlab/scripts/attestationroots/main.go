@@ -72,7 +72,17 @@ func compare(s source, client *http.Client) error {
 	if err != nil {
 		return err
 	}
-	res, err := client.Get(s.url)
+	req, err := http.NewRequest(http.MethodGet, s.url, nil)
+	if err != nil {
+		return err
+	}
+	// This daily check needs the publisher's current set. A shared cache can
+	// otherwise serve yesterday's roots during a rollover.
+	query := req.URL.Query()
+	query.Set("checked", time.Now().UTC().Format(time.DateOnly))
+	req.URL.RawQuery = query.Encode()
+	req.Header.Set("Cache-Control", "no-cache")
+	res, err := client.Do(req)
 	if err != nil {
 		return err
 	}

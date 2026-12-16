@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/fips140"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -28,9 +29,18 @@ func TestGoogleRoots(t *testing.T) {
 		"cedb1cb6dc896ae5ec797348bce9286753c2b38ee71ce0fbe34a9a1248800dfc",
 		"6d9db4ce6c5c0b293166d08986e05774a8776ceb525d9e4329520de12ba4bcc0",
 	}
+	if fips140.Version() != "v1.0.0" {
+		want = append(want, "186b2e7eeb8d5b6a644fb6cf26d03ffed25c803da1fb7791d798dac390c4ae28")
+	}
 	roots := androidkey.GoogleRoots()
 	var got []string
 	for _, r := range roots {
+		if len(r.Raw) > androidkey.MaxCertificateBytes {
+			t.Errorf("root %s exceeds the certificate size limit", r.Subject)
+		}
+		if err := r.CheckSignatureFrom(r); err != nil {
+			t.Errorf("root %s self-signature: %v", r.Subject, err)
+		}
 		sum := sha256.Sum256(r.Raw)
 		got = append(got, hex.EncodeToString(sum[:]))
 	}

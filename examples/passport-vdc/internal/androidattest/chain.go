@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"crypto/rsa"
 	"crypto/x509"
-	_ "embed" // for the //go:embed root certificates below
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"time"
+
+	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
 )
 
 // MaxChainLength is the most certificates Verify takes in a chain.
@@ -167,33 +167,16 @@ func signedByRoot(c *x509.Certificate, roots []*x509.Certificate) bool {
 	return false
 }
 
-// googleRootsPEM holds Google's hardware attestation roots, as listed at
-// https://developer.android.com/privacy-and-security/security-key-attestation#root_certificate
-// and served at https://android.googleapis.com/attestation/root
-// (fetched 2026-10-30, both sources byte-identical):
-//
-//   - SERIALNUMBER=f92009e853b6b045, RSA 4096, 2022-03-20 to 2042-03-15,
-//     SHA-256 CE:DB:1C:B6:DC:89:6A:E5:EC:79:73:48:BC:E9:28:67:53:C2:B3:8E:E7:1C:E0:FB:E3:4A:9A:12:48:80:0D:FC.
-//     Its key is the one Google's earlier root certificates (2016,
-//     2019, 2021) have, so chains to those are anchored too.
-//   - CN=Key Attestation CA1, OU=Android, O=Google LLC, C=US, ECDSA
-//     P-384, 2025-07-17 to 2035-07-15, signing chains from 2026-02-01,
-//     SHA-256 6D:9D:B4:CE:6C:5C:0B:29:31:66:D0:89:86:E0:57:74:A8:77:6C:EB:52:5D:9E:43:29:52:0D:E1:2B:A4:BC:C0.
-//
-// Google's page gives no fingerprints; TestGoogleRoots pins these.
-//
-//go:embed google_roots.pem
-var googleRootsPEM []byte
-
-// GoogleRoots returns Google's hardware attestation roots.
+// GoogleRoots returns an independent copy of the Wallet Provider's default
+// Android attestation roots for this build.
 func GoogleRoots() []*x509.Certificate {
-	var roots []*x509.Certificate
-	for block, rest := pem.Decode(googleRootsPEM); block != nil; block, rest = pem.Decode(rest) {
-		c, err := x509.ParseCertificate(block.Bytes)
+	roots := androidkey.GoogleRoots()
+	for i, root := range roots {
+		cert, err := x509.ParseCertificate(bytes.Clone(root.Raw))
 		if err != nil {
 			panic("androidattest: embedded Google root: " + err.Error())
 		}
-		roots = append(roots, c)
+		roots[i] = cert
 	}
 	return roots
 }
