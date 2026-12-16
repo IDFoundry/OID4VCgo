@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/testverify"
 	"go.idfoundry.dev/oid4vcgo/verifier"
@@ -223,7 +224,30 @@ func TestWallet_ParseDCAPIRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if req, err := newTestWalletTrusting(t, trust, nil).ParseDCAPIRequest(built.RequestObject, testDCAPIOrigin); err != nil || req.Origin != testDCAPIOrigin {
+	now := time.Now().UTC().Truncate(time.Second)
+	caller := t.Context()
+	checked := false
+	roots := trust.(wallet.X5CVerifierRoots)
+	roots.Revocation = requestRevocationCheck(func(ctx context.Context, check certrevocation.Check) error {
+		checked = true
+		if ctx != caller || !check.Now.Equal(now) {
+			t.Errorf("revocation received a different caller context or verification time: %v", check.Now)
+		}
+		return nil
+	})
+	cfg, deps := validConfig(), validDependencies()
+	cfg.VerifierTrust = roots
+	deps.Clock = wallet.ClockFunc(func() time.Time { return now })
+	w, err := wallet.New(cfg, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(caller)
+	cancel()
+	if _, err := w.ParseDCAPIRequestContext(ctx, built.RequestObject, testDCAPIOrigin); !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled request: got %v, want context.Canceled", err)
+	}
+	if req, err := w.ParseDCAPIRequestContext(caller, built.RequestObject, testDCAPIOrigin); err != nil || !checked || req.Origin != testDCAPIOrigin {
 		t.Errorf("trusting wallet: %+v, %v", req, err)
 	}
 	_, _, otherTrust := newTestVerifier(t)

@@ -45,14 +45,14 @@ func TestMdocChainResolver(t *testing.T) {
 // A wrapped resolver without Revocation is refused through Unwrap, as
 // an unwrapped one is.
 func TestCheckIssuerKeysValid_Wrapped(t *testing.T) {
-	if err := checkIssuerKeysValid(VerifyResponseRequest{MdocIssuerKeys: loggingResolver{X5ChainIssuerKeyResolver{}}}); err == nil {
+	if err := CheckMdocIssuerKeys(AssuranceDevelopment, loggingResolver{X5ChainIssuerKeyResolver{}}); err == nil {
 		t.Error("a wrapped X5ChainIssuerKeyResolver without Revocation was accepted")
 	}
 	ok := loggingResolver{X5ChainIssuerKeyResolver{Revocation: certrevocation.NoCheck{}}}
-	if err := checkIssuerKeysValid(VerifyResponseRequest{MdocIssuerKeys: ok}); err != nil {
+	if err := CheckMdocIssuerKeys(AssuranceDevelopment, ok); err != nil {
 		t.Errorf("a wrapped resolver with NoCheck: %v", err)
 	}
-	if err := checkIssuerKeysValid(VerifyResponseRequest{MdocIssuerKeys: loggingResolver{keyOnlyResolver{}}}); err != nil {
+	if err := CheckMdocIssuerKeys(AssuranceDevelopment, loggingResolver{keyOnlyResolver{}}); err != nil {
 		t.Errorf("a resolver with no Validate: %v", err)
 	}
 }

@@ -27,17 +27,24 @@ func validateRevocation(resolver string, revocation certrevocation.Checker) erro
 // for an mdoc resolver also on the ones it wraps, through Unwrap — so a
 // resolver configured without Revocation is refused before any
 // credential reaches it, at every assurance level.
-func checkIssuerKeysValid(req VerifyResponseRequest) error {
+func checkIssuerKeysValid(req VerifyResponseRequest, assurance AssuranceLevel) error {
 	if v, ok := req.IssuerKeys.(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return fmt.Errorf("issuer_keys: %w", err)
 		}
 	}
-	resolver := req.MdocIssuerKeys
-	for range 16 {
-		if resolver == nil {
-			return nil
-		}
+	return CheckMdocIssuerKeys(assurance, req.MdocIssuerKeys)
+}
+
+// CheckMdocIssuerKeys validates the configured resolver and its wrapped resolvers.
+// Production also requires hardened fetching, chain verification and dedicated trust roots.
+// A nil resolver means this verification path does not accept mdocs.
+func CheckMdocIssuerKeys(assurance AssuranceLevel, keys MdocIssuerKeyResolver) error {
+	if assurance != AssuranceDevelopment && assurance != AssuranceProduction {
+		return fmt.Errorf("verifier: unrecognized assurance level %d", assurance)
+	}
+	resolver := keys
+	for i := 0; resolver != nil && i < 16; i++ {
 		if v, ok := resolver.(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
 				return fmt.Errorf("mdoc_issuer_keys: %w", err)
@@ -45,9 +52,12 @@ func checkIssuerKeysValid(req VerifyResponseRequest) error {
 		}
 		wrapper, ok := resolver.(MdocIssuerKeyResolverWrapper)
 		if !ok {
-			return nil
+			break
 		}
 		resolver = wrapper.Unwrap()
+	}
+	if assurance == AssuranceProduction {
+		return checkProductionMdocIssuerKeys(keys)
 	}
 	return nil
 }

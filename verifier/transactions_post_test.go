@@ -111,7 +111,7 @@ func (f *postFixture) parse(begun verifier.Begun, object, walletNonce string) wa
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	req, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	req, err := wallet.ParseAuthorizationRequestContext(f.t.Context(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: object, ClientID: link.Query().Get("client_id"), VerifierTrust: wallet.NoVerifierTrust{}, WalletNonce: walletNonce,
 	})
 	if err != nil {
@@ -251,7 +251,7 @@ func TestTransactions_RequestObjectsCarryIatAndExp(t *testing.T) {
 		t.Fatal(err)
 	}
 	parseAt := func(at time.Time) error {
-		_, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+		_, err := wallet.ParseAuthorizationRequestContext(t.Context(), wallet.ParseAuthorizationRequestParams{
 			RequestObject: getObject, ClientID: link.Query().Get("client_id"), VerifierTrust: wallet.NoVerifierTrust{},
 			Now: func() time.Time { return at },
 		})

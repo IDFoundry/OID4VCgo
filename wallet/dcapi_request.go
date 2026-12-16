@@ -107,6 +107,8 @@ type ParseDCAPIRequestParams struct {
 //
 // Prefer (*Wallet).ParseDCAPIRequest, which uses Config.VerifierTrust,
 // so AssuranceProduction's refusal of NoVerifierTrust applies.
+//
+// Deprecated: Use [ParseDCAPIRequestContext] to pass the caller's context.
 func ParseDCAPIRequest(params ParseDCAPIRequestParams) (AuthorizationRequest, error) {
 	return ParseDCAPIRequestContext(context.Background(), params)
 }
@@ -324,7 +326,15 @@ func validateDCAPIRequest(ctx context.Context, wire wireRequestObjectPayload, or
 // Wallet's Config.VerifierTrust, which New refuses to be NoVerifierTrust
 // under AssuranceProduction. request is the "request" member of the DC
 // API request's data; origin is the calling origin the platform reports.
+//
+// Deprecated: Use [Wallet.ParseDCAPIRequestContext] to pass the caller's context.
 func (w *Wallet) ParseDCAPIRequest(request, origin string) (AuthorizationRequest, error) {
+	return w.ParseDCAPIRequestContext(context.Background(), request, origin)
+}
+
+// ParseDCAPIRequestContext verifies a compact DC API request using the wallet clock
+// and passes ctx to the configured trust policy.
+func (w *Wallet) ParseDCAPIRequestContext(ctx context.Context, request, origin string) (AuthorizationRequest, error) {
 	if w.cfg.VerifierTrust == nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: Config.VerifierTrust is required (NoVerifierTrust{} opts out explicitly)")
 	}
@@ -332,7 +342,7 @@ func (w *Wallet) ParseDCAPIRequest(request, origin string) (AuthorizationRequest
 	if err != nil {
 		return AuthorizationRequest{}, err
 	}
-	return ParseDCAPIRequest(ParseDCAPIRequestParams{
+	return ParseDCAPIRequestContext(ctx, ParseDCAPIRequestParams{
 		Request: request, Origin: origin, VerifierTrust: w.cfg.VerifierTrust, VerifierEndpointPolicy: w.cfg.VerifierEndpointPolicy, AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, Now: now,
 	})
 }
@@ -423,6 +433,8 @@ type ParseDCAPIRequestDataParams struct {
 // its expected_origins names Origin. Answer it the same way; the
 // presentations are bound to "origin:" + Origin in every form
 // (Appendix A.4).
+//
+// Deprecated: Use [ParseDCAPIRequestDataContext] to pass the caller's context.
 func ParseDCAPIRequestData(params ParseDCAPIRequestDataParams) (AuthorizationRequest, error) {
 	return ParseDCAPIRequestDataContext(context.Background(), params)
 }
@@ -574,6 +586,8 @@ func parseMultiSignedDCAPIRequest(ctx context.Context, params ParseDCAPIRequestD
 // with an error wrapping ErrUntrustedVerifier.
 //
 // Prefer ParseDCAPIRequestDataContext, whose ctx can end the parse.
+//
+// Deprecated: Use [Wallet.ParseDCAPIRequestDataContext] to pass the caller's context.
 func (w *Wallet) ParseDCAPIRequestData(protocol string, data []byte, origin string) (AuthorizationRequest, error) {
 	return w.ParseDCAPIRequestDataContext(context.Background(), protocol, data, origin)
 }

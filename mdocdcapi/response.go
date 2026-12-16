@@ -296,9 +296,6 @@ func openResponse(p VerifyParams) (transcript, deviceResponse []byte, err error)
 	if p.IssuerKeys == nil {
 		return nil, nil, errors.New("mdocdcapi: IssuerKeys is required")
 	}
-	if err := validIssuerKeys(p.IssuerKeys); err != nil {
-		return nil, nil, fmt.Errorf("mdocdcapi: IssuerKeys: %w", err)
-	}
 	if err := checkAssurance(p); err != nil {
 		return nil, nil, err
 	}
@@ -350,19 +347,11 @@ func checkAssurance(p VerifyParams) error {
 	default:
 		return errors.New("mdocdcapi: Assurance is required: verifier.AssuranceDevelopment or verifier.AssuranceProduction")
 	}
+	if err := verifier.CheckMdocIssuerKeys(p.Assurance, p.IssuerKeys); err != nil {
+		return fmt.Errorf("mdocdcapi: IssuerKeys: %w", err)
+	}
 	if p.Assurance == verifier.AssuranceDevelopment {
 		return checkStatusDecision(p)
-	}
-	if asserter, ok := p.IssuerKeys.(verifier.KeySourceAssurance); !ok || !asserter.Capabilities().LiveFetchHardened {
-		return errors.New("mdocdcapi: under AssuranceProduction, IssuerKeys must implement verifier.KeySourceAssurance and declare LiveFetchHardened")
-	}
-	if !verifiesChains(p.IssuerKeys) {
-		// Without the chain, ISO/IEC 18013-5's document signer checks
-		// don't run, and status can't be bound to the document's issuer.
-		return errors.New("mdocdcapi: under AssuranceProduction, IssuerKeys must verify issuer chains (verifier.MdocIssuerChainResolver, or Unwrap to one)")
-	}
-	if anchoredBySystemPool(p.IssuerKeys) {
-		return errors.New("mdocdcapi: under AssuranceProduction, IssuerKeys' Roots or RootsByDocType holds the system root pool: it anchors every public CA's certificates; trust the IACAs")
 	}
 	if p.IssuerAuthorized == nil && !p.AnyIssuerForAnyType && !verifier.IssuerRootsConfinedToTypes(nil, p.IssuerKeys) {
 		return errors.New("mdocdcapi: under AssuranceProduction, set IssuerAuthorized (which issuers may issue which doctypes) or AnyIssuerForAnyType: required for issuer resolvers with fallback roots or without per-doctype roots")
@@ -408,84 +397,6 @@ func checkAllowed(origin string, allowed []string, allowLoopbackHTTP bool) error
 	}
 	if !slices.Contains(normalized, origin) {
 		return fmt.Errorf("mdocdcapi: origin %q isn't one of Origins %q", origin, normalized)
-	}
-	return nil
-}
-
-// anchoredBySystemPool reports whether resolver is, or wraps, a
-// verifier.X5ChainIssuerKeyResolver with a system root pool as a trust
-// anchor set (certchain.IsSystemPool).
-func anchoredBySystemPool(resolver verifier.MdocIssuerKeyResolver) bool {
-	for range 16 {
-		if r := asX5ChainResolver(resolver); r != nil && hasSystemPool(r) {
-			return true
-		}
-		wrapper, ok := resolver.(verifier.MdocIssuerKeyResolverWrapper)
-		if !ok {
-			return false
-		}
-		resolver = wrapper.Unwrap()
-	}
-	return false
-}
-
-// asX5ChainResolver is resolver as a verifier.X5ChainIssuerKeyResolver,
-// by value or pointer, or nil if it's neither.
-func asX5ChainResolver(resolver verifier.MdocIssuerKeyResolver) *verifier.X5ChainIssuerKeyResolver {
-	switch v := resolver.(type) {
-	case verifier.X5ChainIssuerKeyResolver:
-		return &v
-	case *verifier.X5ChainIssuerKeyResolver:
-		return v
-	}
-	return nil
-}
-
-// hasSystemPool reports whether r's Roots, or any of its RootsByDocType,
-// is a system root pool.
-func hasSystemPool(r *verifier.X5ChainIssuerKeyResolver) bool {
-	if certchain.IsSystemPool(r.Roots) {
-		return true
-	}
-	for _, roots := range r.RootsByDocType {
-		if certchain.IsSystemPool(roots) {
-			return true
-		}
-	}
-	return false
-}
-
-// verifiesChains reports whether resolver is a
-// verifier.MdocIssuerChainResolver, or wraps one.
-func verifiesChains(resolver verifier.MdocIssuerKeyResolver) bool {
-	for range 16 {
-		if _, ok := resolver.(verifier.MdocIssuerChainResolver); ok {
-			return true
-		}
-		wrapper, ok := resolver.(verifier.MdocIssuerKeyResolverWrapper)
-		if !ok {
-			return false
-		}
-		resolver = wrapper.Unwrap()
-	}
-	return false
-}
-
-// validIssuerKeys runs Validate on resolver, and on each resolver it
-// wraps, that has one (verifier.X5ChainIssuerKeyResolver's refuses a
-// missing Revocation), as verifier.VerifyResponse does.
-func validIssuerKeys(resolver verifier.MdocIssuerKeyResolver) error {
-	for range 16 {
-		if v, ok := resolver.(interface{ Validate() error }); ok {
-			if err := v.Validate(); err != nil {
-				return err
-			}
-		}
-		wrapper, ok := resolver.(verifier.MdocIssuerKeyResolverWrapper)
-		if !ok {
-			return nil
-		}
-		resolver = wrapper.Unwrap()
 	}
 	return nil
 }

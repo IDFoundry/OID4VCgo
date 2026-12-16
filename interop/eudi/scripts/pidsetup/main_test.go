@@ -110,7 +110,7 @@ func TestGenerate(t *testing.T) {
 		t.Fatalf("wallet provider status list %q", uri)
 	}
 	for idx, want := range []statuslist.StatusType{statuslist.StatusValid, statuslist.StatusInvalid} {
-		got, _, err := statuslist.CheckX5C(string(f["statuslist.jwt"]), roots(t, f, "wallet-provider-ca.pem"),
+		got, _, err := statuslist.CheckX5CContext(t.Context(), string(f["statuslist.jwt"]), roots(t, f, "wallet-provider-ca.pem"),
 			statuslist.StatusListRef{Idx: uint64(idx), URI: uri}, statuslist.VerifyOptions{UnboundSigner: statuslist.AnyListSigner})
 		if err != nil || got != want {
 			t.Errorf("index %d: %v, %v", idx, got, err)

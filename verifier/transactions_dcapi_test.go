@@ -44,7 +44,7 @@ func (f *txFixture) dcapiRequest(begun verifier.BegunDCAPI, origin string) walle
 	if err := json.Unmarshal(encoded, &page); err != nil {
 		f.t.Fatal(err)
 	}
-	req, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+	req, err := wallet.ParseDCAPIRequestDataContext(f.t.Context(), wallet.ParseDCAPIRequestDataParams{
 		Protocol: page.Protocol, Data: page.Data, Origin: origin, VerifierTrust: wallet.NoVerifierTrust{},
 	})
 	if err != nil {

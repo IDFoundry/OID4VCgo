@@ -529,7 +529,7 @@ func NewTransactions(v *Verifier, store TransactionStore, cfg TransactionsConfig
 	if cfg.Lifetime == 0 {
 		cfg.Lifetime = 10 * time.Minute
 	}
-	if err := checkTransactionsVerify(cfg.Verify); err != nil {
+	if err := checkTransactionsVerify(cfg.Verify, v.cfg.Assurance); err != nil {
 		return nil, err
 	}
 	if err := CheckStatusDecision(v.cfg.Assurance, cfg.Status, cfg.NoStatusCheck); err != nil {
@@ -730,14 +730,14 @@ func (t *Transactions) readable(tx Transaction, id string) error {
 
 // checkTransactionsVerify refuses, in TransactionsConfig.Verify, the
 // fields Transactions sets per request or takes from its own config.
-func checkTransactionsVerify(verify VerifyResponseRequest) error {
+func checkTransactionsVerify(verify VerifyResponseRequest, assurance AssuranceLevel) error {
 	if verify.Query.Credentials != nil || verify.ExpectedNonce != "" || verify.ExpectedState != "" || verify.ResponseEncryptionKey != nil || verify.Origin != "" || verify.ExpectedOrigins != nil || verify.Response.VPToken != nil {
 		return errors.New("verifier: transactions: verify: query, response, expected_nonce, expected_state, response_encryption_key, origin and expected_origins are set per request; leave them zero")
 	}
 	if err := checkTimeBounds(verify); err != nil {
 		return err
 	}
-	if err := checkIssuerKeysValid(verify); err != nil {
+	if err := checkIssuerKeysValid(verify, assurance); err != nil {
 		return fmt.Errorf("verifier: transactions: verify: %w", err)
 	}
 	if verify.Accept != nil || verify.Status != nil || verify.NoStatusCheck {
@@ -759,7 +759,7 @@ func checkProductionTransactions(store TransactionStore, cfg TransactionsConfig)
 	if cfg.Lifetime > MaxProductionTransactionLifetime {
 		return fmt.Errorf("verifier: transactions: lifetime is %v; under AssuranceProduction it must be at most %v", cfg.Lifetime, MaxProductionTransactionLifetime)
 	}
-	if err := checkProductionKeySources(cfg.Verify); err != nil {
+	if err := checkProductionSDJWTVCIssuerKeys(cfg.Verify); err != nil {
 		return fmt.Errorf("verifier: transactions: %w", err)
 	}
 	if cfg.Verify.IssuerAuthorized == nil && !cfg.Verify.AnyIssuerForAnyType && !IssuerRootsConfinedToTypes(cfg.Verify.IssuerKeys, cfg.Verify.MdocIssuerKeys) {

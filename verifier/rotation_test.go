@@ -290,7 +290,7 @@ func TestLegacyRedirectCertificateRenewal(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+			if _, err := wallet.ParseAuthorizationRequestContext(t.Context(), wallet.ParseAuthorizationRequestParams{
 				RequestObject: raw, ClientID: f.v.ClientID(), VerifierTrust: wallet.NoVerifierTrust{},
 			}); err != nil {
 				t.Fatalf("legacy request signed with the original identity: %v", err)

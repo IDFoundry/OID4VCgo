@@ -52,7 +52,7 @@ func servedState(t *testing.T, f *txFixture, txs *verifier.Transactions, id stri
 	if err != nil {
 		t.Fatalf("RequestObject: %v", err)
 	}
-	req, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	req, err := wallet.ParseAuthorizationRequestContext(t.Context(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: served, ClientID: f.v.ClientID(), VerifierTrust: wallet.NoVerifierTrust{},
 	})
 	if err != nil {

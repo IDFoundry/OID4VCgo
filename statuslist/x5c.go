@@ -58,6 +58,8 @@ func issueTokenCWTX5ChainAt(signer crypto.Signer, alg oid4vci.COSEAlg, claims To
 // (no certificate after the leaf may be self-issued); the leaf's key
 // then validates the token. A CWT token's x5chain (CheckCWTX5Chain) may
 // include the anchor.
+//
+// Deprecated: Use [CheckX5CContext] to pass the caller's context.
 func CheckX5C(token string, roots *x509.CertPool, ref StatusListRef, opts VerifyOptions) (StatusType, TokenClaims, error) {
 	return CheckX5CContext(context.Background(), token, roots, ref, opts)
 }
@@ -127,6 +129,8 @@ func verifyX5C(ctx context.Context, token string, roots *x509.CertPool, opts Ver
 // (IssueTokenCWTX5Chain) — protected or, as RFC 9360 allows,
 // unprotected (protected only, with opts.X5ChainProtectedOnly); tagged
 // or untagged.
+//
+// Deprecated: Use [CheckCWTX5ChainContext] to pass the caller's context.
 func CheckCWTX5Chain(token []byte, roots *x509.CertPool, ref StatusListRef, opts VerifyOptions) (StatusType, TokenClaims, error) {
 	return CheckCWTX5ChainContext(context.Background(), token, roots, ref, opts)
 }

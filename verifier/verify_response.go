@@ -445,11 +445,11 @@ func (v *Verifier) checkVerifyResponseRequest(req VerifyResponseRequest) error {
 	if err := checkTrustedAuthoritiesConfigured(req); err != nil {
 		return err
 	}
-	if err := checkIssuerKeysValid(req); err != nil {
+	if err := checkIssuerKeysValid(req, v.cfg.Assurance); err != nil {
 		return fmt.Errorf("verifier: verify response: %w", err)
 	}
 	if v.cfg.Assurance == AssuranceProduction {
-		if err := checkProductionKeySources(req); err != nil {
+		if err := checkProductionSDJWTVCIssuerKeys(req); err != nil {
 			return fmt.Errorf("verifier: verify response: %w", err)
 		}
 		if err := checkProductionDecisions(req); err != nil {

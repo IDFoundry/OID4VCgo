@@ -123,7 +123,7 @@ func (b *txBrowser) begin() (string, wallet.AuthorizationRequest) {
 	if object.Code != http.StatusOK || object.Header().Get("Content-Type") != "application/oauth-authz-req+jwt" {
 		b.t.Fatalf("POST %s = %d %q", requestURI.Path, object.Code, object.Header().Get("Content-Type"))
 	}
-	req, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	req, err := wallet.ParseAuthorizationRequestContext(b.t.Context(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: object.Body.String(), ClientID: link.Query().Get("client_id"), VerifierTrust: wallet.NoVerifierTrust{}, WalletNonce: walletNonce,
 	})
 	if err != nil {
