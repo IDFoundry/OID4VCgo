@@ -17,8 +17,8 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/hkdf"
 )
 
-// sessionEstablishment is §9.1.1.4's SessionEstablishment, the reader's
-// first message. Field order matches the CDDL (and Annex D's bytes).
+// sessionEstablishment is the reader's first message in ISO/IEC 18013-5:2021
+// §9.1.1.4. Field order matches the CDDL and the Annex D test vector.
 type sessionEstablishment struct {
 	EReaderKey cbor.RawMessage `cbor:"eReaderKey"` // EReaderKeyBytes: #6.24(bstr .cbor COSE_Key)
 	Data       []byte          `cbor:"data"`

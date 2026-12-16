@@ -13,8 +13,8 @@ import (
 )
 
 // engagementVersion is the DeviceEngagement version this package
-// writes (§8.2.1.1): 1.1, the second edition's, as its engagements
-// carry capabilities. It reads any 1.x.
+// writes. The base structure follows ISO/IEC 18013-5:2021 §8.2.1.1.
+// The second-edition CD adds capabilities and version 1.1. It reads any 1.x.
 const engagementVersion = "1.1"
 
 // capabilityExtendedRequestSupport is the second edition's
@@ -31,7 +31,7 @@ const capabilityReaderAuthAllSupport = 3
 // A version 1.1 engagement includes originInfos even when it is empty.
 var engagementOriginInfos = cbor.RawMessage{0x80}
 
-// cipherSuite1 is the only cipher suite ISO/IEC 18013-5 defines
+// cipherSuite1 is the cipher suite in ISO/IEC 18013-5:2021
 // (§9.1.5.2): ECDH over one of its curves, HKDF-SHA256, AES-256-GCM.
 // This package agrees keys on P-256, P-384 and P-521; the brainpool
 // curves aren't in Go's standard library.

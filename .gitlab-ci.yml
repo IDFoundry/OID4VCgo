@@ -183,6 +183,8 @@ lint:
         echo "$fmt_out"
         exit 1
       fi
+    - python3 -B -m unittest discover -s .gitlab/scripts/isocomments
+    - python3 .gitlab/scripts/isocomments/check.py
     - .github/scripts/check-fuzz-matrix.sh
     - !reference [.golangci-lint, script]
 

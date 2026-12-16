@@ -41,6 +41,8 @@ if [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]]; then
 	exit 1
 fi
 
+python3 .gitlab/scripts/isocomments/check.py
+
 cliff_version=2.14.2
 git_cliff() {
 	if [[ -n "${GIT_CLIFF:-}" ]]; then

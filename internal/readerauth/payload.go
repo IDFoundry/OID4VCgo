@@ -22,7 +22,7 @@ var encMode = func() cbor.EncMode {
 	return mode
 }()
 
-// AuthenticationBytes is ISO/IEC 18013-5 §9.1.4's
+// AuthenticationBytes is ISO/IEC 18013-5:2021 §9.1.4's
 // ReaderAuthenticationBytes, #6.24(bstr .cbor ["ReaderAuthentication",
 // SessionTranscript, ItemsRequestBytes]): what a DocRequest's
 // readerAuth signs, detached. sessionTranscript is the encoded

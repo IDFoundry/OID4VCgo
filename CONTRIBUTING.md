@@ -38,7 +38,12 @@ fact.
   which of these a change was checked against.
 - Describe ISO/IEC requirements in your own words and cite the edition
   and clause. Check source comments as well as documentation for quoted
-  standards text before opening a PR.
+  standards text before opening a PR. CI and release preparation run
+  `python3 .gitlab/scripts/isocomments/check.py` on tracked Go comments.
+  For a local release review, pass `--reference /path/to/licensed.pdf` to
+  compare against a privately held edition with `pdftotext`. The check
+  reports file locations. Inspect the flagged paragraphs and paraphrase
+  any copied prose. Keep reference documents out of source control.
 - A change that depends on FAPIgo behavior belonging to `server`/`client`/
   `keys`/`storage` (not this repo) — most notably Wallet Attestation client
   authentication — belongs in FAPIgo itself; see ARCHITECTURE.md for the
