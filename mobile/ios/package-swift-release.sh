@@ -54,7 +54,7 @@ gitlab)
     RELEASES="$PACKAGE/-/releases"
     BINARY="https://gitlab.com/api/v4/projects/$PROJECT_ID/packages/generic/OID4VCWallet/$VERSION/Mobile.xcframework.zip"
     DOCS="https://${REPO%%/*}.gitlab.io/${REPO#*/}/$VERSION/documentation/oid4vcwallet/"
-    VERIFY="download its Sigstore bundle, \`Mobile.xcframework.zip.sigstore.json\`, from the release and run \`cosign verify-blob --bundle Mobile.xcframework.zip.sigstore.json --certificate-identity https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main --certificate-oidc-issuer https://gitlab.com Mobile.xcframework.zip\`. The signed CycloneDX inventory \`Mobile.xcframework.zip.cdx.json\` records the archive digest, toolchain and selected Go modules. Verify the inventory using its accompanying Sigstore bundle and the same certificate identity."
+    VERIFY="download its Sigstore bundle, \`Mobile.xcframework.zip.sigstore.json\`, from the release and run \`cosign verify-blob --bundle Mobile.xcframework.zip.sigstore.json --certificate-identity https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main --certificate-oidc-issuer https://gitlab.com Mobile.xcframework.zip\`. The signed CycloneDX inventory \`Mobile.xcframework.zip.cdx.json\` records the archive digest, toolchain and selected Go modules. Check both signatures, the SDK version, platform and intended source commit with the [release verifier]($BLOB/mobile/README.md#verify-a-published-swift-or-kotlin-sdk)."
     ;;
 *) echo "OID4VC_WALLET_HOST is github or gitlab, not $OID4VC_WALLET_HOST" >&2; exit 2 ;;
 esac

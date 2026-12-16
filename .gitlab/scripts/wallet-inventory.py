@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 from urllib.parse import quote
@@ -45,10 +46,15 @@ def go_modules(targets, revision):
     return list(modules.values())
 
 
+def go_targets(android):
+    if android:
+        return [("android", a) for a in ("386", "amd64", "arm", "arm64")]
+    return [("ios", "arm64"), ("ios", "amd64"), ("darwin", "arm64"), ("darwin", "amd64")]
+
+
 def inventory(args, revision, checksum):
     android = args.artifact.suffix == ".aar"
-    targets = ([("android", a) for a in ["386", "amd64", "arm", "arm64"]] if android else
-               [("ios", "arm64"), ("ios", "amd64"), ("darwin", "arm64"), ("darwin", "amd64")])
+    targets = go_targets(android)
     components = go_modules(targets, revision)
     properties = {"source.commit": revision, "go.version": command(["go", "env", "GOVERSION"]),
                   "go.targets": ",".join(f"{os_}/{arch}" for os_, arch in targets),
@@ -73,28 +79,59 @@ def inventory(args, revision, checksum):
             "components": sorted(components, key=lambda c: c["purl"])}
 
 
+def check_archive(bom, artifact, version, revision, android):
+    meta = bom["metadata"]
+    c = meta["component"]
+    props = {item["name"]: item["value"] for item in meta["properties"]}
+    targets = ",".join(f"{os_}/{arch}" for os_, arch in go_targets(android))
+    if (bom["bomFormat"] != "CycloneDX" or bom["specVersion"] != "1.6" or
+        c["name"] != artifact.name or c["version"] != version or
+        props.get("oid4vcgo:go.targets") != targets or
+        props.get("oid4vcgo:source.commit") != revision or
+        c["hashes"] != [{"alg": "SHA-256", "content": digest(artifact)}]):
+        raise SystemExit("inventory does not match the expected archive, version, target or source revision")
+
+
+def verify_signatures(artifact, inventory_path):
+    identity = "https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main"
+    for path in (artifact, inventory_path):
+        subprocess.run(["cosign", "verify-blob", "--bundle", str(path) + ".sigstore.json",
+                        "--certificate-identity", identity, "--certificate-oidc-issuer",
+                        "https://gitlab.com", str(path)], check=True)
+
+
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument("artifact", type=Path)
 p.add_argument("version")
-p.add_argument("--verify", action="store_true")
+mode = p.add_mutually_exclusive_group()
+mode.add_argument("--verify", action="store_true", help="check the build against the local source")
+mode.add_argument("--verify-release", choices=["swift", "kotlin"], help="verify a downloaded SDK release")
+p.add_argument("--source-commit", help="independently selected full OID4VCgo commit for the SDK release")
 a = p.parse_args()
 path = Path(str(a.artifact) + ".cdx.json")
+if a.verify_release:
+    if not re.fullmatch(r"[0-9a-f]{40}", a.source_commit or ""):
+        p.error("--verify-release requires a full --source-commit")
+    android = a.verify_release == "kotlin"
+    expected = f"oid4vcwallet-{a.version}.aar" if android else "Mobile.xcframework.zip"
+    if a.artifact.name != expected:
+        p.error(f"expected {expected} for {a.verify_release} {a.version}")
+    verify_signatures(a.artifact, path)
+    check_archive(json.loads(path.read_text()), a.artifact, a.version, a.source_commit, android)
+    print(f"Verified {expected} at {a.source_commit}")
+    raise SystemExit(0)
+if a.source_commit:
+    p.error("--source-commit requires --verify-release")
 revision = command(["git", "rev-parse", "HEAD"])
-checksum = digest(a.artifact)
 if a.verify:
     bom = json.loads(path.read_text())
-    meta = bom["metadata"]
-    c = meta["component"]
-    props = {x["name"]: x["value"] for x in meta["properties"]}
+    check_archive(bom, a.artifact, a.version, revision, a.artifact.suffix == ".aar")
     modules = {item["name"]: item["version"] for item in bom["components"] if item["purl"].startswith("pkg:golang/")}
     required = {"go.idfoundry.dev/oid4vcgo/mobile": revision, "go.idfoundry.dev/oid4vcgo": revision}
     for mod in ("go.idfoundry.dev/fapigo", "golang.org/x/mobile"):
         required[mod] = command(["go", "list", "-mod=readonly", "-m", "-f", "{{.Version}}", mod], cwd="mobile")
-    if (bom["bomFormat"] != "CycloneDX" or bom["specVersion"] != "1.6" or
-        (a.artifact.suffix == ".aar" and not any(item.get("group") for item in bom["components"])) or
-        c["name"] != a.artifact.name or c["version"] != a.version or
-        c["hashes"] != [{"alg": "SHA-256", "content": checksum}] or props["oid4vcgo:source.commit"] != revision or
+    if ((a.artifact.suffix == ".aar" and not any(item.get("group") for item in bom["components"])) or
         any(modules.get(name) != version for name, version in required.items())):
         raise SystemExit("dependency inventory differs from the release archive or source")
 else:
-    path.write_text(json.dumps(inventory(a, revision, checksum), indent=2) + "\n")
+    path.write_text(json.dumps(inventory(a, revision, digest(a.artifact)), indent=2) + "\n")
