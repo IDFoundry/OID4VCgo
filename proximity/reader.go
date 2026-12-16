@@ -812,7 +812,7 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 		return Verified{}, fmt.Errorf("proximity: document signer certificate: %w", err)
 	}
 	// The algorithm is the verified certificate's key's (ISO/IEC
-	// 18013-5 §9.3.1: its working public key algorithm), never the
+	// 18013-5:2021 §9.3.1: its working public key algorithm), never the
 	// document's own header's, which IssuerAuth must then match.
 	issuerAlg, err := keyAlg(leaf.PublicKey)
 	if err != nil {
@@ -824,7 +824,7 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 	if err != nil {
 		return Verified{}, fmt.Errorf("proximity: %w", err)
 	}
-	// §9.3.3's IACA subject checks, §9.3.1 step 5's signed date, and
+	// ISO/IEC 18013-5:2021 §9.3.3's IACA subject checks, §9.3.1 step 5's signed date, and
 	// an mDL's issuing_country and issuing_jurisdiction.
 	anchored, err := mdoc.CheckDocumentSigner(verified, chains)
 	if err != nil {

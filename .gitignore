@@ -34,6 +34,8 @@ go.work.sum
 # OS
 .DS_Store
 
+/_iso_specs/
+
 # Every conformance/*/scripts/generate-config produces a throwaway
 # config.json embedding private key material (TLS listener key,
 # OID4VP Client Identifier/credential-issuer/holder signing keys) —

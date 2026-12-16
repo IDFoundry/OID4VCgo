@@ -348,7 +348,7 @@ they're not yet closed in the library.
   seed `Floors` with a list obtained over a trusted channel.
 - **A status list replayed within its age bound.** A status list or
   mdoc identifier list signed before a revocation verifies until its
-  exp, which an issuer may put months ahead (ISO/IEC 18013-5 §12.3.6.3
+  exp, which an issuer may put months ahead (ISO/IEC 18013-5 second-edition CD §12.3.6.3
   requires only that there is one), so anyone who can serve bytes at
   its URI (a CDN, a mirror, a former owner of the domain, a
   compromised status host) can answer a check with it. Only a bound on
@@ -439,7 +439,7 @@ they're not yet closed in the library.
   `walletflow.ProximityDeviceMACPreferred`, a proximity presentation
   MACs with the credential's device key where it can and signs where it
   can't, and OpenID4VP and the DC API always sign. Nothing records which
-  mechanism a key has used, though ISO/IEC 18013-5 §12.4.4 has each key
+  mechanism a key has used, though ISO/IEC 18013-5 second-edition CD §12.4.4 has each key
   use one. The deniability a MAC gives is then lost for that key; no
   attack on the key is known.
 - **BLE peers aren't known before a message decrypts.** ISO/IEC
@@ -447,7 +447,7 @@ they're not yet closed in the library.
   its adverts, and the reader's Ident, which a holder in mdoc central
   client mode checks, can be read by any device and served by another:
   it tells sessions apart, it doesn't authenticate. Status messages
-  aren't encrypted (§9.1.1.4). Until a message decrypts, the holder
+  aren't encrypted (ISO/IEC 18013-5:2021 §9.1.1.4). Until a message decrypts, the holder
   (`proximity.DeviceSession.TrySessionEstablishment`) and a reader in
   mdoc peripheral server mode (`ReaderSession.TryVerify`) reject what
   doesn't, a bare status included, and the mobile libraries pass over

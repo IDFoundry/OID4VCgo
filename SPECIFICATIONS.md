@@ -58,7 +58,7 @@ redirect flow.
 | Spec | Used by | Version |
 |---|---|---|
 | [ISO/IEC 18013-5:2021][iso18013-5] §8.2–§8.3 (device engagement by QR or NFC, §8.2.2; BLE GATT and NFC data retrieval, §8.3.3.1.2), §9.1 (session encryption, §9.1.4 reader authentication), Annex B (reader authentication EKU 1.0.18013.5.1.6), Annex D (test vectors) | `proximity`, `proximity/nfcapdu`, `internal/readerauth` | First edition |
-| ISO/IEC 7816-4 command APDUs, and the NFC Forum's Type 4 Tag NDEF application, Connection Handover and TNEP, as ISO/IEC 18013-5 §8.2.2 and §8.3.3.1.2 use them | `proximity/nfcapdu` | As ISO/IEC 18013-5 references them |
+| ISO/IEC 7816-4 command APDUs, and the NFC Forum's Type 4 Tag NDEF application, Connection Handover and TNEP, as ISO/IEC 18013-5:2021 §8.2.2 and §8.3.3.1.2 use them | `proximity/nfcapdu` | As ISO/IEC 18013-5 references them |
 | OpenID4VP 1.0 Appendix A — the Digital Credentials API | `verifier`, `wallet`, `walletflow` (HAIP §5.2 profiles it: unsigned, signed and multi-signed requests) | Final |
 | OpenID4VP 1.0 §5.9.3 — the `x509_san_dns` Client Identifier Prefix | `wallet`, `walletflow`, `mobile`, opt-in (`AcceptX509SANDNS`, `accept_x509_san_dns`), never `verifier`. HAIP 1.0 §5 has a Verifier use, and a Wallet accept, `x509_hash` for signed requests, and doesn't forbid a Wallet another prefix; the Wallet accepts `x509_hash` either way | Final |
 | [W3C Digital Credentials][dcapi] | The browser API the DC API flows run over; this library builds and answers the requests, the platform invokes the API | Not pinned: what Safari and Chrome ship |
@@ -243,9 +243,9 @@ trust check.
 - **mdoc encoding.** A one-element `x5chain` array is accepted as well as
   the single byte string RFC 9360 §2 asks for, and a `tdate` in an MSO's
   validityInfo is accepted with fractional seconds or a UTC offset,
-  which ISO/IEC 18013-5 §12.3.4 excludes; `mdoc.Issue` produces neither.
+  which the ISO/IEC 18013-5 second-edition CD §12.3.4 excludes; `mdoc.Issue` produces neither.
 - **mdoc rules for the issuer.** A reader doesn't check that each
-  IssuerSignedItem's `random` is at least 16 bytes (ISO/IEC 18013-5
+  IssuerSignedItem's `random` is at least 16 bytes (ISO/IEC 18013-5 second-edition CD
   §12.3.5), or that an MSO's `validFrom` is no earlier than its
   `signed` (§12.3.4): a credential that breaks either tells a reader
   nothing false, so `mdoc.Verify` accepts it. `mdoc.Issue` meets both.
@@ -256,12 +256,12 @@ trust check.
   (`proximity.ErrNoDocument`). A request for several documents
   answered with some of them gives the caller those, without the
   reason the others are missing.
-- **mdoc status lists with `bits` other than 1.** ISO/IEC 18013-5
+- **mdoc status lists with `bits` other than 1.** ISO/IEC 18013-5 second-edition CD
   §12.3.6.5 requires one bit per status for a list an mdoc references.
   Neither `statuslist.Publisher` nor the Checker enforces it; a list
   with any valid `bits` is read correctly.
 - **mdoc algorithms.** A reader is to support every algorithm and curve
-  ISO/IEC 18013-5 §12.3.4 and §12.7.2 list. This library supports the
+  ISO/IEC 18013-5 second-edition CD §12.3.4 and §12.7.2 list. This library supports the
   ones Go's standard library implements: ES256 (P-256), ES384 (P-384),
   ES512 (P-521) and EdDSA (Ed25519) for issuer, device and reader
   authentication and for CWT status and identifier lists, and P-256,

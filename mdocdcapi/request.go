@@ -34,7 +34,7 @@ type ReaderKey struct {
 	// P-521, or Ed25519.
 	Signer crypto.Signer
 	// Chain is its certificate chain, leaf first, carried in each
-	// signature's x5chain header (ISO/IEC 18013-5 §12.5). The leaf
+	// signature's x5chain header (ISO/IEC 18013-5 second-edition CD §12.5). The leaf
 	// certifies Signer's public key.
 	Chain []*x509.Certificate
 }

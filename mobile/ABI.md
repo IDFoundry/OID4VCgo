@@ -352,7 +352,7 @@ unchanged.
 ### KeyAgreement
 
 Optional: ECDH with holder keys inside the platform key store, so an
-in-person response can authenticate with deviceMac (ISO/IEC 18013-5
+in-person response can authenticate with deviceMac (ISO/IEC 18013-5:2021
 §9.1.3.5) instead of a signature. Give one with
 `Wallet.SetKeyAgreement(ka)` and set `"proximity_device_auth":
 "mac_preferred"`; it's separate from the KeyStore, which is unchanged.
@@ -761,7 +761,7 @@ or a DNS name for a `dns:` identifier). Without it, `CheckStatus`
 accepts only a status list the credential's issuer signed itself, with
 the credential's own key or a certificate naming its `iss`, so another
 issuer under the same roots can't decide its status. An mdoc's status
-list is bound as ISO/IEC 18013-5 §12.3.6 says instead (under the
+list is bound as ISO/IEC 18013-5 second-edition CD §12.3.6 says instead (under the
 certificate its MSO's status names, or else the CA that signed its
 document signer), and `status_issuers` doesn't apply to it. Added
 within ABI version 12.
@@ -1189,7 +1189,7 @@ presentation's candidates `"shown_to_verifier"` and `"linkable_here"`.
   chain, or a status list signer's, against: refresh the lists) or
   `unrecognized_status` (`unknown`, below). An app shows another value
   as it is. Added within ABI 14 (OID4VCWallet 0.27.0).
-  An mdoc's identifier list (ISO/IEC 18013-5 §12.3.6.4) is checked as
+  An mdoc's identifier list (ISO/IEC 18013-5 second-edition CD §12.3.6.4) is checked as
   its status list is: on it, the mdoc is `invalid`. `unknown` is a
   status naming no mechanism the wallet knows, and no list on which
   it's anything but valid. Within ABI 13, until OID4VCWallet 0.22.0, an
@@ -1477,7 +1477,7 @@ stay as provable as with a signature. An mDL must release
 its mandatory elements to an unauthenticated reader (ISO/IEC 18013-5
 §7.2.1), so `require_trusted_mdoc_reader` suits other documents.
 
-The app enforces the timeouts. ISO/IEC 18013-5 recommends allowing at
+The app enforces the timeouts. ISO/IEC 18013-5:2021 recommends allowing at
 least 30 seconds from engagement to the request (§8.2.3), and ending a
 session after at least 300 seconds of inactivity (§9.1.1.4). The
 transport's own rules (chunking, the State characteristic, not
@@ -1771,8 +1771,8 @@ naming both gave the status list's alone.
 ```
 
 `CheckStatus(op)` fetches the Token Status List `status` names, as a
-CWT, and the identifier list it names (§12.3.6.4), over https from
-public addresses only, and verifies each as ISO/IEC 18013-5 §12.3.6
+CWT, and the identifier list it names (second-edition CD §12.3.6.4), over https from
+public addresses only, and verifies each as ISO/IEC 18013-5 second-edition CD §12.3.6
 requires: signed under `status`'s `certificate` when
 there is one, or else under the CA that signed the document signer,
 chaining to the same root in `issuer_roots` as the document, not to

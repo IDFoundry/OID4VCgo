@@ -77,7 +77,7 @@ type KeyStore interface {
 
 // KeyAgreement agrees keys with the wallet's holder keys — ECDH inside
 // the platform key store — so an in-person response can authenticate
-// with deviceMac (ISO/IEC 18013-5 §9.1.3.5) rather than a signature. An
+// with deviceMac (ISO/IEC 18013-5:2021 §9.1.3.5) rather than a signature. An
 // app gives one with Wallet.SetKeyAgreement; without one, the wallet
 // signs.
 type KeyAgreement interface {
