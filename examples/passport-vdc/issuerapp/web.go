@@ -437,6 +437,9 @@ func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
 
 	e, err := passport.Verify(data, a.cfg.CSCAPool, a.now())
 	switch {
+	case errors.Is(err, passport.ErrUnusable):
+		a.writeHTMLError(w, http.StatusUnprocessableEntity, "the passport has missing or unusable identity fields")
+		return
 	case errors.Is(err, passport.ErrNotTrusted):
 		a.writeHTMLError(w, http.StatusUnprocessableEntity, "the passport's signatures didn't verify against the trusted CSCA certificates")
 		return

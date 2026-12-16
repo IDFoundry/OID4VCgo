@@ -107,12 +107,14 @@ keep a signer directly certified by the old IACA for its outstanding documents.
   Replicas then call `db.CheckSchema(ctx)` at start, which fails while
   the schema is behind. Check the migration notes in [UPGRADING.md](UPGRADING.md)
   and the [rollback procedure](#rolling-back-a-sqlstore-deployment).
-- [ ] **Seal records at rest.** `Options.Sealer` encrypts every issuer,
-  verifier transaction, walletflow and Wallet Provider record
-  (`sealing.AESGCMSealer` makes one from a 32-byte key; the verifier's
-  `TransactionCodec` takes the same Sealer). A wallet on a server
-  needs it too: outside `Development`, `walletflow.New` refuses its
-  stores unsealed, unless `Config.UnsealedStores`. Keep the key in a
+- [ ] **Seal records at rest.** Configure `Options.Sealer` for issuer,
+  walletflow and Wallet Provider payloads. The verifier's
+  `TransactionCodec` seals its response decryption key and verified claims.
+  Routing and lifecycle fields stay readable. The response-code hash and
+  last error are unprotected, so keep personal data out of refusal messages.
+  See [SQL record protection](sqlstore/README.md)
+  for field bindings and key rotation. Outside development, `walletflow.New`
+  requires sealed stores unless `Config.UnsealedStores` is set. Keep the key in a
   secret manager or KMS, never in the database. An AES-GCM key seals about
   2^32 records safely: rotate before then with fapigo/sqlstore's
   `RotatingSealer`, which seals with its first sealer and opens with

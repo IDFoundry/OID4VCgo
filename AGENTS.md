@@ -128,10 +128,7 @@ releases conformant.
 (`cmd/conformance-verifier`, `cmd/conformance-wallet-vp`,
 `cmd/conformance-issuer`, `cmd/conformance-wallet`) exist, compile,
 and have now been run against a real, locally-run OIDF conformance
-suite instance — not just against each other (`cmd/conformance-wallet`
-is unit-test-free by design, an outbound-driving CLI tool rather than
-a server; its own verification is the live suite run itself, matching
-FAPIgo's own `cmd/conformance-client`).
+suite instance. The wallet command also has local tests for its harness.
 `cmd/conformance-wallet` — the OID4VCI Wallet role, the one FAPIgo
 used to block entirely — drives `oid4vcgo/wallet`/`fapigo/client`
 against the suite's own emulated Authorization Server and Credential

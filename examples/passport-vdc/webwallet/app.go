@@ -513,7 +513,7 @@ func (a *App) handlePresentDecision(w http.ResponseWriter, r *http.Request) {
 	}
 	if presented.RedirectURI != "" {
 		// Same-device flow: back to the verifier's page (OpenID4VP §8.2).
-		http.Redirect(w, r, presented.RedirectURI, http.StatusSeeOther) // #nosec G710 -- the verifier's redirect_uri, from its authenticated response; https checked in walletapp
+		http.Redirect(w, r, presented.RedirectURI, http.StatusSeeOther) // #nosec G710 -- walletflow validates the response redirect against the demo's HTTPS scheme policy
 		return
 	}
 	render(w, http.StatusOK, doneTemplate, donePage{

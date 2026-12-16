@@ -1,17 +1,7 @@
 # Architecture
 
-> **Status: every planned package is `(done)`**, including `conformance`
-> (all four OIDF conformance-suite binaries built and each
-> confirmed live against a real, locally-run OIDF conformance suite
-> instance — see its own bullet below for the one deliberate, permanent
-> gap). See "Package layout" below for the per-package detail;
-> don't re-list packages here — that list drifted stale once before
-> (it kept claiming packages were still unbuilt long after they
-> individually landed) precisely because it duplicated what the
-> per-package `(done)` tags below already say. Update a package's own
-> bullet when it changes; this banner should only ever need to flip
-> between "still some `(started)`/planned entries below" and "every
-> entry below is `(done)`."
+The [package layout](#package-layout) describes the implementation.
+[Conformance and interop](conformance/README.md) records the results for each role.
 
 ## Scope
 
@@ -1389,14 +1379,11 @@ changes whether *every* bullet below is `(done)`.
   response-encryption key (a new `kid`/`use`/`alg` wrapper around
   `internal/jwk.JWK`, since that shared type carries no such fields)
   plus `encrypted_response_enc_values_supported` (`Config.EncValuesSupported`
-  — HAIP §5 requires both `jwe.A128GCM` and `jwe.A256GCM`). Notably,
-  **the presentation flow touches no FAPIgo package at all** — no PAR,
-  no Token Endpoint, no client authentication handshake in the
-  OAuth-grant sense (confirmed by grepping HAIP's full text for
-  `PAR`/`DPoP`: every hit is inside §4, issuance) — so `verifier`,
-  unlike `issuer`/`wallet`'s OID4VCI roles, has no FAPIgo dependency
-  whatsoever, built entirely on this repo's own `internal/jose`/
-  `internal/jwe`/`internal/jwk`. `TestBuildAuthorizationRequest` drives
+  — HAIP §5 requires both `jwe.A128GCM` and `jwe.A256GCM`). The
+  verifier uses FAPIgo's endpoint URL types and validation for its
+  response, request and redirect URLs. Request signing and response
+  decryption and verification use this repository's JOSE packages.
+  `TestBuildAuthorizationRequest` drives
   a real round trip: build the signed Request Object, then parse and
   verify it via `internal/jose.Verify`'s own production path, the same
   "real round trip, not a simulation" discipline every other
@@ -2037,9 +2024,9 @@ changes whether *every* bullet below is `(done)`.
   end-to-end tests of walletflow and the mobile module. See
   [mobile/MOBILE.md](mobile/MOBILE.md).
 - **`mobile`** (done; its own Go module) — the gomobile façade over
-  `walletflow`: JSON in and out across the boundary, the version and revision in [mobile/ABI.md](mobile/ABI.md)
-  ([`mobile/ABI.md`](mobile/ABI.md)), with the platform's keys and
-  stores called back through interfaces, plus `ProximityPresentation`
+  `walletflow`. [The mobile ABI](mobile/ABI.md) gives the current version
+  and JSON shapes. The platform supplies its keys and stores through
+  callbacks. The façade includes `ProximityPresentation`
   and `ProximityReader` sessions whose BLE and NFC transports the
   native libraries carry (BLE as whole messages, NFC as single APDUs
   parsed in Go by `proximity/nfcapdu`). `mobile/ios` (the OID4VCWallet Swift package and
@@ -2069,8 +2056,8 @@ changes whether *every* bullet below is `(done)`.
   FAPIgo; module counts change as coverage grows, so see
   `conformance/README.md` for current status per role rather than
   trusting a specific number repeated here. `cmd/conformance-wallet`
-  is unit-test-free by design, an outbound-driving CLI tool whose own
-  verification is the live suite run; the other three are unit-tested.
+  has local tests for the harness and drives an independent issuer in
+  the live suite.
   The Wallet-VP `dc_api.jwt` lists run with a scripted stand-in for the
   browser's Digital Credentials API (`conformance/wallet-vp/README.md`'s
   "dc_api.jwt"); the Verifier's `dc_api.jwt` lists and the OID4VCI
