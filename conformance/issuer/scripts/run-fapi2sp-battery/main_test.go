@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -10,6 +12,30 @@ import (
 
 	"go.idfoundry.dev/oid4vcgo/internal/conformancesuite"
 )
+
+func TestPARWaitLogRecordsOnlyObservedDurationAndTimes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `[
+			{"result":"SUCCESS","src":"WaitForExpiry","time":1704067200123,"msg":"Pausing for 90 seconds"},
+			{"result":"SUCCESS","src":"WaitForExpiry","time":1704067290125,"msg":"Woke up after 90 seconds sleep"},
+			{"result":"SUCCESS","src":"WaitForExpiry","time":1704067290125,"msg":"Pausing for 90 seconds private"},
+			{"result":"SUCCESS","src":"Other","time":1704067200123,"msg":"Pausing for 19 seconds"}
+		]`)
+	}))
+	defer srv.Close()
+	var out bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(previous) })
+	entries, err := fetchResultLog(srv.Client(), srv.URL+"/", "fapi2-security-profile-final-par-attempt-to-use-expired-request_uri", "test")
+	if err != nil || len(entries) != 4 {
+		t.Fatalf("fetchResultLog returned %d entries and %v", len(entries), err)
+	}
+	if !strings.Contains(out.String(), "start=2024-01-01T00:00:00.123Z expires_in=90") ||
+		!strings.Contains(out.String(), "end=2024-01-01T00:01:30.125Z expires_in=90") || strings.Count(out.String(), "\n") != 2 {
+		t.Errorf("unexpected timing log: %s", out.String())
+	}
+}
 
 // TestBatteryRuns checks a testName the plan lists under both
 // vci_credential_encryption values is driven, and reported, under

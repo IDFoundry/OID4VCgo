@@ -64,6 +64,10 @@ func TestProductionSetup_LooksUpPushedRequest(t *testing.T) {
 		t.Fatal("production authorization server has no pushed request lookup")
 	}
 	now := time.Now()
+	var out bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(previous) })
 	record := storage.NewPARRecord{
 		Reference: "par-reference", ClientID: "wallet", Request: json.RawMessage(`{"scope":"openid"}`), ExpiresAt: now.Add(time.Minute),
 	}
@@ -76,6 +80,16 @@ func TestProductionSetup_LooksUpPushedRequest(t *testing.T) {
 	}
 	if got.ClientID != record.ClientID || !got.ExpiresAt.Equal(record.ExpiresAt) {
 		t.Errorf("lookup = %+v, want client %q and expiry %s", got, record.ClientID, record.ExpiresAt)
+	}
+	timing := "decision_time=" + now.UTC().Format(time.RFC3339Nano) + " stored_expiry=" + got.ExpiresAt.UTC().Format(time.RFC3339Nano)
+	if !strings.Contains(out.String(), timing+" lookup=found") || strings.Contains(out.String(), record.Reference) {
+		t.Fatalf("unexpected PAR timing output: %s", out.String())
+	}
+	// A lookup may lose the row after completion or become unavailable.
+	// The retained deadline must belong to the same successfully written row.
+	store := deps.Transactions.(*parTimingStore)
+	if !store.recentExpiry(record.Reference).Equal(got.ExpiresAt) || !store.recentExpiry("other").IsZero() {
+		t.Fatal("retained SQL expiry did not match the pushed request")
 	}
 }
 
