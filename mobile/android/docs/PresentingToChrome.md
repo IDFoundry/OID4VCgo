@@ -83,14 +83,20 @@ Declare an exported activity for Credential Manager to launch:
 </activity>
 ```
 
-Being exported, any app on the device can start it, with an intent it
-fills in itself: the request, the calling app's package name and
-certificate, and the page's origin are all extras. So
-`DigitalCredentials.request` takes the activity, and answers only when
-Credential Manager started it: an app signed with the platform's key,
-or Google Play services (by its signing certificate, which
-`credentialManagerApps` can replace). Anything else gets null, so a
-relayed request can't borrow a page's origin.
+The wallet checks which package started its provider activity before it reads the
+request. It accepts the Android framework, the system Credential Manager selector
+with its platform signature, and explicitly configured chooser apps. The default
+entry for Google Play services pins one release signing certificate.
+
+If a configured package has an unrecognized signer, the wallet returns `null`
+and logs the package name and current certificate SHA-256 fingerprints under
+`OID4VCWallet`. Request contents and origins stay out of this diagnostic.
+For another distribution, verify the package and production signer with its
+distributor before providing a `CredentialManagerApp` in `credentialManagerApps`.
+The observed fingerprint identifies the installed build. The
+[privileged-apps list](https://www.gstatic.com/gpm-passkeys-privileged-apps/apps.json)
+also contains debug signers and serves a different purpose from authorizing
+a package to launch the chooser.
 
 In it, `DigitalCredentials.request` reads the request and the caller's
 origin. That is a browser's origin for the page when the browser is on
