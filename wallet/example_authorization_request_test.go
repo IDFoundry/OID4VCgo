@@ -114,7 +114,7 @@ func ExampleWallet_FetchAuthorizationRequest() {
 			AllowLoopbackHTTP: true,
 		},
 		VerifierTrust: wallet.X5CVerifierRoots{Roots: verifierRoots},
-	}, wallet.Dependencies{HTTP: http.DefaultClient, Clock: wallet.ClockFunc(time.Now)})
+	}, wallet.Dependencies{Clock: wallet.ClockFunc(time.Now)})
 	if err != nil {
 		fmt.Println("wallet.New:", err)
 		return

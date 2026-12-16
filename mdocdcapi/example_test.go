@@ -125,12 +125,12 @@ func ExampleBuildRequest() {
 // bound to the browser that asked and the page's origin, and the
 // request completes once.
 func ExampleForTransactions() {
+	// The relying party keeps a freshly generated binding in the browser's session.
+	session := rand.Text()
 	const (
 		origin  = "https://shop.example"
 		docType = "org.iso.18013.5.1.mDL"
 		ns      = "org.iso.18013.5.1"
-		// The browser's session cookie: an unguessable random token.
-		session = "a-random-session-cookie-value"
 	)
 	iaca, iacaKey := newCA("Example IACA")
 	ds, dsKey := newLeaf("Example Document Signer", iaca, iacaKey, mdoc.MDLDocumentSignerEKU)
@@ -158,8 +158,15 @@ func ExampleForTransactions() {
 	iacaRoots.AddCert(iaca)
 	txs := must(verifier.NewTransactions(v, storage.NewVerifierTransactionStore(), verifier.TransactionsConfig{
 		Origins: []string{origin}, MdocDCAPI: protocol,
+		// This demo issues a short-lived mDL without a status reference.
+		// A deployment with revocable mDLs configures Status as in ExampleBuildRequest.
+		NoStatusCheck: true,
 		Verify: verifier.VerifyResponseRequest{
-			MdocIssuerKeys: verifier.X5ChainIssuerKeyResolver{Roots: iacaRoots, Revocation: certrevocation.NoCheck{}},
+			// Trust this IACA for mDLs. The demo has no CA distribution point.
+			// A deployment supplies its certificate revocation checker here.
+			MdocIssuerKeys: verifier.X5ChainIssuerKeyResolver{
+				RootsByDocType: map[string]*x509.CertPool{docType: iacaRoots}, Revocation: certrevocation.NoCheck{},
+			},
 		},
 	}))
 	ctx := context.Background()
