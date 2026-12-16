@@ -332,8 +332,6 @@ func transactionErrorMessage(err error) string {
 	}
 }
 
-// handleToken is the Token Endpoint (authorization_code only; this demo
-// issues no refresh tokens it would need to honor).
 // handleASMetadata serves the Authorization Server's RFC 8414 metadata —
 // server.Metadata, dpop_signing_alg_values_supported included.
 func (a *App) handleASMetadata(w http.ResponseWriter, r *http.Request) {

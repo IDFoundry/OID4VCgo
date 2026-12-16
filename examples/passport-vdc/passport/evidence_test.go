@@ -56,6 +56,23 @@ func TestIdentityFromRejectsBadExpiry(t *testing.T) {
 	}
 }
 
+func TestUnusableIdentityReturnsPublicError(t *testing.T) {
+	doc, err := document.SampleDocument()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, attrs := range []*document.IdentityAttributes{
+		nil,
+		{DateOfExpiry: "999999"},
+		{DateOfExpiry: "20310101", DateOfBirth: "12"},
+	} {
+		summary := &document.DocumentSummary{IdentityAttributes: attrs}
+		if _, err := evidenceFrom(doc, summary, date("2026-09-26")); err != ErrUnusable {
+			t.Errorf("evidenceFrom error = %v, want ErrUnusable", err)
+		}
+	}
+}
+
 // TestVerifySample runs Verify against a real gmrtd portable passport
 // file, when one is provided. Real passport files are personal data:
 // point PASSPORT_VDC_SAMPLE at a file outside this repository — never

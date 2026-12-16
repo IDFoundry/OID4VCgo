@@ -267,10 +267,10 @@ be decided again, under production assurance:
 
 - **Development assurance everywhere.** The Authorization Server
   (`server.AssuranceDevelopment`) and the Credential Issuer
-  (`issuer.AssuranceDevelopment`) in `issuerapp/app.go`, both Verifiers
-  (`verifier.AssuranceDevelopment` in `verifierapp/app.go` and
-  `verifierapp/dcapi.go`), and both command-line wallets
-  (`walletflow.Config.Development` in `walletapp`). The Wallet Provider
+  (`issuer.AssuranceDevelopment`) in `issuerapp/app.go`, the Verifier
+  (`verifier.AssuranceDevelopment` in `verifierapp/app.go`) and both
+  command-line wallets (`walletflow.Config.Development` in `walletapp`).
+  The Wallet Provider
   selects `walletprovider.AssuranceDevelopment` and accepts App Attest
   development credentials with `AllowDevelopment`.
 - **Public demo storage.** With public service URLs, `cmd/demo` keeps
@@ -462,9 +462,9 @@ deleted once the credentials are issued. It can't be combined with
 
 **4. Revoke.** On the issuer, open **Issued credentials and revocation**
 (https://127.0.0.1:8543/demo/status) and **Revoke** one credential. Verify
-again sharing that format: the verifier rejects it as revoked, while
-the other format is still accepted. The verifier fetches the status
-list on every check, so a revocation applies at once.
+again sharing that format. The verifier's `TransactionsConfig.Status`
+policy checks credential status before the application's acceptance checks.
+The revoked credential is refused, and the other format remains usable.
 
 Further down the same page, **Revoke document signer…** revokes the key
 that signed every credential so far, as an issuer does when that key

@@ -76,10 +76,6 @@ func selfSigned(commonName string) (tls.Certificate, *x509.Certificate, error) {
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}, leaf, nil
 }
 
-// TrustingClient returns an HTTP client trusting the certificates in
-// the comma-separated PEM files (the demo servers' self-signed TLS
-// certificates) in addition to the system roots. Missing files are
-// skipped, so the defaults work before the verifier has been started.
 // PersistentCertificate is a self-signed TLS certificate for 127.0.0.1
 // and localhost kept in dir (tls-cert.pem, tls-key.pem): loaded when
 // it's there and not about to expire, generated and saved otherwise.
@@ -125,6 +121,9 @@ func ClientTrusting(certs ...*x509.Certificate) *http.Client {
 	}
 }
 
+// TrustingClient trusts the certificates in the comma-separated PEM files
+// in addition to the system roots. Missing files are skipped so a demo
+// service can start before its peer has generated its certificate.
 func TrustingClient(files string) (*http.Client, error) {
 	roots, err := x509.SystemCertPool()
 	if err != nil {

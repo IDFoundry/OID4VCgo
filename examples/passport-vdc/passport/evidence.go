@@ -70,6 +70,9 @@ var ErrNotTrusted = errors.New("passport: data is not trusted")
 // gmrtd portable passport file.
 var ErrUnreadable = errors.New("passport: not a readable gmrtd portable passport file")
 
+// ErrUnusable means the verified document lacks usable identity fields.
+var ErrUnusable = errors.New("passport: identity fields cannot be used for issuance")
+
 // Verify decodes a gmrtd portable passport file, verifies it against
 // cscaPool (cms.DefaultMasterList for real passports, or a test CSCA),
 // and returns its Evidence. now is the reference time for the expiry
@@ -77,9 +80,8 @@ var ErrUnreadable = errors.New("passport: not a readable gmrtd portable passport
 // it on an uploaded file; a verifier calls it on the file a credential
 // discloses.
 func Verify(data []byte, cscaPool cms.CertPool, now time.Time) (Evidence, error) {
-	// gmrtd's errors can embed the raw MRZ, so none are wrapped here:
-	// nothing from the passport reaches a log line or page through an
-	// error Verify returns.
+	// The decoder and field parsers may include passport data in errors.
+	// Return only the public error categories to callers.
 	docEx, err := verifier.NewVerifier(cscaPool).Verify(data)
 	if err != nil {
 		return Evidence{}, ErrUnreadable
@@ -99,16 +101,16 @@ func Verify(data []byte, cscaPool cms.CertPool, now time.Time) (Evidence, error)
 func evidenceFrom(doc *document.Document, summary *document.DocumentSummary, now time.Time) (Evidence, error) {
 	attrs := summary.IdentityAttributes
 	if attrs == nil {
-		return Evidence{}, fmt.Errorf("passport: no identity attributes")
+		return Evidence{}, ErrUnusable
 	}
 	lds := doc.Mf.Lds1
 	if lds.Sod == nil || lds.Dg1 == nil {
-		return Evidence{}, fmt.Errorf("passport: SOD and DG1 are required")
+		return Evidence{}, ErrUnusable
 	}
 
 	identity, err := identityFrom(attrs, lds.Dg11 != nil, now)
 	if err != nil {
-		return Evidence{}, err
+		return Evidence{}, ErrUnusable
 	}
 	return Evidence{
 		Identity: identity,

@@ -21,11 +21,9 @@ import (
 // exp is ValidUntil: the start of a UTC day, the same for every
 // credential issued that day. nbf isn't set.
 //
-// iss and iat are deliberately omitted. The issuer is conveyed by the
-// x5c end-entity certificate (HAIP requires x5c; SD-JWT VC draft-13
-// §3.2.2.2 and §3.5), and an HTTPS iss would instead point verifiers at
-// JWT VC Issuer Metadata, which this demo doesn't serve. iat is
-// optional.
+// The credential endpoint sets iss to the configured issuer URL when it
+// signs these claims. The issuer certificate is carried in x5c. This demo
+// leaves the optional iat unset.
 func SDJWTClaims(e passport.Evidence, vct string, o Options) (*sdjwtvc.Claims, error) {
 	if vct == "" {
 		return nil, fmt.Errorf("credential: vct is required")

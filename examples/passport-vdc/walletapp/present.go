@@ -118,7 +118,9 @@ func Prepare(ctx context.Context, requestLink string, store Store, hc *http.Clie
 	if err != nil {
 		return nil, err
 	}
-	w, err := walletflow.New(walletflow.Config{VerifierTrust: trust, Development: true}, walletflow.Dependencies{
+	w, err := walletflow.New(walletflow.Config{
+		VerifierTrust: trust, Development: true, VerifierRedirectSchemes: []string{"https"},
+	}, walletflow.Dependencies{
 		Keys: keys, Credentials: view, HTTP: httpClient(hc),
 	})
 	if err != nil {

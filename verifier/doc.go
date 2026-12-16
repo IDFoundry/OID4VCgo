@@ -12,8 +12,8 @@
 // primitives this repo already owns (internal/jose, internal/jwe,
 // internal/jwk.Thumbprint) and the two existing credential format
 // packages (credential/sdjwtvc, credential/mdoc) for the actual
-// Presentation verification. This package has no FAPIgo dependency at
-// all, unlike issuer/wallet's OID4VCI roles.
+// Presentation verification. Verifier URL fields use FAPIgo's root URL
+// type and endpoint validation. The presentation flow uses no OAuth grant.
 //
 // # Where to start
 //
