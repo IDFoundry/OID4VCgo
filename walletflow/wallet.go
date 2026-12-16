@@ -42,7 +42,8 @@ type RoleSeparation struct {
 	Issuer, MdocIssuer, IssuerMetadata, Registrar, MdocReader, Verifier bool
 }
 
-// Config configures a Wallet. New takes a snapshot of its trust pools,
+// Config configures a Wallet. [GroupedConfig] groups the same settings by role.
+// New takes a snapshot of its trust pools,
 // maps and slices. Construct a new wallet to apply a change of trust.
 // Callbacks, custom VerifierTrust implementations and revocation checkers
 // remain live and must support concurrent calls.
