@@ -3,6 +3,7 @@ package androidattest_test
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/fips140"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -53,6 +54,9 @@ func TestGoogleRoots(t *testing.T) {
 		"cedb1cb6dc896ae5ec797348bce9286753c2b38ee71ce0fbe34a9a1248800dfc",
 		"6d9db4ce6c5c0b293166d08986e05774a8776ceb525d9e4329520de12ba4bcc0",
 	}
+	if fips140.Version() != "v1.0.0" {
+		want = append(want, "186b2e7eeb8d5b6a644fb6cf26d03ffed25c803da1fb7791d798dac390c4ae28")
+	}
 	var got []string
 	for _, r := range androidattest.GoogleRoots() {
 		sum := sha256.Sum256(r.Raw)
@@ -60,6 +64,19 @@ func TestGoogleRoots(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("Google roots' SHA-256 = %v, want %v", got, want)
+	}
+}
+
+// The demo's root certificates can be held in an independent service config.
+func TestGoogleRootsAreIndependent(t *testing.T) {
+	first := androidattest.GoogleRoots()
+	second := androidattest.GoogleRoots()
+	if len(first) == 0 || len(second) != len(first) {
+		t.Fatal("expected separate sets of Google roots")
+	}
+	first[0].Raw[0] ^= 1
+	if first[0].Raw[0] == second[0].Raw[0] {
+		t.Fatal("GoogleRoots shares certificate bytes between callers")
 	}
 }
 

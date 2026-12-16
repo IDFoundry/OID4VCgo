@@ -450,7 +450,13 @@ Use each detail's `Type` to select its profile before reading its fields.
 - [ ] Review the scheduled `attestation-roots` job for Google hardware
   attestation and Apple App Attest. Verify any changed fingerprint through
   the publisher, deploy overlapping old and new roots during the rollover,
-  then remove the retired roots after the affected evidence has aged out.
+  then remove retired roots after the affected evidence has aged out.
+  Google publishes RSA, ECDSA and PQC Key Attestation CA1 roots. The ML-DSA-87
+  root is for devices attesting PQC keys. Go's v1.0.0 FIPS module uses the
+  two classical roots. The v1.26.0 module can verify all three. Deployments
+  setting `androidkey.Verifier.Roots` supply their own anchors. The Wallet
+  Provider's credential-key policy still requires an EC signing key.
+  [Google's published attestation roots](https://developer.android.com/privacy-and-security/security-key-attestation#root_certificate)
 - [ ] **Agree on attestation status with every Wallet Provider.** Set
   `RequireStatus: true` on both `issuer.StatusListAttestationStatus` and
   `haip.WalletAttestationStatusList` if revocation is part of the trust
