@@ -193,6 +193,7 @@ test:
   script:
     - go vet ./...
     - go build ./...
+    - bash .github/scripts/test-public-jwk-consumer.sh
     # The wallet release's API helper (./... skips .gitlab).
     - go vet ./.gitlab/scripts/walletrelease && go test -race ./.gitlab/scripts/walletrelease
     # AES-GCM wire formats, HKDF, offer storage and certificate checks in

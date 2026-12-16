@@ -15,7 +15,6 @@ import (
 
 	"go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/jwe"
-	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
@@ -47,9 +46,9 @@ func testMetadata(t *testing.T, issuer string) oid4vci.Metadata {
 	if err != nil {
 		t.Fatalf("generate key: %v", err)
 	}
-	pub, err := jwk.Marshal(&key.PublicKey)
+	pub, err := oid4vci.NewEncryptionJWK(&key.PublicKey, "req-enc-1", jwe.ECDHES)
 	if err != nil {
-		t.Fatalf("jwk.Marshal: %v", err)
+		t.Fatal(err)
 	}
 	issuerURL, err := fapi.ParseIssuerURL(issuer, fapi.AllowLoopbackHTTP())
 	if err != nil {
@@ -72,7 +71,7 @@ func testMetadata(t *testing.T, issuer string) oid4vci.Metadata {
 			},
 		},
 		CredentialRequestEncryption: &oid4vci.RequestEncryptionMetadata{
-			JWKS:               oid4vci.JWKSet{Keys: []oid4vci.JWK{{JWK: pub, Kid: "req-enc-1", Alg: jwe.ECDHES}}},
+			JWKS:               oid4vci.JWKSet{Keys: []oid4vci.JWK{pub}},
 			EncValuesSupported: []jwe.Enc{jwe.A128GCM, jwe.A256GCM},
 			EncryptionRequired: false,
 		},
