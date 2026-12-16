@@ -108,7 +108,7 @@ func allowsCOSE(list []int64, alg cose.Alg, key crypto.PublicKey) bool {
 		return true
 	}
 	keyAlg, err := cose.AlgForKey(key)
-	return err == nil && keyAlg == alg && cose.ListsFullySpecifiedAlg(list, alg)
+	return err == nil && cose.MatchesAlgorithm(alg, keyAlg) && cose.ListsAlgorithmAlias(list, alg)
 }
 
 func (v *Verifier) checkMdocAlgorithms(issuer, device cose.Alg, issuerKey, deviceKey crypto.PublicKey) error {

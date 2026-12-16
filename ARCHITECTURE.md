@@ -162,6 +162,12 @@ changes whether *every* bullet below is `(done)`.
   R||S conversion (the one piece of logic identical to `internal/jose`'s
   own ES256 handling, since JWS and COSE made the same encoding choice)
   lives in `internal/ecdsafixed`, shared by both rather than duplicated.
+  For Ed25519, key-derived signing emits COSE `-8`. Callers can select
+  `oid4vci.COSEEd25519` to emit the RFC 9864 identifier `-19`.
+  To add a signature algorithm, define its identifiers and supported key
+  types in `internal/cose`, expose its constant in `signing_algorithms.go`,
+  and update the issuer signer and OpenID4VP metadata checks. Test the wire
+  identifier and signature with an independently encoded COSE_Sign1.
 - **`internal/hkdf`** (done) — HKDF (RFC 5869) using the standard library crypto/hkdf with SHA-256
   and checked against the RFC's own three SHA-256 test vectors
   (Appendix A.1-A.3) — the one piece of key-agreement machinery

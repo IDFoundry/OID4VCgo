@@ -14,6 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fxamacker/cbor/v2"
+
+	"go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
@@ -307,19 +310,52 @@ func TestIssueVerifyRoundTripEdDSA(t *testing.T) {
 	cert := selfSignedCert(t, issuerPub, issuerPriv)
 
 	claims := testClaims(t, devicePub)
-	signed, err := Issue(issuerPriv, cose.EdDSA, claims, IssueOptions{X5Chain: [][]byte{cert}})
-	if err != nil {
-		t.Fatalf("Issue: %v", err)
-	}
-
-	verified, err := Verify(signed, claims.DocType, issuerPub, cose.EdDSA, VerifyOptions{
-		Now: func() time.Time { return claims.Signed.Add(time.Hour) },
-	})
-	if err != nil {
-		t.Fatalf("Verify: %v", err)
-	}
-	if !verified.DeviceKey.(ed25519.PublicKey).Equal(devicePub) {
-		t.Errorf("DeviceKey mismatch")
+	for _, alg := range []oid4vci.COSEAlg{oid4vci.COSEEdDSA, oid4vci.COSEEd25519} {
+		signed, err := Issue(issuerPriv, alg, claims, IssueOptions{X5Chain: [][]byte{cert}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Check the issuer's output and encode an independent COSE_Sign1 with
+		// a different protected header. Both sign the original header bytes.
+		var parts []cbor.RawMessage
+		if err := cbor.Unmarshal(signed.IssuerAuth, &parts); err != nil || len(parts) != 4 {
+			t.Fatalf("IssuerAuth: %v", err)
+		}
+		var protected, payload, signature []byte
+		for index, value := range map[int]*[]byte{0: &protected, 2: &payload, 3: &signature} {
+			if err := cbor.Unmarshal(parts[index], value); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var headers map[int]int
+		if err := cbor.Unmarshal(protected, &headers); err != nil || headers[1] != int(alg) {
+			t.Fatalf("protected headers %v, error %v", headers, err)
+		}
+		encode := func(v any) []byte {
+			t.Helper()
+			raw, err := cbor.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}
+		signingInput := func(header []byte) []byte {
+			return encode([]any{"Signature1", header, []byte{}, payload})
+		}
+		if !ed25519.Verify(issuerPub, signingInput(protected), signature) {
+			t.Fatalf("independent verification of alg %d failed", alg)
+		}
+		protected = encode(map[int]any{1: int(alg), 4: []byte("issuer")})
+		signed.IssuerAuth = encode([]any{protected, map[int]any{33: cert}, payload, ed25519.Sign(issuerPriv, signingInput(protected))})
+		opts := VerifyOptions{Now: func() time.Time { return claims.Signed.Add(time.Hour) }}
+		verified, err := Verify(signed, claims.DocType, issuerPub, oid4vci.COSEEdDSA, opts)
+		if err != nil || !verified.DeviceKey.(ed25519.PublicKey).Equal(devicePub) {
+			t.Fatalf("verify independent alg %d: %v", alg, err)
+		}
+		_, err = Verify(signed, claims.DocType, issuerPub, oid4vci.COSEEd25519, opts)
+		if (err == nil) != (alg == oid4vci.COSEEd25519) {
+			t.Errorf("explicit Ed25519 verification of header %d: %v", alg, err)
+		}
 	}
 }
 

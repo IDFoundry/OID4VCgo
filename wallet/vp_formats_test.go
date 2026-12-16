@@ -88,7 +88,8 @@ func TestVPFormatsMdocSigningKeys(t *testing.T) {
 		{"P-256", heldMdoc(t, testmdoc.Issue(t)), -7, -9, -9},
 		{"P-384", heldMdoc(t, testmdoc.IssueOn(t, elliptic.P256(), elliptic.P384())), -35, -51, -9},
 		{"P-521", heldMdoc(t, testmdoc.IssueOn(t, elliptic.P384(), elliptic.P521())), -36, -52, -51},
-		{"Ed25519", heldEd25519Mdoc(t), -8, -19, -19},
+		{"EdDSA", heldEd25519Mdoc(t, cose.EdDSA), -8, -19, -19},
+		{"Ed25519", heldEd25519Mdoc(t, cose.Ed25519), -8, -19, -8},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			presentation, err := wallet.PresentMdoc(tc.held, params)
@@ -123,7 +124,7 @@ func TestVPFormatsMdocSigningKeys(t *testing.T) {
 				}
 			}
 			otherIssuer := int64(-19)
-			if tc.issuerFull == otherIssuer {
+			if tc.issuerFull == otherIssuer || tc.issuerFull == -8 {
 				otherIssuer = -9
 			}
 			format := wallet.VPFormats{mdoc.CredentialFormat: {
@@ -146,7 +147,7 @@ func TestVPFormatsMdocMismatchedSigner(t *testing.T) {
 	}
 }
 
-func heldEd25519Mdoc(t *testing.T) wallet.HeldCredential {
+func heldEd25519Mdoc(t *testing.T, alg cose.Alg) wallet.HeldCredential {
 	t.Helper()
 	issuerPub, issuer, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -158,7 +159,7 @@ func heldEd25519Mdoc(t *testing.T) wallet.HeldCredential {
 	}
 	cert := testcert.SelfSigned(t, "Ed25519 mdoc issuer", issuerPub, issuer)
 	now := time.Now()
-	signed, err := mdoc.Issue(issuer, cose.EdDSA, mdoc.Claims{
+	signed, err := mdoc.Issue(issuer, alg, mdoc.Claims{
 		DocType: testmdoc.DocType, DeviceKey: devicePub, Signed: now, ValidFrom: now, ValidUntil: now.Add(time.Hour),
 		NameSpaces: map[string]map[string]any{testmdoc.Namespace: {"given_name": "Alice"}},
 	}, mdoc.IssueOptions{X5Chain: [][]byte{cert.Raw}})

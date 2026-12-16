@@ -2,9 +2,9 @@ package cose
 
 import "slices"
 
-// ListsFullySpecifiedAlg reports whether the RFC 9864 identifier for alg and
-// its usual curve is listed. The caller checks the signing key's curve.
-func ListsFullySpecifiedAlg(allowed []int64, alg Alg) bool {
+// ListsAlgorithmAlias reports whether the list names the signature through
+// an alternate identifier. The caller checks the signing key's curve.
+func ListsAlgorithmAlias(allowed []int64, alg Alg) bool {
 	var id int64
 	switch alg {
 	case ES256:
@@ -14,7 +14,9 @@ func ListsFullySpecifiedAlg(allowed []int64, alg Alg) bool {
 	case ES512:
 		id = -52
 	case EdDSA:
-		id = -19
+		id = int64(Ed25519)
+	case Ed25519:
+		id = int64(EdDSA)
 	default:
 		return false
 	}

@@ -140,6 +140,34 @@ func TestNewChecksSDJWTSigningAlgorithmAgainstKey(t *testing.T) {
 	}
 }
 
+func TestNewAcceptsFullySpecifiedMdocEd25519(t *testing.T) {
+	cfg := validConfig(t)
+	cfg.CredentialConfigurationsSupported = map[string]issuer.CredentialConfiguration{
+		"document": {
+			DocType: "org.iso.18013.5.1.mDL", Format: "mso_mdoc", CryptographicBindingMethodsSupported: []string{"cose_key"},
+			ProofTypesSupported: map[string]oid4vci.ProofTypeConfiguration{
+				oid4vci.ProofTypeJWT: {ProofSigningAlgValuesSupported: []string{"ES256"}},
+			},
+			CredentialSigningAlgValuesSupportedCOSE: []oid4vci.COSEAlg{oid4vci.COSEEd25519},
+		},
+	}
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca, caKey := testcert.CA(t, "test CA")
+	leaf := testcert.LeafFor(t, "document signer", pub, ca, caKey)
+	deps := validDependencies(t)
+	deps.MdocSigner = &issuer.MdocSigner{Signer: key, Alg: oid4vci.COSEEd25519, X5Chain: [][]byte{leaf.Raw}}
+	if _, err := issuer.New(cfg, deps); err != nil {
+		t.Fatal(err)
+	}
+	deps.MdocSigner.Signer = testP256Key(t)
+	if _, err := issuer.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "doesn't match the signer's key") {
+		t.Fatalf("P-256 key with COSE Ed25519: %v", err)
+	}
+}
+
 func TestNewAcceptsNonceEndpointDisabled(t *testing.T) {
 	cfg := validConfig(t)
 	cfg.Endpoints.Nonce = fapi.URL{}

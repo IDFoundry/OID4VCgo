@@ -6,7 +6,8 @@
 //
 // It signs and verifies with ES256 (P-256/SHA-256, COSE algorithm -7),
 // ES384 (P-384/SHA-384, -35), ES512 (P-521/SHA-512, -36) and EdDSA
-// (Ed25519, -8), RFC 9053 §2, each ECDSA algorithm with its own curve
+// (Ed25519, -8), RFC 9053 §2, and fully specified Ed25519 (-19),
+// RFC 9864 §2.2. Each ECDSA algorithm uses its own curve
 // only; a header marked with the fully-specified ESP256 (-9), ESP384
 // (-51) or ESP512 (-52) of RFC 9864 verifies as ES256, ES384 or ES512.
 // ISO/IEC 18013-5 has an mdoc reader verify all of ES256, ES384, ES512

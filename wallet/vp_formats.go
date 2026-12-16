@@ -124,7 +124,7 @@ func (f VPFormat) acceptsIssuerAuth(signed mdoc.IssuerSigned) bool {
 	}
 	// An alias also requires the issuer's signing curve (OpenID4VP B.2.2).
 	chain := cose.X5ChainOf(protected, unprotected)
-	if len(chain) == 0 || !cose.ListsFullySpecifiedAlg(f.IssuerAuthAlgValues, protected.Alg) {
+	if len(chain) == 0 || !cose.ListsAlgorithmAlias(f.IssuerAuthAlgValues, protected.Alg) {
 		return false
 	}
 	leaf, err := x509.ParseCertificate(chain[0])
@@ -132,7 +132,7 @@ func (f VPFormat) acceptsIssuerAuth(signed mdoc.IssuerSigned) bool {
 		return false
 	}
 	alg, err := cose.AlgForKey(leaf.PublicKey)
-	return err == nil && alg == protected.Alg
+	return err == nil && cose.MatchesAlgorithm(protected.Alg, alg)
 }
 
 func (f VPFormat) acceptsDeviceAuth(signed mdoc.IssuerSigned, signer crypto.Signer) bool {
@@ -151,5 +151,5 @@ func (f VPFormat) acceptsDeviceAuth(signed mdoc.IssuerSigned, signer crypto.Sign
 	if err != nil {
 		return false
 	}
-	return slices.Contains(f.DeviceAuthAlgValues, int64(alg)) || cose.ListsFullySpecifiedAlg(f.DeviceAuthAlgValues, alg)
+	return slices.Contains(f.DeviceAuthAlgValues, int64(alg)) || cose.ListsAlgorithmAlias(f.DeviceAuthAlgValues, alg)
 }

@@ -18,7 +18,7 @@ type (
 	COSEAlg = cose.Alg
 )
 
-// COSE signature algorithm identifiers (RFC 9053) accepted by every
+// COSE signature algorithm identifiers (RFC 9053 and RFC 9864) accepted by every
 // cose.Alg-typed parameter and field — mdoc.Issue, mdoc.Verify,
 // statuslist.IssueTokenCWTX5Chain, issuer.MdocSigner.Alg. COSEES256
 // and COSEEdDSA are the COSE counterparts of ES256 and EdDSA below;
@@ -36,6 +36,9 @@ const (
 
 	// COSEEdDSA is EdDSA (COSE algorithm -8).
 	COSEEdDSA COSEAlg = cose.EdDSA
+
+	// COSEEd25519 is pure Ed25519 (COSE algorithm -19, RFC 9864 §2.2).
+	COSEEd25519 COSEAlg = cose.Ed25519
 )
 
 // JOSE signature algorithm identifiers accepted by every jose.Alg-typed
