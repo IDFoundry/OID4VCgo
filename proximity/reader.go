@@ -798,6 +798,25 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 		}
 		roots = byType
 	}
+	// Verify with the presented leaf before doing trust or revocation work.
+	// Once the chain is trusted, Proof.For binds the check to its verified key.
+	var issuerAlg cose.Alg
+	var proof *cose.Proof
+	err = certchain.CheckLeafSignature(chain, func(key crypto.PublicKey) error {
+		alg, err := keyAlg(key)
+		if err != nil {
+			return fmt.Errorf("proximity: document signer key: %w", err)
+		}
+		issuerAlg = alg
+		proof, err = cose.VerifyProof(alg, key, doc.issuerSigned.IssuerAuth, nil)
+		if err != nil {
+			return fmt.Errorf("proximity: mdoc: verify IssuerAuth: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return Verified{}, err
+	}
 	leaf, chains, err := certchain.VerifyChainsAt(chain, roots, now)
 	if err != nil {
 		return Verified{}, fmt.Errorf("proximity: issuer certificate: %w", err)
@@ -811,14 +830,7 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 	if chains, err = certchain.NotRevokedChains(ctx, chains, r.issuerRevocation, now); err != nil {
 		return Verified{}, fmt.Errorf("proximity: document signer certificate: %w", err)
 	}
-	// The algorithm is the verified certificate's key's (ISO/IEC
-	// 18013-5:2021 §9.3.1: its working public key algorithm), never the
-	// document's own header's, which IssuerAuth must then match.
-	issuerAlg, err := keyAlg(leaf.PublicKey)
-	if err != nil {
-		return Verified{}, fmt.Errorf("proximity: document signer key: %w", err)
-	}
-	verified, err := mdoc.Verify(doc.issuerSigned, req.docType, leaf.PublicKey, issuerAlg, mdoc.VerifyOptions{
+	verified, err := mdoc.Verify(doc.issuerSigned, req.docType, proof.For(leaf.PublicKey, issuerAlg), issuerAlg, mdoc.VerifyOptions{
 		Now: func() time.Time { return now }, MaxClockSkew: r.maxClockSkew,
 	})
 	if err != nil {

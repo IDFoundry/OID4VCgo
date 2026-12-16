@@ -1,6 +1,7 @@
 package proximity
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 )
@@ -191,5 +193,48 @@ func TestMaxReaderClockSkew(t *testing.T) {
 	}
 	if _, err := NewReaderSession(holder.QRCode(), devReader(WithMaxClockSkew(MaxReaderClockSkew))...); err != nil {
 		t.Errorf("the maximum: %v", err)
+	}
+}
+
+type countingIssuerRevocation struct{ calls int }
+
+func (r *countingIssuerRevocation) CheckRevocation(context.Context, certrevocation.Check) error {
+	r.calls++
+	return nil
+}
+
+func TestReaderChecksIssuerSignatureBeforeTrustPolicy(t *testing.T) {
+	fx := issueFixture(t, mDL)
+	invalid := fx
+	invalid.issuerSigned.IssuerAuth = bytes.Clone(fx.issuerSigned.IssuerAuth)
+	invalid.issuerSigned.IssuerAuth[len(invalid.issuerSigned.IssuerAuth)-1] ^= 1
+	for _, tc := range []struct {
+		name    string
+		fixture fixture
+		valid   bool
+	}{
+		{"matching signer", fx, true},
+		{"invalid issuer signature", invalid, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			policyCalls := 0
+			revocation := new(countingIssuerRevocation)
+			policy := func(leaf *x509.Certificate, chains [][]*x509.Certificate) error {
+				policyCalls++
+				return DefaultDocumentSignerPolicy(leaf, chains)
+			}
+			f := establishReader(t, mDL, map[string][]string{mDLNS: {"age_over_18"}},
+				WithDocumentSignerPolicy(policy), WithIssuerRevocation(revocation))
+			reply := f.respond(t, tc.fixture, f.req.Elements)
+			before := cose.Checks()
+			_, err := f.reader.Verify(context.Background(), reply, fx.roots, time.Now())
+			if tc.valid {
+				if err != nil || policyCalls == 0 || revocation.calls == 0 || cose.Checks()-before != 2 {
+					t.Errorf("Verify: %v, policy %d, revocation %d, signature checks %d", err, policyCalls, revocation.calls, cose.Checks()-before)
+				}
+			} else if err == nil || policyCalls != 0 || revocation.calls != 0 {
+				t.Errorf("Verify: %v, policy %d, revocation %d", err, policyCalls, revocation.calls)
+			}
+		})
 	}
 }
