@@ -45,6 +45,29 @@
 // every network request, every protocol message, and every check on
 // what comes back.
 //
+// # Configuring a Go wallet
+//
+// [GroupedConfig] places issuance, credential trust, status and presentation
+// settings together by role. For example, a wallet accepting one SD-JWT issuer
+// with daily status lists can use its issuer trust pool and revocation checkers:
+//
+//	cfg := walletflow.GroupedConfig{
+//		Issuance: walletflow.IssuanceConfig{
+//			Issuers: walletflow.ListedIssuers("https://issuer.example"),
+//		},
+//		Credentials: walletflow.CredentialConfig{
+//			SDJWT: walletflow.IssuerTrust{Roots: issuerRoots},
+//			Revocation: issuerCRLs,
+//		},
+//		Status: walletflow.StatusConfig{
+//			Age: walletflow.MaxAge(24 * time.Hour), Revocation: statusCRLs,
+//		},
+//	}
+//	w, err := cfg.New(deps)
+//
+// Construction uses [New]'s production validation and trust snapshots.
+// A Go caller can continue to pass a [Config] to [New].
+//
 // # Following the issuer's metadata
 //
 // Under Config.IssuanceProfile's default, ProfileOpenID4VCI, an
