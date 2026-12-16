@@ -28,6 +28,8 @@ type CredentialOfferRecord struct {
 // (§4.1.3) is not spec-mandated to be single-use, and retrying a
 // dropped fetch must not fail just because an earlier attempt already
 // succeeded.
+//
+// Implementations must support concurrent Store and Get calls.
 type CredentialOfferStore interface {
 	Store(ctx context.Context, record CredentialOfferRecord) error
 

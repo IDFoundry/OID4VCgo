@@ -98,6 +98,8 @@ type Store interface {
 // key not yet decoded), as fapigo/sqlstore's AESGCMSealer does: neither
 // is random, and 32 random bytes are all printable with probability
 // about 4e-14.
+//
+// The returned Sealer supports concurrent Seal and Open calls.
 func AESGCMSealer(key []byte) (Sealer, error) {
 	switch {
 	case len(key) != 32:

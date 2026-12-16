@@ -476,6 +476,10 @@ type TransactionsConfig struct {
 // HandleMdocDCAPIResponse). Use the
 // lower-level BuildAuthorizationRequest, ParseDirectPostJWTResponse and
 // VerifyResponse directly for anything else.
+//
+// One Transactions can serve concurrent requests. Its store must implement
+// atomic updates across all users of that store. Its other dependencies
+// and callbacks must also support concurrent calls.
 type Transactions struct {
 	v        *Verifier
 	store    TransactionStore

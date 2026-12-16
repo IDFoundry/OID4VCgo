@@ -296,6 +296,8 @@ func (c StoredCredential) nextCopy(verifierHash string, now time.Time) (int, Cre
 // a server's replicas — may share one store. walletflow changes a stored
 // credential only through Update, which the store makes atomic across
 // all of them.
+//
+// All methods must support concurrent use by wallets sharing the store.
 type CredentialStore interface {
 	// Put stores c, replacing any credential with the same ID.
 	Put(ctx context.Context, c StoredCredential) error

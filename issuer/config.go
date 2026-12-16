@@ -910,6 +910,9 @@ type Dependencies struct {
 
 // Issuer is this Credential Issuer's own role implementation — the
 // OID4VCgo analog of fapigo/server.Server, built on top of it.
+//
+// An Issuer can serve concurrent requests. Configure it before serving and
+// provide stores, signers, clocks and callbacks that support concurrent use.
 type Issuer struct {
 	cfg  Config
 	deps Dependencies
