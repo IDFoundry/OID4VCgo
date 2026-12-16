@@ -1,12 +1,14 @@
 package main
 
 import (
+	"log"
 	"net/http"
+	"time"
 
 	"go.idfoundry.dev/fapigo/server"
 )
 
-func parHandler(srv *server.Server) http.HandlerFunc {
+func parHandler(srv *server.Server, production bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		req, err := server.PushAuthorizationRequestFromHTTP(r)
 		if err != nil {
@@ -19,5 +21,8 @@ func parHandler(srv *server.Server) http.HandlerFunc {
 			return
 		}
 		result.WriteJSON(w)
+		if production {
+			log.Printf("PAR timing: expires_in=%d", result.ExpiresIn/time.Second)
+		}
 	}
 }

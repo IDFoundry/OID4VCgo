@@ -49,7 +49,7 @@ func newRouter(srv *server.Server, iss *issuer.Issuer, resourceVerifier *fapires
 	// without it.
 	mux.Handle("GET /.well-known/oauth-authorization-server", as.Metadata)
 	mux.HandleFunc("GET /jwks", jwksHandler(srv))
-	mux.HandleFunc("POST /par", parHandler(srv))
+	mux.HandleFunc("POST /par", parHandler(srv, cfg.Production != nil))
 	mux.HandleFunc("GET /authorize", consent.handleBegin)
 	mux.HandleFunc("POST /authorize/decision", consent.handleDecision)
 	if cfg.Offers != nil {

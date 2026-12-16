@@ -732,7 +732,7 @@ func runModule(httpClient *http.Client, cfg runModuleConfig, testName string, va
 		return "ERROR: " + err.Error() + moduleSuffix(cfg.apiBase, module.ID)
 	}
 	if result == "FAILED" {
-		entries, err := conformancesuite.FetchModuleLog(httpClient, cfg.apiBase, module.ID)
+		entries, err := fetchResultLog(httpClient, cfg.apiBase, testName, module.ID)
 		detail := "condition log unavailable"
 		if err == nil {
 			detail = failedConditions(entries)
@@ -743,7 +743,7 @@ func runModule(httpClient *http.Client, cfg runModuleConfig, testName string, va
 	// module's warnings only show in its log; and a WARNING result
 	// passes only with the one warning knownSuiteWarnings expects of it.
 	if result == "REVIEW" || result == "WARNING" || result == "SKIPPED" {
-		entries, err := conformancesuite.FetchModuleLog(httpClient, cfg.apiBase, module.ID)
+		entries, err := fetchResultLog(httpClient, cfg.apiBase, testName, module.ID)
 		if err != nil {
 			return "ERROR: fetch module log: " + err.Error() + moduleSuffix(cfg.apiBase, module.ID)
 		}
@@ -757,6 +757,32 @@ func runModule(httpClient *http.Client, cfg runModuleConfig, testName string, va
 	}
 	return status + "=" + result + moduleSuffix(cfg.apiBase, module.ID)
 }
+
+// The pinned suite takes this wait from the expires_in it read from the PAR
+// response. Retain its clock at each end of the wait without copying messages
+// or request data from the suite log into the job output.
+func fetchResultLog(httpClient *http.Client, apiBase, testName, moduleID string) ([]conformancesuite.LogEntry, error) {
+	entries, err := conformancesuite.FetchModuleLog(httpClient, apiBase, moduleID)
+	if err == nil && testName == "fapi2-security-profile-final-par-attempt-to-use-expired-request_uri" {
+		for _, entry := range entries {
+			if entry.Src != "WaitForExpiry" || entry.Result != "SUCCESS" || entry.TimeMillis <= 0 {
+				continue
+			}
+			match := parWaitMessage.FindStringSubmatch(entry.Msg)
+			if match != nil {
+				event, seconds := "start", match[1]
+				if match[2] != "" {
+					event, seconds = "end", match[2]
+				}
+				log.Printf("PAR suite wait: %s=%s expires_in=%s", event,
+					time.UnixMilli(entry.TimeMillis).UTC().Format(time.RFC3339Nano), seconds)
+			}
+		}
+	}
+	return entries, err
+}
+
+var parWaitMessage = regexp.MustCompile(`^(?:Pausing for ([0-9]{1,5}) seconds|Woke up after ([0-9]{1,5}) seconds sleep)$`)
 
 // The suite's condition class names are identifiers. Messages and other log
 // fields may carry request contents and do not belong in a CI summary.
