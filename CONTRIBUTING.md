@@ -150,10 +150,11 @@ Releases go through a merge request like any other change:
    it. Update `sqlstore/README.md`'s version table in the same merge
    request when `sqlstore` releases.
 3. The `release` job in that `main` pipeline, once everything else has
-   passed, tags the merge commit with each new version and creates its
-   GitLab release from the `CHANGELOG.md` section
-   (`.gitlab/scripts/release.go`). It authenticates with the job's own
-   token, so there's no secret to keep.
+   passed, tags the merge commit that introduced each component version
+   and creates its GitLab release from the `CHANGELOG.md` section
+   (`.gitlab/scripts/release.go`). A retry checks each tag and release
+   against that component’s original commit. The job authenticates with
+   its own token.
 
 The Swift and Kotlin wallet libraries (`mobile/`) release separately;
 see AGENTS.md.

@@ -205,6 +205,7 @@ test:
     - go vet ./...
     - go build ./...
     - bash .github/scripts/test-public-jwk-consumer.sh
+    - go test -race ./.gitlab/scripts
     # The wallet release's API helper (./... skips .gitlab).
     - go vet ./.gitlab/scripts/walletrelease && go test -race ./.gitlab/scripts/walletrelease
     - go test -race -coverpkg=./... -coverprofile=coverage.out ./...
@@ -1508,8 +1509,9 @@ conformance-oid4vp:
     - ./conformance/scripts/run-oid4vp.sh | tee "$WORKDIR/conformance-run.log"
 
 # Releases each version .release-manifest.json names that isn't released
-# yet (.gitlab/scripts/release.go): tags this commit and creates the
-# GitLab release from the version's CHANGELOG.md section. So merging a
+# yet (.gitlab/scripts/release.go): tags the main commit that introduced
+# each component version and creates its GitLab release from the CHANGELOG.
+# Merging a
 # release merge request (from .gitlab/scripts/release-prep.sh) releases
 # it, once everything else in that main pipeline has passed. Runs on
 # every push to main and does nothing when there's nothing new.
@@ -1523,6 +1525,8 @@ release:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
   interruptible: false
   resource_group: release
+  variables:
+    GIT_DEPTH: "0"
   script:
     - go run .gitlab/scripts/release.go
 
