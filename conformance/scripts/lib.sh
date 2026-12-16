@@ -373,17 +373,9 @@ fapi2-security-profile-final-par-attempt-to-use-expired-request_uri=REVIEW"
 }
 
 run_wallet() {
-	# Exactly the Wallet side's own 2x3 certification profile matrix
-	# (sd_jwt_vc/mdoc x wallet_initiated/issuer_initiated-by_value/
-	# issuer_initiated-by_reference) — the other 6 of the OIDF
-	# certification catalog's own 10 OID4VCI HAIP profiles. Deliberately
-	# no -proof-type or -base-plan runs here: proof type isn't a
-	# separate certifiable profile in the catalog (it's an
-	# implementation choice within whichever profile you're actually
-	# being certified against), and the base plan is a different,
-	# non-HAIP test plan altogether — both are this repo's own extra QA
-	# coverage, run manually via cmd/conformance-wallet's own flags when
-	# needed, not as part of the daily certification-profile report.
+	# Six certification profiles cover the two credential formats and three
+	# offer deliveries. The additional runs below exercise both key
+	# attestation proof formats against the suite's matching fixtures.
 	#
 	# Every one of these 6 has always run 100% clean (all module
 	# instances FINISHED/PASSED) — no known exceptions. In each, the
@@ -440,6 +432,9 @@ crl control: credential issuer CA without a current CRL=REFUSED'
 	run_go_checked "Wallet key attestation (jwt-key-attestation)" "$WORKDIR/wallet-jwt-key-attestation.log" "$crl_exceptions" \
 		go run ./cmd/conformance-wallet -suite "$CONFORMANCE_SERVER" -proof-type jwt-key-attestation \
 			-credential-configuration-id eu.europa.ec.eudi.pid.1.jwt.keyattest -scope eudi.pid.1.jwt.keyattest
+	run_go_checked "Wallet key attestation (standalone)" "$WORKDIR/wallet-attestation.log" "$crl_exceptions" \
+		go run ./cmd/conformance-wallet -suite "$CONFORMANCE_SERVER" -proof-type attestation \
+			-credential-configuration-id eu.europa.ec.eudi.pid.1.attestation -scope eudi.pid.1.attestation
 	return 0
 }
 

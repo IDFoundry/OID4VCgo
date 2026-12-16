@@ -20,7 +20,8 @@ negative-test expectations differ.
 ## OIDF Certification
 
 **OpenID Certified™** by Oscar Sanderson (Implementer) that OID4VCgo
-0.12.0 (Deployment) conforms to the profiles below. This is official
+0.12.0 (Deployment) conforms to the profiles below. The source for that
+release is [tag v0.12.0 at `504091fd`](https://gitlab.com/idfoundry/oid4vcgo/-/commit/504091fd33300c37ce0a810705cef3d749517603). This is official
 [OpenID Foundation certification](https://openid.net/certification/),
 submitted to and published by OIDF, not merely a self-run pass against
 the live conformance suite. As with any conformance certification, it

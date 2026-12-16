@@ -439,10 +439,9 @@ JSON inline in the redirect URL) or `by_reference` (a
 fetches from the module's own endpoint).
 
 `conformance/scripts/run-oid4vci.sh` (and `run-all.sh`) drive this role
-through `run_wallet` in `conformance/scripts/lib.sh`: six runs of
-`cmd/conformance-wallet`, one per certification profile, and a seventh
-for HAIP 1.0 §4.5.1's key attestations, each all 23 module instances,
-with no expected exceptions:
+through `run_wallet` in `conformance/scripts/lib.sh`. Six runs cover the
+certification profiles. Two additional runs exercise HAIP §4.5.1 key
+attestations with the suite's matching issuer fixtures.
 
 | Run | Flags |
 | --- | --- |
@@ -453,14 +452,11 @@ with no expected exceptions:
 | Wallet mdoc issuer-initiated | `-credential-format mdoc -issuer-initiated` |
 | Wallet mdoc issuer-initiated (by_reference) | `-credential-format mdoc -issuer-initiated -credential-offer-variant by_reference` |
 | Wallet key attestation (jwt-key-attestation) | `-proof-type jwt-key-attestation -credential-configuration-id eu.europa.ec.eudi.pid.1.jwt.keyattest -scope eudi.pid.1.jwt.keyattest` |
+| Wallet key attestation (standalone) | `-proof-type attestation -credential-configuration-id eu.europa.ec.eudi.pid.1.attestation -scope eudi.pid.1.attestation` |
 
-The last isn't a certification profile: HAIP 1.0 §4.5.1 has Wallets
-support key attestations, which this run sends the way a HAIP issuer's
-production setup takes them, each `jwt` proof carrying a Key
-Attestation in its `key_attestation` header (OID4VCI Appendix D.1), to
-the suite's fixture requiring one. `-proof-type attestation` (the
-standalone `attestation` proof type, Appendix F.3) and `-base-plan`
-are run by hand.
+The JWT proof carries the Key Attestation in its `key_attestation` header
+(OpenID4VCI Appendix D.1). The standalone proof sends the Key Attestation
+as the proof itself (Appendix F.3). The `-base-plan` run is manual.
 
 ### Expected verdicts
 

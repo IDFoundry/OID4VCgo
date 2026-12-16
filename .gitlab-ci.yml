@@ -183,6 +183,7 @@ lint:
         echo "$fmt_out"
         exit 1
       fi
+    - bash conformance/scripts/check-certification.sh
     - .github/scripts/check-fuzz-matrix.sh
     - !reference [.golangci-lint, script]
 
@@ -1468,6 +1469,7 @@ conformance-newer-suite:
     - |
       mkdir -p "$WORKDIR"
       {
+        echo "OID4VCgo commit: $CI_COMMIT_SHA"
         echo "suite commit: $(git -C "$SUITE_DIR" rev-parse HEAD) ($(git -C "$SUITE_DIR" log -1 --format=%cI))"
         for c in $(cd "$SUITE_DIR" && docker compose -f docker-compose-prebuilt.yml -f "$CI_PROJECT_DIR/conformance/scripts/suite-pinned.override.yml" ps -q); do
           image=$(docker inspect --format '{{.Config.Image}}' "$c")
