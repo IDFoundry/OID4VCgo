@@ -205,6 +205,7 @@ public struct WalletError: Error, Equatable, CustomStringConvertible, LocalizedE
         case .tlsPin: "The service's identity couldn't be confirmed, so nothing was sent to it."
         case .platform where protocolError == "instance_not_active": "This wallet is suspended by its provider. Contact them, or try again later."
         case .platform where protocolError == "instance_revoked": "This wallet's registration with its provider was withdrawn. Try again to register it anew."
+        case .platform where protocolError == "clock_skew": "Check the device date and time, then try again with your wallet provider."
         case .platform where protocolError == "invalid_signed_request": "The wallet's provider couldn't verify this device's request. Check the date and time, then try again."
         case .platform where protocolError != nil: "The wallet's provider refused the request."
         case .platform: "The wallet couldn't use its keys or storage."

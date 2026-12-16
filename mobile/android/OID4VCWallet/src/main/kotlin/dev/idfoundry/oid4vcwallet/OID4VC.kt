@@ -253,6 +253,8 @@ public class WalletException internal constructor(
                 "This wallet is suspended by its provider. Contact them, or try again later."
             code == Code.platform && protocolError == "instance_revoked" ->
                 "This wallet's registration with its provider was withdrawn. Try again to register it anew."
+            code == Code.platform && protocolError == "clock_skew" ->
+                "Check the device date and time, then try again with your wallet provider."
             code == Code.platform && protocolError == "invalid_signed_request" ->
                 "The wallet's provider couldn't verify this device's request. Check the date and time, then try again."
             code == Code.platform && protocolError != null -> "The wallet's provider refused the request."

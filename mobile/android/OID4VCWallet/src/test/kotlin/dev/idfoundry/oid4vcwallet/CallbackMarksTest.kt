@@ -83,6 +83,7 @@ class CallbackMarksTest {
         assertEquals("This wallet is suspended by its provider. Contact them, or try again later.", suspended.description)
         val storage = parse("[platform] x").description
         assertNotEquals(storage, parse("[platform:instance_revoked] x").description)
+        assertEquals("Check the device date and time, then try again with your wallet provider.", parse("[platform:clock_skew] x").description)
         assertNotEquals(storage, parse("[platform:invalid_signed_request] x").description)
         assertEquals("The wallet's provider refused the request.", parse("[platform:evidence_rejected] x").description)
         assertEquals(WalletException.Code.cancelled, parse("[cancelled] sign with key: the holder cancelled").code)

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
@@ -466,6 +467,13 @@ func TestHandlerUnauthorizedIsUniform(t *testing.T) {
 	// The challenge every forged request below names, which the genuine
 	// request then uses.
 	shared := challenge()
+	stale, err := walletprovider.SignRequest(key, id, shared, http.MethodPost, walletprovider.WalletAttestationPath, []byte(body), h.clock.now().Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp, b := post(stale); resp.StatusCode != http.StatusUnauthorized || errorCode(t, b) != walletprovider.CodeClockSkew {
+		t.Fatalf("out-of-window authenticated request: HTTP %d %s", resp.StatusCode, b)
+	}
 	used := challenge()
 	if resp, b := post(sign(key, id, used, walletprovider.WalletAttestationPath, body)); resp.StatusCode != http.StatusOK {
 		t.Fatalf("a genuine request: %d %s", resp.StatusCode, b)

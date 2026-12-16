@@ -526,7 +526,9 @@ the instance key its `WalletAttestation` has just attested. An
 issuance's `KeyAttestation` refused with any of them stays `platform`,
 and nothing is deleted: its instance key is its own, and the next
 issuance makes another (registering again first, where the native
-provider forgot its registration). Any other is `platform`. The mark
+provider forgot its registration). A signed request refused with HTTP 401
+`clock_skew` returns `platform` and keeps the registration and refresh
+grant. Correct the device time before retrying. Any other is `platform`. The mark
 carries no HTTP status, so mark these codes, and `instance_revoked`,
 only for an answer with the status the provider gives them (403; 409
 for `instance_key_registered`, 400 for `evidence_required`): the same

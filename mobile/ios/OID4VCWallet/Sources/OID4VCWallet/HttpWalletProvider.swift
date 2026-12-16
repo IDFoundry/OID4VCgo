@@ -572,7 +572,7 @@ public final class HttpWalletProvider: WalletProvider, @unchecked Sendable {
     /// `evidence_required`). Acted on only at that status.
     static let codeStatus: [String: Int] = [
         instanceRevoked: 403, registrationExpired: 403, instanceKeyExpired: 403,
-        instanceKeyRegistered: 409, evidenceRequired: 400,
+        instanceKeyRegistered: 409, evidenceRequired: 400, "clock_skew": 401,
     ]
 
     /// The largest answer read, as the protocol's request limit.

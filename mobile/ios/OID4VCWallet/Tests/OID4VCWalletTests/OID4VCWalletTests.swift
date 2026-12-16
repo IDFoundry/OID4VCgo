@@ -526,6 +526,7 @@ final class OID4VCWalletTests: XCTestCase {
         XCTAssertEqual(suspended.protocolError, "instance_not_active")
         XCTAssertEqual(suspended.localizedDescription, "This wallet is suspended by its provider. Contact them, or try again later.")
         XCTAssertNotEqual(parse("[platform:instance_revoked] x").localizedDescription, parse("[platform] x").localizedDescription)
+        XCTAssertEqual(parse("[platform:clock_skew] x").localizedDescription, "Check the device date and time, then try again with your wallet provider.")
         XCTAssertNotEqual(parse("[platform:invalid_signed_request] x").localizedDescription, parse("[platform] x").localizedDescription)
         XCTAssertEqual(parse("[platform:evidence_rejected] x").localizedDescription, "The wallet's provider refused the request.")
         XCTAssertEqual(parse("[cancelled] sign with key: the holder cancelled").code, .cancelled)

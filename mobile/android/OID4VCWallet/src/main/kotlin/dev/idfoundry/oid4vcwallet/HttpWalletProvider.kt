@@ -628,7 +628,7 @@ public class HttpWalletProvider internal constructor(
          */
         internal val CODE_STATUS: Map<String, Int> = mapOf(
             INSTANCE_REVOKED to 403, REGISTRATION_EXPIRED to 403, INSTANCE_KEY_EXPIRED to 403,
-            INSTANCE_KEY_REGISTERED to 409, EVIDENCE_REQUIRED to 400,
+            INSTANCE_KEY_REGISTERED to 409, EVIDENCE_REQUIRED to 400, "clock_skew" to 401,
         )
 
         /** The largest answer read, as the protocol's request limit. */

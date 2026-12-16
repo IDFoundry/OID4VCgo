@@ -170,8 +170,10 @@ func (p *Provider) VerifyRequest(ctx context.Context, req Request) (Instance, er
 		return Instance{}, fmt.Errorf("%w: signed for %s %s, not %s %s", ErrInvalidRequest, c.Method, c.Path, req.Method, req.Path)
 	case c.BodySHA256 != bodyHash(req.Body):
 		return Instance{}, fmt.Errorf("%w: signed for another body", ErrInvalidRequest)
+	case c.IssuedAt == 0:
+		return Instance{}, fmt.Errorf("%w: missing signed request time", ErrInvalidRequest)
 	case iat.After(now.Add(maxRequestClockSkew)) || iat.Before(now.Add(-p.cfg.ChallengeTTL)):
-		return Instance{}, fmt.Errorf("%w: iat %v isn't recent", ErrInvalidRequest, iat)
+		return Instance{}, fmt.Errorf("%w: iat %v", ErrRequestClockSkew, iat)
 	}
 	if limit := p.cfg.InstanceLimit; limit != nil {
 		if err := limit(ctx, InstanceRequest{InstanceID: in.ID, Method: req.Method, Path: req.Path}); err != nil {

@@ -174,8 +174,8 @@ final class HttpWalletProviderTests: XCTestCase {
     /// in front of the provider, it's a refusal without a code, and the
     /// registration and its key are kept.
     func testDiscardingCodesOnlyAtTheirStatus() async throws {
-        for status in [302, 307, 400, 404, 409] {
-            for code in ["instance_revoked", "registration_expired", "instance_key_expired", "evidence_required"] {
+        for status in [302, 307, 400, 401, 404, 409] {
+            for code in ["instance_revoked", "registration_expired", "instance_key_expired", "evidence_required", "clock_skew"] {
                 let env = try Env()
                 _ = try await env.provider.walletAttestation(clientID: "wallet", instanceKey: env.instanceKey().json)
                 let first = try XCTUnwrap(env.registry.instance())
@@ -188,7 +188,7 @@ final class HttpWalletProviderTests: XCTestCase {
                     XCTFail("\(code) at \(status): attested")
                 } catch let e as WalletProviderRefusedError {
                     XCTAssertEqual(e.status, status)
-                    if code == "evidence_required" && status == 400 {
+                    if (code == "evidence_required" && status == 400) || (code == "clock_skew" && status == 401) {
                         XCTAssertEqual(e.error, code)
                     } else {
                         XCTAssertNil(e.error, "\(code) at \(status)")
