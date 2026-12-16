@@ -76,8 +76,8 @@ type RequestParams struct {
 	// checks that. A document provider app may refuse, or not even be
 	// offered for, an unsigned request.
 	Readers []ReaderKey
-	// Random supplies the nonce and the response encryption key. nil
-	// means crypto/rand.
+	// Random supplies the request nonce. Nil selects crypto/rand.Reader.
+	// Go uses crypto/rand for ephemeral key generation by default.
 	Random io.Reader
 	// Lifetime is how long the request stays answerable
 	// (Pending.ExpiresAt). Zero means DefaultLifetime; at most

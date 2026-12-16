@@ -130,8 +130,8 @@ type MdocDCAPIBuild struct {
 	Origin   string
 	DocType  string
 	Elements map[string]map[string]bool
-	// Random supplies the nonce and the response encryption key: the
-	// Verifier's Dependencies.Random.
+	// Random supplies the request nonce. Go uses crypto/rand for ephemeral
+	// key generation by default.
 	Random io.Reader
 	// Now is the time the request is built at.
 	Now func() time.Time

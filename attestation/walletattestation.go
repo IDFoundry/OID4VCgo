@@ -38,17 +38,11 @@ type WalletAttestationExtraClaims struct {
 	Status map[string]any
 }
 
-// ParseWalletAttestationClaims extracts wallet_name/wallet_link/status
-// from a Wallet Attestation JWT's payload, given the same compact JWT
-// string presented as the OAuth-Client-Attestation header — without
-// checking its signature. This is not a substitute for FAPIgo's
-// server-side verification (server.authenticateClientViaAttestation,
-// via internal/clientattestation): call it only on a Wallet Attestation
-// the caller already knows was verified through that path — for
-// example, after a successful FAPIgo-authenticated request, when the
-// embedder additionally wants the extra claims FAPIgo's own
-// clientattestation.VerifiedAttestation doesn't surface — and never to
-// make an authentication decision on its own.
+// ParseWalletAttestationClaims decodes wallet_name, wallet_link and status.
+// It performs no signature or client-authentication check. Use it only on
+// the exact compact JWT that has already been verified. An authorization
+// server can read authenticated claims directly in FAPIgo's
+// server.ClientAttestationStatusChecker through server.VerifiedClientAttestation.Claims.
 func ParseWalletAttestationClaims(compact string) (WalletAttestationExtraClaims, error) {
 	header, payload, err := jose.DecodeUnverified(compact)
 	if err != nil {

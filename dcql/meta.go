@@ -110,9 +110,8 @@ func (c CredentialQuery) MdocMeta() (MdocMeta, error) {
 // SD-JWT Payload") — satisfies c's own "dc+sd-jwt"-specific
 // constraints (§8.6 point 3): the credential's own "vct" must be
 // among SDJWTVCMeta's own VCTValues, when declared, and c's own
-// Claims/ClaimSets must be satisfied per §6.4.1 (see
-// claimsSatisfiedBy). Returns a non-nil error naming the first unmet
-// constraint otherwise.
+// Claims/ClaimSets must be satisfied per §6.4.1. It returns an error
+// naming the first unmet constraint.
 //
 // This is the Wallet's check, on a credential it holds whole: whether
 // it can satisfy a Credential Query at all. A Verifier checking what a
@@ -212,9 +211,8 @@ func (c CredentialQuery) SatisfiedSDJWTVCPresentationPaths(claims map[string]any
 // derived from an unverified IssuerSigned a Wallet already holds)
 // — satisfies c's own "mso_mdoc"-specific constraints (§8.6 point 3):
 // docType must equal MdocMeta's own DoctypeValue, when declared, and
-// c's own Claims/ClaimSets must be satisfied per §6.4.1 (see
-// claimsSatisfiedBy) — each Claims entry an exactly-two-component
-// mdoc-form Path (§7.2, see Path.MdocNamespaceAndElement). The same
+// c's Claims/ClaimSets must be satisfied per §6.4.1. Each claim has a
+// two-component mdoc path (§7.2, see Path.MdocNamespaceAndElement). The same
 // shared-check rationale as SatisfiedBySDJWTVCClaims applies.
 func (c CredentialQuery) SatisfiedByMdocClaims(docType string, nameSpaces map[string]map[string]any) error {
 	_, err := c.SelectedMdocClaimPaths(docType, nameSpaces)

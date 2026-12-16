@@ -72,9 +72,9 @@ func (e *FetchError) Retryable() bool {
 // IPv4 one a translator or tunnel may deliver it to (NAT64
 // 64:ff9b::/96, 6to4, ISATAP, IPv4-compatible, or SIIT's
 // IPv4-translated ::ffff:0:0:0/96) is refused unless that IPv4 address
-// is allowed too, as FAPIgo's fapihttp refuses it. AllowLoopback and
-// AllowPrivate lift that for local development and internal
-// deployments.
+// is allowed too. AllowLoopback, AllowPrivate, AllowProxy and
+// UncheckedTransport are exceptions refused by HardenedForProduction.
+// AllowedPrivateHosts is the production option for named private services.
 type Fetcher struct {
 	// HTTP is the client fetches use, e.g. one trusting a private CA.
 	// Nil means a client with a 30-second timeout, which is also the

@@ -55,7 +55,7 @@ func attestedRequest(t *testing.T, attester *x509.Certificate, attesterKey *ecds
 	now := time.Now()
 	att, err := attestation.IssueWalletAttestation(attesterKey, oid4vci.ES256, attestation.Header{X5C: []string{base64.StdEncoding.EncodeToString(attester.Raw)}}, attestation.WalletAttestationClaims{
 		Issuer: walletProvider, Subject: "wallet", InstanceKey: &instanceKey.PublicKey,
-		IssuedAt: now.Unix(), ExpiresAt: now.Add(time.Hour).Unix(), Extra: attestation.WalletAttestationExtraClaims{Status: status},
+		IssuedAt: now.Unix(), ExpiresAt: now.Add(time.Hour).Unix(), Extra: attestation.WalletAttestationExtraClaims{Status: status, WalletName: "Example Wallet"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -69,6 +69,22 @@ func attestedRequest(t *testing.T, attester *x509.Certificate, attesterKey *ecds
 		t.Fatal(err)
 	}
 	return server.AttestedClientAuthenticationRequest{ClientAttestations: []string{att}, ClientAttestationPoPs: []string{pop}}
+}
+
+// The authorization server calls this hook after authenticating the exact
+// attestation and proof. Read Appendix E claims from the verified value.
+type namedWalletStatus struct {
+	haip.WalletAttestationStatusList
+	walletName string
+}
+
+func (s *namedWalletStatus) CheckClientAttestationStatus(ctx context.Context, a server.VerifiedClientAttestation) error {
+	if raw := a.Claims["wallet_name"]; raw != nil {
+		if err := json.Unmarshal(raw, &s.walletName); err != nil {
+			return err
+		}
+	}
+	return s.WalletAttestationStatusList.CheckClientAttestationStatus(ctx, a)
 }
 
 // TestWalletAttestationStatusList_AuthorizationServer runs a real
@@ -136,7 +152,8 @@ func TestWalletAttestationStatusList_AuthorizationServer(t *testing.T) {
 			if err := status.CheckConfiguration(cfg.Assurance); err != nil {
 				t.Fatalf("CheckConfiguration: %v", err)
 			}
-			deps.ClientAttestationStatus = status
+			observer := &namedWalletStatus{WalletAttestationStatusList: status}
+			deps.ClientAttestationStatus = observer
 			srv, err := server.New(cfg, deps)
 			if err != nil {
 				t.Fatalf("server.New: %v", err)
@@ -146,6 +163,9 @@ func TestWalletAttestationStatusList_AuthorizationServer(t *testing.T) {
 				claim = nil
 			}
 			_, err = srv.AuthenticateAttestedClient(context.Background(), attestedRequest(t, attester, attesterKey, cfg.Issuer.String(), claim))
+			if observer.walletName != "Example Wallet" {
+				t.Errorf("verified wallet_name = %q", observer.walletName)
+			}
 			var serr *server.Error
 			switch {
 			case tc.want == "" && err != nil:
