@@ -143,6 +143,7 @@ const DefaultMetadataRefresh = time.Hour
 const DefaultMetadataLifetime = 24 * time.Hour
 
 // NewMetadataHandler serves Credential Issuer Metadata. Mount it at
+// the EscapedPath returned by [oid4vci.CredentialIssuerMetadataURL]:
 // /.well-known/openid-credential-issuer followed by the path of
 // Config.Issuer (OpenID4VCI 1.0 §12.2.2). For https://id.example/tenant/
 // the route is /.well-known/openid-credential-issuer/tenant/, including
