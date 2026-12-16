@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -10,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -330,5 +332,22 @@ func TestAttestationStatusFetcher(t *testing.T) {
 	}
 	if _, err := attestationStatusFetcher(ProductionConfig{AttestationStatusTLSTrustAnchorsPEM: "not PEM"}); err == nil {
 		t.Fatal("trust anchors holding no PEM certificate were taken")
+	}
+}
+
+func TestProductionAuditRecordsEventTime(t *testing.T) {
+	var out bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(previous) })
+	at := time.Date(2024, 1, 2, 3, 4, 5, 987654321, time.FixedZone("local", 3600))
+	if err := (auditLog{}).Record(t.Context(), server.AuditEvent{Time: at}); err != nil {
+		t.Fatal(err)
+	}
+	if err := (issuerAuditLog{}).Record(t.Context(), issuer.AuditEvent{Time: at}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(out.String(), "event time 2024-01-02T02:04:05.987654321Z") != 2 {
+		t.Errorf("unexpected audit event times: %s", out.String())
 	}
 }
