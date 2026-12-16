@@ -10,19 +10,15 @@ than opening a public issue.
 
 ## Reporting a vulnerability
 
-Use GitHub's private vulnerability reporting: open the **Security** tab on
-this repository and select **Report a vulnerability**. This creates a
-private advisory visible only to maintainers until a fix is ready, rather
-than a public issue.
-
-If private reporting isn't available for any reason, open a regular issue
-asking a maintainer to open a private channel — please don't include
-vulnerability details in a public issue.
+Sign in to GitLab and open a new [project issue](https://gitlab.com/idfoundry/oid4vcgo/-/issues)
+with the title “Request for a private reporting channel”. The issue is
+public. Include only the request for contact. A maintainer will arrange a
+private channel for the report, logs and affected versions.
 
 ## Supported versions
 
 OID4VCgo is under early active development and pre-1.0 (APIs may still
-change) — see the [latest release](https://github.com/IDFoundry/OID4VCgo/releases/latest)
+change) — see the [GitLab releases](https://gitlab.com/idfoundry/oid4vcgo/-/releases)
 for the current tag. We support the current root release line and accept
 reports against its latest tag and `main`. We expedite urgent fixes on that
 line under the response targets below. Adopters on earlier lines should
@@ -38,7 +34,7 @@ merge their own changes. Release approval can be performed by the initiator.
 For each security-sensitive change, the merge record names the author,
 the people who reviewed it, and whether AI assisted. When the author
 performed the review alone, record that explicitly. The release review links
-to those records. For a private fix, keep the record in the advisory until
+to those records. For a private fix, keep the review record with the private report until
 disclosure allows a public reference.
 Adopters that require independent review can pin a release and review changes
 to the security-sensitive packages before upgrading. The tagged changelog and
@@ -511,9 +507,11 @@ they're not yet closed in the library.
 
 We coordinate fixes and disclosure with reporters and affected upstream
 maintainers. For every fixed vulnerability rated Medium or higher, including
-findings from maintainers and audits, we publish a GitHub security advisory
-with the affected modules, versions, deployment conditions, severity, first
-patched version and any migration or recovery required.
+findings from maintainers and audits, we publish an advisory in the
+[advisory index](#fixed-vulnerabilities). Maintainers track each report privately
+and approve its disclosure individually. The advisory identifies the affected
+modules, versions and deployment conditions, its severity, the first patched
+version and any migration or recovery steps.
 
 We aim to acknowledge each report and provide a fix or documented mitigation
 within the following timeframes, measured in calendar days.
