@@ -57,6 +57,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -373,6 +374,7 @@ func prepareIssuer(httpClient *http.Client, alias, issuerBaseURL, issuerHost, co
 }
 
 func main() {
+	log.SetFlags(log.LstdFlags | log.Lmicroseconds | log.LUTC)
 	apiBase := flag.String("suite", "https://localhost:8443/", "OIDF conformance suite base URL")
 	alias := flag.String("alias", "oid4vcgo-issuer", "suite plan alias — also the callback path segment; must match cmd/conformance-issuer's own registered redirect_uris")
 	issuerBaseURL := flag.String("issuer", "https://conformance-issuer:8443", "cmd/conformance-issuer's own externally-reachable base URL (suite-network-internal hostname)")
@@ -729,6 +731,14 @@ func runModule(httpClient *http.Client, cfg runModuleConfig, testName string, va
 	if err != nil {
 		return "ERROR: " + err.Error() + moduleSuffix(cfg.apiBase, module.ID)
 	}
+	if result == "FAILED" {
+		entries, err := conformancesuite.FetchModuleLog(httpClient, cfg.apiBase, module.ID)
+		detail := "condition log unavailable"
+		if err == nil {
+			detail = failedConditions(entries)
+		}
+		return status + "=" + result + " (" + detail + ")" + moduleSuffix(cfg.apiBase, module.ID)
+	}
 	// REVIEW outranks WARNING in a module's result, so a screenshot-gated
 	// module's warnings only show in its log; and a WARNING result
 	// passes only with the one warning knownSuiteWarnings expects of it.
@@ -746,6 +756,31 @@ func runModule(httpClient *http.Client, cfg runModuleConfig, testName string, va
 		}
 	}
 	return status + "=" + result + moduleSuffix(cfg.apiBase, module.ID)
+}
+
+// The suite's condition class names are identifiers. Messages and other log
+// fields may carry request contents and do not belong in a CI summary.
+var conditionName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.$-]{0,179}$`)
+
+func failedConditions(entries []conformancesuite.LogEntry) string {
+	var failures []string
+	for _, entry := range entries {
+		if entry.Result != "FAILURE" {
+			continue
+		}
+		name := "unidentified condition"
+		if conditionName.MatchString(entry.Src) {
+			name = entry.Src
+		}
+		if entry.TimeMillis > 0 {
+			name += " at " + time.UnixMilli(entry.TimeMillis).UTC().Format("2006-01-02T15:04:05.000Z")
+		}
+		failures = append(failures, name)
+	}
+	if len(failures) == 0 {
+		return "no failed condition in suite log"
+	}
+	return strings.Join(failures, ", ")
 }
 
 func skipReason(entries []conformancesuite.LogEntry) string {

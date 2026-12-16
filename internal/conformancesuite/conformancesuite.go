@@ -293,6 +293,7 @@ func PlanInstances(httpClient *http.Client, apiBase, planID string) ([]string, e
 // line) and the condition (or module) that logged it, which
 // UnexpectedLogEntries reads.
 type LogEntry struct {
+	TimeMillis     int64  `json:"time"` // suite event time in Unix milliseconds
 	Msg            string `json:"msg"`
 	Result         string `json:"result"`
 	Src            string `json:"src"`

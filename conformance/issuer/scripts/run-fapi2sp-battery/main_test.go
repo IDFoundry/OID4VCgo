@@ -1,6 +1,9 @@
 package main
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -145,5 +148,41 @@ func TestOnSuite(t *testing.T) {
 	}
 	if _, err := onSuite("https://localhost:8463/", "://bad"); err == nil {
 		t.Error("an unparseable endpoint was accepted")
+	}
+}
+
+func TestFailedModuleRetainsVerdictAndConditionTime(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, want string
+		status           int
+	}{
+		{"condition", `[{"result":"SUCCESS","src":"Setup"},{"result":"FAILURE","src":"CheckCondition","time":1704067200123,"msg":"private detail"}]`, "CheckCondition at 2024-01-01T00:00:00.123Z", http.StatusOK},
+		{"invalid source", `[{"result":"FAILURE","src":"https://example.test/private-detail"}]`, "unidentified condition", http.StatusOK},
+		{"no failure entry", `[]`, "no failed condition in suite log", http.StatusOK},
+		{"log unavailable", "", "condition log unavailable", http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/runner":
+					w.WriteHeader(http.StatusCreated)
+					fmt.Fprint(w, `{"id":"test"}`)
+				case "/api/info/test":
+					fmt.Fprint(w, `{"status":"FINISHED","result":"FAILED"}`)
+				case "/api/log/test":
+					w.WriteHeader(tc.status)
+					fmt.Fprint(w, tc.body)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+			base := srv.URL + "/"
+			outcome := runModule(srv.Client(), runModuleConfig{apiBase: base}, "test-module", nil)
+			want := "FINISHED=FAILED (" + tc.want + ")" + moduleSuffix(base, "test")
+			if outcome != want {
+				t.Errorf("got %q, want %q", outcome, want)
+			}
+		})
 	}
 }
