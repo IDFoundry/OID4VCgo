@@ -7,6 +7,13 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Wallet Provider assurance after v0.104.0
+
+Set `walletprovider.Config.Assurance` before calling `New` or `NewContext`.
+Choose `walletprovider.AssuranceProduction` for a deployed provider and
+`walletprovider.AssuranceDevelopment` for tests and local demonstrations.
+Earlier versions warned and selected development when the field was omitted.
+
 ## Certificates issued for generic mdoc signing
 
 The default reader, registrar and key-attestation certificate checks now

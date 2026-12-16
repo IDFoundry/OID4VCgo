@@ -329,8 +329,8 @@ type Config struct {
 	InstanceLimit func(ctx context.Context, req InstanceRequest) error
 
 	// Assurance is how strict New is about what the provider is built
-	// from. Leaving it zero is deprecated. New selects AssuranceDevelopment
-	// and logs the effective level. Set AssuranceProduction in
+	// from. Choose AssuranceDevelopment or AssuranceProduction explicitly.
+	// Set AssuranceProduction in
 	// production: New then refuses walletprovidertest.FakeVerifier,
 	// which attests any key for anyone, stores that don't seal their
 	// records (unless UnsealedStores), and the evidence verifiers'
@@ -462,7 +462,6 @@ func New(cfg Config, deps Dependencies) (*Provider, error) {
 
 // NewContext constructs a provider and binds its status-list period with ctx.
 func NewContext(ctx context.Context, cfg Config, deps Dependencies) (*Provider, error) {
-	implicitAssurance := cfg.Assurance == 0
 	deps.Random = assurancecheck.Random(deps.Random)
 	cfg = cfg.withDefaults()
 	if err := cfg.validate(); err != nil {
@@ -512,9 +511,6 @@ func NewContext(ctx context.Context, cfg Config, deps Dependencies) (*Provider, 
 	if cfg.Assurance == AssuranceProduction && deps.Random != rand.Reader {
 		p.logger().WarnContext(ctx, "Wallet Provider uses a custom production random source", "type", fmt.Sprintf("%T", deps.Random))
 	}
-	if implicitAssurance {
-		p.warnImplicitAssurance(ctx)
-	}
 	p.lists.handler = http.NewServeMux()
 	p.lists.handler.HandleFunc("GET /{start}/{n}", p.serveStatusList)
 	return p, nil
@@ -541,9 +537,6 @@ func (c Config) withDefaults() Config {
 	}
 	if c.RecentInstanceStatusLists == 0 {
 		c.RecentInstanceStatusLists = DefaultRecentInstanceStatusLists
-	}
-	if c.Assurance == 0 {
-		c.Assurance = AssuranceDevelopment
 	}
 	return c
 }
