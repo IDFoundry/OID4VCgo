@@ -1316,7 +1316,7 @@ fuzz:
     - |
       # Each module's own targets: the root's exclude the directories
       # that are modules of their own.
-      for dir in . mobile examples/passport-vdc; do
+      for dir in . mobile sqlstore examples/passport-vdc; do
         (cd "$dir" && grep -rE --include='*_test.go' -o '^func Fuzz[A-Za-z0-9_]*\(f \*testing\.F\)' . |
           sed -E 's#^(\./)?#./#; s#^(.*)/[^/]+_test\.go:func (Fuzz[A-Za-z0-9_]*)\(.*#\1 \2#' |
           { if [ "$dir" = . ]; then grep -vE '^\./(mobile|sqlstore|examples)[/ ]'; else cat; fi; } |

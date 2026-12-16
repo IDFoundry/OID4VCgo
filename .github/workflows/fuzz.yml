@@ -61,6 +61,25 @@ jobs:
           # so name alone can't be used as the upload-artifact name below.
           # module, set only outside the root module, is the module's
           # directory; pkg is then relative to it.
+          - id: provider-challenge
+            pkg: ./walletprovider
+            name: FuzzChallengeHandler
+          - id: provider-signed-request
+            pkg: ./walletprovider
+            name: FuzzSignedRequestRoundTrip
+          - id: presented-certificate-validity
+            pkg: ./internal/certchain
+            name: FuzzPresentedCertificateValidity
+          - id: haip-attestation-status
+            pkg: ./haip
+            name: FuzzWalletAttestationStatusPolicy
+          - id: request-uri-wallet-nonce
+            pkg: ./verifier
+            name: FuzzRequestURIPostWalletNonce
+          - id: sql-notification-record
+            module: sqlstore
+            pkg: .
+            name: FuzzNotificationRecordRoundTrip
           - id: jose-decode-unverified
             pkg: ./internal/jose
             name: FuzzDecodeUnverified
