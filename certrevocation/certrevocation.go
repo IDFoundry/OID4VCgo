@@ -94,8 +94,8 @@ type Check struct {
 // roots, say) needs its own CA's certificate in Issuers and a current
 // CRL from it, or every path ending at it is refused.
 //
-// Checks can run concurrently. Lists must safely publish immutable snapshots
-// of its certificates and CRLs while the refresher updates them.
+// Checks can run concurrently. Keep Issuers and its certificates immutable
+// during use. Lists must safely publish each new snapshot of parsed CRLs.
 type CRLs struct {
 	// RequireStrongAlgorithms requires RSA CA keys of at least 2048 bits and
 	// modern CRL signatures throughout each verified path, including its anchor.
