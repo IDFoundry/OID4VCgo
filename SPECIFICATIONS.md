@@ -146,6 +146,9 @@ implemented here.
 
 ## JOSE / crypto foundations
 
+The [FIPS build matrix](DEPLOYING.md#fips-builds) lists the Go cryptographic
+module versions and the protocol operations exercised with each.
+
 - [RFC 7515 — JWS][jws], [RFC 7516 — JWE][jwe], [RFC 7517 — JWK][jwk],
   [RFC 7518 — JWA][jwa], [RFC 7519 — JWT][jwt]
 - [RFC 9052 — CBOR Object Signing and Encryption (COSE)][cose] — mdoc's

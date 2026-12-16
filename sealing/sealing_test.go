@@ -5,6 +5,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"encoding/hex"
 	"strings"
 	"testing"
 
@@ -102,6 +103,27 @@ func TestAESGCMSealerFreshNonces(t *testing.T) {
 			t.Fatal("repeated nonce under one key")
 		}
 		seen[nonce] = true
+	}
+}
+
+// A saved record produced by OpenSSL AES-256-GCM using the legacy
+// nonce || ciphertext || tag layout. This fixture also runs in only mode.
+func TestOpenLegacyAESGCMRecord(t *testing.T) {
+	key, err := hex.DecodeString("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, err := hex.DecodeString("000102030405060708090a0b3463a07ea1c5b07eee2ee5efa8547507c449bf1837041891501b7b70")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealer, err := sealing.AESGCMSealer(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := sealer.Open(record, []byte("row 17"))
+	if err != nil || string(got) != "saved record" {
+		t.Fatalf("open saved record = %q, %v", got, err)
 	}
 }
 

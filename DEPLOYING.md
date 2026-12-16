@@ -16,17 +16,19 @@ each, not a deployment template" says what it does differently.
 
 ## FIPS builds
 
-The built-in record sealer and JWE content encryption use AES-GCM with a
-module-generated 96-bit nonce. Existing sealed records and compact JWEs keep
-the same format. mdoc key derivation uses the standard library HKDF.
+CI builds the root, mobile, SQL store and passport example with Go 1.27.5 and
+each of `GOFIPS140=v1.0.0` and `v1.26.0`. Select the module at build time.
+Use `GODEBUG=fips140=on` for the deployed binary and `fips140=only` to
+test the feature paths your deployment needs. Review the selected module's
+validation status and supported operating environment.
+[Go FIPS configuration](https://go.dev/doc/security/fips140)
 
-The ECDH-ES Concat KDF runs outside the validated module. ISO 18013-5
-proximity sessions require a counter-based IV and Go refuses that AES-GCM
-mode with `GODEBUG=fips140=only`. Deployments requiring validated services
-throughout must exclude those paths. With Go 1.27.5 and the v1.0.0
-module the Annex C HPKE implementation also uses external-IV AES-GCM.
-Check the module selected at build time when evaluating Annex C. [Go FIPS
-configuration](https://go.dev/doc/security/fips140)
+| Feature | Evidence and deployment scope |
+| --- | --- |
+| Sealed records | AES-256-GCM draws its nonce inside the module. The checks open a saved legacy record and exercise SQLite records and key rotation. |
+| JWE | The AES-GCM content cipher uses a module-generated nonce. CI exercises the OpenID4VP example, the RFC 7518 Appendix C vector and wallet and verifier response handling. ECDH-ES still uses a library Concat KDF outside the module. Exclude this path where every service must be validated. |
+| mdoc proximity | Session key derivation uses standard-library HKDF. The ISO counter IV is required on the wire and the Go AES-GCM operation rejects it in only mode. Exclude proximity sessions from approved-only deployments. |
+| Annex C HPKE | With v1.0.0 the Go HPKE path uses external-IV AES-GCM. CI checks the independent Multipaz response with v1.26.0. Evaluate the selected module and its operating environment for the intended deployment. |
 
 ## Rotating an mdoc issuing authority
 
