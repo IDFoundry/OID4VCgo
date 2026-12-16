@@ -15,8 +15,7 @@ import (
 // struct field or interface method mustn't name a type from this
 // module's internal packages — another module can't import it, so godoc
 // would show a type its readers can't write. The root package's aliases
-// (JOSEAlg, COSEAlg, JWEAlg, JWEEnc, JWEZip) name the same types. The
-// root's JWK embeds internal/jwk.JWK, its one deliberate exception.
+// (JOSEAlg, COSEAlg, JWEAlg, JWEEnc, JWEZip) name the same types.
 func TestExportedDeclarationsUsePublicTypes(t *testing.T) {
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -69,10 +68,6 @@ func checkExported(t *testing.T, path string) {
 		ast.Inspect(n, func(m ast.Node) bool {
 			if sel, ok := m.(*ast.SelectorExpr); ok {
 				if id, ok := sel.X.(*ast.Ident); ok && internal[id.Name] != "" {
-					// Grandfather the promoted JWK fields and methods used by existing callers.
-					if path == "metadata.go" && what == "JWK embedded field" && internal[id.Name] == "go.idfoundry.dev/oid4vcgo/internal/jwk" && sel.Sel.Name == "JWK" {
-						return true
-					}
 					t.Errorf("%s: %s names %s.%s", fset.Position(sel.Pos()), what, id.Name, sel.Sel.Name)
 				}
 			}

@@ -31,11 +31,27 @@ func TestPublicJWKHelpers(t *testing.T) {
 	if err != nil || !priv.PublicKey.Equal(got) {
 		t.Fatalf("public key round trip: %v", err)
 	}
+	var advertised oid4vci.JWK
+	if err := json.Unmarshal(wire, &advertised); err != nil {
+		t.Fatal(err)
+	}
+	reparsed, err := advertised.PublicKey()
+	if err != nil || !priv.PublicKey.Equal(reparsed) || advertised.Kid != entry.Kid || advertised.Alg != entry.Alg {
+		t.Fatalf("advertised public key round trip: %v", err)
+	}
+	thumb, err := advertised.Thumbprint()
+	if err != nil || thumb == "" {
+		t.Fatalf("public thumbprint: %v", err)
+	}
 	if _, err := oid4vci.NewEncryptionJWK(&priv.PublicKey, "", oid4vci.ECDHES); err == nil {
 		t.Error("accepted an empty kid")
 	}
-	for _, member := range []string{`"d":"private"`, `"d":null`, `"D":""`, `"d":"","d":""`} {
+	for _, member := range []string{`"d":"private"`, `"d":null`, `"D":""`, `"d":"","d":""`, `"k":null`, `"p":null`, `"oth":[]`, `"X":"duplicate"`} {
 		input := string(wire[:len(wire)-1]) + "," + member + "}"
+		var decoded oid4vci.JWK
+		if err := json.Unmarshal([]byte(input), &decoded); err == nil {
+			t.Errorf("metadata accepted private or ambiguous member %s", member)
+		}
 		if _, err := oid4vci.ParsePublicJWK([]byte(input)); err == nil {
 			t.Errorf("accepted private or ambiguous member %s", member)
 		}

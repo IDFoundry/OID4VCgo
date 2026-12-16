@@ -7,6 +7,15 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Credential Issuer encryption keys after v0.104.0
+
+`oid4vci.JWK` declares its public key fields directly. Replace literals using
+the embedded `JWK` field with `oid4vci.NewEncryptionJWK(pub, kid, alg)` or
+set `Kty`, `Crv`, `X` and `Y` directly. Keep private key material in the
+issuer's decryption signer. Decoding metadata rejects private key members.
+Valid public encryption metadata retains its JSON representation.
+`PublicKey` and `Thumbprint` remain available.
+
 ## Wallet Provider assurance after v0.104.0
 
 Set `walletprovider.Config.Assurance` before calling `New` or `NewContext`.

@@ -312,22 +312,15 @@ type CredentialConfigurationMetadata struct {
 	CredentialMetadata *CredentialMetadata `json:"credential_metadata,omitempty"`
 }
 
-// JWK is a JSON Web Key (RFC 7517) plus the "kid"/"alg" every entry in
-// an encryption jwks needs — internal/jwk.JWK itself has neither field,
-// since both are contextual to where a key is published, not part of
-// the key material Marshal encodes. §10's own "The alg parameter MUST
-// be present. The JWE alg algorithm used MUST be equal to the alg
-// value of the chosen JWK" makes Alg REQUIRED here, not optional
-// metadata — confirmed live: the OIDF suite's own
-// VCICheckCredentialRequestEncryptionSupported check rejects a
-// published key with no "alg" member outright ("expected at least one
-// key with... an asymmetric JWE alg").
-//
-// Use ParsePublicJWK to read public key material from JSON.
-// NewEncryptionJWK constructs an entry suitable for this library's
-// credential encryption metadata. Alg identifies a JWE algorithm here.
+// JWK describes a public key advertised in credential encryption metadata.
+// Kid identifies the recipient key and Alg is its JWE algorithm (OpenID4VCI §10).
+// NewEncryptionJWK builds a supported encryption key. ParsePublicJWK reads
+// public key material directly from JSON.
 type JWK struct {
-	jwk.JWK
+	Kty string `json:"kty"`
+	Crv string `json:"crv,omitempty"`
+	X   string `json:"x,omitempty"`
+	Y   string `json:"y,omitempty"`
 	Kid string `json:"kid"`
 	Alg JWEAlg `json:"alg"`
 
@@ -340,10 +333,55 @@ type JWK struct {
 	KeyOps []string `json:"key_ops,omitempty"`
 }
 
-// ParsePublicJWK reads a public EC or Ed25519 JWK. It checks the raw JSON
-// for ambiguous member names and refuses a private key member.
+// UnmarshalJSON decodes public metadata and rejects private JWK parameters
+// (RFC 7518 §6). An unsupported public key type can occur alongside a usable
+// recipient key in an issuer's set.
+func (k *JWK) UnmarshalJSON(data []byte) error {
+	type publicFields JWK
+	var wire struct {
+		publicFields
+		D   json.RawMessage `json:"d"`
+		P   json.RawMessage `json:"p"`
+		Q   json.RawMessage `json:"q"`
+		DP  json.RawMessage `json:"dp"`
+		DQ  json.RawMessage `json:"dq"`
+		QI  json.RawMessage `json:"qi"`
+		Oth json.RawMessage `json:"oth"`
+		K   json.RawMessage `json:"k"`
+	}
+	if err := strictjson.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	if wire.D != nil || wire.P != nil || wire.Q != nil || wire.DP != nil ||
+		wire.DQ != nil || wire.QI != nil || wire.Oth != nil || wire.K != nil {
+		return fmt.Errorf("oid4vci: encryption metadata JWK contains private key material")
+	}
+	*k = JWK(wire.publicFields)
+	return nil
+}
+
+func (k JWK) material() jwk.JWK {
+	return jwk.JWK{Kty: k.Kty, Crv: k.Crv, X: k.X, Y: k.Y}
+}
+
+// PublicKey returns the supported EC or Ed25519 public key.
+func (k JWK) PublicKey() (crypto.PublicKey, error) { return k.material().PublicKey() }
+
+// PublicOnly returns the public key.
+//
+// Deprecated: Use PublicKey.
+func (k JWK) PublicOnly() (crypto.PublicKey, error) { return k.PublicKey() }
+
+// Thumbprint returns the RFC 7638 SHA-256 thumbprint.
+func (k JWK) Thumbprint() (string, error) { return k.material().Thumbprint() }
+
+// ParsePublicJWK reads a public EC or Ed25519 JWK from JSON.
 func ParsePublicJWK(raw []byte) (crypto.PublicKey, error) {
-	return jwk.ParsePublicKey(raw)
+	var key JWK
+	if err := json.Unmarshal(raw, &key); err != nil {
+		return nil, err
+	}
+	return key.PublicKey()
 }
 
 // NewEncryptionJWK constructs an encryption metadata entry for ECDH-ES
@@ -360,7 +398,7 @@ func NewEncryptionJWK(pub crypto.PublicKey, kid string, alg JWEAlg) (JWK, error)
 	if err != nil {
 		return JWK{}, err
 	}
-	return JWK{JWK: wire, Kid: kid, Alg: alg, Use: "enc"}, nil
+	return JWK{Kty: wire.Kty, Crv: wire.Crv, X: wire.X, Y: wire.Y, Kid: kid, Alg: alg, Use: "enc"}, nil
 }
 
 // JWKSet is a JSON Web Key Set (RFC 7517 §5) — §12.2.4's own "jwks"
