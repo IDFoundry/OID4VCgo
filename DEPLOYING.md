@@ -351,7 +351,10 @@ Use each detail's `Type` to select its profile before reading its fields.
   fetches `/.well-known/openid-credential-issuer/tenant/` and expects
   `credential_issuer` to equal `https://id.example/tenant/`, including
   the trailing slash. An identifier with no path uses the bare well-known
-  route. [OpenID4VCI §12.2.2](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#section-12.2.2)
+  route. Use `oid4vci.CredentialIssuerMetadataURL` and
+  `oid4vci.AuthorizationServerMetadataURL` for the respective routes. Mount
+  the returned URL's `EscapedPath()` to preserve escaped tenant identifiers.
+  [OpenID4VCI §12.2.2](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#section-12.2.2)
   If the metadata signer uses a remote service, set its network timeout.
   `issuer.MetadataSigner.MaxStale` allows an existing signature to cover
   a short outage. Choose `Refresh` and `MaxStale` together so their sum
@@ -366,8 +369,11 @@ Use each detail's `Type` to select its profile before reading its fields.
   URL. Mount `iss.NonceHandler()` at the advertised nonce URL and
   `iss.CredentialOfferHandler()` under the configured offer path. See the
   [executed issuer example](issuer/example_test.go). For several AS replicas,
-  set `server.Config.Deployment` to `server.DeploymentHorizontallyScaled`
-  and use consistent signing keys and shared stores. Configure registered
+  set `server.Config.Assurance` to `server.AssuranceProduction` and
+  `server.Config.Deployment` to `server.DeploymentHorizontallyScaled`.
+  Give each replica the same signing keys and shared stores. The [HAIP configuration
+  example](haip/authorization_server_example_test.go) selects production assurance
+  and the replicated topology together. Configure registered
   redirect URIs and the authorization and PAR endpoints even when a client
   uses pre-authorized offers. Give the Credential Endpoint its own
   resource-server DPoP nonce store and pass its issuer as

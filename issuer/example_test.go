@@ -74,9 +74,10 @@ func ExampleNew() {
 	if _, err := rand.Read(nonceKey); err != nil {
 		panic(err)
 	}
+	const identifier = "https://issuer.example.com/tenant/"
 	iss, err := issuer.New(issuer.Config{
 		Assurance: issuer.AssuranceDevelopment,
-		Issuer:    exampleURL(fapi.ParseIssuerURL, "https://issuer.example.com/tenant/"),
+		Issuer:    exampleURL(fapi.ParseIssuerURL, identifier),
 		Endpoints: issuer.Endpoints{
 			Credential: exampleURL(fapi.ParseEndpointURL, "https://issuer.example.com/credential"),
 			Nonce:      exampleURL(fapi.ParseEndpointURL, "https://issuer.example.com/nonce"),
@@ -111,7 +112,11 @@ func ExampleNew() {
 		panic(err)
 	}
 	mux := http.NewServeMux()
-	mux.Handle("GET /.well-known/openid-credential-issuer/tenant/{$}", metadata)
+	issuerRoute, err := oid4vci.CredentialIssuerMetadataURL(identifier)
+	if err != nil {
+		panic(err)
+	}
+	mux.Handle("GET "+issuerRoute.EscapedPath()+"{$}", metadata)
 	nonce, err := iss.NonceHandler()
 	if err != nil {
 		panic(err)
@@ -127,7 +132,11 @@ func ExampleNew() {
 		panic(err)
 	}
 	mux.Handle("/token", as.Token)
-	mux.Handle("/.well-known/oauth-authorization-server/tenant", as.Metadata)
+	asRoute, err := oid4vci.AuthorizationServerMetadataURL(identifier)
+	if err != nil {
+		panic(err)
+	}
+	mux.Handle("GET "+asRoute.EscapedPath(), as.Metadata)
 	discovery := httptest.NewRecorder()
 	mux.ServeHTTP(discovery, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-authorization-server/tenant", nil))
 	var asMetadata struct {

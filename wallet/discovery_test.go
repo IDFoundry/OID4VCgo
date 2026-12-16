@@ -121,6 +121,37 @@ func TestFetchCredentialIssuerMetadata_RoundTrips(t *testing.T) {
 	}
 }
 
+func TestDiscoveryUsesPublishedMetadataRoutes(t *testing.T) {
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	identifier := srv.URL + "/tenant%2Fteam/"
+	credential, err := oid4vci.CredentialIssuerMetadataURL(identifier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorization, err := oid4vci.AuthorizationServerMetadataURL(identifier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := testMetadata(t, identifier)
+	mux.HandleFunc("GET "+credential.EscapedPath()+"{$}", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(md)
+	})
+	mux.HandleFunc("GET "+authorization.EscapedPath(), func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(wallet.AuthorizationServerMetadata{Issuer: identifier})
+	})
+	client := newDiscoveryTestWallet(t)
+	if _, err := client.FetchCredentialIssuerMetadata(t.Context(), identifier); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.FetchAuthorizationServerMetadata(t.Context(), identifier); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestFetchCredentialIssuerMetadata_RejectsNon200 proves a non-200
 // response is a real error, not silently decoded as empty Metadata.
 func TestFetchCredentialIssuerMetadata_RejectsNon200(t *testing.T) {

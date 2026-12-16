@@ -3,6 +3,8 @@ package haip_test
 import (
 	"crypto/rand"
 	"crypto/x509"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -79,6 +81,18 @@ func TestRecommendedAuthorizationServerConfigWorksWithServerNew(t *testing.T) {
 	cfg := completeAuthorizationServerConfig(t)
 	if _, err := server.New(cfg, haipServerDependencies(t)); err != nil {
 		t.Fatalf("server.New: %v", err)
+	}
+}
+
+func TestDeploymentGuideNamesAuthorizationServerSettings(t *testing.T) {
+	guide, err := os.ReadFile("../DEPLOYING.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, setting := range []string{"server.AssuranceProduction", "server.DeploymentHorizontallyScaled"} {
+		if !strings.Contains(string(guide), setting) {
+			t.Errorf("deployment guide is missing %s", setting)
+		}
 	}
 }
 
