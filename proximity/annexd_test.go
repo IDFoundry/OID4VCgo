@@ -88,7 +88,7 @@ func TestAnnexDDeviceEngagement(t *testing.T) {
 	}
 	key := annexDKey(t, annexDEphemeralDeviceKeyD, annexDEphemeralDeviceKeyX, annexDEphemeralDeviceKeyY)
 	expected, err := key.PublicKey.ECDH()
-	if err != nil || !pe.eDeviceKey.Equal(expected) {
+	if err != nil || !pe.eDeviceKey.standard.Equal(expected) {
 		t.Error("EDeviceKey does not match Annex D's ephemeral device key")
 	}
 	if !pe.ble || pe.bleMode != CentralClient {

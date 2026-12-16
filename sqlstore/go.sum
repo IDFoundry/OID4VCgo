@@ -1,3 +1,5 @@
+github.com/cloudflare/circl v1.6.5 h1:O64F26HEqNhznd/hrC5KZXVKYuKM2rx4deZDTc4ihQA=
+github.com/cloudflare/circl v1.6.5/go.mod h1:h5LNyxAc5nTue9DS5jT+48en2PSDYt3zdGnz5OstK6c=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
@@ -42,6 +44,8 @@ go.idfoundry.dev/fapigo v0.94.0 h1:7wErjfnsnxiaBgbhn60Iwc0xcPJ+cgadjvKZxxt/ef4=
 go.idfoundry.dev/fapigo v0.94.0/go.mod h1:qAjoBRz2ELKAiq7TJfQAf1WS1YAHwfUEaXZ/Rt8AbtM=
 go.idfoundry.dev/fapigo/sqlstore v0.16.0 h1:eRqRabIN1nBwhyU0qRHKxNbuCr1F2XYdqCPXuscFNQw=
 go.idfoundry.dev/fapigo/sqlstore v0.16.0/go.mod h1:kzqe91zzWTYayeXxvIlh+RYnVrRTc2LUj4+pUAZwPWs=
+golang.org/x/crypto v0.62.0 h1:fnfBGeDTM7ALeYoo88VbAksoKfWscObCOiUvImAbwZo=
+golang.org/x/crypto v0.62.0/go.mod h1:qywgRrkk8CUzHAezvsBJWGQjrBXHTAgebh8POubonFg=
 golang.org/x/image v0.49.0 h1:Qtqdy1fMtVp/Lg1555q6Xv/m6KmImY62ehi5b+qsbxI=
 golang.org/x/image v0.49.0/go.mod h1:Z/n6QWDp5NMaE+pq/cGnoSYXTDNMrrvXbw32qa2azgM=
 golang.org/x/mod v0.43.0 h1:MFuq5J6s35W9D3IjkwyWc9vHh0nENOrt5K8Iof4ofmg=

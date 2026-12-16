@@ -5,7 +5,6 @@ import (
 	"crypto"
 	"crypto/ecdh"
 	"crypto/ecdsa"
-	"crypto/rand"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -331,29 +330,21 @@ func newReaderSession(key *ecdsa.PrivateKey, deviceEngagement []byte, handover c
 	if err != nil {
 		return nil, err
 	}
-	var agreement *ecdh.PrivateKey
-	if key == nil {
-		agreement, err = pe.eDeviceKey.Curve().GenerateKey(rand.Reader)
-	} else {
-		agreement, err = key.ECDH()
-	}
-	if err != nil {
-		return nil, fmt.Errorf("proximity: generate EReaderKey: %w", err)
-	}
-	eReaderKeyBytes, err := encodeAgreementKey(agreement.PublicKey())
+	keys, err := pe.eDeviceKey.agree(key)
 	if err != nil {
 		return nil, err
 	}
-	transcript, err := buildSessionTranscriptBytes(deviceEngagement, eReaderKeyBytes, handover)
+	defer clear(keys.secret)
+	transcript, err := buildSessionTranscriptBytes(deviceEngagement, keys.publicCOSE, handover)
 	if err != nil {
 		return nil, err
 	}
-	cs, err := newCipherState(agreement, pe.eDeviceKey, transcript, true)
+	cs, err := sessionCipherFromSecret(keys.secret, transcript, true)
 	if err != nil {
 		return nil, err
 	}
 	return &ReaderSession{
-		eReaderKey: agreement, eReaderKeyBytes: eReaderKeyBytes, engagement: pe,
+		eReaderKey: keys.ecdhKey, eReaderKeyBytes: keys.publicCOSE, engagement: pe,
 		sessionTranscriptBytes: transcript, cipher: cs,
 	}, nil
 }
@@ -856,6 +847,9 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 		deviceKey, ok := verified.DeviceKey.(*ecdsa.PublicKey)
 		if !ok {
 			return Verified{}, fmt.Errorf("proximity: DeviceMAC needs an EC device key, the MSO has %T", verified.DeviceKey)
+		}
+		if r.engagement.eDeviceKey.x448 != nil {
+			return Verified{}, errors.New("proximity: X448 sessions require a device signature")
 		}
 		if r.eReaderKey.Curve() == ecdh.X25519() {
 			return Verified{}, errors.New("proximity: X25519 sessions require a device signature")

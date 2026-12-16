@@ -27,7 +27,7 @@ validation status and supported operating environment.
 | --- | --- |
 | Sealed records | AES-256-GCM draws its nonce inside the module. The checks open a saved legacy record and exercise SQLite records and key rotation. |
 | JWE | The AES-GCM content cipher uses a module-generated nonce. CI exercises the OpenID4VP example, the RFC 7518 Appendix C vector and wallet and verifier response handling. ECDH-ES still uses a library Concat KDF outside the module. Exclude this path where every service must be validated. |
-| mdoc proximity | Session key derivation uses standard-library HKDF. The ISO counter IV is required on the wire and the Go AES-GCM operation rejects it in only mode. Exclude proximity sessions from approved-only deployments. |
+| mdoc proximity | Session key derivation uses standard-library HKDF. X448 uses CIRCL and is refused in approved-only mode. The ISO counter IV is required on the wire and the Go AES-GCM operation rejects it in only mode. Exclude proximity sessions from approved-only deployments. |
 | Annex C HPKE | With v1.0.0 the Go HPKE path uses external-IV AES-GCM. CI checks the independent Multipaz response with v1.26.0. Evaluate the selected module and its operating environment for the intended deployment. |
 
 ## Rotating an mdoc issuing authority

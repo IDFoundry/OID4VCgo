@@ -25,6 +25,7 @@ OpenID4VCI wallet and issuer, against OID4VCgo's.
 | | The whole-request signature made over another session's transcript | the holder shows the reader as invalid, the information unsigned |
 | OID4VCgo's reader (`proximity`) → Multipaz holder (`Iso18013Presentment`) | mDL, QR engagement, reader authentication, device signature | OID4VCgo verifies it. Multipaz recognizes the reader and shows retention for `family_name` alone at consent |
 | | The same, deviceMac | OID4VCgo verifies the MAC |
+| | An X448 engagement and a signature-authenticated mDL | OID4VCgo decrypts the response and verifies the requested elements |
 | | The mDL from an IACA the reader doesn't trust | the reader refuses it |
 | | A DeviceResponse signed over another session transcript | the reader refuses it |
 | Multipaz verifier → OID4VCgo's wallet (`walletflow`), Annex C | `org-iso-mdoc` request signed by the reader | Multipaz decrypts and verifies the answer; the wallet names the reader |
