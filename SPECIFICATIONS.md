@@ -270,10 +270,11 @@ trust check.
   support P-256, P-384 and P-521 for key agreement and DeviceMAC.
   Readers also accept X25519 and X448 key agreement with a device signature.
   X448 uses CIRCL and is unavailable in FIPS approved-only mode.
-  The brainpool curves (brainpoolP256r1, P320r1, P384r1, P512r1)
-  and Ed448 are refused with an error naming the curve
-  (`credential/mdoc`'s package doc, "Algorithm and curve support"). A
-  proximity holder generates its own ephemeral key on P-256, and the
+  The library refuses Ed448 and the brainpool curves (brainpoolP256r1,
+  P320r1, P384r1, P512r1). A proximity reader reports an unsupported
+  curve's COSE number and its registered name when available. See the
+  `credential/mdoc` package documentation for signature algorithm support.
+  A proximity holder generates its own ephemeral key on P-256, and the
   Digital Credentials API's HPKE suite (Annex C) is DHKEM(P-256) as
   specified. JOSE (SD-JWT VC, JWT status lists) verifies ES256, ES384,
   ES512 and Ed25519 public keys. JOSE signs with ES256, Ed25519 or the legacy EdDSA identifier.

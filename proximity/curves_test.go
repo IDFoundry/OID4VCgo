@@ -8,6 +8,8 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
+	"encoding/base64"
+	"strings"
 	"testing"
 	"time"
 
@@ -229,12 +231,59 @@ func TestDecodeEDeviceKeyCompressedNISTCurves(t *testing.T) {
 			t.Errorf("%s: an x marked crv %d decoded", curve.Params().Name, other)
 		}
 	}
-	if _, err := decodeEDeviceKey(compressed(t, 8, make([]byte, 32), false)); err == nil {
+	if _, err := decodeEDeviceKey(compressed(t, 256, make([]byte, 32), false)); err == nil {
 		t.Error("a brainpoolP256r1 key decoded")
 	}
 	offCurve := make([]byte, 48)
 	offCurve[47] = 5
 	if _, err := decodeEDeviceKey(compressed(t, 2, offCurve, false)); err == nil {
 		t.Error("a P-384 x with no point on the curve decoded")
+	}
+}
+
+// Each reader error identifies the curve advertised in DeviceEngagement. An
+// EC2 key may encode y as a coordinate or as the compressed point's sign.
+func TestReaderNamesUnsupportedAgreementCurves(t *testing.T) {
+	for _, tc := range []struct {
+		kty, crv int64
+		size     int
+		label    string
+	}{
+		{1, 6, 32, "6 (Ed25519)"},
+		{1, 7, 57, "7 (Ed448)"},
+		{2, 8, 32, "8 (secp256k1)"},
+		{2, 256, 32, "256 (brainpoolP256r1)"},
+		{2, 257, 40, "257 (brainpoolP320r1)"},
+		{2, 258, 48, "258 (brainpoolP384r1)"},
+		{2, 259, 64, "259 (brainpoolP512r1)"},
+		{2, 42, 32, "42"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			key := map[int]any{1: tc.kty, -1: tc.crv, -2: make([]byte, tc.size)}
+			check := func(t *testing.T) {
+				t.Helper()
+				security := mustMarshal(t, []any{cipherSuite1, cbor.Tag{Number: 24, Content: mustMarshal(t, key)}})
+				engagement, err := encodeQREngagement(security, make([]byte, 16), nil, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = NewReaderSession(qrScheme+base64.RawURLEncoding.EncodeToString(engagement), devReader()...)
+				if err == nil || !strings.Contains(err.Error(), "curve "+tc.label) {
+					t.Fatalf("NewReaderSession returned %v, want curve %s", err, tc.label)
+				}
+			}
+			if tc.kty == 1 {
+				check(t)
+				return
+			}
+			t.Run("uncompressed", func(t *testing.T) {
+				key[-3] = make([]byte, tc.size)
+				check(t)
+			})
+			t.Run("compressed", func(t *testing.T) {
+				key[-3] = false
+				check(t)
+			})
+		})
 	}
 }

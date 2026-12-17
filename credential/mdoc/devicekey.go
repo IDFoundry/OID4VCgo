@@ -7,6 +7,7 @@ import (
 	"crypto/elliptic"
 	"fmt"
 
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 )
 
@@ -99,7 +100,7 @@ func (k CoseKey) PublicKey() (crypto.PublicKey, error) {
 	case coseKtyEC2:
 		curve, ok := ecCurve(k.Crv)
 		if !ok {
-			return nil, fmt.Errorf("mdoc: unsupported EC2 curve %d", k.Crv)
+			return nil, fmt.Errorf("mdoc: unsupported EC2 curve %s", cose.CurveLabel(k.Crv))
 		}
 		size := (curve.Params().BitSize + 7) / 8
 		if len(k.X) != size || len(k.Y) != size {
@@ -116,7 +117,7 @@ func (k CoseKey) PublicKey() (crypto.PublicKey, error) {
 		return pub, nil
 	case coseKtyOKP:
 		if k.Crv != coseCrvEd25519 {
-			return nil, fmt.Errorf("mdoc: unsupported OKP curve %d", k.Crv)
+			return nil, fmt.Errorf("mdoc: unsupported OKP curve %s", cose.CurveLabel(k.Crv))
 		}
 		if len(k.X) != ed25519.PublicKeySize {
 			return nil, fmt.Errorf("mdoc: Ed25519 key has unexpected length %d", len(k.X))
