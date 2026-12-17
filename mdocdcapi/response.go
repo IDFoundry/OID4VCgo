@@ -480,8 +480,8 @@ func verifyDocument(ctx context.Context, p VerifyParams, chains *verifier.Respon
 		return Verified{}, fmt.Errorf("mdocdcapi: %w", err)
 	}
 	age := mdlage.Resolve(req.DocType, req.Elements[mdlage.Namespace], mso.NameSpaces[mdlage.Namespace])
-	if err := checkRequested(mso.NameSpaces, req.Elements, age); err != nil {
-		return Verified{}, err
+	for element := range mdocresponse.UnrequestedElements(mso.NameSpaces, req.Elements, age) {
+		return Verified{}, fmt.Errorf("mdocdcapi: the document disclosed %s, which wasn't requested", element)
 	}
 	verified := Verified{
 		DocType: mso.DocType, NameSpaces: mso.NameSpaces, AgeAnswers: age.Disclosed(), Missing: missing(mso.NameSpaces, req.Elements, age), ValidityInfo: mso.ValidityInfo,
@@ -501,20 +501,6 @@ func verifyDocument(ctx context.Context, p VerifyParams, chains *verifier.Respon
 		}
 	}
 	return verified, nil
-}
-
-// checkRequested refuses a disclosed element that wasn't requested: a
-// document provider must disclose no more than was asked.
-func checkRequested(disclosed map[string]map[string]any, requested map[string]map[string]bool, age mdlage.Answers) error {
-	for ns, elements := range disclosed {
-		for el := range elements {
-			_, ok := requested[ns][el]
-			if !age.Allows(ns, el, ok) {
-				return fmt.Errorf("mdocdcapi: the document disclosed %s/%s, which wasn't requested", ns, el)
-			}
-		}
-	}
-	return nil
 }
 
 // missing are the requested elements not disclosed, by namespace,
