@@ -75,8 +75,8 @@ func parseErrorWithHeader(endpoint Endpoint, httpStatus int, header http.Header,
 	_ = strictjson.Unmarshal(body, &wire)
 	if wire.Error == "" {
 		for _, challenge := range header.Values("WWW-Authenticate") {
-			if code := challengeParam(challenge, "error"); code != "" {
-				wire.Error, wire.ErrorDescription = code, challengeParam(challenge, "error_description")
+			if code := challengeParam(challenge, "", "error"); code != "" {
+				wire.Error, wire.ErrorDescription = code, challengeParam(challenge, "", "error_description")
 				break
 			}
 		}
@@ -85,21 +85,28 @@ func parseErrorWithHeader(endpoint Endpoint, httpStatus int, header http.Header,
 	return &Error{Endpoint: endpoint, HTTPStatus: httpStatus, Code: sanitizeReplyText(wire.Error), Description: sanitizeReplyText(wire.ErrorDescription)}
 }
 
-// challengeParam is the value of the auth-param name in an RFC 9110
-// §11.6.1 challenge (`DPoP error="invalid_token", ...`), quoted or a
-// token, "" when absent.
-func challengeParam(challenge, name string) string {
-	_, params, _ := strings.Cut(strings.TrimSpace(challenge), " ")
-	for params != "" {
-		params = strings.TrimLeft(params, " ,")
-		key, rest, ok := strings.Cut(params, "=")
-		if !ok {
-			return ""
+// challengeParam reads scheme's named parameter from an RFC 9110 §11.6.1
+// challenge list. An empty scheme selects the first challenge in the field.
+func challengeParam(field, scheme, name string) string {
+	var current string
+	for field = strings.TrimLeft(field, " \t,"); field != ""; field = strings.TrimLeft(field, " \t,") {
+		end := strings.IndexAny(field, " \t=,")
+		if end <= 0 {
+			break
 		}
-		key = strings.TrimSpace(key)
+		key := field[:end]
+		field = strings.TrimLeft(field[end:], " \t")
+		rest, param := strings.CutPrefix(field, "=")
+		if !param {
+			current = key
+			if scheme == "" {
+				scheme = current
+			}
+			continue
+		}
 		var value string
-		value, params = challengeParamValue(strings.TrimLeft(rest, " "))
-		if strings.EqualFold(key, name) {
+		value, field = challengeParamValue(strings.TrimLeft(rest, " \t"))
+		if current != "" && strings.EqualFold(current, scheme) && strings.EqualFold(key, name) {
 			return value
 		}
 	}

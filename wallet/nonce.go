@@ -3,6 +3,7 @@ package wallet
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -31,7 +32,7 @@ type NonceResult struct {
 }
 
 // DPoPNonceUser is a ProtectedResourceClient that can be handed a DPoP
-// nonce for a resource before its next request there: DPoPResourceClient
+// nonce for a resource origin before its next request there: DPoPResourceClient
 // is one, and so is fapigo/client's ResourceClient. A wrong or stale
 // nonce costs only the challenge and retry such a client already
 // handles.
@@ -70,5 +71,26 @@ func (w *Wallet) RequestNonce(ctx context.Context, endpoint fapi.URL) (NonceResu
 	if len(body.CNonce) > MaxCNonceLength {
 		return NonceResult{}, fmt.Errorf("wallet: request nonce: c_nonce is longer than %d bytes", MaxCNonceLength)
 	}
-	return NonceResult{CNonce: body.CNonce, DPoPNonce: res.Header.Get("DPoP-Nonce")}, nil
+	return NonceResult{CNonce: body.CNonce, DPoPNonce: dpopNonceFromHeader(res.Header)}, nil
+}
+
+// dpopNonceFromHeader accepts exactly one bounded RFC 9449 §8.1 nonce.
+func dpopNonceFromHeader(header http.Header) string {
+	values := header.Values("DPoP-Nonce")
+	if len(values) == 1 && validDPoPNonce(values[0]) {
+		return values[0]
+	}
+	return ""
+}
+
+func validDPoPNonce(nonce string) bool {
+	if nonce == "" || len(nonce) > 1024 {
+		return false
+	}
+	for _, c := range nonce {
+		if c < '!' || c > '~' || c == '"' || c == '\\' {
+			return false
+		}
+	}
+	return true
 }

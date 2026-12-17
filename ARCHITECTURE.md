@@ -1118,9 +1118,11 @@ changes whether *every* bullet below is `(done)`.
   sent. `(*Wallet).DPoPResourceClient` is the sender-constrained
   `ProtectedResourceClient` for the access token this returns: each
   request carries `Authorization: DPoP` and a fresh DPoP proof with
-  `ath`, retried once on a `use_dpop_nonce` challenge (the
-  Authorization Code Flow's token goes through `fapigo/client`'s
-  `(*client.Client).ProtectedResource` instead). `GenerateDPoPProof`
+  `ath`, retried once on a `use_dpop_nonce` challenge. Each client
+  uses FAPIgo's bounded nonce cache, keyed by the resource origin.
+  A Nonce Response can pre-seed the Credential Endpoint's origin.
+  The Authorization Code Flow's token goes through `fapigo/client`'s
+  `(*client.Client).ProtectedResource`. `GenerateDPoPProof`
   and `DPoPAccessTokenHash` stay exported for a caller building its
   own resource client.
 - **`dcql`** (done) — the Digital Credentials Query Language
