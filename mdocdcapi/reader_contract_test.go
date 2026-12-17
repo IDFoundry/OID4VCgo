@@ -8,6 +8,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/base64"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -101,6 +102,13 @@ func TestMdocReaderKeyAuthorizations(t *testing.T) {
 					if tc.wantRefusal {
 						if err == nil || !strings.Contains(err.Error(), "not authorized") {
 							t.Fatalf("expected a key-authorization refusal, got %v", err)
+						}
+						if strings.HasPrefix(reader.name, "OpenID4VP") {
+							var refusal *verifier.Error
+							if !errors.As(err, &refusal) || refusal.Reason() != verifier.ReasonHolderBinding ||
+								!strings.Contains(refusal.Error(), "check key authorizations") {
+								t.Fatalf("unexpected OpenID4VP refusal: %v", err)
+							}
 						}
 						return
 					}
