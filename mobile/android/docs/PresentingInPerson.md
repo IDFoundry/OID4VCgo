@@ -170,8 +170,8 @@ ID and a payment credential, say, each a `Request.documents` entry. Answer
 any of them in one response with `respond(answers)`, an
 `MdocPresentation.Answer(document, credentialID, elements)` each; a
 document left out isn't in the response. It returns
-`ProximityPresentation.Responded`: `linkable` whether any copy shared
-had been seen by another Verifier, and `linkableCredentials` which. The
+`ProximityPresentation.Responded`: `linkable` indicates whether another Verifier has seen
+a shared copy or one the wallet detected as correlated with it, and `linkableCredentials` which. The
 same call is on `CombinedPresentation`, and on `MdocPresentation` for
 the Digital Credentials API.
 

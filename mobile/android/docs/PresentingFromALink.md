@@ -112,21 +112,21 @@ reads it as asking for no selectively disclosable claims, so a
 presentation for it discloses only what the credential always shows.
 Nothing is refused for them: show them, and let the holder decide.
 
-## Keep presentations unlinkable
+## Reduce linking across Verifiers
 
-Each presentation uses a copy of the credential, bound to its own key,
-so two Verifiers can't link the holder's presentations by the
-credential. `WalletConfiguration.presentation.copyPolicy` chooses which copy:
+Each credential copy is bound to its own key. Giving different Verifiers
+different copies reduces what they can link through key reuse.
+`WalletConfiguration.presentation.copyPolicy` chooses which copy to present.
 
-- `PER_PRESENTATION`, the default: a copy no Verifier has seen, every
-  time.
+- `PER_PRESENTATION`, the default, selects a fresh copy when one is available.
 - `PER_VERIFIER`: the copy a Verifier has seen before, so it can
   recognize a returning holder, and an unused one for a new Verifier.
 
-Once every copy is used, one is reused. A candidate's `linkableHere`
-says whether presenting it now would hand this Verifier a copy another
-has seen: warn the holder, and refresh the credential
-(`Wallet.refreshCredential`) when its `copiesLeft` reaches zero.
+Once every copy is used, the wallet reuses one. Warn the holder when
+`linkableHere` is true. This can happen even with an unused copy if
+the wallet detects that it is correlated with a copy another Verifier has seen.
+When `copiesLeft` reaches zero, request fresh copies with
+`Wallet.refreshCredential`.
 
 ## When delivery is uncertain
 

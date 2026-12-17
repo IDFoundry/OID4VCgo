@@ -152,8 +152,8 @@ ID and a payment credential, say, each a
 one response with ``ProximityPresentation/respond(answers:)``, a
 ``MdocPresentation/Answer`` each; a document left out isn't in the
 response. It returns ``ProximityPresentation/Responded``:
-``ProximityPresentation/Responded/linkable`` whether any copy shared
-had been seen by another Verifier, and
+``ProximityPresentation/Responded/linkable`` indicates whether another Verifier has seen
+a shared copy or one the wallet detected as correlated with it, and
 ``ProximityPresentation/Responded/linkableCredentials`` which. The same call
 is on ``MdocPresentation`` for the Digital Credentials API.
 

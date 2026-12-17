@@ -510,8 +510,8 @@ ecosystem, and record why:
 ## Privacy
 
 - Request batches of copies (`issuance.batchSize`) and refresh them as
-  they're used up (`issuance.requestRefresh`), so presentations stay unlinkable; warn the
-  holder when one wouldn't be (`linkableHere`).
+  they are used (`issuance.requestRefresh`). Warn the holder when
+  `linkableHere` indicates that another Verifier may be able to link the presentation.
 - Log `WalletException.message`, never claims, credentials or QR codes.
 - Set `FLAG_SECURE` on windows that show credentials, so the recents
   thumbnail and screenshots show no claims or portraits.

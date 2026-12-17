@@ -121,23 +121,23 @@ all. The library flags such a query in full, though OpenID4VP 1.0
 presentation for it discloses only what the credential always shows.
 Nothing is refused for them: show them, and let the holder decide.
 
-### Keep presentations unlinkable
+### Reduce linking across Verifiers
 
-Each presentation uses a copy of the credential, bound to its own key,
-so two Verifiers can't link the holder's presentations by the
-credential. ``WalletConfiguration/PresentationOptions/copyPolicy`` chooses which copy:
+Each credential copy is bound to its own key. Giving different Verifiers
+different copies reduces what they can link through key reuse.
+``WalletConfiguration/PresentationOptions/copyPolicy`` chooses which copy to present.
 
 - ``WalletConfiguration/CopyPolicy/perPresentation``, the default: a
-  copy no Verifier has seen, every time.
+  fresh copy when one is available.
 - ``WalletConfiguration/CopyPolicy/perVerifier``: the copy a Verifier
   has seen before, so it can recognize a returning holder, and an unused
   one for a new Verifier.
 
-Once every copy is used, one is reused. A candidate's
-``CredentialSummary/linkableHere`` says whether presenting it now would
-hand this Verifier a copy another has seen: warn the holder, and
-refresh the credential (``Wallet/refreshCredential(id:)``) when its
-``CredentialSummary/copiesLeft`` reaches zero.
+Once every copy is used, the wallet reuses one. Warn the holder when
+``CredentialSummary/linkableHere`` is true. This can happen even with an unused copy if
+the wallet detects that it is correlated with a copy another Verifier has seen.
+When ``CredentialSummary/copiesLeft`` reaches zero, request fresh copies with
+``Wallet/refreshCredential(id:)``.
 
 ### When delivery is uncertain
 

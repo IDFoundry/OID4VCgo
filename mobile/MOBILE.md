@@ -1520,8 +1520,8 @@ document providers, so a page there reports the API unsupported.
 - **Linkability** (#459): `mdocCandidates` lists every held mdoc, each
   saying whether it's `presentable` (an expired, revoked or suspended
   one isn't: leave it out of the sheet, as the demo does) and whether
-  its every copy has been shown to another website, so the sheet can
-  warn before the holder chooses.
+  the selected copy could be linked to one shown to another Verifier. The
+  sheet can warn before the holder chooses.
 - **Resolved in ABI 13:** the app and the extension each wrote a
   credential's record under a lock that only spanned their own process,
   so a refresh in the app could overwrite the extension marking a copy

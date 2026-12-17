@@ -484,10 +484,9 @@ ecosystem, and record why:
 
 ### Privacy
 
-- Request batches of copies (``WalletConfiguration/IssuanceOptions/batchSize``) and
-  refresh them as they're used up (``WalletConfiguration/IssuanceOptions/requestRefresh``),
-  so presentations stay unlinkable; warn the holder when one wouldn't
-  be (``CredentialSummary/linkableHere``).
+- Request batches of copies (``WalletConfiguration/IssuanceOptions/batchSize``) and refresh them as
+  they are used (``WalletConfiguration/IssuanceOptions/requestRefresh``). Warn the holder when
+  ``CredentialSummary/linkableHere`` indicates that another Verifier may be able to link the presentation.
 - Log ``WalletError/message``, never claims or credentials.
 - Cover the window when the scene isn't active, so the app switcher's
   snapshot shows no claims or portraits.

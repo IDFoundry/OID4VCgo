@@ -695,8 +695,7 @@ struct CredentialRow: View {
         }
     }
 
-    /// How many fresh copies are left: each presentation uses one no
-    /// Verifier has seen, so they can't be linked by the credential.
+    /// Unused copies and any known link between earlier presentations.
     static func copies(_ c: CredentialSummary) -> String? {
         if c.linkable { return "Copies have been shown to several verifiers: they could link these presentations" }
         if c.copiesLeft == 0 { return "Every copy has been shared: the next new verifier could link you with another" }
@@ -1010,7 +1009,7 @@ struct CandidateCard: View {
 
     @ViewBuilder private var hint: some View {
         if summary.linkableHere == true {
-            Label("Every copy has been shown elsewhere: this verifier and another could link you", systemImage: "link")
+            Label("This verifier may be able to link this presentation to one you shared elsewhere.", systemImage: "link")
                 .font(.caption).foregroundStyle(.orange)
                 .accessibilityIdentifier("linkable-here")
         } else if summary.shownToVerifier == true {

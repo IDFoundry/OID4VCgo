@@ -179,7 +179,7 @@ struct RequestView: View {
         }
         if included, chosenCredential(a)?.linkableHere == true {
             Section {
-                Label("Every copy of this ID has been shown to another website, so this website and that one could tell it's you both times. Refresh it in the wallet app for new copies.",
+                Label("This website may be able to link this presentation to one you shared elsewhere.",
                       systemImage: "link")
                     .foregroundStyle(.orange)
             }
