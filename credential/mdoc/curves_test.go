@@ -80,7 +80,7 @@ func TestCoseKeyRefusesMismatchedCurve(t *testing.T) {
 		"P-384 coordinates marked P-256": {Kty: coseKtyEC2, Crv: coseCrvP256, X: p384.X, Y: p384.Y},
 		"P-256 coordinates marked P-384": {Kty: coseKtyEC2, Crv: coseCrvP384, X: p256.X, Y: p256.Y},
 		"P-384 coordinates marked P-521": {Kty: coseKtyEC2, Crv: coseCrvP521, X: append(make([]byte, 18), p384.X...), Y: append(make([]byte, 18), p384.Y...)},
-		"brainpoolP256r1 (8)":            {Kty: coseKtyEC2, Crv: 8, X: p256.X, Y: p256.Y},
+		"secp256k1 (8)":                  {Kty: coseKtyEC2, Crv: 8, X: p256.X, Y: p256.Y},
 		"Ed448 (7)":                      {Kty: coseKtyOKP, Crv: 7, X: make([]byte, 57)},
 	} {
 		if _, err := k.PublicKey(); err == nil {

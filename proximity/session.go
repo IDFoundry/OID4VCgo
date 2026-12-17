@@ -14,6 +14,7 @@ import (
 	"github.com/fxamacker/cbor/v2"
 
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/hkdf"
 )
 
@@ -192,9 +193,8 @@ func encodeAgreementKey(pub *ecdh.PublicKey) ([]byte, error) {
 	return encMode.Marshal(key)
 }
 
-// decodeCoseKey decodes an ephemeral key's COSE_Key bytes, which cipher
-// suite 1 requires to be on one of its ECDH curves (§9.1.5.2): of
-// those, Go's standard library has P-256, P-384 and P-521.
+// decodeCoseKey decodes an uncompressed NIST ephemeral key for a proximity
+// session. The reader handles OKP EDeviceKeys in decodeEDeviceKey.
 func decodeCoseKey(b []byte) (*ecdsa.PublicKey, error) {
 	var key mdoc.CoseKey
 	if err := decMode.Unmarshal(b, &key); err != nil {
@@ -206,7 +206,7 @@ func decodeCoseKey(b []byte) (*ecdsa.PublicKey, error) {
 	}
 	ec, ok := pub.(*ecdsa.PublicKey)
 	if !ok {
-		return nil, fmt.Errorf("proximity: COSE_Key: cipher suite 1 needs an ECDH key on P-256, P-384 or P-521, got %T", pub)
+		return nil, fmt.Errorf("proximity: COSE_Key: cipher suite 1 needs an ECDH key on P-256, P-384 or P-521, got %T (curve %s)", pub, cose.CurveLabel(key.Crv))
 	}
 	return ec, nil
 }
@@ -313,9 +313,13 @@ func decodeStandardAgreementKey(key compressedCoseKey, b []byte) (*ecdh.PublicKe
 			if key.Y != nil {
 				return nil, fmt.Errorf("proximity: X25519 key contains a y coordinate")
 			}
-			return ecdh.X25519().NewPublicKey(key.X)
+			public, err := ecdh.X25519().NewPublicKey(key.X)
+			if err != nil {
+				return nil, fmt.Errorf("proximity: X25519 device key: %w", err)
+			}
+			return public, nil
 		default:
-			return nil, fmt.Errorf("proximity: unsupported OKP agreement curve %d", key.Crv)
+			return nil, fmt.Errorf("proximity: unsupported OKP agreement curve %s", cose.CurveLabel(key.Crv))
 		}
 	}
 	var odd bool
@@ -328,7 +332,7 @@ func decodeStandardAgreementKey(key compressedCoseKey, b []byte) (*ecdh.PublicKe
 	}
 	curve, ok := ephemeralCurve(key.Crv)
 	if key.Kty != 2 || !ok {
-		return nil, fmt.Errorf("proximity: COSE_Key: cipher suite 1 needs an EC2 key on P-256, P-384 or P-521")
+		return nil, fmt.Errorf("proximity: COSE_Key: cipher suite 1 needs an EC2 key on P-256, P-384 or P-521 for a compressed point, got key type %d and curve %s", key.Kty, cose.CurveLabel(key.Crv))
 	}
 	size := (curve.Params().BitSize + 7) / 8
 	if len(key.X) != size {
