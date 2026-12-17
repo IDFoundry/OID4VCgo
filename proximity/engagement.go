@@ -1,7 +1,6 @@
 package proximity
 
 import (
-	"crypto/ecdh"
 	"crypto/ecdsa"
 	"encoding/base64"
 	"fmt"
@@ -158,7 +157,7 @@ func encodeQREngagement(security cbor.RawMessage, peripheralUUID, centralUUID []
 
 // parsedEngagement is what a reader needs from a DeviceEngagement.
 type parsedEngagement struct {
-	eDeviceKey *ecdh.PublicKey
+	eDeviceKey *deviceAgreementKey
 	// eDeviceKeyBytes is EDeviceKeyBytes as sent: #6.24(bstr .cbor
 	// COSE_Key).
 	eDeviceKeyBytes []byte
@@ -174,7 +173,7 @@ type parsedEngagement struct {
 }
 
 // parseDeviceEngagement decodes b as a DeviceEngagement: version 1.x,
-// cipher suite 1 with a P-256, P-384, P-521 or X25519 EDeviceKey, and the
+// cipher suite 1 with a P-256, P-384, P-521, X25519 or X448 EDeviceKey, and the
 // first BLE retrieval method that offers a mode with a 16-byte UUID,
 // preferring mdoc central client mode when both are offered.
 func parseDeviceEngagement(b []byte) (parsedEngagement, error) {
@@ -225,7 +224,7 @@ func readCapabilities(raw cbor.RawMessage) map[int64]bool {
 
 // decodeEngagementSecurity decodes the DeviceEngagement's Security:
 // cipher suite 1 and the EDeviceKey, with its EDeviceKeyBytes as sent.
-func decodeEngagementSecurity(raw cbor.RawMessage) (*ecdh.PublicKey, []byte, error) {
+func decodeEngagementSecurity(raw cbor.RawMessage) (*deviceAgreementKey, []byte, error) {
 	var security []cbor.RawMessage
 	if err := decMode.Unmarshal(raw, &security); err != nil || len(security) != 2 {
 		return nil, nil, fmt.Errorf("proximity: Security is not a 2-member array: %w", ErrCBORDecoding)

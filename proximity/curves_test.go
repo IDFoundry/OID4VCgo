@@ -214,14 +214,14 @@ func TestDecodeEDeviceKeyCompressedNISTCurves(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, err := decodeEDeviceKey(compressed(t, crv, x, odd))
-		if err != nil || !got.Equal(expected) {
+		if err != nil || !got.standard.Equal(expected) {
 			t.Errorf("%s: %v", curve.Params().Name, err)
 		}
 		uncompressed, err := encodeCoseKey(&key.PublicKey)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, err := decodeEDeviceKey(uncompressed); err != nil || !got.Equal(expected) {
+		if got, err := decodeEDeviceKey(uncompressed); err != nil || !got.standard.Equal(expected) {
 			t.Errorf("%s uncompressed: %v", curve.Params().Name, err)
 		}
 		other := crv%3 + 1

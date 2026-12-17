@@ -173,7 +173,7 @@ func TestCompressedEDeviceKey(t *testing.T) {
 			t.Fatal(err)
 		}
 		expected, err := key.PublicKey.ECDH()
-		if err != nil || !parsed.eDeviceKey.Equal(expected) {
+		if err != nil || !parsed.eDeviceKey.standard.Equal(expected) {
 			t.Error("the decompressed EDeviceKey isn't the mdoc's key")
 		}
 		if _, err := decodeCoseKey(compressed); err == nil {

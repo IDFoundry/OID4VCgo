@@ -5,6 +5,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdh"
+	"crypto/fips140"
 	"crypto/hkdf"
 	"crypto/sha256"
 	"encoding/base64"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cloudflare/circl/dh/x448"
 	"github.com/fxamacker/cbor/v2"
 )
 
@@ -23,8 +25,41 @@ func TestX25519ReaderWithDeviceSignature(t *testing.T) {
 		t.Fatal(err)
 	}
 	public := mustHex(t, "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a")
+	checkOKPReader(t, 4, public, func(raw []byte) []byte {
+		remote, err := ecdh.X25519().NewPublicKey(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		secret, err := peer.ECDH(remote)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return secret
+	})
+}
+
+// RFC 7748 §6.2 supplies the holder's private and public X448 values.
+func TestX448ReaderWithDeviceSignature(t *testing.T) {
+	private := x448.Key(mustHex(t, "9a8f4925d1519f5775cf46b04b5800d4ee9ee8bae8bc5565d498c28d"+
+		"d9c9baf574a9419744897391006382a6f127ab1d9ac2d8c0a598726b"))
+	public := mustHex(t, "9b08f7cc31b7e3e67d22d5aea121074a273bd2b83de09c63faa73d2c"+
+		"22c5d9bbc836647241d953d40c5b12da88120d53177f80e532c41fa0")
+	checkOKPReader(t, 5, public, func(raw []byte) []byte {
+		if len(raw) != x448.Size {
+			t.Fatalf("reader public key length = %d", len(raw))
+		}
+		var shared x448.Key
+		if !x448.Shared(&shared, &private, (*x448.Key)(raw)) {
+			t.Fatal("holder could not agree with the reader")
+		}
+		return shared[:]
+	})
+}
+
+func checkOKPReader(t *testing.T, curve uint64, public []byte, agree func([]byte) []byte) {
+	t.Helper()
 	tagged := func(b []byte) cbor.Tag { return cbor.Tag{Number: 24, Content: b} }
-	key := mustMarshal(t, map[int]any{1: 1, -1: 4, -2: public})
+	key := mustMarshal(t, map[int]any{1: 1, -1: curve, -2: public})
 	security := mustMarshal(t, []any{1, tagged(key)})
 	de, err := encodeQREngagement(security, make([]byte, 16), nil, false)
 	if err != nil {
@@ -56,17 +91,10 @@ func TestX25519ReaderWithDeviceSignature(t *testing.T) {
 	if err := cbor.Unmarshal(readerBytes, &reader); err != nil {
 		t.Fatal(err)
 	}
-	if len(reader) != 3 || reader[1] != uint64(1) || reader[-1] != uint64(4) {
+	if len(reader) != 3 || reader[1] != uint64(1) || reader[-1] != curve {
 		t.Fatalf("unexpected reader key %v", reader)
 	}
-	remote, err := ecdh.X25519().NewPublicKey(reader[-2].([]byte))
-	if err != nil {
-		t.Fatal(err)
-	}
-	secret, err := peer.ECDH(remote)
-	if err != nil {
-		t.Fatal(err)
-	}
+	secret := agree(reader[-2].([]byte))
 	transcript := mustMarshal(t, tagged(mustMarshal(t, []any{tagged(de), tagged(readerBytes), nil})))
 	if !bytes.Equal(transcript, r.SessionTranscriptBytes()) {
 		t.Fatal("transcript differs from transmitted keys")
@@ -106,9 +134,21 @@ func TestX25519ReaderWithDeviceSignature(t *testing.T) {
 	}
 }
 
-func TestUnsupportedX448(t *testing.T) {
-	key := mustMarshal(t, map[int]any{1: 1, -1: 5, -2: make([]byte, 56)})
-	if _, err := decodeEDeviceKey(key); err == nil || !strings.Contains(err.Error(), "X448") {
-		t.Fatalf("X448: %v", err)
+func TestX448KeyAndApprovalPolicy(t *testing.T) {
+	for _, fields := range []map[int]any{
+		{1: 1, -1: 5, -2: make([]byte, 55)},
+		{1: 1, -1: 5, -2: make([]byte, 56), -3: true},
+	} {
+		if _, err := decodeEDeviceKey(mustMarshal(t, fields)); err == nil {
+			t.Fatal("accepted an invalid X448 key shape")
+		}
+	}
+	_, err := agreeX448(&x448.Key{})
+	want := "invalid X448 device public key"
+	if fips140.Enforced() {
+		want = "FIPS approved-only"
+	}
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("X448 agreement returned %v, want %q", err, want)
 	}
 }

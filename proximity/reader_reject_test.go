@@ -209,7 +209,7 @@ func TestTrySessionEstablishment_RefusesReaderChosenKeyParameters(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			cs, err := newCipherState(own, pe.eDeviceKey, transcript, true)
+			cs, err := newCipherState(own, pe.eDeviceKey.standard, transcript, true)
 			if err != nil {
 				t.Fatal(err)
 			}

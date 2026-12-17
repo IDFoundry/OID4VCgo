@@ -145,6 +145,14 @@ class Cases(
                 }
             }
         }
+        check("X448 engagement: OID4VCgo verifies a signed Multipaz mDL") {
+            val r = goReader(false, curve = EcCurve.X448)
+            r.error ?: when {
+                r.string("device_auth") != "signature" -> "expected a device signature"
+                r.claims.keys != REQUESTED.keys.map { "$NAMESPACE/$it" }.toSet() -> "disclosed ${r.claims.keys}"
+                else -> null
+            }
+        }
         check("control: the reader refuses an mDL from an IACA it doesn't trust") {
             refusal(goReader(false, trust = "other"), "does not verify against a trusted root")
         }
@@ -248,10 +256,10 @@ class Cases(
      * (Iso18013Presentment) by its QR engagement, and verifies the
      * answer.
      */
-    private suspend fun goReader(mac: Boolean, trust: String = "mpz"): Reply {
+    private suspend fun goReader(mac: Boolean, trust: String = "mpz", curve: EcCurve = EcCurve.P256): Reply {
         holder.lastReaderTrusted = null
         holder.lastRetention = null
-        val eDeviceKey = Crypto.createEcPrivateKey(EcCurve.P256)
+        val eDeviceKey = Crypto.createEcPrivateKey(curve)
         val deviceEngagement = engagement(eDeviceKey.publicKey)
         val encoded = Cbor.encode(deviceEngagement.toDataItem())
         val start = peer.call("reader_start", "qr" to "mdoc:" + encoded.toBase64Url(), "trust" to trust)

@@ -148,7 +148,7 @@ func TestReaderPrefersCentralClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	pe, _ := parseDeviceEngagement(holder.DeviceEngagementBytes())
-	coseKey, _ := encodeAgreementKey(pe.eDeviceKey)
+	coseKey, _ := encodeAgreementKey(pe.eDeviceKey.standard)
 	keyBytes, _ := wrapTag24(coseKey)
 	peripheral, central := make([]byte, 16), make([]byte, 16)
 	central[0] = 1

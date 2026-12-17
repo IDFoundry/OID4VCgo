@@ -11,6 +11,7 @@ done
 
 export GODEBUG=fips140=only
 go test -count=1 ./sealing ./internal/hkdf
+go test -count=1 -run '^TestX448KeyAndApprovalPolicy$' ./proximity
 go test -count=1 -run '^(TestEncryptDecryptRoundTrip|TestDecryptOpenID4VPSection83|TestConcatKDF_RFC7518AppendixC)$' ./internal/jwe
 go test -count=1 -run '^TestOfferStorageFIPSOnly$' ./issuer
 go test -count=1 -run '^(TestDerivedIdentifiersForP256|TestCertificateAndCRLAlgorithmPolicy)$' ./internal/certchain ./internal/x509sig

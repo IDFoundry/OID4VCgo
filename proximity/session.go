@@ -55,6 +55,11 @@ func newCipherState(own *ecdh.PrivateKey, remote *ecdh.PublicKey, sessionTranscr
 	if err != nil {
 		return nil, fmt.Errorf("proximity: ECDH: %w", err)
 	}
+	defer clear(z)
+	return sessionCipherFromSecret(z, sessionTranscriptBytes, isReader)
+}
+
+func sessionCipherFromSecret(z, sessionTranscriptBytes []byte, isReader bool) (*cipherState, error) {
 	salt := sha256.Sum256(sessionTranscriptBytes)
 	skReader, err := hkdf.Key(salt[:], z, []byte("SKReader"), 32)
 	if err != nil {
@@ -286,11 +291,22 @@ type compressedCoseKey struct {
 // decodeEDeviceKey decodes the mdoc's ephemeral key's COSE_Key bytes,
 // which, unlike EReaderKey, may hold a compressed point (ISO/IEC 18013-5
 // second edition §12.7.2): y the bool sign bit.
-func decodeEDeviceKey(b []byte) (*ecdh.PublicKey, error) {
+func decodeEDeviceKey(b []byte) (*deviceAgreementKey, error) {
 	var key compressedCoseKey
 	if err := decMode.Unmarshal(b, &key); err != nil {
 		return nil, fmt.Errorf("proximity: decode COSE_Key: %w: %w", ErrCBORDecoding, err)
 	}
+	if key.Kty == 1 && key.Crv == 5 {
+		return decodeX448Key(key)
+	}
+	pub, err := decodeStandardAgreementKey(key, b)
+	if err != nil {
+		return nil, err
+	}
+	return &deviceAgreementKey{standard: pub}, nil
+}
+
+func decodeStandardAgreementKey(key compressedCoseKey, b []byte) (*ecdh.PublicKey, error) {
 	if key.Kty == 1 {
 		switch key.Crv {
 		case 4: // RFC 9053, X25519 OKP
@@ -298,8 +314,6 @@ func decodeEDeviceKey(b []byte) (*ecdh.PublicKey, error) {
 				return nil, fmt.Errorf("proximity: X25519 key contains a y coordinate")
 			}
 			return ecdh.X25519().NewPublicKey(key.X)
-		case 5:
-			return nil, fmt.Errorf("proximity: X448 key agreement is unsupported")
 		default:
 			return nil, fmt.Errorf("proximity: unsupported OKP agreement curve %d", key.Crv)
 		}
