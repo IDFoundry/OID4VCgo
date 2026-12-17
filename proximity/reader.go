@@ -19,6 +19,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocauth"
 	"go.idfoundry.dev/oid4vcgo/internal/readerauth"
 	"go.idfoundry.dev/oid4vcgo/verifier"
 )
@@ -840,7 +841,7 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 		if err != nil {
 			return Verified{}, fmt.Errorf("proximity: MSO device key: %w", err)
 		}
-		if err := mdoc.VerifyDeviceSignature(doc.deviceSigned, verified.DeviceKey, alg, r.sessionTranscriptBytes, req.docType); err != nil {
+		if err := mdocauth.VerifySignature(doc.deviceSigned, verified, alg, r.sessionTranscriptBytes); err != nil {
 			return Verified{}, fmt.Errorf("proximity: %w", err)
 		}
 	case mdoc.DeviceAuthMAC:
@@ -854,16 +855,14 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 		if r.eReaderKey.Curve() == ecdh.X25519() {
 			return Verified{}, errors.New("proximity: X25519 sessions require a device signature")
 		}
-		if err := mdoc.VerifyDeviceMACWithReaderKey(doc.deviceSigned, deviceKey, r.eReaderKey, r.sessionTranscriptBytes, req.docType); err != nil {
+		if err := mdocauth.Verify(doc.deviceSigned, verified, func() error {
+			return mdoc.VerifyDeviceMACWithReaderKey(doc.deviceSigned, deviceKey, r.eReaderKey, r.sessionTranscriptBytes, verified.DocType)
+		}); err != nil {
 			return Verified{}, fmt.Errorf("proximity: %w", err)
 		}
 	default:
 		return Verified{}, fmt.Errorf("proximity: unknown device authentication type %d", doc.deviceSigned.AuthType)
 	}
-	if err := mdoc.CheckKeyAuthorizations(doc.deviceSigned.NameSpaces, verified.KeyAuthorizations); err != nil {
-		return Verified{}, fmt.Errorf("proximity: %w", err)
-	}
-
 	age := mdlage.Resolve(req.docType, req.requested[mdlage.Namespace], verified.NameSpaces[mdlage.Namespace])
 	if extra := req.requested.unrequested(verified.NameSpaces, age); len(extra) > 0 {
 		return Verified{}, fmt.Errorf("proximity: response carries unrequested elements %v", extra)

@@ -16,6 +16,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocauth"
 	"go.idfoundry.dev/oid4vcgo/internal/mdocresponse"
 	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
 	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
@@ -475,10 +476,7 @@ func verifyDocument(ctx context.Context, p VerifyParams, chains *verifier.Respon
 	if err != nil {
 		return Verified{}, fmt.Errorf("mdocdcapi: encode SessionTranscriptBytes: %w", err)
 	}
-	if err := mdoc.VerifyDeviceSignature(doc.DeviceSigned, mso.DeviceKey, deviceAlg, stBytes, doc.DocType); err != nil {
-		return Verified{}, fmt.Errorf("mdocdcapi: %w", err)
-	}
-	if err := mdoc.CheckKeyAuthorizations(doc.DeviceSigned.NameSpaces, mso.KeyAuthorizations); err != nil {
+	if err := mdocauth.VerifySignature(doc.DeviceSigned, mso, deviceAlg, stBytes); err != nil {
 		return Verified{}, fmt.Errorf("mdocdcapi: %w", err)
 	}
 	age := mdlage.Resolve(req.DocType, req.Elements[mdlage.Namespace], mso.NameSpaces[mdlage.Namespace])

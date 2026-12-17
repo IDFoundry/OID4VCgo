@@ -25,6 +25,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocauth"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
 	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
@@ -1224,14 +1225,11 @@ func (v *Verifier) verifyMdocPresentation(ctx context.Context, cq dcql.Credentia
 	if err := v.checkMdocAlgorithms(issuer.Alg, deviceAlg, issuer.Key, verified.DeviceKey); err != nil {
 		return nil, nil, nil, err
 	}
-	if err := mdoc.VerifyDeviceSignature(doc.DeviceSigned, verified.DeviceKey, deviceAlg, sessionTranscriptBytes, doc.DocType); err != nil {
-		// The device signature is over a SessionTranscript carrying this
-		// request's nonce and client_id (or origin): one that doesn't
-		// verify was made for another request, or was tampered with.
-		return nil, nil, nil, newError(ReasonHolderBinding, "verify device signature", fmt.Errorf("%w: %w", errNotThisRequest, err))
-	}
-
-	if err := mdoc.CheckKeyAuthorizations(doc.DeviceSigned.NameSpaces, verified.KeyAuthorizations); err != nil {
+	if err := mdocauth.VerifySignature(doc.DeviceSigned, verified, deviceAlg, sessionTranscriptBytes); err != nil {
+		if errors.As(err, new(*mdocauth.AuthenticationError)) {
+			// The signature binds the response to this request's nonce and client_id or origin.
+			return nil, nil, nil, newError(ReasonHolderBinding, "verify device signature", fmt.Errorf("%w: %w", errNotThisRequest, err))
+		}
 		return nil, nil, nil, newError(ReasonHolderBinding, "check key authorizations", err)
 	}
 
