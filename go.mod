@@ -7,7 +7,7 @@ require (
 	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/srwiley/oksvg v0.0.0-20261210181853-9c80e0ef424a
 	github.com/srwiley/rasterx v0.0.0-20261128054241-78f2104be592
-	go.idfoundry.dev/fapigo v0.94.0
+	go.idfoundry.dev/fapigo v0.95.0
 )
 
 require (
