@@ -45,8 +45,15 @@ python3 interop/protocolsoup/native.py ios
 python3 interop/protocolsoup/native.py android
 ```
 
-The GitLab `SCHEDULE=native-interop` pipeline runs both jobs, as does the
-pinned `SCHEDULE=interop` pipeline. Both use software transports.
+GitLab runs both jobs when a merge request changes the native wallets, their
+shared Go code, the peer fixture or its pin. The `native-interop` and pinned
+`interop` schedules run them too. Each Swift or Kotlin binary publication
+requires both jobs to pass in its release pipeline. Documentation-only
+changes and documentation-only publications skip these peer checks.
+
+The `protocolsoup-native-ios` and `protocolsoup-native-android` job logs and
+dotenv reports record the OID4VCgo commit, ProtocolSoup pin and job result.
+The wallets use the iOS simulator and Android emulator with software transports.
 
 ## OpenID Certification
 

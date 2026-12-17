@@ -572,7 +572,8 @@ mobile-android:
   stage: test
   rules: &android_native_rules
     - *kotlin_binary_release
-    - if: $SCHEDULE == "wallet-swift-release" && $CI_PIPELINE_SOURCE != "schedule" && ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $WALLET_SWIFT_DRY_RUN == "1") && $WALLET_SWIFT_DOCS_ONLY != "1"
+    - &swift_binary_release
+      if: $SCHEDULE == "wallet-swift-release" && $CI_PIPELINE_SOURCE != "schedule" && ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $WALLET_SWIFT_DRY_RUN == "1") && $WALLET_SWIFT_DOCS_ONLY != "1"
     - !reference [.mobile-rules, rules]
   extends: [.android-mac]
   timeout: 45m
@@ -629,32 +630,55 @@ mobile-android:
     # built on its AAR as the README says.
     - mkdir -p .cache/kotlin-pkg && SKIP_AAR_BUILD=1 OID4VC_WALLET_HOST=gitlab mobile/android/package-kotlin-release.sh 0.0.0-ci "$CI_PROJECT_DIR/.cache/kotlin-pkg" "$CI_PROJECT_DIR/.cache/kotlin-assets"
 
-# The library's floor, minSdk 26: its instrumented tests on an API 26
-# emulator, where API 28 and 30 calls must be guarded (lint catches
-# most, this the rest). Holder keys there can't require the holder
-# (that needs API 30), so no lock screen is needed; the unlock is best
-# effort, since API 26 may lack locksettings.
 # Both SDKs drive the same independent issuer and verifier. Use a fresh
 # fixture for each run; the peer checks the holder binding and disclosure.
-.protocolsoup-native:
-  rules:
-    - if: $SCHEDULE == "interop" || $SCHEDULE == "native-interop"
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      changes:
-        - interop/protocolsoup/native.py
+.protocolsoup-native-report:
+  after_script:
+    - |
+      pin=$(sed -n 's/^PROTOCOLSOUP_PIN=//p' interop/protocolsoup/run.sh)
+      printf 'OID4VCGO_COMMIT=%s\nPROTOCOLSOUP_PIN=%s\nINTEROP_RESULT=%s\n' \
+        "$CI_COMMIT_SHA" "$pin" "$CI_JOB_STATUS" | tee "$CI_JOB_NAME.env"
+  artifacts:
+    expire_in: 1 week
+    reports:
+      dotenv: "$CI_JOB_NAME.env"
 
 protocolsoup-native-ios:
-  extends: [.macos-go, .protocolsoup-native]
+  extends: [.macos-go, .protocolsoup-native-report]
   stage: test
   timeout: 45m
+  rules: &protocolsoup_native_rules
+    - *swift_binary_release
+    - *kotlin_binary_release
+    - if: $SCHEDULE == "interop" || $SCHEDULE == "native-interop"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && ($SCHEDULE == null || $SCHEDULE == "")
+      changes:
+        - .gitlab-ci.yml
+        - .gitlab/scripts/android-emulator.sh
+        - go.mod
+        - go.sum
+        - "*.go"
+        - "{attestation,audittrail,certrevocation,credential,dcql,haip,identifierlist,internal,issuer,mdocdcapi,oid4vpmdoc,proximity,registration,sealing,statuslist,storage,verifier,wallet,walletflow,walletprovider}/**/*.{go,pem}"
+        - mobile/{go.mod,go.sum}
+        - mobile/**/*.go
+        - mobile/build-{aar,xcframework}.sh
+        - mobile/ios/**/*.{swift,xcprivacy,plist,entitlements,pbxproj,xcscheme}
+        - mobile/ios/package-swift-release.sh
+        - mobile/android/**/*.{kt,kts,java,xml,properties,toml,lockfile,jar,pro,pem}
+        - mobile/android/{gradlew,unlock-emulator.sh,package-kotlin-release.sh}
+        - interop/protocolsoup/native.py
+        - interop/protocolsoup/run.sh
+        - interop/protocolsoup/scripts/setup/**/*.go
+        - interop/waltid/scripts/serve/**/*.go
   script:
     - export IOS_SIMULATOR_UDID=$(xcrun simctl list devices available --json | jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
     - python3 interop/protocolsoup/native.py ios
 
 protocolsoup-native-android:
-  extends: [.android-mac, .protocolsoup-native]
+  extends: [.android-mac, .protocolsoup-native-report]
   stage: test
   timeout: 45m
+  rules: *protocolsoup_native_rules
   resource_group: android-emulator-5560
   variables:
     ANDROID_SERIAL: emulator-5560
@@ -664,7 +688,15 @@ protocolsoup-native-android:
     - .gitlab/scripts/android-emulator.sh wait
     - (cd mobile/android && ./unlock-emulator.sh)
     - python3 interop/protocolsoup/native.py android
+  after_script:
+    - !reference [.protocolsoup-native-report, after_script]
+    - !reference [.android-mac, after_script]
 
+# The library's floor, minSdk 26: its instrumented tests on an API 26
+# emulator, where API 28 and 30 calls must be guarded (lint catches
+# most, this the rest). Holder keys there can't require the holder
+# (that needs API 30), so no lock screen is needed; the unlock is best
+# effort, since API 26 may lack locksettings.
 mobile-android-api26:
   stage: test
   rules: *android_native_rules
@@ -699,8 +731,8 @@ mobile-android-api26:
 # (mobile/release-notes.sh), whose notes name the commit it was built
 # from.
 #
-# wallet-swift-release-publish requires both Android checks on the same
-# commit. The job (hosted Linux) waits for approval in the
+# wallet-swift-release-publish requires both Android checks and the iOS
+# and Android ProtocolSoup jobs on the release commit. It waits for approval in the
 # mobile-release environment, whose WALLET_SWIFT_TOKEN, the package
 # repository's project access token, only it sees. It checks the staged
 # files against the build, signs the framework with Sigstore (keyless,
@@ -807,6 +839,10 @@ wallet-swift-release-publish:
     - if: $SCHEDULE == "wallet-swift-release" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule" && $WALLET_SWIFT_DOCS_ONLY != "1"
   needs:
     - wallet-swift-release-build
+    - job: protocolsoup-native-ios
+      artifacts: false
+    - job: protocolsoup-native-android
+      artifacts: false
     - job: mobile-android
       artifacts: false
     - job: mobile-android-api26
@@ -952,7 +988,8 @@ wallet-swift-release-docs:
 #   glab ci run -b main --variables SCHEDULE:wallet-kotlin-release \
 #     --variables WALLET_KOTLIN_VERSION:1.2.3
 #
-# mobile-ios, mobile-android and mobile-android-api26 test the release commit.
+# mobile-ios, mobile-android, mobile-android-api26 and both native ProtocolSoup
+# jobs test the release commit.
 # wallet-kotlin-release-build, on a fresh hosted Linux runner with fresh
 # caches and no token, runs mobile/android/package-kotlin-release.sh:
 # it builds the release AAR and the library's AAR and sources jar, and
@@ -1100,6 +1137,10 @@ wallet-kotlin-release-publish:
     - if: $SCHEDULE == "wallet-kotlin-release" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule" && $WALLET_KOTLIN_DOCS_ONLY != "1"
   needs:
     - wallet-kotlin-release-build
+    - job: protocolsoup-native-ios
+      artifacts: false
+    - job: protocolsoup-native-android
+      artifacts: false
     - job: mobile-ios
       artifacts: false
     - job: mobile-android
