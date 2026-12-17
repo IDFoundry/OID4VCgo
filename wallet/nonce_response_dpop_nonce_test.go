@@ -22,17 +22,31 @@ var _ wallet.DPoPNonceUser = (*client.ResourceClient)(nil)
 // Nonce Response carry a DPoP nonce in its DPoP-Nonce header, for the
 // Credential Request; RequestNonce returns it.
 func TestRequestNonce_ReturnsTheDPoPNonce(t *testing.T) {
-	w := newTestWallet(t, func(*http.Request) (*http.Response, error) {
-		res := jsonResponse([]byte(`{"c_nonce":"fresh-nonce"}`))
-		res.Header.Set("DPoP-Nonce", "dpop-nonce-1")
-		return res, nil
-	})
-	result, err := w.RequestNonce(context.Background(), testNonceEndpoint(t))
-	if err != nil {
-		t.Fatalf("RequestNonce: %v", err)
-	}
-	if result.DPoPNonce != "dpop-nonce-1" {
-		t.Errorf("DPoPNonce = %q, want dpop-nonce-1", result.DPoPNonce)
+	atLimit := strings.Repeat("n", 1024)
+	for _, tc := range []struct {
+		name   string
+		values []string
+		want   string
+	}{
+		{"single", []string{"dpop-nonce-1"}, "dpop-nonce-1"},
+		{"at limit", []string{atLimit}, atLimit},
+		{"above limit", []string{atLimit + "n"}, ""},
+		{"invalid syntax", []string{"invalid nonce"}, ""},
+		{"repeated", []string{"one", "two"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newTestWallet(t, func(*http.Request) (*http.Response, error) {
+				res := jsonResponse([]byte(`{"c_nonce":"fresh-nonce"}`))
+				for _, value := range tc.values {
+					res.Header.Add("DPoP-Nonce", value)
+				}
+				return res, nil
+			})
+			result, err := w.RequestNonce(t.Context(), testNonceEndpoint(t))
+			if err != nil || result.CNonce != "fresh-nonce" || result.DPoPNonce != tc.want {
+				t.Errorf("RequestNonce = %+v, %v, want the c_nonce and DPoP nonce %q", result, err, tc.want)
+			}
+		})
 	}
 }
 

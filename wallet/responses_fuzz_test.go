@@ -106,7 +106,7 @@ func FuzzChallengeParam(f *testing.F) {
 	f.Add(`=`)
 	f.Fuzz(func(t *testing.T, challenge string) {
 		for _, name := range []string{"error", "error_description"} {
-			if v := challengeParam(challenge, name); len(v) > len(challenge) {
+			if v := challengeParam(challenge, "", name); len(v) > len(challenge) {
 				t.Fatalf("challengeParam(%q, %q) = %q, longer than the challenge", challenge, name, v)
 			}
 		}
