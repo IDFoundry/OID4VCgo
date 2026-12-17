@@ -87,10 +87,29 @@ end
 # Maven package is the signed files'.
 gitlab = YAML.safe_load_file(".gitlab-ci.yml", aliases: true, permitted_classes: [], permitted_symbols: [])
 android = %w[mobile-android mobile-android-api26]
+peers = %w[protocolsoup-native-ios protocolsoup-native-android]
+# The mobile Go job checks this directory list against go list -deps.
+# A new linked package must also select the independent peer tests.
+mobile_paths = gitlab.fetch(".mobile-rules").fetch("rules").last.fetch("changes").fetch("paths")
+go_sources = mobile_paths.grep(%r{\A\w+/\*\*/\*\z}).map { |path| path.delete_suffix("**/*") + "example.go" }
+peers.each do |name|
+  rules = gitlab.fetch(name).fetch("rules")
+  mr = rules.find { |rule| rule.fetch("if").include?('$CI_PIPELINE_SOURCE == "merge_request_event"') }
+  paths = mr.fetch("changes")
+  flags = File::FNM_PATHNAME | File::FNM_DOTMATCH | File::FNM_EXTGLOB
+  selected = ->(file) { paths.any? { |glob| File.fnmatch?(glob, file, flags) } }
+  inputs = go_sources + %w[go.mod mobile/go.sum mobile/ios/OID4VCWallet/Package.swift
+                           mobile/android/OID4VCWallet/build.gradle.kts interop/protocolsoup/run.sh
+                           interop/protocolsoup/native.py interop/protocolsoup/scripts/setup/main.go interop/waltid/scripts/serve/main.go]
+  inputs.each { |file| validate(selected.call(file), name, "must run when #{file} changes") }
+  %w[wallet/README.md mobile/ABI.md mobile/ios/OID4VCWallet/Guide.docc/Guide.md interop/protocolsoup/README.md].each do |file|
+    validate(!selected.call(file), name, "should skip a documentation-only change to #{file}")
+  end
+end
 {
-  "swift" => {token: "WALLET_SWIFT_TOKEN", checks: android, signed: "Swift framework",
+  "swift" => {token: "WALLET_SWIFT_TOKEN", checks: [*peers, *android], signed: "Swift framework",
               docs: ["mobile/ios/package-swift-release.sh", *Dir.glob("mobile/ios/**/*.docc/GoingToProduction.md")]},
-  "kotlin" => {token: "WALLET_KOTLIN_TOKEN", checks: ["mobile-ios", *android],
+  "kotlin" => {token: "WALLET_KOTLIN_TOKEN", checks: [*peers, "mobile-ios", *android],
                signed: "Kotlin library", docs: ["mobile/android/package-kotlin-release.sh", "mobile/android/docs/GettingStarted.md"]},
 }.each do |platform, want|
   name = "wallet-#{platform}-release"

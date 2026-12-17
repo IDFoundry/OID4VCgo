@@ -632,8 +632,22 @@ mobile-android:
 
 # Both SDKs drive the same independent issuer and verifier. Use a fresh
 # fixture for each run; the peer checks the holder binding and disclosure.
-.protocolsoup-native:
-  rules:
+.protocolsoup-native-report:
+  after_script:
+    - |
+      pin=$(sed -n 's/^PROTOCOLSOUP_PIN=//p' interop/protocolsoup/run.sh)
+      printf 'OID4VCGO_COMMIT=%s\nPROTOCOLSOUP_PIN=%s\nINTEROP_RESULT=%s\n' \
+        "$CI_COMMIT_SHA" "$pin" "$CI_JOB_STATUS" | tee "$CI_JOB_NAME.env"
+  artifacts:
+    expire_in: 1 week
+    reports:
+      dotenv: "$CI_JOB_NAME.env"
+
+protocolsoup-native-ios:
+  extends: [.macos-go, .protocolsoup-native-report]
+  stage: test
+  timeout: 45m
+  rules: &protocolsoup_native_rules
     - *swift_binary_release
     - *kotlin_binary_release
     - if: $SCHEDULE == "interop" || $SCHEDULE == "native-interop"
@@ -656,28 +670,15 @@ mobile-android:
         - interop/protocolsoup/run.sh
         - interop/protocolsoup/scripts/setup/**/*.go
         - interop/waltid/scripts/serve/**/*.go
-  after_script:
-    - |
-      pin=$(sed -n 's/^PROTOCOLSOUP_PIN=//p' interop/protocolsoup/run.sh)
-      printf 'OID4VCGO_COMMIT=%s\nPROTOCOLSOUP_PIN=%s\nINTEROP_RESULT=%s\n' \
-        "$CI_COMMIT_SHA" "$pin" "$CI_JOB_STATUS" | tee "$CI_JOB_NAME.env"
-  artifacts:
-    expire_in: 1 week
-    reports:
-      dotenv: "$CI_JOB_NAME.env"
-
-protocolsoup-native-ios:
-  extends: [.macos-go, .protocolsoup-native]
-  stage: test
-  timeout: 45m
   script:
     - export IOS_SIMULATOR_UDID=$(xcrun simctl list devices available --json | jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
     - python3 interop/protocolsoup/native.py ios
 
 protocolsoup-native-android:
-  extends: [.android-mac, .protocolsoup-native]
+  extends: [.android-mac, .protocolsoup-native-report]
   stage: test
   timeout: 45m
+  rules: *protocolsoup_native_rules
   resource_group: android-emulator-5560
   variables:
     ANDROID_SERIAL: emulator-5560
@@ -688,7 +689,7 @@ protocolsoup-native-android:
     - (cd mobile/android && ./unlock-emulator.sh)
     - python3 interop/protocolsoup/native.py android
   after_script:
-    - !reference [.protocolsoup-native, after_script]
+    - !reference [.protocolsoup-native-report, after_script]
     - !reference [.android-mac, after_script]
 
 # The library's floor, minSdk 26: its instrumented tests on an API 26
@@ -730,8 +731,8 @@ mobile-android-api26:
 # (mobile/release-notes.sh), whose notes name the commit it was built
 # from.
 #
-# wallet-swift-release-publish requires both Android checks on the same
-# commit. The job (hosted Linux) waits for approval in the
+# wallet-swift-release-publish requires both Android checks and the iOS
+# and Android ProtocolSoup jobs on the release commit. It waits for approval in the
 # mobile-release environment, whose WALLET_SWIFT_TOKEN, the package
 # repository's project access token, only it sees. It checks the staged
 # files against the build, signs the framework with Sigstore (keyless,
@@ -987,7 +988,8 @@ wallet-swift-release-docs:
 #   glab ci run -b main --variables SCHEDULE:wallet-kotlin-release \
 #     --variables WALLET_KOTLIN_VERSION:1.2.3
 #
-# mobile-ios, mobile-android and mobile-android-api26 test the release commit.
+# mobile-ios, mobile-android, mobile-android-api26 and both native ProtocolSoup
+# jobs test the release commit.
 # wallet-kotlin-release-build, on a fresh hosted Linux runner with fresh
 # caches and no token, runs mobile/android/package-kotlin-release.sh:
 # it builds the release AAR and the library's AAR and sources jar, and
