@@ -256,8 +256,9 @@ which:
    repository, and writes its README with those libraries: edit the
    README in the script, not in the package repository
 
-`wallet-kotlin-release-publish` requires the build and all three native
-checks to pass. It waits for approval in the `mobile-release` environment, whose
+`wallet-kotlin-release-publish` requires the build, the three native
+checks above and both native ProtocolSoup jobs to pass on the release commit.
+It waits for approval in the `mobile-release` environment, whose
 `WALLET_KOTLIN_TOKEN` (the package repository's project access token)
 only it sees. It checks the staged files against the build, signs the
 AAR and the sources jar with Sigstore (keyless, as this pipeline on
@@ -353,7 +354,8 @@ credentials. It runs `mobile-ios`'s checks on the release commit, then
    there, not in the package repository
 
 `wallet-swift-release-publish` requires the build (which runs the iOS
-checks) and both Android emulator jobs to pass on the same commit. It
+checks), both Android test jobs and both native ProtocolSoup jobs to pass
+on the release commit. It
 waits for approval in the `mobile-release` environment, whose
 `WALLET_SWIFT_TOKEN` (the package
 repository's project access token) only it sees. It checks the staged
