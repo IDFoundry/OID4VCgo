@@ -1272,12 +1272,14 @@ changes whether *every* bullet below is `(done)`.
   `credential/mdoc` for selective disclosure and device signing. The
   shared `internal/mdocresponse` encoder and parser support responses
   with several documents and responses carrying document errors.
-  `ReaderSession.Verify` checks
-  the issuer chain at a caller-given time
-  (`internal/certchain.VerifyChainsAt`, added for this), `mdoc.Verify`,
-  the device signature or MAC over its own transcript, key
-  authorizations, and that only requested elements came back; then the
-  reader's Verifier decisions (`WithAssurance`, `WithIssuerRevocation`,
+  `ReaderSession.Verify` checks the issuer chain at a caller-given time.
+  All three mdoc reader paths apply signer policy and revocation to
+  verified certificate paths through `internal/certchain`. After
+  `mdoc.Verify`, they bind the selected document-signer path to the
+  IssuerAuth key through `internal/mdocauth`. The proximity reader then
+  checks the device signature or MAC over its own transcript, key
+  authorizations and the requested elements. It applies the reader's
+  Verifier decisions (`WithAssurance`, `WithIssuerRevocation`,
   `WithIssuerAuthorization`, `WithStatus` reusing `verifier.StatusPolicy`
   through `Verified.Credential`), required under production as
   `mdocdcapi` requires them. A

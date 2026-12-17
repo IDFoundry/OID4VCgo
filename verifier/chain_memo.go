@@ -141,9 +141,7 @@ func verifyTrustedChains(ctx context.Context, memo *chainMemo, kind string, ders
 	if unverified {
 		r.err = &unverifiedChainError{r.err}
 	} else {
-		if r.chains, r.err = certchain.ApprovedChains(r.leaf, r.chains, policy); r.err == nil {
-			r.chains, r.err = certchain.NotRevokedChains(ctx, r.chains, revocation, now)
-		}
+		r.chains, r.err = certchain.TrustedPaths(ctx, r.leaf, r.chains, policy, revocation, now)
 		if r.err != nil {
 			r.leaf, r.chains = nil, nil
 		}

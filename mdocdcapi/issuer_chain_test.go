@@ -26,11 +26,14 @@ import (
 
 // countingRevocation counts the issuer chains it's asked about: one per
 // chain verified.
-type countingRevocation struct{ n *atomic.Int32 }
+type countingRevocation struct {
+	n   *atomic.Int32
+	err error
+}
 
 func (c countingRevocation) CheckRevocation(context.Context, certrevocation.Check) error {
 	c.n.Add(1)
-	return nil
+	return c.err
 }
 
 // chainHarness is a request for given_name from n document types, as
@@ -146,7 +149,7 @@ func (h chainHarness) respond(t testing.TB, fixtures []testmdoc.Fixture) string 
 func (h chainHarness) verify(response string, chains *atomic.Int32) ([]Verified, error) {
 	return VerifyResponseDocuments(context.Background(), VerifyParams{
 		Pending: h.request.Pending, Response: response,
-		IssuerKeys: verifier.X5ChainIssuerKeyResolver{Roots: h.roots, LeafPolicy: verifier.AnyIssuerLeaf, Revocation: countingRevocation{chains}},
+		IssuerKeys: verifier.X5ChainIssuerKeyResolver{Roots: h.roots, LeafPolicy: verifier.AnyIssuerLeaf, Revocation: countingRevocation{n: chains}},
 		Assurance:  verifier.AssuranceDevelopment, NoStatusCheck: true,
 	})
 }
@@ -180,7 +183,7 @@ func TestVerifyResponseDocuments_IssuerSignatureBeforeChain(t *testing.T) {
 	}
 	single, err := VerifyResponse(context.Background(), VerifyParams{
 		Pending: h.request.Pending, Response: h.respond(t, []testmdoc.Fixture{replayed}),
-		IssuerKeys: verifier.X5ChainIssuerKeyResolver{Roots: h.roots, LeafPolicy: verifier.AnyIssuerLeaf, Revocation: countingRevocation{&chains}},
+		IssuerKeys: verifier.X5ChainIssuerKeyResolver{Roots: h.roots, LeafPolicy: verifier.AnyIssuerLeaf, Revocation: countingRevocation{n: &chains}},
 		Assurance:  verifier.AssuranceDevelopment, NoStatusCheck: true,
 	})
 	if err == nil {

@@ -562,18 +562,7 @@ func (v Verified) Credential() verifier.VerifiedCredential {
 	for ns, elements := range v.Claims {
 		claims[ns] = elements
 	}
-	path := v.IssuerChain
-	var anchor []byte
-	if len(path) > 0 {
-		anchor = path[len(path)-1].Raw
-	}
-	if len(path) > 1 {
-		path = path[:len(path)-1]
-	}
-	chain := make([][]byte, len(path))
-	for i, c := range path {
-		chain[i] = c.Raw
-	}
+	chain, anchor := certchain.PathDER(v.IssuerChain)
 	return verifier.VerifiedCredential{Format: mdoc.CredentialFormat, Claims: claims, AgeAnswers: v.AgeAnswers, MdocStatus: v.Status, IssuerChain: chain, IssuerAnchor: anchor}
 }
 
@@ -816,10 +805,7 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 	// Only the paths the policy approves on their own, and revocation
 	// passes: the issuer chain reported, and the status list's signer
 	// bound to, is one of them.
-	if chains, err = certchain.ApprovedChains(leaf, chains, r.signerPolicy); err != nil {
-		return Verified{}, fmt.Errorf("proximity: document signer certificate: %w", err)
-	}
-	if chains, err = certchain.NotRevokedChains(ctx, chains, r.issuerRevocation, now); err != nil {
+	if chains, err = certchain.TrustedPaths(ctx, leaf, chains, r.signerPolicy, r.issuerRevocation, now); err != nil {
 		return Verified{}, fmt.Errorf("proximity: document signer certificate: %w", err)
 	}
 	verified, err := mdoc.Verify(doc.issuerSigned, req.docType, proof.For(leaf.PublicKey, issuerAlg), issuerAlg, mdoc.VerifyOptions{
@@ -830,7 +816,7 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 	}
 	// ISO/IEC 18013-5:2021 §9.3.3's IACA subject checks, §9.3.1 step 5's signed date, and
 	// an mDL's issuing_country and issuing_jurisdiction.
-	anchored, err := mdoc.CheckDocumentSigner(verified, chains)
+	anchored, err := mdocauth.DocumentSignerPath(verified, chains, leaf.PublicKey)
 	if err != nil {
 		return Verified{}, fmt.Errorf("proximity: %w", err)
 	}

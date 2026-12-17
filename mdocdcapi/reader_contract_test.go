@@ -1,6 +1,7 @@
 package mdocdcapi
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -10,6 +11,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,7 +30,9 @@ const deviceNamespace = "org.example.device"
 
 type readerDocument struct {
 	testmdoc.Fixture
-	roots  *x509.CertPool
+	issuer verifier.X5ChainIssuerKeyResolver
+	signer *x509.Certificate
+	anchor *x509.Certificate
 	fields map[string]map[string]any
 }
 
@@ -61,7 +65,9 @@ func newReaderDocument(t *testing.T, auth *mdoc.KeyAuthorizations, fields map[st
 	roots.AddCert(ca)
 	return readerDocument{
 		Fixture: testmdoc.Fixture{IssuerKey: issuerKey, DeviceKey: deviceKey, IssuerSigned: signed},
-		roots:   roots,
+		issuer:  verifier.X5ChainIssuerKeyResolver{Roots: roots, Revocation: certrevocation.NoCheck{}},
+		signer:  leaf,
+		anchor:  ca,
 		fields:  fields,
 	}
 }
@@ -83,20 +89,7 @@ func TestMdocReaderKeyAuthorizations(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := newReaderDocument(t, tc.auth, tc.fields)
-			for _, reader := range []struct {
-				name   string
-				verify func(*testing.T) (verifier.VerifiedCredential, error)
-			}{
-				{"OpenID4VP redirect", doc.openIDRedirect},
-				{"OpenID4VP DC API", doc.openIDDCAPI},
-				{"Annex C", doc.annexC},
-				{"proximity signature", func(t *testing.T) (verifier.VerifiedCredential, error) {
-					return doc.proximity(t, false)
-				}},
-				{"proximity MAC", func(t *testing.T) (verifier.VerifiedCredential, error) {
-					return doc.proximity(t, true)
-				}},
-			} {
+			for _, reader := range doc.readers() {
 				t.Run(reader.name, func(t *testing.T) {
 					verified, err := reader.verify(t)
 					if tc.wantRefusal {
@@ -137,8 +130,80 @@ func (d readerDocument) signature(t *testing.T, transcript []byte) mdoc.DeviceSi
 	return signed
 }
 
-func (d readerDocument) issuerKeys() verifier.X5ChainIssuerKeyResolver {
-	return verifier.X5ChainIssuerKeyResolver{Roots: d.roots, Revocation: certrevocation.NoCheck{}}
+type documentReader struct {
+	name   string
+	verify func(*testing.T) (verifier.VerifiedCredential, error)
+}
+
+func (d readerDocument) readers() []documentReader {
+	return []documentReader{
+		{"OpenID4VP redirect", d.openIDRedirect},
+		{"OpenID4VP DC API", d.openIDDCAPI},
+		{"Annex C", d.annexC},
+		{"proximity signature", func(t *testing.T) (verifier.VerifiedCredential, error) { return d.proximity(t, false) }},
+		{"proximity MAC", func(t *testing.T) (verifier.VerifiedCredential, error) { return d.proximity(t, true) }},
+	}
+}
+
+func TestMdocReaderIssuerTrust(t *testing.T) {
+	doc := newReaderDocument(t, nil, nil)
+	denied := errors.New("document signer declined by policy")
+	for _, tc := range []struct {
+		name           string
+		differentRoots bool
+		declineSigner  bool
+		revocationErr  error
+		wantChecks     int32
+	}{
+		{name: "trusted signer", wantChecks: 1},
+		{name: "different roots for document type", differentRoots: true},
+		{name: "signer policy declines", declineSigner: true},
+		{name: "signer revoked", revocationErr: certrevocation.ErrRevoked, wantChecks: 1},
+		{name: "signer revocation unavailable", revocationErr: certrevocation.ErrNoCurrentCRL, wantChecks: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := doc
+			if tc.differentRoots {
+				d.issuer.RootsByDocType = map[string]*x509.CertPool{testmdoc.DocType: x509.NewCertPool()}
+			}
+			want := tc.revocationErr
+			if tc.declineSigner {
+				d.issuer.LeafPolicy = func(*x509.Certificate, [][]*x509.Certificate) error { return denied }
+				want = denied
+			}
+			var checks atomic.Int32
+			d.issuer.Revocation = countingRevocation{n: &checks, err: tc.revocationErr}
+			for _, reader := range d.readers() {
+				t.Run(reader.name, func(t *testing.T) {
+					before := checks.Load()
+					got, err := reader.verify(t)
+					if delta := checks.Load() - before; delta != tc.wantChecks {
+						t.Errorf("revocation checks = %d, want %d", delta, tc.wantChecks)
+					}
+					if err != nil && strings.HasPrefix(reader.name, "OpenID4VP") {
+						var refusal *verifier.Error
+						if !errors.As(err, &refusal) || refusal.Reason() != verifier.ReasonUntrustedIssuer {
+							t.Errorf("unexpected OpenID4VP issuer error: %v", err)
+						}
+					}
+					switch {
+					case tc.differentRoots:
+						if !errors.As(err, new(x509.UnknownAuthorityError)) {
+							t.Fatalf("unexpected root decision: %v", err)
+						}
+					case want != nil:
+						if !errors.Is(err, want) {
+							t.Fatalf("got %v, want %v", err, want)
+						}
+					case err != nil:
+						t.Fatal(err)
+					case len(got.IssuerChain) != 1 || !bytes.Equal(got.IssuerChain[0], d.signer.Raw) || !bytes.Equal(got.IssuerAnchor, d.anchor.Raw):
+						t.Fatal("reader returned a different signer or trust anchor")
+					}
+				})
+			}
+		})
+	}
 }
 
 func (d readerDocument) openIDRedirect(t *testing.T) (verifier.VerifiedCredential, error) {
@@ -198,7 +263,7 @@ func (d readerDocument) verifyOpenID(t *testing.T, v *verifier.Verifier, transcr
 		t.Fatal(err)
 	}
 	req.Response = verifier.ParsedResponse{VPToken: map[string][]string{"mdl": {base64.RawURLEncoding.EncodeToString(wire)}}}
-	req.MdocIssuerKeys = d.issuerKeys()
+	req.MdocIssuerKeys = d.issuer
 	response, err := v.VerifyResponse(t.Context(), req)
 	if err != nil {
 		return verifier.VerifiedCredential{}, err
@@ -225,7 +290,7 @@ func (d readerDocument) annexC(t *testing.T) (verifier.VerifiedCredential, error
 	wire := respondWith(t, req.Data, transcript, d.Fixture, d.signature(t, st))
 	got, err := VerifyResponse(t.Context(), VerifyParams{
 		Pending: req.Pending, Response: wire,
-		IssuerKeys: d.issuerKeys(), Assurance: verifier.AssuranceDevelopment,
+		IssuerKeys: d.issuer, Assurance: verifier.AssuranceDevelopment,
 	})
 	return got.Credential(), err
 }
@@ -238,7 +303,9 @@ func (d readerDocument) proximity(t *testing.T, mac bool) (verifier.VerifiedCred
 	}
 	reader, err := proximity.NewReaderSession(holder.QRCode(),
 		proximity.WithAssurance(verifier.AssuranceDevelopment),
-		proximity.WithIssuerRevocation(certrevocation.NoCheck{}),
+		proximity.WithIssuerRevocation(d.issuer.Revocation),
+		proximity.WithDocumentSignerPolicy(d.issuer.LeafPolicy),
+		proximity.WithIssuerRootsByDocType(d.issuer.RootsByDocType),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -269,6 +336,6 @@ func (d readerDocument) proximity(t *testing.T, mac bool) (verifier.VerifiedCred
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := reader.Verify(t.Context(), wire, d.roots, time.Now())
+	got, err := reader.Verify(t.Context(), wire, d.issuer.Roots, time.Now())
 	return got.Credential(), err
 }
