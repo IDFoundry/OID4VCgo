@@ -929,9 +929,8 @@ public data class CredentialSummary(
      */
     val refreshable: Boolean = false,
     /**
-     * Whether a copy has been presented to more than one Verifier, so
-     * those Verifiers could link the holder's presentations. Refreshing
-     * gives it copies no Verifier has seen.
+     * Whether multiple Verifiers have seen the same copy or copies the wallet
+     * detected as correlated.
      */
     val linkable: Boolean = false,
     /**
@@ -942,15 +941,14 @@ public data class CredentialSummary(
      */
     val presentable: Boolean = true,
     /**
-     * Set only on a presentation's candidates ([Presentation.queries]):
-     * whether the Verifier asking has been shown this credential before,
-     * and whether presenting it now would hand it a copy another
-     * Verifier has seen.
+     * Whether this Verifier has seen the credential before. Set only on a
+     * presentation's candidates ([Presentation.queries]).
      */
     @SerialName("shown_to_verifier") val shownToVerifier: Boolean? = null,
     /**
-     * Whether presenting it to the Verifier asking would hand it a copy
-     * another Verifier has seen. Set only on a presentation's candidates.
+     * Whether the selected copy was shown to another Verifier or the wallet
+     * detected a correlation with a copy shown to another Verifier.
+     * Set only on a presentation's candidates.
      */
     @SerialName("linkable_here") val linkableHere: Boolean? = null,
 ) {
@@ -1922,7 +1920,7 @@ public class MdocPresentation internal constructor(private val handle: MobileMdo
     public data class Response(
         /** The CBOR EncryptedResponse, to hand back to the platform. */
         @Serializable(Base64Serializer::class) val response: ByteArray,
-        /** Whether a copy presented had been seen by another Verifier: for several documents, whether any was. */
+        /** Whether a presented copy could be linked to one shown to another Verifier. For several documents, whether any was. */
         val linkable: Boolean = false,
         /** The credentials presented with such a copy, by ID. */
         @SerialName("linkable_credentials") val linkableCredentials: List<String> = emptyList(),

@@ -410,7 +410,7 @@ private fun ReaderCard(reader: ProximityReaderIdentity, onCertificates: (List<X5
 @Composable
 internal fun InPersonOutcome(state: ProximityPresentation.State, onDone: () -> Unit) {
     val text = when (state) {
-        is ProximityPresentation.State.Presented -> "Shared with the reader." + if (state.linkable) " That copy had been shown to another verifier before." else ""
+        is ProximityPresentation.State.Presented -> "Shared with the reader." + if (state.linkable) " This reader may be able to link this presentation to one you shared elsewhere." else ""
         ProximityPresentation.State.Declined -> "Declined: nothing was shared."
         ProximityPresentation.State.ReaderEnded -> "The reader ended the session."
         ProximityPresentation.State.Cancelled -> "Cancelled."

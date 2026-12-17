@@ -244,9 +244,9 @@ public class ProximityPresentation internal constructor(
         public data object Responding : State
 
         /**
-         * The response was sent. [linkable]: the copy presented had been seen by another Verifier.
+         * The response was sent. [linkable]: the selected copy could be linked to one shown to another Verifier.
          *
-         * @property linkable Whether the copy presented had been seen by another Verifier.
+         * @property linkable Whether the selected copy could be linked to one shown to another Verifier.
          */
         public data class Presented(val linkable: Boolean) : State
 
@@ -498,7 +498,7 @@ public class ProximityPresentation internal constructor(
      * [document], disclosing exactly [elements], each one it requested,
      * and sends the response, which ends the session. The holder key
      * signs now, so a key store requiring the holder prompts. It returns
-     * whether the copy presented had been seen by another Verifier. On a
+     * whether the selected copy could be linked to one shown to another Verifier. On a
      * [WalletException] nothing was sent and the request stands: try
      * again, or [decline]. It is [respond] with one answer.
      */
@@ -508,7 +508,7 @@ public class ProximityPresentation internal constructor(
     /**
      * What [respond] presented.
      *
-     * @property linkable Whether any copy presented had been seen by another Verifier.
+     * @property linkable Whether any presented copy could be linked to one shown to another Verifier.
      * @property linkableCredentials The credentials presented with such a copy, by ID.
      */
     public data class Responded(val linkable: Boolean, val linkableCredentials: List<String>)

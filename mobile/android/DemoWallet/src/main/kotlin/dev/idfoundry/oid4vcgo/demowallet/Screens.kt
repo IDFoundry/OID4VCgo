@@ -938,7 +938,7 @@ private fun ChoiceMark(selected: Boolean, multiple: Boolean, text: Color) {
 @Composable
 private fun LinkabilityHint(summary: CredentialSummary, text: Color) {
     if (summary.linkableHere == true) {
-        Text("Every copy has been shown elsewhere: this verifier and another could link you", Modifier.testTag("linkable-here"),
+        Text("This verifier may be able to link this presentation to one you shared elsewhere.", Modifier.testTag("linkable-here"),
             style = MaterialTheme.typography.bodySmall, color = Color(0xFFFB8C00))
     } else if (summary.shownToVerifier == true) {
         Text("This verifier has seen this credential before", Modifier.testTag("shown-before"),

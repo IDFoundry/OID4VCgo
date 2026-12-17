@@ -743,22 +743,20 @@ public struct CredentialSummary: Decodable, Equatable, Sendable {
     /// Authorization Server may still refuse
     /// (`WalletError.Code.reissueRequired`).
     public let refreshable: Bool
-    /// Whether a copy has been presented to more than one Verifier, so
-    /// those Verifiers could link the holder's presentations. Refreshing
-    /// gives it copies no Verifier has seen.
+    /// Whether multiple Verifiers have seen the same copy or copies the wallet
+    /// detected as correlated.
     public let linkable: Bool
     /// Whether a Verifier could accept it now, as far as the wallet
     /// knows: a copy is neither expired nor found revoked, and its status
     /// as last checked isn't revoked or suspended. A presentation lists
     /// the others after it, and the default selection never picks them.
     public let presentable: Bool
-    /// Set only on a presentation's candidates (`Presentation.queries`):
-    /// whether the Verifier asking has been shown this credential before,
-    /// and whether presenting it now would hand it a copy another
-    /// Verifier has seen.
+    /// Whether this Verifier has seen the credential before. Set only on a
+    /// presentation's candidates (`Presentation.queries`).
     public let shownToVerifier: Bool?
-    /// Whether presenting it to the Verifier asking would hand it a copy
-    /// another Verifier has seen. Set only on a presentation's candidates.
+    /// Whether the selected copy was shown to another Verifier or the wallet
+    /// detected a correlation with a copy shown to another Verifier.
+    /// Set only on a presentation's candidates.
     public let linkableHere: Bool?
 
     /// Whether it has expired by `now`.
@@ -1646,7 +1644,7 @@ public final class MdocPresentation: @unchecked Sendable {
         /// The CBOR EncryptedResponse, for
         /// `ISO18013MobileDocumentResponse(responseData:)`.
         public let response: Data
-        /// Whether a copy presented had been seen by another Verifier: for
+        /// Whether a presented copy could be linked to one shown to another Verifier. For
         /// several documents, whether any was.
         public let linkable: Bool
         /// The credentials presented with such a copy, by ID.

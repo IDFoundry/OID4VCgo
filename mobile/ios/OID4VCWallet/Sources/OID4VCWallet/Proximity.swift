@@ -253,7 +253,7 @@ public final class ProximityPresentation: @unchecked Sendable {
         case requestReceived(Request)
         /// Answering: the holder key is signing, or the response is being sent.
         case responding
-        /// The response was sent; `linkable`: the copy presented had been seen by another Verifier.
+        /// The response was sent; `linkable`: the selected copy could be linked to one shown to another Verifier.
         case presented(linkable: Bool)
         /// The holder declined: nothing was disclosed.
         case declined
@@ -511,7 +511,7 @@ public final class ProximityPresentation: @unchecked Sendable {
     /// `document`, disclosing exactly `elements`, each one it requested,
     /// and sends the response, which ends the session. The holder key
     /// signs now, so a key store requiring user presence prompts. It
-    /// returns whether the copy presented had been seen by another
+    /// returns whether the selected copy could be linked to one shown to another
     /// Verifier. On a `WalletError` nothing was sent and the request
     /// stands: try again, or `decline`. It is `respond(answers:)` with
     /// one answer.
@@ -522,7 +522,7 @@ public final class ProximityPresentation: @unchecked Sendable {
 
     /// What `respond(answers:)` presented.
     public struct Responded: Sendable {
-        /// Whether any copy presented had been seen by another Verifier.
+        /// Whether any presented copy could be linked to one shown to another Verifier.
         public let linkable: Bool
         /// The credentials presented with such a copy, by ID.
         public let linkableCredentials: [String]

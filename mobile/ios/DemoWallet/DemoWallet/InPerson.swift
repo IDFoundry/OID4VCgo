@@ -326,7 +326,7 @@ struct InPersonView: View {
     private func outcome(_ s: ProximityPresentation.State) -> String {
         switch s {
         case .presented(let linkable):
-            "Shared with the reader." + (linkable ? " That copy had been shown to another verifier before." : "")
+            "Shared with the reader." + (linkable ? " This reader may be able to link this presentation to one you shared elsewhere." : "")
         case .declined: "Declined: nothing was shared."
         case .readerEnded: "The reader ended the session."
         case .cancelled: "Cancelled."

@@ -246,8 +246,9 @@ refuses requests from any other reader before the holder sees them.
 
 ### Warn of linkable presentations
 
-Each candidate's ``CredentialSummary/linkableHere`` says whether
-presenting it would hand this website a copy another website has seen,
-and ``MdocPresentation/Response/linkable`` whether it did. The
+Warn the holder when a candidate's ``CredentialSummary/linkableHere`` is true.
+Another Verifier has seen the selected copy or one the wallet detected as
+correlated with it. ``MdocPresentation/Response/linkable`` reports whether
+this applied to the presentation sent. The
 extension doesn't refresh used-up copies: have the app do it when it
 next becomes active, after listing its credentials again.

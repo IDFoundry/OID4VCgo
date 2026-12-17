@@ -168,7 +168,7 @@ object Credentials {
         }
     }
 
-    /** How many fresh copies are left: each presentation uses one no Verifier has seen. */
+    /** Unused copies and any known link between earlier presentations. */
     fun copies(c: CredentialSummary): String? = when {
         c.linkable -> "Copies have been shown to several verifiers: they could link these presentations"
         c.copiesLeft == 0 -> "Every copy has been shared: the next new verifier could link you with another"
