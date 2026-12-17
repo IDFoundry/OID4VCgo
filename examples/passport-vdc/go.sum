@@ -38,8 +38,8 @@ github.com/srwiley/rasterx v0.0.0-20261128054241-78f2104be592 h1:pd3VnNYlvepO3o7
 github.com/srwiley/rasterx v0.0.0-20261128054241-78f2104be592/go.mod h1:nXTWP6+gD5+LUJ8krVhhoeHjvHTutPxMYl5SvkcnJNE=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
 github.com/x448/float16 v0.8.4/go.mod h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcYsOfg=
-go.idfoundry.dev/fapigo v0.94.0 h1:7wErjfnsnxiaBgbhn60Iwc0xcPJ+cgadjvKZxxt/ef4=
-go.idfoundry.dev/fapigo v0.94.0/go.mod h1:qAjoBRz2ELKAiq7TJfQAf1WS1YAHwfUEaXZ/Rt8AbtM=
+go.idfoundry.dev/fapigo v0.95.0 h1:YgQrw0CArwZ6AjV9HNbw9ANz/XBQ+mVD4E0Kwupko7c=
+go.idfoundry.dev/fapigo v0.95.0/go.mod h1:qAjoBRz2ELKAiq7TJfQAf1WS1YAHwfUEaXZ/Rt8AbtM=
 go.idfoundry.dev/fapigo/sqlstore v0.16.0 h1:eRqRabIN1nBwhyU0qRHKxNbuCr1F2XYdqCPXuscFNQw=
 go.idfoundry.dev/fapigo/sqlstore v0.16.0/go.mod h1:kzqe91zzWTYayeXxvIlh+RYnVrRTc2LUj4+pUAZwPWs=
 golang.org/x/crypto v0.62.0 h1:fnfBGeDTM7ALeYoo88VbAksoKfWscObCOiUvImAbwZo=
