@@ -66,6 +66,10 @@ something a commit message alone should trigger.
 A breaking change also gets an entry in [UPGRADING.md](UPGRADING.md),
 under the release it will ship in: what a caller has to change, grouped
 by role.
+When a Go declaration changes incompatibly, name the old declaration in
+inline code, for example `oid4vci.JWK.D`. Release preparation links the
+API comparison to the section containing that name. Qualify it with its
+full import path if two packages share a name.
 
 ## Before you open a PR
 
@@ -145,11 +149,19 @@ Releases go through a merge request like any other change:
    `CHANGELOG.md`, records the version in `.release-manifest.json`, and
    commits that on a `release/` branch. The script fetches a pinned
    git-cliff itself.
-2. Review the changelog sections (edit them in the merge request if
+2. Review each component's compatibility report in the merge request
+   description. Release preparation uses a pinned Go `apidiff` to compare
+   importable packages under the host platform's default build tags. Each
+   revision is loaded as an external consumer would load it, with its
+   published dependency requirements. The report also links breaking
+   commits to the upgrade sections they changed. Check any migration link
+   marked for review. Local preparation prints the description file and
+   the command to open the merge request with it.
+3. Review the changelog sections (edit them in the merge request if
    needed: a change that repeats a breaking-change note, say) and merge
    it. Update `sqlstore/README.md`'s version table in the same merge
    request when `sqlstore` releases.
-3. The `release` job in that `main` pipeline, once everything else has
+4. The `release` job in that `main` pipeline, once everything else has
    passed, tags the merge commit that introduced each component version
    and creates its GitLab release from the `CHANGELOG.md` section
    (`.gitlab/scripts/release.go`). A retry checks each tag and release

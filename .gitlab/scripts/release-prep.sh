@@ -13,7 +13,7 @@
 #
 # The Swift and Kotlin wallet libraries (mobile/) are released separately.
 #
-# Run from a clean, up-to-date main. Needs git and curl; downloads the
+# Run from a clean, up-to-date main. Needs Go, Python 3, git and curl. Downloads the
 # pinned git-cliff release for this platform into a cache directory and
 # checks it against the hashes below (or set GIT_CLIFF to a git-cliff
 # 2.14.2 binary). With --push, also pushes the branch and opens the merge
@@ -85,6 +85,10 @@ components=(
 manifest_version() { sed -nE "s/^[[:space:]]*\"$1\":[[:space:]]*\"([^\"]+)\".*/\\1/p" .release-manifest.json; }
 
 released=()
+prepared=$(mktemp -d)
+trap 'rm -rf "$prepared"' EXIT
+cp .release-manifest.json "$prepared/manifest"
+changelogs=()
 for entry in "${components[@]}"; do
 	IFS='|' read -r name prefix changelog paths <<<"$entry"
 	# shellcheck disable=SC2206 # the path arguments split on spaces, unglobbed
@@ -97,6 +101,13 @@ for entry in "${components[@]}"; do
 		echo "$name: nothing to release since $prefix$current"
 		continue
 	fi
+	# Build the report before changing the checkout. A failed comparison can be retried.
+	if [[ ! -x "$prepared/apidiff" ]]; then
+		GOWORK=off GOBIN="$prepared" go install golang.org/x/exp/cmd/apidiff@v0.0.0-20260908205506-85c1c2202aba
+	fi
+	git_cliff "${args[@]}" --unreleased --context >"$prepared/context.json"
+	python3 .gitlab/scripts/releasecompat/report.py "$prefix$current" "$(dirname "$changelog")" \
+		"$prepared/context.json" "$prepared/apidiff" >"$prepared/$name.report"
 	section=$(git_cliff "${args[@]}" --unreleased --bump 2>/dev/null)
 	# The new section goes right under the CHANGELOG's "# Changelog" title.
 	{
@@ -104,9 +115,9 @@ for entry in "${components[@]}"; do
 		echo
 		printf '%s\n' "$section" | sed '/./,$!d'
 		tail -n +2 "$changelog"
-	} >"$changelog.new"
-	mv "$changelog.new" "$changelog"
-	sed -i.bak -E "s/(\"$name\":[[:space:]]*\")[^\"]+\"/\\1$next\"/" .release-manifest.json && rm -f .release-manifest.json.bak
+	} >"$prepared/$name.changelog"
+	sed -i.bak -E "s/(\"$name\":[[:space:]]*\")[^\"]+\"/\\1$next\"/" "$prepared/manifest"
+	changelogs+=("$changelog")
 	echo "$name: $prefix$current -> $prefix$next"
 	released+=("$name $next")
 done
@@ -119,15 +130,27 @@ fi
 title="chore: release $(IFS=,; echo "${released[*]}" | sed 's/,/, /g')"
 branch="release/$(printf '%s\n' "${released[@]}" | tr ' ' '-' | paste -sd_ -)"
 git switch --quiet -c "$branch"
+description=$(git rev-parse --git-path "release-descriptions/${branch#release/}.md")
+mkdir -p "$(dirname "$description")"
+printf 'Releases %s. Merging tags each version and creates its GitLab release from the changelog.\n' \
+	"${title#chore: release }" >"$description"
+for i in "${!released[@]}"; do
+	name=${released[$i]%% *}
+	cp "$prepared/$name.changelog" "${changelogs[$i]}"
+	printf '\n' >>"$description"
+	cat "$prepared/$name.report" >>"$description"
+done
+cp "$prepared/manifest" .release-manifest.json
 git add .release-manifest.json CHANGELOG.md sqlstore/CHANGELOG.md
 git commit --quiet -m "$title"
 echo
-echo "Committed \"$title\" on $branch. Review the CHANGELOG sections, then:"
+echo "Committed \"$title\" on $branch. Review the changelogs and $description."
 if $push; then
 	git push --quiet -u origin "$branch"
 	glab mr create --source-branch "$branch" --target-branch main --title "$title" \
-		--description "Releases $(IFS=,; echo "${released[*]}" | sed 's/,/, /g'). Merging tags each version and creates its GitLab release from the CHANGELOG section." --yes
+		--description "$(cat "$description")" --yes
 else
 	echo "  git push -u origin $branch"
-	echo "  glab mr create --source-branch $branch --target-branch main --title \"$title\" --fill --yes"
+	printf '  glab mr create --source-branch %q --target-branch main --title %q --description "$(cat %q)" --yes\n' \
+		"$branch" "$title" "$description"
 fi

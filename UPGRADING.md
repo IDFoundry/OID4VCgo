@@ -10,9 +10,10 @@ CHANGELOG.md's BREAKING CHANGES sections.
 ## Credential Issuer encryption keys after v0.104.0
 
 `oid4vci.JWK` declares its public key fields directly. Replace literals using
-the embedded `JWK` field with `oid4vci.NewEncryptionJWK(pub, kid, alg)` or
-set `Kty`, `Crv`, `X` and `Y` directly. Keep private key material in the
-issuer's decryption signer. Decoding metadata rejects private key members.
+the embedded `oid4vci.JWK.JWK` field with `oid4vci.NewEncryptionJWK(pub, kid, alg)`
+or set `Kty`, `Crv`, `X` and `Y` directly. Move any private scalar previously
+held in `oid4vci.JWK.D` to the issuer's decryption signer. Decoding metadata
+rejects private key members.
 Valid public encryption metadata retains its JSON representation.
 `PublicKey` and `Thumbprint` remain available.
 
