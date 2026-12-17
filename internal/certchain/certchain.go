@@ -188,15 +188,37 @@ func verifyTrustedAt(ctx context.Context, ders [][]byte, roots *x509.CertPool, p
 	if err != nil {
 		return nil, nil, err
 	}
+	trusted, err := TrustedPaths(ctx, leaf, chains, policy, revocation, now)
+	if err != nil {
+		return nil, nil, err
+	}
+	return leaf, trusted, nil
+}
+
+// TrustedPaths applies the leaf policy to the verified paths, then checks
+// revocation on the surviving paths at the same verification time.
+func TrustedPaths(ctx context.Context, leaf *x509.Certificate, chains [][]*x509.Certificate, policy func(*x509.Certificate, [][]*x509.Certificate) error, revocation certrevocation.Checker, now time.Time) ([][]*x509.Certificate, error) {
 	approved, err := ApprovedChains(leaf, chains, policy)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	good, err := NotRevokedChains(ctx, approved, revocation, now)
-	if err != nil {
-		return nil, nil, err
+	return NotRevokedChains(ctx, approved, revocation, now)
+}
+
+// PathDER returns a verified path as a leaf-first chain and a separate trust
+// anchor. A single certificate is both the chain and its anchor.
+func PathDER(path []*x509.Certificate) (chain [][]byte, anchor []byte) {
+	if len(path) > 0 {
+		anchor = path[len(path)-1].Raw
 	}
-	return leaf, good, nil
+	if len(path) > 1 {
+		path = path[:len(path)-1]
+	}
+	chain = make([][]byte, len(path))
+	for i, cert := range path {
+		chain[i] = cert.Raw
+	}
+	return chain, anchor
 }
 
 // ErrRevocationUndecided is wrapped by NotRevokedChains's error when no

@@ -10,7 +10,9 @@ import (
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocauth"
 )
 
 // MdocIssuerChainResolver is an MdocIssuerKeyResolver that can also
@@ -61,8 +63,7 @@ func keyBoundChain(chain [][]byte, issuerPub crypto.PublicKey) [][]byte {
 	if err != nil {
 		return nil
 	}
-	key, ok := leaf.PublicKey.(interface{ Equal(crypto.PublicKey) bool })
-	if !ok || !key.Equal(issuerPub) {
+	if !certchain.SameKey(leaf.PublicKey, issuerPub) {
 		return nil
 	}
 	return chain
@@ -111,15 +112,12 @@ func checkMdocIssuer(ctx context.Context, resolver MdocIssuerKeyResolver, x5chai
 // over chains, the paths the resolver verified the issuer's x5chain on,
 // returning the issuer chain and its trust anchor.
 func checkDocumentSignerPaths(chains [][]*x509.Certificate, issuerPub crypto.PublicKey, verified mdoc.VerifiedMSO) (chain [][]byte, anchor []byte, err error) {
-	path, err := mdoc.CheckDocumentSigner(verified, chains)
+	path, err := mdocauth.DocumentSignerPath(verified, chains, issuerPub)
 	if err != nil {
 		return nil, nil, err
 	}
-	trusted, anchor := verifiedPath([][]*x509.Certificate{path}, issuerPub)
-	if trusted == nil {
-		return nil, nil, errors.New("the issuer certificate path that passed the document signer checks isn't the key's")
-	}
-	return trusted, anchor, nil
+	chain, anchor = certchain.PathDER(path)
+	return chain, anchor, nil
 }
 
 // MdocIssuer is an mdoc issuer's key, as ResolveMdocIssuer resolved it
@@ -341,22 +339,9 @@ func sdJWTVCChainResolver(resolver SDJWTVCIssuerKeyResolver) (SDJWTVCIssuerChain
 // certificate keeps it, as its own anchor.
 func verifiedPath(chains [][]*x509.Certificate, issuerPub crypto.PublicKey) (ders [][]byte, anchor []byte) {
 	for _, path := range chains {
-		if len(path) == 0 {
-			continue
+		if len(path) > 0 && path[0] != nil && certchain.SameKey(path[0].PublicKey, issuerPub) {
+			return certchain.PathDER(path)
 		}
-		key, ok := path[0].PublicKey.(interface{ Equal(crypto.PublicKey) bool })
-		if !ok || !key.Equal(issuerPub) {
-			continue
-		}
-		anchor = path[len(path)-1].Raw
-		if len(path) > 1 {
-			path = path[:len(path)-1]
-		}
-		ders = make([][]byte, len(path))
-		for i, cert := range path {
-			ders[i] = cert.Raw
-		}
-		return ders, anchor
 	}
 	return nil, nil
 }

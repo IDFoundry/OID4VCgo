@@ -1,6 +1,5 @@
-// Package mdocauth checks an mdoc's device authentication and the issuer's
-// authorization for each device-signed element. Each reader constructs its
-// own session transcript and chooses the permitted authentication method.
+// Package mdocauth checks the document signer, device authentication and
+// issuer permissions for device-signed elements on behalf of mdoc readers.
 package mdocauth
 
 import (
