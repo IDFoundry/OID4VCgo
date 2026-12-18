@@ -94,7 +94,7 @@ driver records the PoPs its Multipaz wallet sends.
 | What | From | Multipaz 0.102.0 sends |
 |---|---|---|
 | The response encryption key's `alg` and `kid` in `client_metadata.jwks` (OpenID4VP 1.0 §8.3 requires `alg`) | its Verifier, cross-device and over the DC API | one key, `alg` `ECDH-ES`, with a `kid` |
-| `token_type`, to walletflow's DPoP-proved Token Request (walletflow would use a `Bearer` token as one) | its issuer's Authorization Server | `DPoP` |
+| `token_type`, to walletflow's DPoP-proved Token Request (walletflow refuses a `Bearer` token without `AllowBearerAccessTokens`, and always under `ProfileHAIP`, which this driver uses) | its issuer's Authorization Server | `DPoP` |
 | `credential_request_encryption.jwks` (OpenID4VCI 1.0 §12.2.4 requires `kid`) | its issuer's metadata | none: request encryption isn't offered, so this isn't exercised |
 | The Client Attestation PoP's `iss` (draft-ietf-oauth-attestation-based-client-auth-07 §5.2 requires it) | its wallet, to `cmd/conformance-issuer` | the `client_id` |
 

@@ -306,6 +306,15 @@ public struct WalletConfiguration: Codable, Sendable {
         public var requestRefresh: Bool
         /// The profile issuance follows.
         public var profile: IssuanceProfile
+        /// Takes an access token an Authorization Server issues as a Bearer
+        /// token in place of a DPoP-bound one, for an issuer whose server
+        /// doesn't support DPoP. A Bearer token works for whoever holds it:
+        /// where issuers share an Authorization Server that doesn't restrict
+        /// the token to one of them, one can use the token the wallet sends
+        /// it at another. Without it, such a token fails with
+        /// ``WalletError/Code/bearerAccessToken``. It can't be set with the
+        /// `haip` profile.
+        public var allowBearerAccessTokens: Bool
         /// Names the key of a jwt proof carrying a key attestation in `jwk`
         /// rather than by its index in the attestation (`kid` `"0"`), the
         /// default, which issuers following ETSI TS 119 472-3, such as the
@@ -319,11 +328,13 @@ public struct WalletConfiguration: Codable, Sendable {
 
         /// Issuance options: every field has a default.
         public init(locales: [String] = Locale.preferredLanguages, batchSize: Int = 0, requestRefresh: Bool = false,
-                    profile: IssuanceProfile = .openID4VCI, proofKeyByJWK: Bool = false, proofKeyByIndex: Bool = false) {
+                    profile: IssuanceProfile = .openID4VCI, allowBearerAccessTokens: Bool = false,
+                    proofKeyByJWK: Bool = false, proofKeyByIndex: Bool = false) {
             self.locales = locales
             self.batchSize = batchSize
             self.requestRefresh = requestRefresh
             self.profile = profile
+            self.allowBearerAccessTokens = allowBearerAccessTokens
             self.proofKeyByJWK = proofKeyByJWK
             self.proofKeyByIndex = proofKeyByIndex
         }
@@ -444,6 +455,7 @@ public struct WalletConfiguration: Codable, Sendable {
         case mdocReaderRequireEKU = "mdoc_reader_require_eku", requireTrustedMdocReader = "require_trusted_mdoc_reader"
         case development, developmentRoots = "development_roots", locales, batchSize = "batch_size"
         case requestRefresh = "request_refresh", copyPolicy = "copy_policy", issuanceProfile = "issuance_profile"
+        case allowBearerAccessTokens = "allow_bearer_access_tokens"
         case proofKeyByJWK = "proof_key_by_jwk", proofKeyByIndex = "proof_key_by_index"
         case verifierEndpointDNSNames = "verifier_endpoint_dns_names"
         case acceptX509SANDNS = "accept_x509_san_dns", verifierRedirectSchemes = "verifier_redirect_schemes"
@@ -522,6 +534,7 @@ public struct WalletConfiguration: Codable, Sendable {
                 batchSize: try value(.batchSize, 0),
                 requestRefresh: try value(.requestRefresh, false),
                 profile: try value(.issuanceProfile, IssuanceProfile.openID4VCI),
+                allowBearerAccessTokens: try value(.allowBearerAccessTokens, false),
                 proofKeyByJWK: try value(.proofKeyByJWK, false),
                 proofKeyByIndex: try value(.proofKeyByIndex, false)),
             presentation: PresentationOptions(
@@ -572,6 +585,7 @@ public struct WalletConfiguration: Codable, Sendable {
         try c.encode(issuance.batchSize, forKey: .batchSize)
         try c.encode(issuance.requestRefresh, forKey: .requestRefresh)
         try c.encode(issuance.profile, forKey: .issuanceProfile)
+        try c.encode(issuance.allowBearerAccessTokens, forKey: .allowBearerAccessTokens)
         try c.encode(issuance.proofKeyByJWK, forKey: .proofKeyByJWK)
         try c.encode(issuance.proofKeyByIndex, forKey: .proofKeyByIndex)
         try c.encode(presentation.copyPolicy, forKey: .copyPolicy)

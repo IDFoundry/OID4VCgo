@@ -105,8 +105,8 @@
 //     A credential bound to no key isn't received (ErrProofUnsupported);
 //   - a c_nonce where the issuer has a nonce endpoint (§7), and none
 //     where it hasn't;
-//   - a DPoP-bound access token, or a Bearer one where the server issues
-//     that (§13.2).
+//   - a DPoP-bound access token, or, with Config.AllowBearerAccessTokens,
+//     a Bearer one where the server issues that (§13.2).
 //
 // Some checks are the holder's, and never relax: https outside
 // Development, the issuer's and Authorization Server's identifiers

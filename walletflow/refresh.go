@@ -449,6 +449,11 @@ func (w *Wallet) checkGrant(ctx context.Context, c StoredCredential, g RefreshGr
 	if w.cfg.IssuanceProfile == ProfileHAIP && (g.ClientAuth == GrantAuthNone || g.TokenType == wallet.TokenTypeBearer) {
 		return nil, fmt.Errorf("walletflow: refresh credential: %w: its grant authenticates no client, or isn't DPoP-bound", ErrProfileViolation)
 	}
+	if g.TokenType == wallet.TokenTypeBearer {
+		if err := w.acceptBearer(); err != nil {
+			return nil, fmt.Errorf("walletflow: refresh credential: its grant was kept with a Bearer access token: %w", err)
+		}
+	}
 	keyID := g.keyIDs()[0]
 	if keyID == "" {
 		return nil, nil

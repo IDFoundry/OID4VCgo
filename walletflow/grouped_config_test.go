@@ -38,7 +38,7 @@ func TestGroupedConfigMapping(t *testing.T) {
 		ClientID: "wallet", RedirectURI: "com.example.wallet:/callback",
 		RoleSeparation: RoleSeparation{Issuer: true, Registrar: true},
 		Issuance: IssuanceConfig{
-			Issuers: ListedIssuers("https://issuer.example"), Profile: ProfileHAIP,
+			Issuers: ListedIssuers("https://issuer.example"), Profile: ProfileHAIP, AllowBearerAccessTokens: true,
 			Locales: []string{"fr"}, RequestRefresh: true, ProofKeyByJWK: true,
 			BatchSize: 2, MaxPendingDeferredPerIssuer: 3, MaxPendingDeferred: 4,
 		},
@@ -65,7 +65,7 @@ func TestGroupedConfigMapping(t *testing.T) {
 	want := Config{
 		ClientID: "wallet", RedirectURI: "com.example.wallet:/callback",
 		RoleSeparation:    RoleSeparation{Issuer: true, Registrar: true},
-		CredentialIssuers: []string{"https://issuer.example"}, IssuanceProfile: ProfileHAIP,
+		CredentialIssuers: []string{"https://issuer.example"}, IssuanceProfile: ProfileHAIP, AllowBearerAccessTokens: true,
 		Locales: []string{"fr"}, RequestRefresh: true, ProofKeyByJWK: true,
 		BatchSize: 2, MaxPendingDeferredPerIssuer: 3, MaxPendingDeferred: 4,
 		IssuerRoots: sd.Roots, IssuerRootsByVCT: sd.ByType, IssuerLeafPolicy: sd.LeafPolicy,

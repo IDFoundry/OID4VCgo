@@ -1013,8 +1013,9 @@ this run keeps the stand-in.
 Of what the wallet is lenient about (SPECIFICATIONS.md, "Known
 leniencies"), the issuer sends its `credential_request_encryption`
 keys, whose `kid` OpenID4VCI 1.0 §12.2.4 requires and the wallet
-doesn't, and Keycloak its `token_type`, which the wallet would take as
-`Bearer`. The run asserts the keys as v0.11.2 publishes them, one with
+doesn't. Keycloak sends a `token_type`, and the wallet refuses a
+`Bearer` one: under `ProfileHAIP`, which this run uses, and otherwise
+without `AllowBearerAccessTokens`. The run asserts the keys as v0.11.2 publishes them, one with
 `alg` `ECDH-ES` and a `kid`, and `token_type` `DPoP` for every
 issuance, so a change is noticed; both follow the specifications.
 

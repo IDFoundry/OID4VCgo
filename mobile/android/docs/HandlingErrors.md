@@ -70,6 +70,7 @@ fun describe(error: Throwable): Pair<String, Boolean> = when (error) {
 | `deliveryUnknown` | A response may or may not have reached the Verifier: it isn't sent again | Ask the holder to check with the Verifier |
 | `reissueRequired` | A credential can't be refreshed | Receive it again from the issuer |
 | `profileViolation` | Under the `HAIP` issuance profile, the issuer doesn't follow HAIP 1.0 | Tell the holder: the wallet doesn't receive from this issuer |
+| `bearerAccessToken` | The issuer's Authorization Server issued a Bearer access token, which the wallet takes only with `issuance.allowBearerAccessTokens`, or a refresh grant or deferred credential was kept with one | Tell the holder: the wallet doesn't receive from this issuer |
 | `clientAuthUnsupported` | The issuer needs a Wallet Attestation the wallet can't give: no `WalletProvider` or `clientID` | Tell the holder, or configure a provider |
 | `proofUnsupported` | The wallet can't hold the credential, or the issuer needs a proof it can't give (a key attestation needs a `WalletProvider`, and a `clientID` for an issuance that redeems a pre-authorized code without client authentication) | Tell the holder |
 | `notFound` | No such credential, deferred credential or authorization | Refresh the list |

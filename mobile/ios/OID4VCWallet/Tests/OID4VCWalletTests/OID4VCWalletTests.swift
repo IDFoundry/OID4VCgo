@@ -70,7 +70,8 @@ final class OID4VCWalletTests: XCTestCase {
          "verifier_roots":"VR","registrar_roots":"RR",
          "mdoc_reader_roots":"MR","mdoc_reader_require_eku":true,"require_trusted_mdoc_reader":true,
          "development":true,"development_roots":"DR","locales":["de","en"],"batch_size":3,"request_refresh":true,
-         "copy_policy":"per_verifier","issuance_profile":"haip","proof_key_by_jwk":true,"proof_key_by_index":true,
+         "copy_policy":"per_verifier","issuance_profile":"haip","allow_bearer_access_tokens":true,
+         "proof_key_by_jwk":true,"proof_key_by_index":true,
          "accept_x509_san_dns":true,"verifier_endpoint_dns_names":true,"verifier_redirect_schemes":["com.example.verifier"],
          "tls_pins":{"a.example":["pin"]},"allowed_private_hosts":["h.example"],
          "proximity_device_auth":"mac_preferred","verifier_require_eku":"1.1","registrar_require_eku":"1.2",
@@ -108,6 +109,7 @@ final class OID4VCWalletTests: XCTestCase {
         XCTAssertEqual(config.status.audience, "reader")
         XCTAssertEqual(config.network.allowedPrivateHosts, ["h.example"])
         XCTAssertEqual(config.issuance.profile, .haip)
+        XCTAssertTrue(config.issuance.allowBearerAccessTokens)
         XCTAssertEqual(config.issuance.locales, ["de", "en"])
         XCTAssertEqual(config.presentation.copyPolicy, .perVerifier)
         XCTAssertEqual(config.presentation.proximityDeviceAuth, .macPreferred)

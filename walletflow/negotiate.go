@@ -20,18 +20,11 @@ const (
 	// redeems a pre-authorized code anonymously where it allows that
 	// instead (§12.3); it sends a key attestation where the issuer
 	// requires one (key_attestations_required, §12.2.4), and plain jwt
-	// proofs otherwise; it does without a nonce endpoint the issuer
-	// doesn't have (§7), and takes a Bearer access token the
-	// Authorization Server issues (§13.2). It doesn't receive a
-	// credential bound to no key (ErrProofUnsupported). It's the default.
-	//
-	// A Bearer token works for whoever holds it. The wallet asks for one
-	// for the offer's Credential Issuer (RFC 8707's resource), but only
-	// the Authorization Server can restrict it to that issuer: if it
-	// doesn't, an issuer sharing that Authorization Server with another
-	// can redeem the token the wallet sends it at the other, for a
-	// credential about the End-User. ProfileHAIP, which takes only
-	// DPoP-bound tokens, rules that out.
+	// proofs otherwise; and it does without a nonce endpoint the issuer
+	// doesn't have (§7). It takes a Bearer access token, where the
+	// Authorization Server issues one (§13.2), only with
+	// Config.AllowBearerAccessTokens. It doesn't receive a credential
+	// bound to no key (ErrProofUnsupported). It's the default.
 	ProfileOpenID4VCI IssuanceProfile = iota
 	// ProfileHAIP also refuses, with ErrProfileViolation, an issuer that
 	// doesn't follow HAIP 1.0 §4: one whose Authorization Server takes
@@ -64,6 +57,17 @@ var (
 	// CompleteAuthorization and RefreshCredential, under ProfileHAIP, for
 	// an issuer that doesn't follow HAIP 1.0.
 	ErrProfileViolation = errors.New("walletflow: the issuer doesn't follow the issuance profile")
+	// ErrBearerAccessToken is wrapped by RedeemPreAuthorizedCode, and by
+	// RefreshCredential for a grant that authenticates no client, when
+	// the Authorization Server issues a Bearer access token though the
+	// wallet sent a DPoP proof (RFC 9449 §5); and by RefreshCredential
+	// and a resumed Deferred's Poll for a refresh grant or deferred
+	// credential kept with one. Config.AllowBearerAccessTokens lets them
+	// through. The token is never sent to the Credential Issuer. Under
+	// ProfileHAIP they wrap ErrProfileViolation instead. (In the
+	// authorization code flow, and a refresh that authenticates the
+	// client, fapigo/client refuses a Bearer token itself.)
+	ErrBearerAccessToken = errors.New("walletflow: the access token isn't DPoP-bound")
 	// ErrClientAuthUnsupported is wrapped by StartIssuance for an offer
 	// the wallet can't redeem: its Authorization Server takes neither a
 	// Wallet Attestation the wallet can give (no Dependencies.Provider,
@@ -235,15 +239,30 @@ func (w *Wallet) checkProfile(metadata oid4vci.Metadata, configIDs []string) err
 }
 
 // tokenType is a Token Response's token_type, as wallet.TokenTypeDPoP
-// or wallet.TokenTypeBearer. A Bearer token is refused under
-// ProfileHAIP.
+// or wallet.TokenTypeBearer. A Bearer token is refused unless the
+// wallet takes one (acceptBearer).
 func (w *Wallet) tokenType(got string) (string, error) {
 	t, err := wallet.CanonicalTokenType(got)
 	if err != nil {
 		return "", fmt.Errorf("walletflow: %w", err)
 	}
-	if t == wallet.TokenTypeBearer && w.cfg.IssuanceProfile == ProfileHAIP {
-		return "", fmt.Errorf("%w: the access token isn't DPoP-bound (HAIP 1.0 §4)", ErrProfileViolation)
+	if t == wallet.TokenTypeBearer {
+		if err := w.acceptBearer(); err != nil {
+			return "", err
+		}
 	}
 	return t, nil
+}
+
+// acceptBearer refuses a Bearer access token: under ProfileHAIP, with
+// ErrProfileViolation, and otherwise without
+// Config.AllowBearerAccessTokens, with ErrBearerAccessToken.
+func (w *Wallet) acceptBearer() error {
+	switch {
+	case w.cfg.IssuanceProfile == ProfileHAIP:
+		return fmt.Errorf("%w: the access token isn't DPoP-bound (HAIP 1.0 §4)", ErrProfileViolation)
+	case !w.cfg.AllowBearerAccessTokens:
+		return fmt.Errorf("%w: the Authorization Server issued a Bearer token, and Config.AllowBearerAccessTokens isn't set", ErrBearerAccessToken)
+	}
+	return nil
 }

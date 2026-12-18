@@ -381,6 +381,12 @@ ecosystem, and record why:
   don't follow HAIP 1.0 (``WalletError/Code/profileViolation``); it
   needs a `WalletProvider` and ``WalletConfiguration/clientID``. Set it
   where every issuer should be a HAIP one.
+- ``WalletConfiguration/IssuanceOptions/allowBearerAccessTokens``
+  takes a Bearer access token from an Authorization Server that doesn't
+  support DPoP. Anyone holding a Bearer token can use it, and an issuer
+  sharing an Authorization Server with another may be able to use the
+  token at the other. Leave it off unless an issuer you need requires
+  it.
 - Signed issuer metadata: ``WalletConfiguration/IssuerMetadataTrust/roots``
   asks for and verifies it;
   ``WalletConfiguration/IssuerMetadataTrust/requireSigned`` refuses an issuer

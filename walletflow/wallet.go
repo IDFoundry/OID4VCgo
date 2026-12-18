@@ -321,6 +321,23 @@ type Config struct {
 	// metadata; ProfileHAIP also refuses issuers outside HAIP 1.0.
 	IssuanceProfile IssuanceProfile
 
+	// AllowBearerAccessTokens takes an access token the Authorization
+	// Server issues as a Bearer token though the wallet sent a DPoP proof
+	// (RFC 9449 §5), for an issuer whose Authorization Server doesn't
+	// support DPoP: OpenID4VCI 1.0 §13.2 recommends sender-constrained
+	// tokens without requiring them. Without it, such a token is refused
+	// with ErrBearerAccessToken, as are a refresh grant and a deferred
+	// credential kept with one. New refuses it under ProfileHAIP, which
+	// takes only DPoP-bound tokens.
+	//
+	// A Bearer token works for whoever holds it. The wallet asks for one
+	// for the offer's Credential Issuer (RFC 8707's resource), but only
+	// the Authorization Server can restrict it to that issuer: if it
+	// doesn't, an issuer sharing that Authorization Server with another
+	// can redeem the token the wallet sends it at the other, for a
+	// credential about the End-User.
+	AllowBearerAccessTokens bool
+
 	// VerifierTrust decides which Verifiers the wallet answers
 	// (OpenID4VP 1.0 §5.9.3). REQUIRED for StartPresentation, and for a
 	// signed request to StartDCAPIPresentation. A
@@ -1035,6 +1052,8 @@ func (c Config) validateChoices() error {
 	switch {
 	case c.IssuanceProfile != ProfileOpenID4VCI && c.IssuanceProfile != ProfileHAIP:
 		return fmt.Errorf("walletflow: Config.IssuanceProfile %d isn't a profile", c.IssuanceProfile)
+	case c.AllowBearerAccessTokens && c.IssuanceProfile == ProfileHAIP:
+		return errors.New("walletflow: Config.AllowBearerAccessTokens can't be set under ProfileHAIP, which takes only DPoP-bound access tokens (HAIP 1.0 §4)")
 	case c.CopyPolicy != CopyPerPresentation && c.CopyPolicy != CopyPerVerifier:
 		return fmt.Errorf("walletflow: Config.CopyPolicy %d isn't a policy", c.CopyPolicy)
 	case c.BatchSize < 0:
