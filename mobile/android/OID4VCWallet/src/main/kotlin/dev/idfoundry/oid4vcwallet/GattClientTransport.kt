@@ -80,6 +80,9 @@ internal class GattClientTransport(
      */
     @Volatile private var incoming = Channel<ByteArray>(INCOMING_MESSAGE_CAPACITY)
     private val sending = Mutex()
+    private val writer = GattClientWrites(
+        paceMs = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) GattClientWrites.PRE_TIRAMISU_PACE_MS else 0L,
+    )
     @Volatile private var reassembler = BleChunks.Reassembler()
 
     @Volatile private var connection: CompletableDeferred<Int>? = null
@@ -355,6 +358,7 @@ internal class GattClientTransport(
         client2Server = c2s
         subscribe(g, s2c)
         subscribe(g, st)
+        g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
         write(st, byteArrayOf(GattCharacteristics.STATE_START))
         sessionStarted = true
     }
@@ -392,22 +396,37 @@ internal class GattClientTransport(
 
     /** Writes [value] to [characteristic], without response, and waits until it's sent. */
     private suspend fun write(characteristic: BluetoothGattCharacteristic, value: ByteArray) {
+        writer.writeOne(
+            value = value,
+            checkReady = ::checkWriteReady,
+            enqueue = { chunk -> enqueueWrite(characteristic, chunk) },
+            awaitStatus = { withTimeoutOrNull(OPERATION_TIMEOUT_MS) { results.receive() } },
+        )
+    }
+
+    private fun checkWriteReady() {
         bluetoothOffFailure?.let { throw it }
+        if (closed || gatt == null) throw ProximityTransportException(SESSION_ENDED)
+    }
+
+    private fun enqueueWrite(characteristic: BluetoothGattCharacteristic, value: ByteArray): GattWriteEnqueue {
         val g = gatt ?: throw ProximityTransportException(SESSION_ENDED)
         drain()
         val type = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-        val queued = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            g.writeCharacteristic(characteristic, value, type) == BluetoothStatusCodes.SUCCESS
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            when (g.writeCharacteristic(characteristic, value, type)) {
+                BluetoothStatusCodes.SUCCESS -> GattWriteEnqueue.Queued
+                BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY -> GattWriteEnqueue.Busy
+                else -> GattWriteEnqueue.Failed
+            }
         } else {
             @Suppress("DEPRECATION")
             characteristic.writeType = type
             @Suppress("DEPRECATION")
             characteristic.value = value
             @Suppress("DEPRECATION")
-            g.writeCharacteristic(characteristic)
+            if (g.writeCharacteristic(characteristic)) GattWriteEnqueue.Queued else GattWriteEnqueue.Busy
         }
-        if (!queued) throw ProximityTransportException("a write couldn't be sent")
-        expectSuccess("writing")
     }
 
     private fun drain() {
@@ -424,7 +443,12 @@ internal class GattClientTransport(
 
     override suspend fun send(message: ByteArray): Unit = sending.withLock {
         val c2s = client2Server ?: throw ProximityTransportException("the session hasn't started")
-        for (chunk in BleChunks.split(message, BleChunks.characteristicSize(mtu))) write(c2s, chunk)
+        writer.sendChunks(
+            chunks = BleChunks.split(message, BleChunks.characteristicSize(mtu)),
+            checkReady = ::checkWriteReady,
+            enqueue = { chunk -> enqueueWrite(c2s, chunk) },
+            awaitStatus = { withTimeoutOrNull(OPERATION_TIMEOUT_MS) { results.receive() } },
+        )
     }
 
     override suspend fun receive(): ByteArray {
