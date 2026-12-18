@@ -61,6 +61,7 @@ func AnyIssuer() IssuerAcceptance { return IssuerAcceptance{allowAny: true} }
 type IssuanceConfig struct {
 	Issuers                     IssuerAcceptance
 	Profile                     IssuanceProfile
+	AllowBearerAccessTokens     bool
 	Locales                     []string
 	RequestRefresh              bool
 	ProofKeyByJWK               bool
@@ -154,6 +155,7 @@ func (c GroupedConfig) config() Config {
 		CredentialIssuers:           c.Issuance.Issuers.identifiers,
 		AllowAnyCredentialIssuer:    c.Issuance.Issuers.allowAny,
 		IssuanceProfile:             c.Issuance.Profile,
+		AllowBearerAccessTokens:     c.Issuance.AllowBearerAccessTokens,
 		Locales:                     c.Issuance.Locales,
 		RequestRefresh:              c.Issuance.RequestRefresh,
 		ProofKeyByJWK:               c.Issuance.ProofKeyByJWK,

@@ -525,8 +525,9 @@ func (s *Issuance) CompleteAuthorization(ctx context.Context, redirect string) e
 // Offer.TxCode is nil). It authenticates with a Wallet Attestation
 // where the Authorization Server takes one (HAIP 1.0 §4.4.1), and
 // otherwise with none, where the server allows that (OpenID4VCI 1.0
-// §12.3). The access token is bound to this issuance's DPoP key, unless
-// the server issues a Bearer one. A refused PIN fails with
+// §12.3). The access token is bound to this issuance's DPoP key: a
+// Bearer one the server issues instead fails with ErrBearerAccessToken
+// unless Config.AllowBearerAccessTokens is set. A refused PIN fails with
 // ErrTxCodeRefused and can be retried, up to the issuer's limit.
 //
 // The PIN goes to the offer's issuer before its credential, and so its

@@ -318,6 +318,11 @@ func (d *Deferred) prepare(ctx context.Context) error {
 		return fmt.Errorf("walletflow: %w", err)
 	}
 	if d.p.TokenType == wallet.TokenTypeBearer {
+		// Kept by a wallet that took Bearer tokens: it stays pending
+		// unless this one does too.
+		if err := d.w.acceptBearer(); err != nil {
+			return fmt.Errorf("walletflow: deferred credential %q: %w", d.p.ConfigurationID, err)
+		}
 		d.resource = d.w.core.BearerResourceClient(d.p.AccessToken)
 	} else {
 		dpop, err := d.w.deps.Keys.Key(ctx, d.p.DPoPKeyID)

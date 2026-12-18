@@ -29,6 +29,20 @@ func (f fixture) anonymousWallet(t *testing.T, profile walletflow.IssuanceProfil
 	return w
 }
 
+// bearerWallet is anonymousWallet under the default profile, taking
+// Bearer access tokens (Config.AllowBearerAccessTokens).
+func (f fixture) bearerWallet(t *testing.T, grants walletflow.GrantStore) *walletflow.Wallet {
+	t.Helper()
+	w, err := walletflow.New(walletflow.Config{
+		CredentialIssuers: []string{f.env.IssuerURL}, IssuerRoots: f.env.IssuerRoots, Development: true,
+		AllowBearerAccessTokens: true, RequestRefresh: grants != nil,
+	}, walletflow.Dependencies{Keys: f.keys, Credentials: f.store, HTTP: f.env.HTTP, Grants: grants})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w
+}
+
 // receivePreAuthorized redeems a pre-authorized offer for configIDs with
 // no PIN, and requests its credentials.
 func receivePreAuthorized(t *testing.T, f fixture, w *walletflow.Wallet, configIDs ...string) []walletflow.StoredCredential {
@@ -209,13 +223,17 @@ func TestIssuance_TxCodeChecked(t *testing.T) {
 
 // A public client's grant refreshes and revokes with no client
 // authentication, bound to its DPoP key (RFC 9449 §5) — or with a Bearer
-// access token, which the default profile takes (OpenID4VCI 1.0 §13.2).
+// access token, which a wallet with Config.AllowBearerAccessTokens takes
+// (OpenID4VCI 1.0 §13.2).
 func TestRefreshCredential_AnonymousGrant(t *testing.T) {
 	for _, bearer := range []bool{false, true} {
 		ctx := context.Background()
 		f := newFixture(t, walletflowtest.Options{Anonymous: true, AnonymousRefresh: true, BearerTokens: bearer})
 		grants := walletflow.NewMemoryGrantStore()
 		w := f.anonymousWallet(t, walletflow.ProfileOpenID4VCI, grants)
+		if bearer {
+			w = f.bearerWallet(t, grants)
+		}
 		c := receivePreAuthorized(t, f, w, walletflowtest.MdocConfigurationID)[0]
 		if c.GrantID == "" {
 			t.Fatalf("bearer %v: the credential isn't refreshable", bearer)
@@ -243,6 +261,17 @@ func TestRefreshCredential_AnonymousGrant(t *testing.T) {
 		// Under ProfileHAIP, a grant that authenticates no client isn't
 		// refreshed, even by a wallet that could attest itself.
 		c = receivePreAuthorized(t, f, w, walletflowtest.MdocConfigurationID)[0]
+		if bearer {
+			// Nor is a Bearer grant by a wallet that doesn't take
+			// Bearer tokens; it's kept, for one that does.
+			strict := f.anonymousWallet(t, walletflow.ProfileOpenID4VCI, grants)
+			if _, _, err := strict.RefreshCredential(ctx, c.ID); !errors.Is(err, walletflow.ErrBearerAccessToken) {
+				t.Errorf("refreshing a Bearer grant without AllowBearerAccessTokens: %v, want ErrBearerAccessToken", err)
+			}
+			if _, err := grants.GetGrant(ctx, c.GrantID); err != nil {
+				t.Errorf("the refused Bearer grant isn't kept: %v", err)
+			}
+		}
 		haip, err := walletflow.New(walletflow.Config{
 			ClientID: walletflowtest.ClientID, CredentialIssuers: []string{f.env.IssuerURL}, IssuerRoots: f.env.IssuerRoots, Development: true,
 			IssuanceProfile: walletflow.ProfileHAIP, RequestRefresh: true,
@@ -266,13 +295,36 @@ func TestRefreshCredential_AnonymousGrant(t *testing.T) {
 	}
 }
 
-// The default profile takes a Bearer access token, as OpenID4VCI 1.0
-// allows (§13.2 only RECOMMENDS sender-constrained tokens).
+// A Bearer access token, which an Authorization Server may issue though
+// the wallet sent a DPoP proof (RFC 9449 §5), is refused under the
+// default profile unless Config.AllowBearerAccessTokens is set
+// (OpenID4VCI 1.0 §13.2 only RECOMMENDS sender-constrained tokens): the
+// issuance ends without requesting a credential with it.
 func TestIssuance_BearerToken(t *testing.T) {
+	ctx := context.Background()
 	f := newFixture(t, walletflowtest.Options{Anonymous: true, BearerTokens: true})
-	w := f.anonymousWallet(t, walletflow.ProfileOpenID4VCI, nil)
-	if c := receivePreAuthorized(t, f, w, walletflowtest.MdocConfigurationID); len(c) != 1 {
-		t.Fatalf("Bearer: %d credentials, want 1", len(c))
+	s, err := f.anonymousWallet(t, walletflow.ProfileOpenID4VCI, nil).StartIssuance(ctx, f.env.PreAuthorizedOffer(t, "", walletflowtest.MdocConfigurationID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close(ctx) }()
+	if err := s.RedeemPreAuthorizedCode(ctx, ""); !errors.Is(err, walletflow.ErrBearerAccessToken) || errors.Is(err, walletflow.ErrProfileViolation) {
+		t.Fatalf("RedeemPreAuthorizedCode with a Bearer token: %v, want ErrBearerAccessToken", err)
+	}
+	if _, err := s.RequestCredentials(ctx); !errors.Is(err, walletflow.ErrWrongStep) {
+		t.Errorf("RequestCredentials after the refusal: %v, want ErrWrongStep", err)
+	}
+
+	if c := receivePreAuthorized(t, f, f.bearerWallet(t, nil), walletflowtest.MdocConfigurationID); len(c) != 1 {
+		t.Fatalf("Bearer with AllowBearerAccessTokens: %d credentials, want 1", len(c))
+	}
+
+	haip, err := walletflow.New(walletflow.Config{
+		ClientID: walletflowtest.ClientID, CredentialIssuers: []string{f.env.IssuerURL}, IssuerRoots: f.env.IssuerRoots, Development: true,
+		IssuanceProfile: walletflow.ProfileHAIP, AllowBearerAccessTokens: true,
+	}, walletflow.Dependencies{Keys: f.keys, Credentials: f.store, HTTP: f.env.HTTP, Provider: f.env.Provider})
+	if err == nil || haip != nil || !strings.Contains(err.Error(), "AllowBearerAccessTokens") {
+		t.Errorf("New with AllowBearerAccessTokens under ProfileHAIP = %v, %v; want it refused", haip, err)
 	}
 }
 

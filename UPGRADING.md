@@ -7,6 +7,25 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Bearer access tokens after v0.104.0
+
+A wallet under the default issuance profile, `walletflow.ProfileOpenID4VCI`,
+no longer takes an access token the Authorization Server issues as a Bearer
+token in place of a DPoP-bound one. `RedeemPreAuthorizedCode`, and
+`RefreshCredential` for a grant that authenticates no client, fail with
+`walletflow.ErrBearerAccessToken`, and the token isn't sent to the
+Credential Issuer. A refresh grant or pending deferred credential kept with
+a Bearer token is refused the same way and stays kept: allow Bearer tokens
+to use it, or abandon it and receive the credential again.
+
+To keep receiving from an issuer whose Authorization Server doesn't support
+DPoP, set `walletflow.Config.AllowBearerAccessTokens`
+(`IssuanceConfig.AllowBearerAccessTokens` in a `GroupedConfig`). Mobile
+wallets set `"allow_bearer_access_tokens": true`, or
+`issuance.allowBearerAccessTokens` in Swift and Kotlin, and report the
+refusal as `bearer_access_token`. The setting can't be combined with
+`ProfileHAIP`, which already refuses Bearer tokens.
+
 ## Credential Issuer encryption keys after v0.104.0
 
 `oid4vci.JWK` declares its public key fields directly. Replace literals using

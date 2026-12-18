@@ -364,6 +364,38 @@ func surviveARestart(t *testing.T, grant walletflow.Grant) {
 	}
 }
 
+// A deferred credential kept with a Bearer access token, by a wallet
+// that took one, isn't polled after a restart by a wallet that doesn't
+// (Config.AllowBearerAccessTokens): the token isn't sent, and the
+// credential stays pending.
+func TestDeferred_BearerTokenRefusedAfterARestart(t *testing.T) {
+	f := newFixture(t, walletflowtest.Options{Defer: true})
+	ctx := context.Background()
+	store := walletflow.NewMemoryDeferredStore()
+	deferUntilClosed(t, f, store, walletflow.GrantAuthorizationCode)
+	kept, err := store.ListDeferred(ctx)
+	if err != nil || len(kept) != 1 {
+		t.Fatalf("stored = %+v, %v", kept, err)
+	}
+	// As a wallet taking Bearer tokens keeps one.
+	kept[0].TokenType, kept[0].DPoPKeyID = wallet.TokenTypeBearer, ""
+	if err := store.PutDeferred(ctx, kept[0]); err != nil {
+		t.Fatal(err)
+	}
+	relaunched := f.newWalletWith(t, store)
+	pending, err := relaunched.Deferred(ctx)
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("Deferred = %v, %v", pending, err)
+	}
+	f.env.Decide(true)
+	if stored, err := pending[0].Poll(ctx); stored != nil || !errors.Is(err, walletflow.ErrBearerAccessToken) {
+		t.Fatalf("Poll = %v, %v; want ErrBearerAccessToken", stored, err)
+	}
+	if left, _ := relaunched.Deferred(ctx); len(left) != 1 {
+		t.Errorf("%d pending; want it kept", len(left))
+	}
+}
+
 // A deferred credential keeps the type it was requested as: polled
 // after a restart, when the issuer's configuration now issues another
 // type, it's refused (ErrReissueRequired) and not kept.
