@@ -325,10 +325,13 @@ type Config struct {
 	// Server issues as a Bearer token though the wallet sent a DPoP proof
 	// (RFC 9449 §5), for an issuer whose Authorization Server doesn't
 	// support DPoP: OpenID4VCI 1.0 §13.2 recommends sender-constrained
-	// tokens without requiring them. Without it, such a token is refused
-	// with ErrBearerAccessToken, as are a refresh grant and a deferred
-	// credential kept with one. New refuses it under ProfileHAIP, which
-	// takes only DPoP-bound tokens.
+	// tokens without requiring them. It applies to a pre-authorized code
+	// redeemed with no client authentication, and to refreshing its
+	// grant; a wallet authenticating with a Wallet Attestation always
+	// takes only DPoP-bound tokens (ErrBearerAccessToken). Without it,
+	// such a token is refused with ErrBearerAccessToken, as are a refresh
+	// grant and a deferred credential kept with one. New refuses it
+	// under ProfileHAIP, which takes only DPoP-bound tokens.
 	//
 	// A Bearer token works for whoever holds it. The wallet asks for one
 	// for the offer's Credential Issuer (RFC 8707's resource), but only
@@ -681,6 +684,9 @@ type Wallet struct {
 	// systemClock is whether deps.Clock is the system's (Dependencies.Clock
 	// was nil), which fapigo/client requires under production assurance.
 	systemClock bool
+	// tokenNonces are the DPoP nonces authorization servers handed the
+	// wallet's public clients (publicClient), per server.
+	tokenNonces client.DPoPNonceCache
 	// resuming are the authorizations ResumeIssuance is completing, by
 	// state: a second resume of one redirect waits for none.
 	resuming map[string]bool
@@ -861,6 +867,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		cfg:              cfg, deps: deps, core: core, deferred: map[string]*Deferred{}, settled: map[string]bool{}, liveKeys: map[string]int{}, resuming: map[string]bool{},
 		openGrants: map[string]bool{}, grantLocks: map[string]*grantLock{}, systemClock: systemClock,
 		statusCache: deps.StatusCache, statusHTTP: statusHTTP(cfg, deps.HTTP),
+		tokenNonces: client.NewInMemoryDPoPNonceCache(),
 	}
 	if w.statusCache == nil {
 		w.statusCache = statuslist.NewCache(statuslist.CacheOptions{Now: deps.Clock})

@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"go.idfoundry.dev/fapigo/client"
+
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 	"go.idfoundry.dev/oid4vcgo/walletflow"
@@ -225,9 +227,12 @@ func TestIssuance_PreAuthorizedCodeWithPIN(t *testing.T) {
 		t.Fatalf("BeginAuthorization on a pre-authorized offer = %v, want ErrWrongStep", err)
 	}
 	err = s.RedeemPreAuthorizedCode(ctx, "000000")
-	var refused *wallet.Error
-	if !errors.Is(err, walletflow.ErrTxCodeRefused) || !errors.As(err, &refused) || refused.Endpoint != wallet.EndpointToken || refused.Code != "invalid_grant" {
+	var refused *client.Error
+	if !errors.Is(err, walletflow.ErrTxCodeRefused) || !errors.As(err, &refused) {
 		t.Fatalf("a wrong PIN: %v, want ErrTxCodeRefused wrapping the token endpoint's invalid_grant", err)
+	}
+	if resp, ok := refused.ServerResponse(); !ok || resp.Code != "invalid_grant" {
+		t.Fatalf("a wrong PIN: %v, want the token endpoint's invalid_grant", err)
 	}
 	if err := s.RedeemPreAuthorizedCode(ctx, "493536"); err != nil {
 		t.Fatalf("the right PIN after a wrong one: %v", err)

@@ -110,10 +110,13 @@ func (o *offers) Set(v string) error { *o = append(*o, v); return nil }
 // result is what the run saw: Stage is the last step reached ("done"
 // when every step succeeded), Error why the next failed.
 type result struct {
-	Stage    string     `json:"stage"`
-	Error    string     `json:"error,omitempty"`
-	Received []received `json:"received"`
-	Failed   []string   `json:"failed,omitempty"`
+	Stage string `json:"stage"`
+	Error string `json:"error,omitempty"`
+	// ErrorResponse is the OAuth error response the failing request
+	// was answered with, "code: description", if it was (errors.go).
+	ErrorResponse string     `json:"error_response,omitempty"`
+	Received      []received `json:"received"`
+	Failed        []string   `json:"failed,omitempty"`
 	// Deferred is how many credentials were deferred, then issued
 	// from the Deferred Credential Endpoint.
 	Deferred int       `json:"deferred,omitempty"`
@@ -397,6 +400,7 @@ func run(pt parties, offered []string, request, tamper, verifier2Key string, opt
 	defer cancel()
 	fail := func(err error) result {
 		res.Error = err.Error()
+		res.ErrorResponse = errorResponse(err)
 		return res
 	}
 	tlsRoots, issuerRoots, verifierRoots, err := pt.roots()

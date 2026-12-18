@@ -179,14 +179,16 @@ if jq -e --arg want "token signer isn't the referenced token's issuer: neither i
 else bad "control: a status list from an unknown Status Issuer: $(ewhy status-issuer-unknown) $(jq -c '.received[0].status' status-issuer-unknown-wallet.json 2>/dev/null)"; fi
 
 # Controls, each differing from issue-sdjwt (or issue-ka) in one thing.
-# refused_at checks case $1 stopped at the wallet's stage $2 with an
-# error containing $3, the refusing side's reason, its session still
-# active: EUDIPLO issued nothing.
+# refused_at checks case $1 stopped at the wallet's stage $2 with $3,
+# the refusing side's reason, in the server's error response ("code:
+# description") or the wallet's own error, its session still active:
+# EUDIPLO issued nothing.
 refused_at() {  # $1 name, $2 stage, $3 in the error, $4 what the control is
   local name="$1" stage="$2" reason="$3" what="$4"
-  if jq -e --arg s "$stage" --arg r "$reason" '.stage == $s and (.received | length == 0) and (.error | contains($r))' "$name-wallet.json" >/dev/null 2>&1 \
+  if jq -e --arg s "$stage" --arg r "$reason" '.stage == $s and (.received | length == 0)
+      and ((.error_response // "" | contains($r)) or (.error | contains($r)))' "$name-wallet.json" >/dev/null 2>&1 \
       && jq -e '.status == "active"' "$name-session.json" >/dev/null 2>&1; then
-    ok "control: $what: refused ($(jq -r '.error | split("error response: ")[-1] | .[:200]' "$name-wallet.json"))"
+    ok "control: $what: refused ($(jq -r '.error_response // (.error | split("error response: ")[-1]) | .[:200]' "$name-wallet.json"))"
   else bad "control: $what: $(ewhy "$name")"; fi
 }
 ereceive "$TOKEN" wrong-tx-code pid-sdjwt "$TX" -tx-code 493537

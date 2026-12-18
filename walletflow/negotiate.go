@@ -57,16 +57,18 @@ var (
 	// CompleteAuthorization and RefreshCredential, under ProfileHAIP, for
 	// an issuer that doesn't follow HAIP 1.0.
 	ErrProfileViolation = errors.New("walletflow: the issuer doesn't follow the issuance profile")
-	// ErrBearerAccessToken is wrapped by RedeemPreAuthorizedCode, and by
-	// RefreshCredential for a grant that authenticates no client, when
-	// the Authorization Server issues a Bearer access token though the
-	// wallet sent a DPoP proof (RFC 9449 §5); and by RefreshCredential
-	// and a resumed Deferred's Poll for a refresh grant or deferred
-	// credential kept with one. Config.AllowBearerAccessTokens lets them
-	// through. The token is never sent to the Credential Issuer. Under
-	// ProfileHAIP they wrap ErrProfileViolation instead. (In the
-	// authorization code flow, and a refresh that authenticates the
-	// client, fapigo/client refuses a Bearer token itself.)
+	// ErrBearerAccessToken is wrapped by RedeemPreAuthorizedCode and
+	// RefreshCredential, for a code redeemed, or a grant refreshed, with
+	// no client authentication, when the Authorization Server issues a
+	// Bearer access token though the wallet sent a DPoP proof (RFC 9449
+	// §5); and by RefreshCredential and a resumed Deferred's Poll for a
+	// refresh grant or deferred credential kept with one.
+	// Config.AllowBearerAccessTokens lets them through. The token is
+	// never sent to the Credential Issuer. Under ProfileHAIP they wrap
+	// ErrProfileViolation instead. A client that authenticates with a
+	// Wallet Attestation takes only DPoP-bound tokens: fapigo/client
+	// refuses any other itself, as a *client.Error with
+	// client.ErrorInvalidResponse, and the issuance ends.
 	ErrBearerAccessToken = errors.New("walletflow: the access token isn't DPoP-bound")
 	// ErrClientAuthUnsupported is wrapped by StartIssuance for an offer
 	// the wallet can't redeem: its Authorization Server takes neither a

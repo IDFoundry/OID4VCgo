@@ -599,8 +599,11 @@ a key attestation where the issuer requires one
 (`key_attestations_required`), and a jwt proof otherwise; a c_nonce where
 the issuer has a nonce endpoint; a DPoP-bound access token, or, with
 `allow_bearer_access_tokens`, a Bearer one where the server issues that
+for a pre-authorized code redeemed without a Wallet Attestation
 (otherwise `bearer_access_token`, as for a refresh grant or deferred
-credential kept with one). `"haip"` also refuses an issuer that
+credential kept with one). With a Wallet Attestation only a DPoP-bound
+one is taken: a Bearer one fails with `protocol`, as in the
+authorization code flow. `"haip"` also refuses an issuer that
 doesn't follow HAIP 1.0 §4 (`profile_violation`), and needs a provider
 and `client_id`. A jwt proof with a key attestation names its key by
 its index in the attestation (`kid` `"0"`), as issuers following ETSI

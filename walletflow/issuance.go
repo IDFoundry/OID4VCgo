@@ -557,39 +557,22 @@ func (s *Issuance) RedeemPreAuthorizedCode(ctx context.Context, txCode string) e
 	if err != nil {
 		return fmt.Errorf("walletflow: %w", err)
 	}
-	tokenEndpoint, err := fapi.ParseEndpointURL(s.asMeta.TokenEndpoint, s.w.urlOptions()...)
-	if err != nil {
-		return fmt.Errorf("walletflow: token endpoint: %w", err)
-	}
-	// The token is for this Credential Issuer (RFC 8707), as in the
-	// authorization code flow.
-	req := wallet.PreAuthorizedCodeTokenRequest{PreAuthorizedCode: plan.PreAuthorizedCode, TxCode: txCode, Resource: []string{s.offer.CredentialIssuer}}
-	if s.auth == clientAuthAttestation {
-		if s.client == nil {
-			if err := s.newClient(ctx, plan.AuthorizationServer, false); err != nil {
-				return err
-			}
-		}
-		req.ClientAttestation = s.client
-	} else if s.dpopKey == nil {
-		if s.dpopKey, err = s.w.newDPoPKey(ctx); err != nil {
-			return err
-		}
-	}
-	req.DPoPKey = s.dpopKey
-	token, err := s.w.core.RequestPreAuthorizedCodeToken(ctx, tokenEndpoint, req)
-	var refused *wallet.Error
-	if errors.As(err, &refused) && txCode != "" && refused.Endpoint == wallet.EndpointToken && refused.Code == "invalid_grant" {
+	token, err := s.redeemPlanned(ctx, plan, txCode)
+	if err != nil && txCode != "" && invalidGrant(err) {
 		return fmt.Errorf("walletflow: token: %w: %w", ErrTxCodeRefused, err)
 	}
 	if err != nil {
+		if tokensRefused(err) {
+			// The server redeemed the code; its tokens are unusable.
+			s.step = stepClosed
+		}
 		return fmt.Errorf("walletflow: token: %w", err)
 	}
 	if s.tokenType, err = s.w.tokenType(token.TokenType); err != nil {
 		s.step = stepClosed
 		return err
 	}
-	if s.identifiers, err = identifiersByConfiguration(token.AuthorizationDetails); err != nil {
+	if s.identifiers, err = credentialIdentifiers(token.AuthorizationDetails); err != nil {
 		s.step = stepClosed
 		return fmt.Errorf("walletflow: token response: %w", err)
 	}
@@ -606,6 +589,97 @@ func (s *Issuance) RedeemPreAuthorizedCode(ctx context.Context, txCode string) e
 	}
 	s.step = stepAuthorized
 	return nil
+}
+
+// redeemPlanned redeems plan's pre-authorized code, with txCode, at its
+// authorization server through fapigo/client: as the client that
+// authenticates with a Wallet Attestation, where the server takes one,
+// and otherwise as a public client. The token is for the offer's
+// Credential Issuer (RFC 8707), as in the authorization code flow.
+func (s *Issuance) redeemPlanned(ctx context.Context, plan wallet.PreAuthorizedCodePlan, txCode string) (client.TokenSet, error) {
+	req := client.PreAuthorizedCodeRequest{
+		PreAuthorizedCode: fapi.NewSecret(plan.PreAuthorizedCode),
+		HasTxCode:         s.details.TxCode != nil, TxCode: fapi.NewSecret(txCode),
+		Resource: []string{s.offer.CredentialIssuer},
+	}
+	if s.auth == clientAuthAttestation {
+		if s.client == nil {
+			if err := s.newClient(ctx, plan.AuthorizationServer, false); err != nil {
+				return client.TokenSet{}, err
+			}
+		}
+		return s.client.ExchangePreAuthorizedCode(ctx, req)
+	}
+	if s.dpopKey == nil {
+		var err error
+		if s.dpopKey, err = s.w.newDPoPKey(ctx); err != nil {
+			return client.TokenSet{}, err
+		}
+	}
+	asMeta := s.asMeta
+	if s.asMetaFor != plan.AuthorizationServer {
+		var err error
+		if asMeta, err = s.w.core.FetchAuthorizationServerMetadata(ctx, plan.AuthorizationServer); err != nil {
+			return client.TokenSet{}, fmt.Errorf("walletflow: authorization server metadata: %w", err)
+		}
+	}
+	public, err := s.w.publicClient(asMeta, s.dpopKey)
+	if err != nil {
+		return client.TokenSet{}, err
+	}
+	return public.ExchangePreAuthorizedCode(ctx, req)
+}
+
+// tokensRefused reports whether err is fapigo/client refusing a
+// successful token response — one whose access token isn't DPoP-bound
+// from a client that authenticates, say — rather than the server
+// refusing the request: the code is spent.
+func tokensRefused(err error) bool {
+	var ce *client.Error
+	if !errors.As(err, &ce) || ce.Code() != client.ErrorInvalidResponse {
+		return false
+	}
+	_, fromServer := ce.ServerResponse()
+	return !fromServer
+}
+
+// publicClient is the fapigo/client PublicClient for the authorization
+// server asMeta describes, signing DPoP proofs with dpopKey: what a
+// pre-authorized code redeemed with no client authentication, and its
+// refresh token, go through. It takes whichever token type the server
+// issues: the wallet decides whether a Bearer one is taken (tokenType),
+// so one is refused with ErrBearerAccessToken, or under ProfileHAIP
+// ErrProfileViolation, as for every other token. Its DPoP nonces are
+// kept across issuances, per authorization server.
+func (w *Wallet) publicClient(asMeta wallet.AuthorizationServerMetadata, dpopKey Key) (*client.PublicClient, error) {
+	issuer, endpoints, err := asMeta.TokenClientEndpoints(w.urlOptions()...)
+	if err != nil {
+		return nil, fmt.Errorf("walletflow: authorization server metadata: %w", err)
+	}
+	var custody []keys.CustodyOption
+	if c, ok := w.deps.Keys.(keys.KeyCustodyAssurance); ok {
+		custody = append(custody, keys.DeclareCustody(c.KeyCustody()))
+	}
+	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
+		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpopKey)},
+	}, custody...)
+	if err != nil {
+		return nil, fmt.Errorf("walletflow: key manager: %w", err)
+	}
+	public, err := client.NewPublicClient(client.PublicClientConfig{
+		Issuer: issuer, TokenEndpoint: endpoints.Token, RevocationEndpoint: endpoints.Revocation,
+		DPoPAlgorithm: fapi.ES256, BearerTokens: client.BearerTokensAccepted,
+		Limits:    client.Limits{MaxClockSkew: 10 * time.Second, HTTPTimeout: httpTimeout, MaxHTTPResponseBytes: maxResponseBytes},
+		Assurance: w.cfg.clientAssurance(),
+	}, client.PublicClientDependencies{
+		Keys: km, HTTP: w.deps.HTTP,
+		Clock: clientClock{now: w.deps.Clock, system: w.systemClock}, Random: w.deps.Random,
+		DPoPNonceCache: w.tokenNonces,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("walletflow: public client: %w", err)
+	}
+	return public, nil
 }
 
 // checkTxCode checks the PIN against what the offer asked for

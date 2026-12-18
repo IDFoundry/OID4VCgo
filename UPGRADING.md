@@ -7,14 +7,34 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Token requests through fapigo/client after v0.104.0
+
+`walletflow`'s pre-authorized code redemption, and an anonymous grant's
+refresh and revocation, now go through FAPIgo v0.96.0's
+`client.Client.ExchangePreAuthorizedCode` and `client.PublicClient` instead
+of `wallet.Wallet.RequestPreAuthorizedCodeToken`, `RequestRefreshToken` and
+`RevokeToken`. The wallet package keeps those for direct callers. What a
+caller sees changes in two ways:
+
+- The token endpoint's refusal of a redemption or refresh is a
+  `*client.Error`, whose `ServerResponse` carries the OAuth error code and
+  HTTP status, in place of a `*wallet.Error`. A refused PIN still wraps
+  `walletflow.ErrTxCodeRefused`.
+- A wallet authenticating with a Wallet Attestation takes only DPoP-bound
+  access tokens, whatever `AllowBearerAccessTokens` says, as in the
+  authorization code flow: fapigo/client refuses a Bearer one as
+  `client.ErrorInvalidResponse`, which under `ProfileHAIP` replaces
+  `ErrProfileViolation` for that case. The code is spent, and the issuance
+  ends.
+
 ## Bearer access tokens after v0.104.0
 
 A wallet under the default issuance profile, `walletflow.ProfileOpenID4VCI`,
 no longer takes an access token the Authorization Server issues as a Bearer
-token in place of a DPoP-bound one. `RedeemPreAuthorizedCode`, and
-`RefreshCredential` for a grant that authenticates no client, fail with
-`walletflow.ErrBearerAccessToken`, and the token isn't sent to the
-Credential Issuer. A refresh grant or pending deferred credential kept with
+token in place of a DPoP-bound one. `RedeemPreAuthorizedCode` with no client
+authentication, and `RefreshCredential` for a grant that authenticates no
+client, fail with `walletflow.ErrBearerAccessToken`, and the token isn't sent
+to the Credential Issuer. A refresh grant or pending deferred credential kept with
 a Bearer token is refused the same way and stays kept: allow Bearer tokens
 to use it, or abandon it and receive the credential again.
 
