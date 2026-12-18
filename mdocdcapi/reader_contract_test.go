@@ -10,6 +10,8 @@ import (
 	"encoding/asn1"
 	"encoding/base64"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -30,13 +32,14 @@ const deviceNamespace = "org.example.device"
 
 type readerDocument struct {
 	testmdoc.Fixture
-	issuer verifier.X5ChainIssuerKeyResolver
-	signer *x509.Certificate
-	anchor *x509.Certificate
-	fields map[string]map[string]any
+	issuer    verifier.X5ChainIssuerKeyResolver
+	signer    *x509.Certificate
+	anchor    *x509.Certificate
+	fields    map[string]map[string]any
+	requested map[string]map[string]bool
 }
 
-func newReaderDocument(t *testing.T, auth *mdoc.KeyAuthorizations, fields map[string]map[string]any) readerDocument {
+func newReaderDocument(t *testing.T, claims mdoc.Claims, fields map[string]map[string]any) readerDocument {
 	t.Helper()
 	ca, caKey := testcert.CAWithSubject(t, pkix.Name{CommonName: "Test IACA", Country: []string{"US"}})
 	leaf, issuerKey := testcert.Issue(t, &x509.Certificate{
@@ -49,26 +52,27 @@ func newReaderDocument(t *testing.T, auth *mdoc.KeyAuthorizations, fields map[st
 		t.Fatal(err)
 	}
 	now := time.Now().Add(-time.Minute)
-	signed, err := mdoc.Issue(issuerKey, oid4vci.COSEES256, mdoc.Claims{
-		DocType:           testmdoc.DocType,
-		DeviceKey:         deviceKey.Public(),
-		KeyAuthorizations: auth,
-		NameSpaces:        map[string]map[string]any{testmdoc.Namespace: {"given_name": "Alice"}},
-		Signed:            now,
-		ValidFrom:         now,
-		ValidUntil:        now.Add(time.Hour),
-	}, mdoc.IssueOptions{X5Chain: [][]byte{leaf.Raw}})
+	if claims.NameSpaces == nil {
+		claims.NameSpaces = map[string]map[string]any{testmdoc.Namespace: {"given_name": "Alice"}}
+	}
+	claims.DocType = testmdoc.DocType
+	claims.DeviceKey = deviceKey.Public()
+	claims.Signed = now
+	claims.ValidFrom = now
+	claims.ValidUntil = now.Add(time.Hour)
+	signed, err := mdoc.Issue(issuerKey, oid4vci.COSEES256, claims, mdoc.IssueOptions{X5Chain: [][]byte{leaf.Raw}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(ca)
 	return readerDocument{
-		Fixture: testmdoc.Fixture{IssuerKey: issuerKey, DeviceKey: deviceKey, IssuerSigned: signed},
-		issuer:  verifier.X5ChainIssuerKeyResolver{Roots: roots, Revocation: certrevocation.NoCheck{}},
-		signer:  leaf,
-		anchor:  ca,
-		fields:  fields,
+		Fixture:   testmdoc.Fixture{IssuerKey: issuerKey, DeviceKey: deviceKey, IssuerSigned: signed},
+		issuer:    verifier.X5ChainIssuerKeyResolver{Roots: roots, Revocation: certrevocation.NoCheck{}},
+		signer:    leaf,
+		anchor:    ca,
+		fields:    fields,
+		requested: map[string]map[string]bool{testmdoc.Namespace: {"given_name": false}, deviceNamespace: {"language": false}},
 	}
 }
 
@@ -88,7 +92,7 @@ func TestMdocReaderKeyAuthorizations(t *testing.T) {
 		{name: "other element permitted", auth: &mdoc.KeyAuthorizations{DataElements: map[string][]string{deviceNamespace: {"format"}}}, fields: fields, wantRefusal: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			doc := newReaderDocument(t, tc.auth, tc.fields)
+			doc := newReaderDocument(t, mdoc.Claims{KeyAuthorizations: tc.auth}, tc.fields)
 			for _, reader := range doc.readers() {
 				t.Run(reader.name, func(t *testing.T) {
 					verified, err := reader.verify(t)
@@ -136,17 +140,107 @@ type documentReader struct {
 }
 
 func (d readerDocument) readers() []documentReader {
-	return []documentReader{
+	return append([]documentReader{
 		{"OpenID4VP redirect", d.openIDRedirect},
 		{"OpenID4VP DC API", d.openIDDCAPI},
+	}, d.isoReaders()...)
+}
+
+func (d readerDocument) isoReaders() []documentReader {
+	return []documentReader{
 		{"Annex C", d.annexC},
 		{"proximity signature", func(t *testing.T) (verifier.VerifiedCredential, error) { return d.proximity(t, false) }},
 		{"proximity MAC", func(t *testing.T) (verifier.VerifiedCredential, error) { return d.proximity(t, true) }},
 	}
 }
 
+func TestMdocReaderRequestedElements(t *testing.T) {
+	const ns = testmdoc.Namespace
+	for _, tc := range []struct {
+		name      string
+		request   map[string]bool
+		disclosed map[string]map[string]any
+		answers   map[string]string
+		withheld  []string
+		extra     []string
+	}{
+		{
+			name:      "both retention flags and a withheld element",
+			request:   map[string]bool{"given_name": false, "family_name": true, "portrait": false},
+			disclosed: map[string]map[string]any{ns: {"given_name": "Alice", "family_name": "Lee"}},
+			withheld:  []string{"portrait"},
+		},
+		{
+			name:      "higher true age answer",
+			request:   map[string]bool{"age_over_18": false},
+			disclosed: map[string]map[string]any{ns: {"age_over_21": true}},
+			answers:   map[string]string{"age_over_18": "age_over_21"},
+		},
+		{
+			name:      "lower false age answer",
+			request:   map[string]bool{"age_over_25": true},
+			disclosed: map[string]map[string]any{ns: {"age_over_21": false}},
+			answers:   map[string]string{"age_over_25": "age_over_21"},
+		},
+		{
+			name:      "additional age threshold",
+			request:   map[string]bool{"age_over_18": false},
+			disclosed: map[string]map[string]any{ns: {"age_over_21": true, "age_over_23": true}},
+			extra:     []string{ns + "/age_over_23"},
+		},
+		{
+			name:      "extra elements across namespaces",
+			request:   map[string]bool{"given_name": false},
+			disclosed: map[string]map[string]any{ns: {"given_name": "Alice", "family_name": "Lee"}, "org.example": {"given_name": "Alice"}},
+			extra:     []string{"org.example/given_name", ns + "/family_name"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := newReaderDocument(t, mdoc.Claims{NameSpaces: tc.disclosed}, nil)
+			doc.requested = map[string]map[string]bool{ns: tc.request}
+			for _, reader := range doc.isoReaders() {
+				t.Run(reader.name, func(t *testing.T) {
+					got, err := reader.verify(t)
+					if len(tc.extra) > 0 {
+						checkUnrequestedError(t, reader.name, err, tc.extra)
+						return
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					claims, ok := got.Claims[ns].(map[string]any)
+					if !ok || len(got.Claims) != 1 || !maps.Equal(claims, tc.disclosed[ns]) || !maps.Equal(got.AgeAnswers, tc.answers) {
+						t.Errorf("got claims %v and age answers %v, want %v and %v", got.Claims, got.AgeAnswers, tc.disclosed, tc.answers)
+					}
+					if reader.name == "Annex C" && !slices.Equal(got.Withheld[ns], tc.withheld) {
+						t.Errorf("withheld %v, want %v", got.Withheld, tc.withheld)
+					}
+				})
+			}
+		})
+	}
+}
+
+// Annex C identifies the first extra it encounters. Proximity lists them all in sorted order.
+func checkUnrequestedError(t *testing.T, reader string, err error, extra []string) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("accepted unrequested elements %v", extra)
+	}
+	if reader == "Annex C" {
+		for _, name := range extra {
+			if err.Error() == "mdocdcapi: the document disclosed "+name+", which wasn't requested" {
+				return
+			}
+		}
+	} else if err.Error() == "proximity: response carries unrequested elements ["+strings.Join(extra, " ")+"]" {
+		return
+	}
+	t.Fatalf("unexpected diagnostic for %v: %v", extra, err)
+}
+
 func TestMdocReaderIssuerTrust(t *testing.T) {
-	doc := newReaderDocument(t, nil, nil)
+	doc := newReaderDocument(t, mdoc.Claims{}, nil)
 	denied := errors.New("document signer declined by policy")
 	for _, tc := range []struct {
 		name           string
@@ -276,9 +370,7 @@ func (d readerDocument) verifyOpenID(t *testing.T, v *verifier.Verifier, transcr
 
 func (d readerDocument) annexC(t *testing.T) (verifier.VerifiedCredential, error) {
 	t.Helper()
-	req, err := BuildRequest(RequestParams{Origin: testOrigin, DocType: testmdoc.DocType, Elements: map[string]map[string]bool{
-		testmdoc.Namespace: {"given_name": false}, deviceNamespace: {"language": false},
-	}})
+	req, err := BuildRequest(RequestParams{Origin: testOrigin, DocType: testmdoc.DocType, Elements: d.requested})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +402,9 @@ func (d readerDocument) proximity(t *testing.T, mac bool) (verifier.VerifiedCred
 	if err != nil {
 		t.Fatal(err)
 	}
-	establishment, err := reader.Establishment(testmdoc.DocType, map[string][]string{testmdoc.Namespace: {"given_name"}, deviceNamespace: {"language"}})
+	establishment, err := reader.EstablishmentDocumentsWithRetention([]proximity.DocumentRequestWithRetention{
+		{DocType: testmdoc.DocType, Elements: d.requested},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,15 +3,15 @@ package proximity
 import (
 	"bytes"
 	"fmt"
-	"go.idfoundry.dev/oid4vcgo/internal/identifier"
 	"maps"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/fxamacker/cbor/v2"
 
+	"go.idfoundry.dev/oid4vcgo/internal/identifier"
 	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocresponse"
 	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
 )
 
@@ -476,18 +476,7 @@ func newRequestedSet(elements map[string]map[string]bool) requestedSet {
 	return set
 }
 
-// unrequested lists, sorted, the elements in nameSpaces that set
-// doesn't contain.
-func (set requestedSet) unrequested(nameSpaces map[string]map[string]interface{}, age mdlage.Answers) []string {
-	var extra []string
-	for ns, els := range nameSpaces {
-		for el := range els {
-			_, ok := set[ns][el]
-			if !age.Allows(ns, el, ok) {
-				extra = append(extra, ns+"/"+el)
-			}
-		}
-	}
-	sort.Strings(extra)
-	return extra
+// unrequested returns all unrequested paths in diagnostic order.
+func (set requestedSet) unrequested(nameSpaces map[string]map[string]any, age mdlage.Answers) []string {
+	return slices.Sorted(mdocresponse.UnrequestedElements(nameSpaces, set, age))
 }

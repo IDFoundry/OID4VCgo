@@ -55,6 +55,7 @@ func TestVerify_RefusesDeviceSignedElements(t *testing.T) {
 		"overlapping claim origins": {authorized, []string{"age_over_18"}, map[string]interface{}{"age_over_18": true}, "both issuer and device"},
 		"not authorized":            {nil, []string{"age_over_18", "given_name"}, map[string]interface{}{"given_name": "Mallory"}, "authoriz"},
 		"not requested":             {authorized, []string{"age_over_18"}, map[string]interface{}{"given_name": "Mallory"}, "unrequested device-signed"},
+		"device age substitution":   {authorized, []string{"age_over_16"}, map[string]interface{}{"age_over_21": true}, "unrequested device-signed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			issuerSigned, deviceKey := issue(t, tc.auth)

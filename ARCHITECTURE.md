@@ -1280,7 +1280,9 @@ changes whether *every* bullet below is `(done)`.
   `mdoc.Verify`, they bind the selected document-signer path to the
   IssuerAuth key through `internal/mdocauth`. The proximity reader then
   checks the device signature or MAC over its own transcript, key
-  authorizations and the requested elements. It applies the reader's
+  authorizations and the requested elements. Proximity and Annex C share
+  the ItemsRequest disclosure check in `internal/mdocresponse`, including
+  issuer-signed mDL age answers. Proximity applies the configured
   Verifier decisions (`WithAssurance`, `WithIssuerRevocation`,
   `WithIssuerAuthorization`, `WithStatus` reusing `verifier.StatusPolicy`
   through `Verified.Credential`), required under production as
