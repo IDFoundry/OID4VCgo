@@ -253,7 +253,7 @@ TRUSTED_WP=(-wallet-provider "https://localhost:$WP_PORT" -wallet-provider-tls w
 OTHER_WP=(-wallet-provider "https://localhost:$OTHER_WP_PORT" -wallet-provider-tls other-wallet-provider/tls-cert.pem)
 why() {  # $1 file
   local file="$1"
-  jq -c '{stage, error} | with_entries(select(.value != null))' "$file" 2>/dev/null | cut -c1-400 || head -c 400 "$file"
+  jq -c '{stage, error_response, error} | with_entries(select(.value != null))' "$file" 2>/dev/null | cut -c1-400 || head -c 400 "$file"
 }
 
 echo "### OID4VCgo's wallet ← Credo's issuer"
@@ -279,7 +279,7 @@ else bad "pid-sd-jwt with a tx_code: $(why receive-tx-code.json)"; fi
 offer pid-sd-jwt true offer-wrong-tx-code.json
 wrong="$(jq -r '.tx_code | .[:-1] + (if .[-1:] == "0" then "1" else "0" end)' offer-wrong-tx-code.json)"
 wallet receive-wrong-tx-code -issuer-ca ca.pem -verifier-ca ca.pem "${TRUSTED_WP[@]}" -offer "$(jq -r .offer offer-wrong-tx-code.json)" -tx-code "$wrong"
-if jq -e '.stage == "token" and (.error | contains("token error response: invalid_grant: Invalid '"'tx_code'"' provided"))' \
+if jq -e '.stage == "token" and (.error_response // "" | contains("invalid_grant: Invalid '"'tx_code'"' provided"))' \
     receive-wrong-tx-code.json >/dev/null; then
   ok "control: Credo refuses a wrong tx_code (invalid_grant, for its tx_code)"
 else bad "control: a wrong tx_code: $(why receive-wrong-tx-code.json)"; fi
@@ -298,7 +298,7 @@ else bad "control: a credential from an untrusted issuer: $(why receive-untruste
 offer pid-sd-jwt false offer-untrusted-attester.json
 wallet receive-untrusted-attester -issuer-ca ca.pem -verifier-ca ca.pem "${OTHER_WP[@]}" -offer "$(jq -r .offer offer-untrusted-attester.json)"
 if jq -e --arg why "$CREDO_UNTRUSTED" '.stage == "token"
-    and (.error | contains("token error response: invalid_client: Error verifying client attestation. client attestation jwt verification failed. " + $why))' \
+    and (.error_response // "" | contains("invalid_client: Error verifying client attestation. client attestation jwt verification failed. " + $why))' \
     receive-untrusted-attester.json >/dev/null; then
   ok "control: Credo refuses a Wallet Attestation from a provider it doesn't trust (invalid_client, for its chain)"
 else bad "control: an untrusted Wallet Provider: $(why receive-untrusted-attester.json)"; fi
@@ -311,7 +311,7 @@ else bad "control: an untrusted Wallet Provider: $(why receive-untrusted-atteste
 offer pid-sd-jwt false offer-anonymous.json
 ./wallet -tls-ca ca.pem -mdoc-issuer-ca iaca.pem -crl-set none -client-id "$CLIENT_ID" -out receive-anonymous.json \
   -issuer-ca ca.pem -verifier-ca ca.pem "${TRUSTED_WP[@]}" -offer "$(jq -r .offer offer-anonymous.json)" >> wallet-receive-anonymous.log 2>&1 || true
-if jq -e '.stage == "token" and (.error | contains("invalid_client: Missing required client attestation parameters"))' \
+if jq -e '.stage == "token" and (.error_response // "" | contains("invalid_client: Missing required client attestation parameters"))' \
     receive-anonymous.json >/dev/null; then
   echo "  note  Credo advertises anonymous pre-authorized code redemption but refuses it (README finding 1): $(why receive-anonymous.json)"
 else bad "README finding 1 has changed: the wallet's default profile, redeeming anonymously: $(why receive-anonymous.json)"; fi
