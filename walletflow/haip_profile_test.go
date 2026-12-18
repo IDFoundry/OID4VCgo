@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"testing"
 
+	"go.idfoundry.dev/fapigo/client"
+
 	"go.idfoundry.dev/oid4vcgo/walletflow"
 	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
@@ -47,9 +49,11 @@ func TestIssuance_HAIPProfile(t *testing.T) {
 }
 
 // Under ProfileHAIP, an access token that isn't DPoP-bound is refused
-// (HAIP 1.0 §4), from an issuer that is otherwise HAIP's; the default
-// profile takes one (TestIssuance_BearerToken). The test issuer's Token
-// Response is rewritten to say Bearer.
+// (HAIP 1.0 §4), from an issuer that is otherwise HAIP's: fapigo/client
+// refuses it for the wallet authenticating with a Wallet Attestation,
+// as in the authorization code flow, and the spent code ends the
+// issuance. The test issuer's Token Response is rewritten to say
+// Bearer.
 func TestIssuance_HAIPProfileRefusesBearerToken(t *testing.T) {
 	f := newFixture(t, walletflowtest.Options{})
 	httpClient := *f.env.HTTP
@@ -68,8 +72,41 @@ func TestIssuance_HAIPProfileRefusesBearerToken(t *testing.T) {
 	}
 	defer func() { _ = s.Close(ctx) }()
 	err = s.RedeemPreAuthorizedCode(ctx, "493536")
-	if !errors.Is(err, walletflow.ErrProfileViolation) {
-		t.Fatalf("redeem = %v, want ErrProfileViolation", err)
+	var refused *client.Error
+	if !errors.As(err, &refused) || refused.Code() != client.ErrorInvalidResponse {
+		t.Fatalf("redeem = %v, want fapigo/client's ErrorInvalidResponse", err)
+	}
+	if err := s.RedeemPreAuthorizedCode(ctx, "493536"); !errors.Is(err, walletflow.ErrWrongStep) {
+		t.Errorf("redeem after consuming the code = %v, want ErrWrongStep", err)
+	}
+}
+
+// A wallet authenticating with a Wallet Attestation takes only
+// DPoP-bound access tokens under the default profile too, even with
+// Config.AllowBearerAccessTokens, which covers redemption without client
+// authentication: fapigo/client refuses a Bearer one, and the spent code
+// ends the issuance.
+func TestIssuance_AttestedRedemptionRefusesBearerToken(t *testing.T) {
+	f := newFixture(t, walletflowtest.Options{})
+	httpClient := *f.env.HTTP
+	httpClient.Transport = bearerTokenType{f.env.HTTP.Transport}
+	w, err := walletflow.New(walletflow.Config{
+		ClientID: walletflowtest.ClientID, RedirectURI: walletflowtest.RedirectURI, CredentialIssuers: []string{f.env.IssuerURL}, IssuerRoots: f.env.IssuerRoots,
+		Development: true, AllowBearerAccessTokens: true,
+	}, walletflow.Dependencies{Keys: f.keys, Credentials: f.store, Provider: f.env.Provider, HTTP: &httpClient})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	s, err := w.StartIssuance(ctx, f.env.PreAuthorizedOffer(t, "493536", walletflowtest.SDJWTConfigurationID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close(ctx) }()
+	err = s.RedeemPreAuthorizedCode(ctx, "493536")
+	var refused *client.Error
+	if !errors.As(err, &refused) || refused.Code() != client.ErrorInvalidResponse {
+		t.Fatalf("redeem = %v, want fapigo/client's ErrorInvalidResponse", err)
 	}
 	if err := s.RedeemPreAuthorizedCode(ctx, "493536"); !errors.Is(err, walletflow.ErrWrongStep) {
 		t.Errorf("redeem after consuming the code = %v, want ErrWrongStep", err)
