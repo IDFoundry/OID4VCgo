@@ -400,6 +400,17 @@ public data class WalletConfiguration(
          * effect, and can't be set with [proofKeyByJWK].
          */
         val proofKeyByIndex: Boolean = false,
+        /**
+         * Takes an access token an Authorization Server issues as a Bearer
+         * token in place of a DPoP-bound one, for an issuer whose server
+         * doesn't support DPoP. A Bearer token works for whoever holds it:
+         * where issuers share an Authorization Server that doesn't restrict
+         * the token to one of them, one can use the token the wallet sends
+         * it at another. Without it, such a token fails with
+         * [WalletException.Code.bearerAccessToken]. It can't be set with
+         * [IssuanceProfile.HAIP].
+         */
+        val allowBearerAccessTokens: Boolean = false,
     )
 
     /** How the wallet presents credentials. */
@@ -555,6 +566,7 @@ internal data class WalletConfigurationJSON(
     @SerialName("tls_pins") val tlsPins: Map<String, List<String>> = emptyMap(),
     @SerialName("allowed_private_hosts") val allowedPrivateHosts: List<String> = emptyList(),
     @SerialName("issuance_profile") val issuanceProfile: WalletConfiguration.IssuanceProfile = WalletConfiguration.IssuanceProfile.OPENID4VCI,
+    @SerialName("allow_bearer_access_tokens") val allowBearerAccessTokens: Boolean = false,
     @SerialName("proof_key_by_jwk") val proofKeyByJWK: Boolean = false,
     @SerialName("proof_key_by_index") val proofKeyByIndex: Boolean = false,
     @SerialName("proximity_device_auth") val proximityDeviceAuth: WalletConfiguration.ProximityDeviceAuth = WalletConfiguration.ProximityDeviceAuth.SIGNATURE,
@@ -627,6 +639,7 @@ internal object WalletConfigurationSerializer : KSerializer<WalletConfiguration>
         tlsPins = c.network.tlsPins,
         allowedPrivateHosts = c.network.allowedPrivateHosts,
         issuanceProfile = c.issuance.profile,
+        allowBearerAccessTokens = c.issuance.allowBearerAccessTokens,
         proofKeyByJWK = c.issuance.proofKeyByJWK,
         proofKeyByIndex = c.issuance.proofKeyByIndex,
         proximityDeviceAuth = c.presentation.proximityDeviceAuth,
@@ -723,6 +736,7 @@ internal object WalletConfigurationSerializer : KSerializer<WalletConfiguration>
             profile = j.issuanceProfile,
             proofKeyByJWK = j.proofKeyByJWK,
             proofKeyByIndex = j.proofKeyByIndex,
+            allowBearerAccessTokens = j.allowBearerAccessTokens,
         ),
         presentation = WalletConfiguration.PresentationOptions(
             copyPolicy = j.copyPolicy,

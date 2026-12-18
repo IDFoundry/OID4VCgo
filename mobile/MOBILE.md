@@ -1989,7 +1989,10 @@ be received from at all. Issuance now follows the issuer's metadata
   default, a HAIP issuer's offers are still received, with a Wallet
   Attestation — but anonymously where its Authorization Server also
   allows that, and with plain jwt proofs where it doesn't require a key
-  attestation.
+  attestation. A Bearer access token, which an Authorization Server may
+  issue in place of a DPoP-bound one, is taken only with
+  `allow_bearer_access_tokens` (not under `"haip"`), and otherwise
+  fails with `bearer_access_token`.
 - **A public client's refresh:** a grant from an anonymous redemption
   has no instance key. Its record says `"client_auth": "none"` and keeps
   the DPoP key its refresh token is bound to, so the refresh needs no

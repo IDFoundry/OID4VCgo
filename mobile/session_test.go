@@ -1130,6 +1130,51 @@ func TestSessions_AnonymousIssuer(t *testing.T) {
 	}
 }
 
+// An Authorization Server issuing a Bearer access token in place of a
+// DPoP-bound one is refused with bearer_access_token, unless the
+// configuration sets allow_bearer_access_tokens, which "haip" refuses.
+func TestSessions_BearerAccessToken(t *testing.T) {
+	env, err := startTestEnv(walletflowtest.Options{Anonymous: true, BearerTokens: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(env.Close)
+	var cfg config
+	if err := json.Unmarshal([]byte(env.ConfigJSON()), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	cfg.ClientID, cfg.RedirectURI = "", ""
+	for _, allow := range []bool{false, true} {
+		cfg.AllowBearerAccessTokens = allow
+		configJSON, _ := marshal(cfg)
+		w, err := NewWallet(configJSON, newGoKeyStore(), newGoCredentialStore(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		offer, err := env.AnonymousOffer()
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := w.StartIssuance(NewOperation(0), offer)
+		if err != nil {
+			t.Fatalf("allow %v: StartIssuance: %v", allow, err)
+		}
+		err = s.RedeemPreAuthorizedCode(NewOperation(0), "")
+		_ = s.Close()
+		switch {
+		case !allow && code(err) != CodeBearerAccessToken:
+			t.Errorf("a Bearer token without allow_bearer_access_tokens: %v, want %s", err, CodeBearerAccessToken)
+		case allow && err != nil:
+			t.Errorf("a Bearer token with allow_bearer_access_tokens: %v", err)
+		}
+	}
+	cfg.IssuanceProfile, cfg.ClientID = "haip", walletflowtest.ClientID
+	haipJSON, _ := marshal(cfg)
+	if _, err := NewWallet(haipJSON, newGoKeyStore(), newGoCredentialStore(), env.Provider()); code(err) != CodeInvalidInput {
+		t.Errorf("allow_bearer_access_tokens under haip: %v, want %s", err, CodeInvalidInput)
+	}
+}
+
 // The consent screen's preview names the claims the issuer issued in
 // plaintext (always_disclosed): they're sent whatever the holder
 // chooses.

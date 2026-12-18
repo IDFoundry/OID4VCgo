@@ -162,6 +162,12 @@ type config struct {
 	// IssuanceProfile is "openid4vci" (the default) or "haip"
 	// (walletflow.Config.IssuanceProfile).
 	IssuanceProfile string `json:"issuance_profile,omitempty"`
+	// AllowBearerAccessTokens takes an access token an Authorization
+	// Server issues as a Bearer token in place of a DPoP-bound one
+	// (walletflow.Config.AllowBearerAccessTokens). Without it, such a
+	// token fails with bearer_access_token. It can't be set with
+	// "issuance_profile": "haip".
+	AllowBearerAccessTokens bool `json:"allow_bearer_access_tokens,omitempty"`
 	// ProofKeyByJWK names the key of a jwt proof carrying a Key
 	// Attestation in jwk, rather than by its index in the attestation
 	// (kid "0"), the default, which issuers following ETSI TS 119 472-3
@@ -368,7 +374,9 @@ func (w *Wallet) SetCallbackCanceller(c CallbackCanceller) {
 // no client_id or, for pre-authorized codes, redirect_uri.
 // issuance_profile is "openid4vci", the default, following the issuer's
 // metadata, or "haip", also refusing issuers outside HAIP 1.0, which
-// needs a provider and client_id.
+// needs a provider and client_id. allow_bearer_access_tokens takes a
+// Bearer access token where an Authorization Server issues one, outside
+// "haip".
 func NewWallet(configJSON string, keys KeyStore, credentials CredentialStore, provider WalletProvider) (boundResult *Wallet, boundErr error) {
 	defer recoverMobileError(&boundErr)
 	return NewWalletWithPlatformTrust(configJSON, keys, credentials, provider, nil)
@@ -581,7 +589,7 @@ func (w *Wallet) SetCRLs(pemText string) (boundErr error) {
 func walletConfig(cfg config) (walletflow.Config, error) {
 	wcfg := walletflow.Config{
 		ClientID: cfg.ClientID, RedirectURI: cfg.RedirectURI, Development: cfg.Development, Locales: cfg.Locales,
-		BatchSize: cfg.BatchSize, RequestRefresh: cfg.RequestRefresh,
+		BatchSize: cfg.BatchSize, RequestRefresh: cfg.RequestRefresh, AllowBearerAccessTokens: cfg.AllowBearerAccessTokens,
 		ProofKeyByJWK: cfg.ProofKeyByJWK, RequireTrustedMdocReader: cfg.RequireTrustedMdocReader,
 		RequireSignedDCAPIRequests: cfg.RequireSignedDCAPIRequests, AcceptX509SANDNS: cfg.AcceptX509SANDNS,
 		VerifierRedirectSchemes: cfg.VerifierRedirectSchemes, AllowedPrivateHosts: cfg.AllowedPrivateHosts,
@@ -604,6 +612,9 @@ func walletConfig(cfg config) (walletflow.Config, error) {
 		wcfg.IssuanceProfile = walletflow.ProfileHAIP
 	default:
 		return walletflow.Config{}, newError(CodeInvalidInput, fmt.Errorf("issuance_profile %q: want \"openid4vci\" or \"haip\"", cfg.IssuanceProfile))
+	}
+	if cfg.AllowBearerAccessTokens && wcfg.IssuanceProfile == walletflow.ProfileHAIP {
+		return walletflow.Config{}, newError(CodeInvalidInput, errors.New(`allow_bearer_access_tokens can't be set with "issuance_profile": "haip", which takes only DPoP-bound access tokens`))
 	}
 	policy, err := copyPolicy(cfg.CopyPolicy)
 	if err != nil {

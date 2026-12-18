@@ -74,6 +74,11 @@ public struct WalletError: Error, Equatable, CustomStringConvertible, LocalizedE
         /// Under the `haip` issuance profile, the issuer doesn't follow
         /// HAIP 1.0: it's refused.
         public static let profileViolation = Code(rawValue: MobileCodeProfileViolation)
+        /// The Authorization Server issued a Bearer access token, which the
+        /// wallet takes only with `issuance.allowBearerAccessTokens`; or a
+        /// refresh grant or deferred credential was kept with one. Nothing
+        /// was sent to the issuer with it, and what the wallet keeps is kept.
+        public static let bearerAccessToken = Code(rawValue: MobileCodeBearerAccessToken)
         /// The offer's Authorization Server takes no client authentication
         /// the wallet can give: a Wallet Attestation needs a
         /// `WalletProvider` and a `clientID`.
@@ -197,7 +202,8 @@ public struct WalletError: Error, Equatable, CustomStringConvertible, LocalizedE
         case .untrustedVerifier: "This verifier isn't one your wallet trusts, so its request wasn't opened."
         case .untrustedIssuer: "This issuer isn't one your wallet takes credentials from."
         case .requestRefused: "This verifier's request asks for something this wallet doesn't support, so it was refused."
-        case .profileViolation, .clientAuthUnsupported, .proofUnsupported: "This wallet can't receive credentials from this issuer."
+        case .profileViolation, .clientAuthUnsupported, .proofUnsupported, .bearerAccessToken:
+            "This wallet can't receive credentials from this issuer."
         case .protocolError where protocolError == "invalid_grant": "That code or PIN wasn't accepted."
         case .protocolError: "The service refused the request."
         case .documentNotValid where protocolError == "suspended": "This document is suspended."

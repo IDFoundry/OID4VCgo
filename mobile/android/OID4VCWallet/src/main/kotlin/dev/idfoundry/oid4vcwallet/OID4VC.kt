@@ -147,6 +147,15 @@ public class WalletException internal constructor(
              */
             public val profileViolation: Code = Code(Mobile.CodeProfileViolation)
             /**
+             * The Authorization Server issued a Bearer access token, which
+             * the wallet takes only with
+             * [WalletConfiguration.IssuanceOptions.allowBearerAccessTokens];
+             * or a refresh grant or deferred credential was kept with one.
+             * Nothing was sent to the issuer with it, and what the wallet
+             * keeps is kept.
+             */
+            public val bearerAccessToken: Code = Code(Mobile.CodeBearerAccessToken)
+            /**
              * The offer's Authorization Server takes no client
              * authentication the wallet can give: a Wallet Attestation
              * needs a `WalletProvider` and a `clientId`.
@@ -244,7 +253,8 @@ public class WalletException internal constructor(
             code == Code.untrustedVerifier -> "This verifier isn't one your wallet trusts, so its request wasn't opened."
             code == Code.untrustedIssuer -> "This issuer isn't one your wallet takes credentials from."
             code == Code.requestRefused -> "This verifier's request asks for something this wallet doesn't support, so it was refused."
-            code == Code.profileViolation || code == Code.clientAuthUnsupported || code == Code.proofUnsupported ->
+            code == Code.profileViolation || code == Code.clientAuthUnsupported || code == Code.proofUnsupported ||
+                code == Code.bearerAccessToken ->
                 "This wallet can't receive credentials from this issuer."
             code == Code.protocol && protocolError == "invalid_grant" -> "That code or PIN wasn't accepted."
             code == Code.protocol -> "The service refused the request."

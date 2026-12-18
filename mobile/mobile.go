@@ -105,6 +105,13 @@ const (
 	// CodeProfileViolation: under "issuance_profile": "haip", the issuer
 	// doesn't follow HAIP 1.0 (walletflow.ErrProfileViolation).
 	CodeProfileViolation = "profile_violation"
+	// CodeBearerAccessToken: the Authorization Server issued a Bearer
+	// access token, which the wallet takes only with
+	// "allow_bearer_access_tokens"; or a refresh grant or deferred
+	// credential was kept with one. Nothing was sent to the issuer with
+	// it, and what the wallet keeps is kept
+	// (walletflow.ErrBearerAccessToken).
+	CodeBearerAccessToken = "bearer_access_token"
 	// CodeClientAuthUnsupported: the offer's Authorization Server takes
 	// no client authentication the wallet can give: a Wallet Attestation
 	// needs a WalletProvider and client_id

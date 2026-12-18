@@ -159,6 +159,8 @@ func classifyCode(err error) error {
 		return newError(CodeNotFound, err)
 	case errors.Is(err, walletflow.ErrProfileViolation):
 		return newError(CodeProfileViolation, err)
+	case errors.Is(err, walletflow.ErrBearerAccessToken):
+		return newError(CodeBearerAccessToken, errors.New(`the Authorization Server issued a Bearer access token, which the wallet takes only with "allow_bearer_access_tokens"`))
 	case errors.Is(err, walletflow.ErrClientAuthUnsupported):
 		return newError(CodeClientAuthUnsupported, err)
 	case errors.Is(err, walletflow.ErrProofUnsupported), errors.Is(err, walletflow.ErrFormatUnsupported):

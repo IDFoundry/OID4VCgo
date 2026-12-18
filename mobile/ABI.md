@@ -17,6 +17,14 @@ includes `certificate_der` (standard base64 DER) for signed requests.
 Apps requiring certificates for every DC API request also set
 `require_signed_dcapi_requests`.
 
+Within version 19, `allow_bearer_access_tokens` and the
+`bearer_access_token` code came later. A wallet takes an access token an
+Authorization Server issues as a Bearer token in place of a DPoP-bound
+one only with `allow_bearer_access_tokens`, which `"issuance_profile":
+"haip"` refuses (`invalid_input`). An older wrapper sends no
+`allow_bearer_access_tokens`, so its wallet now refuses Bearer tokens,
+and shows the new code as a generic failure.
+
 Version 17 requires a freshness decision when a production wallet configures
 `issuer_metadata_roots`. Set `max_issuer_metadata_age_seconds` to a positive
 age or set `issuer_metadata_any_age` to true. Both native libraries expose
@@ -271,6 +279,7 @@ not cross the binding.
 | `delivery_unknown` | sending a presentation failed in a way that leaves it unknown whether the Verifier received it; it isn't sent again, which could present twice |
 | `tls_pin` | a host in `tls_pins` presented a certificate matching none of its pins; nothing was sent to it |
 | `profile_violation` | under `"issuance_profile": "haip"`, the issuer doesn't follow HAIP 1.0: it's refused |
+| `bearer_access_token` | the Authorization Server issued a Bearer access token, which the wallet takes only with `allow_bearer_access_tokens`; or a refresh grant or deferred credential was kept with one. Nothing was sent to the issuer with it, and what the wallet keeps is kept (within ABI 19) |
 | `client_auth_unsupported` | the offer's Authorization Server takes no client authentication the wallet can give: a Wallet Attestation needs a provider and `client_id` |
 | `proof_unsupported` | the wallet can't hold an offered credential, or the issuer takes no proof it can give: one bound to no key (which the wallet doesn't receive) or by a method other than `jwk`/`cose_key`, both refused before the holder sees the offer; or, when the credentials are requested, no proof type signed with ES256, or a key attestation without a provider |
 | `request_refused` | the wallet refused an authentic presentation request it must not answer (`transaction_data` it doesn't support, or a parameter OpenID4VP forbids), and sent the Verifier the error OpenID4VP requires: the detail is that error code, such as `invalid_transaction_data`. For a DC API request, the start call's error is what goes back to the platform. For a redirect request, the start call's Operation's `TakeRefusalRedirect` returns the `redirect_uri` the Verifier answered with, to open, asking the holder first when it isn't https |
@@ -563,6 +572,7 @@ token.
  "verifier_redirect_schemes": ["com.example.verifier"],
  "development": false, "development_roots": "<PEM>", "locales": ["en-AU", "en"], "batch_size": 0,
  "request_refresh": false, "copy_policy": "per_presentation", "issuance_profile": "openid4vci",
+ "allow_bearer_access_tokens": false,
  "proof_key_by_jwk": false,
  "tls_pins": {"issuer.example": ["<base64 SHA-256 of an SPKI>"]}, "allowed_private_hosts": ["issuer.corp.example"],
  "proximity_device_auth": "signature",
@@ -587,8 +597,10 @@ endpoint where the server takes one, and none for a pre-authorized code
 where it allows that (`pre-authorized_grant_anonymous_access_supported`);
 a key attestation where the issuer requires one
 (`key_attestations_required`), and a jwt proof otherwise; a c_nonce where
-the issuer has a nonce endpoint; a DPoP-bound access token, or a Bearer
-one where the server issues that. `"haip"` also refuses an issuer that
+the issuer has a nonce endpoint; a DPoP-bound access token, or, with
+`allow_bearer_access_tokens`, a Bearer one where the server issues that
+(otherwise `bearer_access_token`, as for a refresh grant or deferred
+credential kept with one). `"haip"` also refuses an issuer that
 doesn't follow HAIP 1.0 §4 (`profile_violation`), and needs a provider
 and `client_id`. A jwt proof with a key attestation names its key by
 its index in the attestation (`kid` `"0"`), as issuers following ETSI
