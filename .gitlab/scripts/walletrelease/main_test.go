@@ -4,14 +4,17 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const sha = "0123456789abcdef0123456789abcdef01234567"
@@ -59,6 +62,10 @@ type fakeGitLab struct {
 	releases []map[string]any
 	files    map[string][]byte
 	maven    map[string][]byte
+	// dropMetadata ignores maven-metadata.xml uploads, as a registry
+	// serving a stale copy would.
+	dropMetadata bool
+	metadataPuts int
 }
 
 func (f *fakeGitLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -74,9 +81,19 @@ func (f *fakeGitLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(p, "/api/projects/g%2Fp/packages/maven/"):
 		name := strings.TrimPrefix(p, "/api/projects/g%2Fp/packages/maven/")
 		if r.Method == http.MethodPut {
-			if _, ok := f.maven[name]; ok {
+			// GitLab takes a versionless maven-metadata.xml again and
+			// again, and serves the last.
+			metadata := strings.HasSuffix(name, "/maven-metadata.xml")
+			if _, ok := f.maven[name]; ok && !metadata {
 				http.Error(w, "duplicate", http.StatusBadRequest)
 				return
+			}
+			if metadata {
+				f.metadataPuts++
+				if f.dropMetadata {
+					w.WriteHeader(http.StatusOK)
+					return
+				}
 			}
 			b, _ := io.ReadAll(r.Body)
 			f.maven[name] = b
@@ -84,6 +101,8 @@ func (f *fakeGitLab) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.serveMaven(w, r, name)
+	case p == "/api/projects/g%2Fp/packages" && !write:
+		f.servePackages(w, r)
 	case strings.HasPrefix(p, "/api/groups/g/-/packages/maven/") && !write:
 		f.serveMaven(w, r, strings.TrimPrefix(p, "/api/groups/g/-/packages/maven/"))
 	case strings.HasPrefix(p, "/api/projects/g%2Fp/packages/generic/Pkg/"):
@@ -132,6 +151,48 @@ func (f *fakeGitLab) serveMaven(w http.ResponseWriter, r *http.Request, name str
 		return
 	}
 	_, _ = w.Write(b)
+}
+
+// servePackages lists the Maven packages, one per version directory,
+// filtered by name as GitLab does (partly), with the versionless one
+// holding maven-metadata.xml.
+func (f *fakeGitLab) servePackages(w http.ResponseWriter, r *http.Request) {
+	type pkg struct {
+		Name    string  `json:"name"`
+		Version *string `json:"version"`
+		Status  string  `json:"status"`
+	}
+	q := r.URL.Query()
+	if q.Get("package_type") != "maven" {
+		http.Error(w, "unexpected query "+r.URL.RawQuery, http.StatusTeapot)
+		return
+	}
+	seen := map[string]bool{}
+	var pkgs []pkg
+	for key := range f.maven {
+		dir := key[:strings.LastIndex(key, "/")]
+		if seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		if strings.HasSuffix(key, "/maven-metadata.xml") {
+			pkgs = append(pkgs, pkg{Name: dir, Status: "default"})
+			continue
+		}
+		i := strings.LastIndex(dir, "/")
+		name, version := dir[:i], dir[i+1:]
+		pkgs = append(pkgs, pkg{Name: name, Version: &version, Status: "default"})
+	}
+	var out []pkg
+	for _, p := range pkgs {
+		if strings.Contains(p.Name, q.Get("package_name")) {
+			out = append(out, p)
+		}
+	}
+	if q.Get("page") != "1" {
+		out = nil
+	}
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 func testConfig(t *testing.T, f *fakeGitLab) config {
@@ -263,5 +324,72 @@ func TestMavenFlow(t *testing.T) {
 	}
 	if err := c.publishMaven("1.0.0", "dev.idfoundry", "oid4vcwallet", dir); err == nil || !strings.Contains(err.Error(), "other content") {
 		t.Fatalf("publishMaven over other content: %v", err)
+	}
+}
+
+func TestMavenMetadata(t *testing.T) {
+	f := &fakeGitLab{maven: map[string][]byte{
+		// An earlier version, and another artifact the name filter
+		// also matches.
+		"dev/idfoundry/oid4vcwallet/0.9.0/oid4vcwallet-0.9.0.pom":             []byte("pom"),
+		"dev/idfoundry/oid4vcwallet-extra/2.0.0/oid4vcwallet-extra-2.0.0.pom": []byte("pom"),
+		"dev/idfoundry/oid4vcwallet/1.0.0/oid4vcwallet-1.0.0.pom":             []byte("pom"),
+	}}
+	c := testConfig(t, f)
+	t1 := time.Date(2026, 12, 12, 9, 8, 7, 0, time.UTC)
+
+	if err := c.publishMavenMetadata("1.0.0", "dev.idfoundry", "oid4vcwallet", t1); err != nil {
+		t.Fatal(err)
+	}
+	got := string(f.maven["dev/idfoundry/oid4vcwallet/maven-metadata.xml"])
+	want := xml.Header + `<metadata>
+  <groupId>dev.idfoundry</groupId>
+  <artifactId>oid4vcwallet</artifactId>
+  <versioning>
+    <latest>1.0.0</latest>
+    <release>1.0.0</release>
+    <versions>
+      <version>0.9.0</version>
+      <version>1.0.0</version>
+    </versions>
+    <lastUpdated>20261212090807</lastUpdated>
+  </versioning>
+</metadata>
+`
+	if got != want {
+		t.Fatalf("maven-metadata.xml:\n%s\nwant:\n%s", got, want)
+	}
+
+	// A rerun with the same versions leaves it.
+	if err := c.publishMavenMetadata("1.0.0", "dev.idfoundry", "oid4vcwallet", t1.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if f.metadataPuts != 1 {
+		t.Fatalf("%d uploads of maven-metadata.xml, want 1", f.metadataPuts)
+	}
+
+	// The next release adds itself, whether or not the registry lists it
+	// yet, and replaces the file.
+	if err := c.publishMavenMetadata("1.10.0", "dev.idfoundry", "oid4vcwallet", t1.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	var m mavenMetadata
+	if err := xml.Unmarshal(f.maven["dev/idfoundry/oid4vcwallet/maven-metadata.xml"], &m); err != nil {
+		t.Fatal(err)
+	}
+	if v := m.Versioning; !slices.Equal(v.Versions, []string{"0.9.0", "1.0.0", "1.10.0"}) || v.Latest != "1.10.0" || v.Release != "1.10.0" {
+		t.Fatalf("versioning = %+v", v)
+	}
+
+	// A registry still serving the old file fails the check.
+	f.dropMetadata = true
+	if err := c.publishMavenMetadata("1.11.0", "dev.idfoundry", "oid4vcwallet", t1.Add(2*time.Hour)); err == nil {
+		t.Fatal("publishMavenMetadata accepted a stale maven-metadata.xml")
+	}
+
+	unauth := c
+	unauth.token = ""
+	if err := unauth.publishMavenMetadata("1.12.0", "dev.idfoundry", "oid4vcwallet", t1); err == nil {
+		t.Fatal("uploaded maven-metadata.xml without a token")
 	}
 }

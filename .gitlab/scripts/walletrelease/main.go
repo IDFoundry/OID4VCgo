@@ -4,7 +4,8 @@
 // files to the package repository's generic package registry, creating
 // the release, and checking what was published. For the Kotlin library
 // it also publishes the Maven package (the AAR, its sources jar, POM and
-// Gradle module metadata) to the package repository's Maven registry.
+// Gradle module metadata) to the package repository's Maven registry,
+// with the artifact's maven-metadata.xml listing every version there.
 //
 // Reads go to the public package repository without a token. Writes
 // (publish) use WALLET_TOKEN, the package repository's project access
@@ -35,6 +36,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"flag"
 	"fmt"
@@ -44,6 +46,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -115,6 +118,9 @@ func main() {
 		err = c.checkPublished(*version, *assets)
 	case "maven":
 		err = c.publishMaven(*version, *mavenGroup, *mavenArtifact, *assets)
+		if err == nil {
+			err = c.publishMavenMetadata(*version, *mavenGroup, *mavenArtifact, time.Now())
+		}
 	default:
 		err = fmt.Errorf("unknown command %q", cmd)
 	}
@@ -460,7 +466,11 @@ func (c config) put(u, path string) error {
 		return err
 	}
 	defer f.Close()
-	status, body, err := c.do(http.MethodPut, u, f, "application/octet-stream", true)
+	return c.putBody(u, f)
+}
+
+func (c config) putBody(u string, r io.Reader) error {
+	status, body, err := c.do(http.MethodPut, u, r, "application/octet-stream", true)
 	if err != nil {
 		return err
 	}
@@ -497,11 +507,17 @@ func (c config) checkPublished(version, dir string) error {
 // mavenPath is a Maven package version's directory in a Maven
 // repository: dev/idfoundry/oid4vcwallet/1.2.3.
 func mavenPath(group, artifact, version string) string {
+	return mavenArtifactPath(group, artifact) + "/" + url.PathEscape(version)
+}
+
+// mavenArtifactPath is a Maven artifact's directory, which holds its
+// versions and its maven-metadata.xml: dev/idfoundry/oid4vcwallet.
+func mavenArtifactPath(group, artifact string) string {
 	var parts []string
 	for _, p := range strings.Split(group, ".") {
 		parts = append(parts, url.PathEscape(p))
 	}
-	return strings.Join(append(parts, url.PathEscape(artifact), url.PathEscape(version)), "/")
+	return strings.Join(append(parts, url.PathEscape(artifact)), "/")
 }
 
 // publishMaven uploads each file in the directory to the package
@@ -558,6 +574,149 @@ func (c config) publishMaven(version, group, artifact, dir string) error {
 		fmt.Printf("%s in the Maven registry: OK\n", name)
 	}
 	return nil
+}
+
+// mavenMetadata is an artifact's maven-metadata.xml, the version list
+// Gradle and Maven read to resolve a dynamic version (1.+,
+// latest.release) and dependency update tools read to find a newer one.
+type mavenMetadata struct {
+	XMLName    xml.Name `xml:"metadata"`
+	GroupID    string   `xml:"groupId"`
+	ArtifactID string   `xml:"artifactId"`
+	Versioning struct {
+		Latest      string   `xml:"latest"`
+		Release     string   `xml:"release"`
+		Versions    []string `xml:"versions>version"`
+		LastUpdated string   `xml:"lastUpdated"`
+	} `xml:"versioning"`
+}
+
+// sameVersions reports whether two metadata list the same artifact and
+// versions, whenever they were written.
+func (m mavenMetadata) sameVersions(o mavenMetadata) bool {
+	return m.GroupID == o.GroupID && m.ArtifactID == o.ArtifactID &&
+		m.Versioning.Latest == o.Versioning.Latest && m.Versioning.Release == o.Versioning.Release &&
+		slices.Equal(m.Versioning.Versions, o.Versioning.Versions)
+}
+
+// newMavenMetadata lists the versions, oldest first, and the newest as
+// both latest and release (none is a snapshot).
+func newMavenMetadata(group, artifact string, versions []string, now time.Time) mavenMetadata {
+	vs := slices.Clone(versions)
+	slices.SortFunc(vs, compareVersions)
+	vs = slices.Compact(vs)
+	m := mavenMetadata{GroupID: group, ArtifactID: artifact}
+	m.Versioning.Versions = vs
+	if len(vs) > 0 {
+		m.Versioning.Latest = vs[len(vs)-1]
+		m.Versioning.Release = vs[len(vs)-1]
+	}
+	m.Versioning.LastUpdated = now.UTC().Format("20060102150405")
+	return m
+}
+
+func (m mavenMetadata) marshal() ([]byte, error) {
+	b, err := xml.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append([]byte(xml.Header), append(b, '\n')...), nil
+}
+
+// mavenVersions lists the versions of the Maven package the registry
+// holds (GitLab's package list, which a public project shows without a
+// token).
+func (c config) mavenVersions(name string) ([]string, error) {
+	var versions []string
+	for page := 1; ; page++ {
+		u := c.projectURL("/packages?package_type=maven&package_name=" + url.QueryEscape(name) +
+			"&per_page=100&page=" + fmt.Sprint(page))
+		status, body, err := c.do(http.MethodGet, u, nil, "", false)
+		if err != nil {
+			return nil, err
+		}
+		if status != http.StatusOK {
+			return nil, fmt.Errorf("GET %s: %d %s", u, status, truncate(body))
+		}
+		var pkgs []struct {
+			Name    string `json:"name"`
+			Version string `json:"version"`
+			Status  string `json:"status"`
+		}
+		if err := json.Unmarshal(body, &pkgs); err != nil {
+			return nil, fmt.Errorf("packages: %w", err)
+		}
+		for _, p := range pkgs {
+			// The name filter matches partly; the versionless package
+			// holding maven-metadata.xml has no version.
+			if p.Name == name && p.Status == "default" && versionPattern.MatchString(p.Version) {
+				versions = append(versions, p.Version)
+			}
+		}
+		if len(pkgs) < 100 {
+			return versions, nil
+		}
+	}
+}
+
+// publishMavenMetadata writes the artifact's maven-metadata.xml, listing
+// each version in the registry and this one, unless the registry's
+// already lists the same versions, and checks what the group's Maven
+// endpoint serves. GitLab keeps the file an upload sends, and generates
+// none itself, so without it only a fixed version resolves.
+func (c config) publishMavenMetadata(version, group, artifact string, now time.Time) error {
+	namespace, _, _ := strings.Cut(c.project, "/")
+	dir := mavenArtifactPath(group, artifact)
+	versions, err := c.mavenVersions(strings.ReplaceAll(group, ".", "/") + "/" + artifact)
+	if err != nil {
+		return err
+	}
+	want := newMavenMetadata(group, artifact, append(versions, version), now)
+	download := c.apiBase + "/groups/" + url.PathEscape(namespace) + "/-/packages/maven/" + dir + "/maven-metadata.xml"
+	have, found, err := c.mavenMetadataAt(download)
+	if err != nil {
+		return err
+	}
+	if found && have.sameVersions(want) {
+		fmt.Printf("maven-metadata.xml already lists %s\n", strings.Join(want.Versioning.Versions, ", "))
+		return nil
+	}
+	b, err := want.marshal()
+	if err != nil {
+		return err
+	}
+	if err := c.putBody(c.projectURL("/packages/maven/"+dir+"/maven-metadata.xml"), bytes.NewReader(b)); err != nil {
+		return err
+	}
+	fmt.Printf("uploaded maven-metadata.xml listing %s\n", strings.Join(want.Versioning.Versions, ", "))
+	have, found, err = c.mavenMetadataAt(download)
+	if err != nil {
+		return err
+	}
+	if !found || !have.sameVersions(want) || have.Versioning.LastUpdated != want.Versioning.LastUpdated {
+		return fmt.Errorf("the Maven registry's maven-metadata.xml isn't the one uploaded")
+	}
+	fmt.Println("maven-metadata.xml in the Maven registry: OK")
+	return nil
+}
+
+// mavenMetadataAt reads a maven-metadata.xml as an app's build would.
+func (c config) mavenMetadataAt(u string) (mavenMetadata, bool, error) {
+	var m mavenMetadata
+	status, body, err := c.do(http.MethodGet, u, nil, "", false)
+	if err != nil {
+		return m, false, err
+	}
+	switch status {
+	case http.StatusNotFound:
+		return m, false, nil
+	case http.StatusOK:
+		if err := xml.Unmarshal(body, &m); err != nil {
+			return m, false, fmt.Errorf("%s: %w", u, err)
+		}
+		return m, true, nil
+	}
+	return m, false, fmt.Errorf("GET %s: %d %s", u, status, truncate(body))
 }
 
 func truncate(b []byte) string {
