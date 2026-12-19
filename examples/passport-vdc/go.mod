@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/fxamacker/cbor/v2 v2.10.0
-	github.com/gmrtd/gmrtd v1.11.3
+	github.com/gmrtd/gmrtd v1.11.10
 	github.com/mrjoshuak/go-jpeg2000 v1.5.12
 	go.idfoundry.dev/fapigo v0.96.0
 	go.idfoundry.dev/fapigo/sqlstore v0.16.0
