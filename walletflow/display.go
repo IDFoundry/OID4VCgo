@@ -29,7 +29,9 @@ import (
 
 // Logo is an image the issuer names for display: its URI, https or a
 // data: image, and alternative text. Static SVG data URLs are rendered to PNG
-// before display. For an HTTPS logo, pass downloaded bytes through LogoImage.
+// before display, within LogoImage's bounds on their geometry and
+// drawing time; one outside them is dropped, as an unsupported image
+// is. For an HTTPS logo, pass downloaded bytes through LogoImage.
 // An HTTPS URI naming an IP address or a local name (a single label, or one under localhost, local,
 // home.arpa, internal or lan) is dropped: loading it would have the
 // phone reach into its own network for whoever wrote the metadata. So

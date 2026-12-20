@@ -17,18 +17,65 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
+	"golang.org/x/image/math/fixed"
 )
 
 const maxSVGLogoBytes = 64 << 10
 const logoPixels = 256
 
+// The bounds on a static SVG logo, besides its size (maxSVGLogoBytes)
+// and its element and number counts (svgLimits). They're relative to
+// the viewBox's reach — how far it extends from the origin,
+// max(|x|+w, |y|+h), its longer side for a viewBox at the origin —
+// because the renderer scales the viewBox to logoPixels: in a 1×1
+// viewBox a coordinate of 32768 is millions of pixels away, and a
+// stroke dashed every hundredth of a unit makes the rasterizer take a
+// billion steps.
+const (
+	// svgMaxMagnitude bounds every number as written.
+	svgMaxMagnitude = 32768
+	// svgReachFactor bounds a coordinate or length (lengthAttribute) to
+	// this many times the viewBox's reach, and a drawn point, after
+	// transforms, to this many logo sides outside the logo.
+	svgReachFactor = 4
+	// svgMinDashFraction: a stroke-dasharray entry is zero or at least
+	// this fraction of the viewBox's reach.
+	svgMinDashFraction = 256
+	// maxLogoEdges bounds the edges one logo may hand the rasterizer,
+	// and so the work and memory drawing it takes.
+	maxLogoEdges = 1 << 21
+	// logoRenderBudget is the wall-clock time drawing one logo may take.
+	logoRenderBudget = time.Second
+)
+
+var (
+	errSVGLogoGeometry = errors.New("walletflow: SVG logo geometry exceeds limits")
+	errSVGLogoDashes   = errors.New("walletflow: SVG logo dash pattern is too fine")
+	errSVGLogoBudget   = errors.New("walletflow: SVG logo rendering exceeded its budget")
+)
+
 // LogoImage prepares downloaded issuer metadata images for an image-only
 // viewer. Recognized raster images pass through for the platform's bounded
 // decoder. Static SVG is drawn into a PNG with a maximum side of 256 pixels.
 // The renderer uses only the supplied bytes and accepts no external resources.
+//
+// An SVG is accepted only within bounds, since its bytes are whoever
+// wrote the issuer's metadata: at most 64 KiB, 512 elements nested 24
+// deep and 8192 numbers, each at most 32768 in magnitude, of the
+// supported static elements and attributes. Its geometry must stay
+// near its viewBox: no coordinate or length may exceed four times the
+// viewBox's reach (how far it extends from the origin, max(|x|+w,
+// |y|+h)), nothing may be drawn, after transforms, more than four
+// logo sides outside the logo, and each stroke-dasharray entry is zero
+// or at least 1/256 of that reach. Drawing has a budget of one second
+// and about two million edges, since the rasterizer's work grows with
+// the drawn length, not the file's size. An SVG outside any of these
+// bounds is an error, and a metadata logo outside them is dropped, as
+// one in an unsupported format is.
 func LogoImage(data []byte) ([]byte, error) {
 	if len(data) == 0 || len(data) > 512<<10 {
 		return nil, errors.New("walletflow: invalid logo size")
@@ -129,7 +176,52 @@ func geometryAttribute(name string) bool {
 	return false
 }
 
-type svgLimits struct{ depth, elements, numbers int }
+// lengthAttribute is whether name's numbers are coordinates or lengths
+// in user units, which svgReachFactor bounds relative to the viewBox.
+// A transform's are bounded by what it draws (boundedScanner) instead,
+// since an angle or a scale factor isn't a length; nor are an opacity,
+// a gradient offset or a miter limit.
+func lengthAttribute(name string) bool {
+	switch name {
+	case "width", "height", "d", "points", "x", "y", "rx", "ry", "r", "cx", "cy", "x1", "x2", "y1", "y2", "fx", "fy",
+		"stroke-width", "stroke-dasharray", "stroke-dashoffset":
+		return true
+	}
+	return false
+}
+
+// viewportReach is the reach of the root element's viewBox, or of its
+// width and height when it has none, as oksvg sizes the logo.
+func viewportReach(attrs []xml.Attr) float64 {
+	var width, height float64
+	for _, a := range attrs {
+		values := svgNumber.FindAllString(a.Value, -1)
+		switch a.Name.Local {
+		case "viewBox":
+			if len(values) == 4 {
+				x, _ := strconv.ParseFloat(values[0], 64)
+				y, _ := strconv.ParseFloat(values[1], 64)
+				w, _ := strconv.ParseFloat(values[2], 64)
+				h, _ := strconv.ParseFloat(values[3], 64)
+				return max(math.Abs(x)+math.Abs(w), math.Abs(y)+math.Abs(h))
+			}
+		case "width":
+			if len(values) == 1 {
+				width, _ = strconv.ParseFloat(values[0], 64)
+			}
+		case "height":
+			if len(values) == 1 {
+				height, _ = strconv.ParseFloat(values[0], 64)
+			}
+		}
+	}
+	return max(math.Abs(width), math.Abs(height))
+}
+
+type svgLimits struct {
+	depth, elements, numbers int
+	reach                    float64
+}
 
 func (s *svgLimits) start(el xml.StartElement) error {
 	if s.depth == 0 && (s.elements != 0 || el.Name.Local != "svg") {
@@ -140,6 +232,10 @@ func (s *svgLimits) start(el xml.StartElement) error {
 	if s.depth > 24 || s.elements > 512 || (el.Name.Space != "" && el.Name.Space != "http://www.w3.org/2000/svg") || !staticElement(el.Name.Local) {
 		return errors.New("walletflow: unsupported SVG logo element or complexity")
 	}
+	root := s.depth == 1
+	if root {
+		s.reach = viewportReach(el.Attr)
+	}
 	for _, a := range el.Attr {
 		if !staticAttribute(a) {
 			return errors.New("walletflow: unsupported SVG logo attribute")
@@ -147,11 +243,31 @@ func (s *svgLimits) start(el xml.StartElement) error {
 		if !geometryAttribute(a.Name.Local) {
 			continue
 		}
-		for _, v := range svgNumber.FindAllString(a.Value, -1) {
-			n, err := strconv.ParseFloat(v, 64)
+		// The root's width and height size the logo when it has no
+		// viewBox and are its display size when it has: not lengths in
+		// its units.
+		displaySize := root && (a.Name.Local == "width" || a.Name.Local == "height")
+		relative := lengthAttribute(a.Name.Local) && !displaySize
+		for _, m := range svgNumber.FindAllStringIndex(a.Value, -1) {
+			n, err := strconv.ParseFloat(a.Value[m[0]:m[1]], 64)
 			s.numbers++
-			if err != nil || math.Abs(n) > 32768 || s.numbers > 8192 {
-				return errors.New("walletflow: SVG logo geometry exceeds limits")
+			if err != nil || math.Abs(n) > svgMaxMagnitude || s.numbers > 8192 {
+				return errSVGLogoGeometry
+			}
+			if !relative {
+				continue
+			}
+			// A percentage is of the viewport, so it's bounded in its
+			// own unit.
+			limit := svgReachFactor * s.reach
+			if m[1] < len(a.Value) && a.Value[m[1]] == '%' {
+				limit = svgReachFactor * 100
+			}
+			if math.Abs(n) > limit {
+				return errSVGLogoGeometry
+			}
+			if a.Name.Local == "stroke-dasharray" && n != 0 && n < s.reach/svgMinDashFraction {
+				return errSVGLogoDashes
 			}
 		}
 	}
@@ -197,15 +313,52 @@ func validateSVG(data []byte) error {
 	return nil
 }
 
-func rasterLogo(data []byte) (out []byte, err error) {
-	if err = validateSVG(data); err != nil {
+// rasterLogo is data, a static SVG, drawn as a PNG, within
+// logoRenderBudget.
+func rasterLogo(data []byte) ([]byte, error) {
+	return renderLogo(data, logoRenderBudget)
+}
+
+// renderLogo validates and draws data within budget. The rasterizer
+// can't be interrupted, so the drawing runs on its own goroutine: the
+// caller gives up at the budget (errSVGLogoBudget), and the drawing
+// stops itself soon after (boundedScanner) rather than running on.
+func renderLogo(data []byte, budget time.Duration) ([]byte, error) {
+	if err := validateSVG(data); err != nil {
 		return nil, err
 	}
-	// A malformed path from untrusted metadata must not end the wallet process.
+	type result struct {
+		png []byte
+		err error
+	}
+	done := make(chan result, 1)
+	deadline := time.Now().Add(budget)
+	go func() {
+		png, err := drawLogo(data, deadline)
+		done <- result{png, err}
+	}()
+	timer := time.NewTimer(budget)
+	defer timer.Stop()
+	select {
+	case r := <-done:
+		return r.png, r.err
+	case <-timer.C:
+		return nil, errSVGLogoBudget
+	}
+}
+
+// drawLogo draws data, a validated static SVG, as a PNG, giving up at
+// deadline.
+func drawLogo(data []byte, deadline time.Time) (out []byte, err error) {
+	// A malformed path from untrusted metadata must not end the wallet
+	// process, and boundedScanner stops a drawing by panicking.
 	defer func() {
-		if recover() != nil {
-			out = nil
-			err = errors.New("walletflow: invalid SVG logo geometry")
+		switch r := recover().(type) {
+		case nil:
+		case logoAbort:
+			out, err = nil, r.err
+		default:
+			out, err = nil, errors.New("walletflow: invalid SVG logo geometry")
 		}
 	}()
 	icon, err := oksvg.ReadIconStream(bytes.NewReader(data), oksvg.StrictErrorMode)
@@ -213,17 +366,60 @@ func rasterLogo(data []byte) (out []byte, err error) {
 		return nil, fmt.Errorf("walletflow: SVG logo: %w", err)
 	}
 	w, h := icon.ViewBox.W, icon.ViewBox.H
-	if !(w >= 1 && h >= 1 && w <= 32768 && h <= 32768) {
+	if !(w >= 1 && h >= 1 && w <= svgMaxMagnitude && h <= svgMaxMagnitude) {
 		return nil, errors.New("walletflow: invalid SVG logo viewport")
 	}
 	scale := float64(logoPixels) / max(w, h)
 	width, height := max(1, int(math.Round(w*scale))), max(1, int(math.Round(h*scale)))
 	dst := image.NewRGBA(image.Rect(0, 0, width, height))
 	icon.Transform = rasterx.Identity.Scale(float64(width)/w, float64(height)/h).Translate(-icon.ViewBox.X, -icon.ViewBox.Y)
-	icon.Draw(rasterx.NewDasher(width, height, rasterx.NewScannerGV(width, height, dst, dst.Bounds())), 1)
+	scanner := &boundedScanner{
+		Scanner:  rasterx.NewScannerGV(width, height, dst, dst.Bounds()),
+		deadline: deadline,
+		min:      fixed.I(-svgReachFactor * logoPixels),
+		max:      fixed.P(width+svgReachFactor*logoPixels, height+svgReachFactor*logoPixels),
+	}
+	icon.Draw(rasterx.NewDasher(width, height, scanner), 1)
 	var b bytes.Buffer
 	if err := png.Encode(&b, dst); err != nil {
 		return nil, err
 	}
 	return b.Bytes(), nil
+}
+
+// boundedScanner is the rasterizer's scanner with the bounds the
+// validator can't check on the text: it stops the drawing at a point
+// more than svgReachFactor logo sides outside the logo (where a
+// transform, a relative path command or a far viewBox origin can put
+// geometry whose numbers passed), at maxLogoEdges, and past the
+// deadline. rasterx can't be interrupted otherwise, so each stops it
+// with a logoAbort panic, which drawLogo recovers.
+type boundedScanner struct {
+	rasterx.Scanner
+	deadline time.Time
+	min      fixed.Int26_6
+	max      fixed.Point26_6
+	edges    int
+}
+
+type logoAbort struct{ err error }
+
+func (s *boundedScanner) Start(a fixed.Point26_6) {
+	s.admit(a)
+	s.Scanner.Start(a)
+}
+
+func (s *boundedScanner) Line(b fixed.Point26_6) {
+	s.admit(b)
+	s.Scanner.Line(b)
+}
+
+func (s *boundedScanner) admit(p fixed.Point26_6) {
+	if p.X < s.min || p.Y < s.min || p.X > s.max.X || p.Y > s.max.Y {
+		panic(logoAbort{errSVGLogoGeometry})
+	}
+	s.edges++
+	if s.edges > maxLogoEdges || (s.edges%4096 == 0 && time.Now().After(s.deadline)) {
+		panic(logoAbort{errSVGLogoBudget})
+	}
 }
