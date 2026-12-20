@@ -92,6 +92,7 @@ type apiError struct {
 // The protocol's refusals.
 var (
 	errMalformed     = apiError{http.StatusBadRequest, "invalid_request", "The request is malformed."}
+	errBatchStorage  = apiError{http.StatusBadRequest, "invalid_request", "Key attestation for several keys needs evidence that they share one storage component; attest the keys one at a time or set batch_size to 1."}
 	errTooLarge      = apiError{http.StatusRequestEntityTooLarge, "invalid_request", "The request body is too large."}
 	errMediaType     = apiError{http.StatusUnsupportedMediaType, "invalid_request", "The request body must be application/json."}
 	errClockSkew     = apiError{http.StatusUnauthorized, CodeClockSkew, "Check the device date and time and retry with a fresh challenge."}
@@ -175,6 +176,7 @@ func refusal(err error) apiError {
 		{ErrInstanceKeyExpired, errKeyExpired},
 		{ErrPolicy, errPolicy},
 		{ErrEvidenceRejected, errRejected},
+		{errBatchWithoutCommonStorage, errBatchStorage},
 		{ErrInvalidRequest, errMalformed},
 	} {
 		if errors.Is(err, m.err) {

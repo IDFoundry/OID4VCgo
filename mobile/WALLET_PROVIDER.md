@@ -130,7 +130,7 @@ Clients decide on `error` and the status code, never the description.
 
 | Status | `error` | Meaning |
 | --- | --- | --- |
-| 400 | `invalid_request` | The body is malformed, or a value in it is invalid (an unknown purpose, a key listed twice, more keys than the policy allows, more evidence than keys). |
+| 400 | `invalid_request` | The body is malformed, or a value in it is invalid (an unknown purpose, a key listed twice, more keys than the policy allows, more evidence than keys). Also a Key Attestation request over several keys whose evidence doesn't show they share one storage component — the built-in `android-key` and `apple-app-attest` verifiers never show that — with the description "Key attestation for several keys needs evidence that they share one storage component; attest the keys one at a time or set batch_size to 1." |
 | 413 | `invalid_request` | The body is larger than 256 KiB. |
 | 415 | `invalid_request` | The body isn't `application/json`. |
 | 400 | `invalid_challenge` | The challenge is unknown, used, expired, or for another purpose. Get a new one. |

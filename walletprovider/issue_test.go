@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -561,6 +562,46 @@ func TestKeyAttestationRequiresOneStorageTier(t *testing.T) {
 	_, err := h.keyAttestation(in.ID, &ik.PublicKey, []*ecdsa.PrivateKey{newKey(t), newKey(t)}, kindStrongBox, kindTEE)
 	if !errors.Is(err, walletprovider.ErrInvalidRequest) {
 		t.Fatalf("mixed storage tiers: %v", err)
+	}
+}
+
+// A Key Attestation over several keys whose evidence reports no storage
+// component — as the androidkey and appattest verifiers report keys — is
+// refused as an invalid request whose answer names the cause, not the
+// generic malformed-request one; one key is attested.
+func TestKeyAttestationBatchNeedsStorageComponent(t *testing.T) {
+	const kind = "no-component"
+	h := newHarness(t, func(_ *walletprovider.Config, d *walletprovider.Dependencies) {
+		d.Evidence = append(d.Evidence, walletprovidertest.FakeVerifier{
+			KindName: kind, Result: androidResult(10), SecurityLevel: walletprovider.SecurityLevelTEE, NoStorageComponent: true,
+		})
+	})
+	in, regKey := h.register(kind)
+	ik := h.newInstanceKey(in.ID, kind)
+	if _, err := h.keyAttestation(in.ID, &ik.PublicKey, []*ecdsa.PrivateKey{newKey(t)}, kind); err != nil {
+		t.Fatalf("one key: %v", err)
+	}
+	_, err := h.keyAttestation(in.ID, &ik.PublicKey, []*ecdsa.PrivateKey{newKey(t), newKey(t)}, kind, kind)
+	if !errors.Is(err, walletprovider.ErrInvalidRequest) || !strings.Contains(err.Error(), "share one storage component") {
+		t.Fatalf("two keys = %v, want ErrInvalidRequest naming the storage component", err)
+	}
+
+	// Through the protocol, as a wallet sees it.
+	_, c := h.server("")
+	k1, k2 := newKey(t), newKey(t)
+	ch := h.challenge(walletprovider.PurposeHolder)
+	_, err = c.KeyAttestation(context.Background(), regKey, walletprovider.KeyAttestationRequest{
+		InstanceID: in.ID, InstanceKey: &ik.PublicKey, Challenge: ch, Nonce: "c-nonce",
+		Keys:     []crypto.PublicKey{&k1.PublicKey, &k2.PublicKey},
+		Evidence: []walletprovider.Evidence{evidence(t, kind, ch, &k1.PublicKey), evidence(t, kind, ch, &k2.PublicKey)},
+	})
+	var refused *walletprovider.RefusedError
+	if !errors.As(err, &refused) {
+		t.Fatalf("Client.KeyAttestation = %v, want a RefusedError", err)
+	}
+	const want = "Key attestation for several keys needs evidence that they share one storage component; attest the keys one at a time or set batch_size to 1."
+	if refused.Status != http.StatusBadRequest || refused.Code != "invalid_request" || refused.Description != want {
+		t.Fatalf("got HTTP %d %s %q, want 400 invalid_request %q", refused.Status, refused.Code, refused.Description, want)
 	}
 }
 
