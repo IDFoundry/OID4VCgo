@@ -57,10 +57,107 @@ func TestPublishVerifiesTagAndRelease(t *testing.T) {
 				fmt.Fprint(w, body)
 			}))
 			defer srv.Close()
-			api := gitlabAPI{base: srv.URL, project: "1", client: srv.Client()}
+			// The pipeline's own commit: its jobs passed for this one to run.
+			api := gitlabAPI{base: srv.URL, project: "1", commit: ref, client: srv.Client()}
 			err := api.publish(tag, ref, "release notes")
 			if (err != nil) != tc.wantError || (posts == 1) != tc.post {
 				t.Errorf("publish returned %v, made %d POSTs", err, posts)
+			}
+		})
+	}
+}
+
+func TestPublishRequiresGreenPipelineOnTheReleaseCommit(t *testing.T) {
+	const ref = "1234567890abcdef1234567890abcdef12345678"
+	const current = "fedcba0987654321fedcba0987654321fedcba09"
+	const tag = "v1.2.3"
+	job := func(name, stage, status string, allowFailure bool) string {
+		return fmt.Sprintf(`{"name":%q,"stage":%q,"status":%q,"allow_failure":%v}`, name, stage, status, allowFailure)
+	}
+	jobs := func(jobs ...string) string { return "[" + strings.Join(jobs, ",") + "]" }
+	passed := job("test", "test", "success", false)
+	const failed = `[{"id":7,"status":"failed","source":"push","web_url":"https://example.test/-/pipelines/7"}]`
+	for _, tc := range []struct {
+		name     string
+		commit   string // the pipeline's own
+		released bool
+		// The API's answers for ref's pipelines and pipeline 7's jobs; ""
+		// is HTTP 500 for the pipelines, and for the jobs a request that
+		// shouldn't be made.
+		pipelines, jobs string
+		published       bool // the release created
+		wantError       string
+	}{
+		{"the release commit's own pipeline", ref, false, "", "", true, ""},
+		{"already released", current, true, "", "", false, ""},
+		{"passed", current, false, `[{"id":7,"status":"success","source":"push"}]`, "", true, ""},
+		{"the newest push pipeline counts", current, false,
+			`[{"id":3,"status":"failed","source":"push"},{"id":9,"status":"success","source":"push"}]`, "", true, ""},
+		{"only a schedule ran", current, false, `[{"id":7,"status":"success","source":"schedule"}]`, "", false, "no push pipeline"},
+		{"no pipeline", current, false, `[]`, "", false, "no push pipeline"},
+		{"a test failed", current, false, failed,
+			jobs(job("lint", "check", "success", false), job("test", "test", "failed", false), job("release", "release", "skipped", false)),
+			false, "test failed"},
+		{"only the release failed", current, false, failed,
+			jobs(passed, job("interop-waltid", "test", "failed", true), job("release", "release", "failed", false), job("badges", "badges", "failed", false)),
+			true, ""},
+		{"still running", current, false, `[{"id":7,"status":"running","source":"push"}]`,
+			jobs(passed, job("sqlstore", "test", "running", false)), false, "sqlstore running"},
+		{"canceled", current, false, `[{"id":7,"status":"canceled","source":"push"}]`,
+			jobs(passed, job("fips", "test", "canceled", false)), false, "fips canceled"},
+		{"pipelines unavailable", current, false, "", "", false, "HTTP 500"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			posts := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost {
+					if r.URL.Path != "/projects/1/releases" {
+						t.Errorf("unexpected POST %s", r.URL)
+					}
+					posts++
+					w.WriteHeader(http.StatusCreated)
+					fmt.Fprintf(w, `{"commit":{"id":%q}}`, ref)
+					return
+				}
+				switch r.URL.Path {
+				case "/projects/1/releases/" + tag, "/projects/1/repository/tags/" + tag:
+					if !tc.released {
+						http.NotFound(w, r)
+						return
+					}
+					fmt.Fprintf(w, `{"commit":{"id":%q}}`, ref)
+				case "/projects/1/pipelines":
+					if r.Header.Get("JOB-TOKEN") != "" {
+						t.Error("the pipelines were read with the job token")
+					}
+					if q := r.URL.Query(); q.Get("sha") != ref || q.Get("ref") != "main" {
+						t.Errorf("pipelines listed for %s", r.URL.RawQuery)
+					}
+					if tc.pipelines == "" {
+						http.Error(w, "down", http.StatusInternalServerError)
+						return
+					}
+					fmt.Fprint(w, tc.pipelines)
+				case "/projects/1/pipelines/7/jobs":
+					if tc.jobs == "" {
+						t.Error("the jobs were listed although the pipeline's status decides")
+						http.NotFound(w, r)
+						return
+					}
+					fmt.Fprint(w, tc.jobs)
+				default:
+					t.Errorf("unexpected request %s %s", r.Method, r.URL)
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+			api := gitlabAPI{base: srv.URL, project: "1", token: "job", commit: tc.commit, branch: "main", client: srv.Client()}
+			err := api.publish(tag, ref, "release notes")
+			if (err == nil) != (tc.wantError == "") || (err != nil && !strings.Contains(err.Error(), tc.wantError)) {
+				t.Errorf("publish returned %v, want an error containing %q", err, tc.wantError)
+			}
+			if (posts == 1) != tc.published {
+				t.Errorf("publish created the release %d times, want published %v", posts, tc.published)
 			}
 		})
 	}
@@ -117,7 +214,9 @@ func TestReleaseRetriesUseEachComponentsMainCommit(t *testing.T) {
 		t.Error("found a revision for an unknown version")
 	}
 	// Simulate a pipeline that published root before SQL failed. An ordinary
-	// later main pipeline can finish SQL and safely rerun both checks.
+	// later main pipeline can finish SQL and safely rerun both checks, each
+	// release commit's own pipeline having passed its checks (here, failed
+	// in its release job alone).
 	released := map[string]string{}
 	posts := map[string]int{}
 	targets := map[string]string{"v1.1": root, "sqlstore/v1.1": sql}
@@ -146,6 +245,17 @@ func TestReleaseRetriesUseEachComponentsMainCommit(t *testing.T) {
 			fmt.Fprintf(w, `{"commit":{"id":%q}}`, ref)
 			return
 		}
+		switch r.URL.Path {
+		case "/projects/1/pipelines":
+			if q := r.URL.Query(); (q.Get("sha") != root && q.Get("sha") != sql) || q.Get("ref") != "main" {
+				t.Errorf("pipelines listed for %s", r.URL.RawQuery)
+			}
+			fmt.Fprint(w, `[{"id":5,"status":"failed","source":"push"}]`)
+			return
+		case "/projects/1/pipelines/5/jobs":
+			fmt.Fprint(w, `[{"name":"test","stage":"test","status":"success"},{"name":"release","stage":"release","status":"failed"}]`)
+			return
+		}
 		for tag, ref := range released {
 			if r.URL.Path == "/projects/1/releases/"+tag || r.URL.Path == "/projects/1/repository/tags/"+tag {
 				fmt.Fprintf(w, `{"commit":{"id":%q}}`, ref)
@@ -159,6 +269,7 @@ func TestReleaseRetriesUseEachComponentsMainCommit(t *testing.T) {
 	t.Setenv("CI_JOB_TOKEN", "test")
 	t.Setenv("CI_PROJECT_ID", "1")
 	t.Setenv("CI_COMMIT_SHA", doGit("rev-parse", "HEAD"))
+	t.Setenv("CI_COMMIT_BRANCH", "main")
 	if err := run(false); err == nil {
 		t.Fatal("SQL creation failure was lost")
 	}

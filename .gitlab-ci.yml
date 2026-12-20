@@ -21,7 +21,8 @@
 # Differences from the GitHub workflows:
 #
 # - The runner is arm64, which can't execute 386 or 32-bit arm code, so
-#   test-32-bit vets both rather than running the 386 tests.
+#   test-32-bit vets both there, and test-386 runs the 386 tests on a
+#   hosted amd64 runner.
 # - The Android emulators are arm64 (the Mac's), not x86_64 and 32-bit
 #   x86: an Apple-silicon Mac runs no 32-bit code, so the 32-bit Go
 #   library isn't run on Android here.
@@ -245,8 +246,8 @@ wallet-release-scripts:
     paths: [coverage.wallet-release.xml]
 
 # Catches 64-bit int assumptions that don't compile where int is 32 bits.
-# go vet builds every package, tests included. The GitHub job also runs
-# the 386 tests, which this arm64 runner can't execute.
+# go vet builds every package, tests included; this arm64 runner can't
+# execute 386 code, so the 386 tests run in test-386.
 test-32-bit:
   stage: test
   extends: [.min-go, .mr]
@@ -257,6 +258,21 @@ test-32-bit:
     - GOOS=linux GOARCH=arm go vet ./...
     - GOOS=linux GOARCH=arm go vet -tags mobiletest ./...
     - GOOS=linux GOARCH=386 go vet -tags mobiletest ./...
+
+# The tests where int is 32 bits, as on the Kotlin library's armeabi-v7a
+# and x86 (mobile/build-aar.sh): GOARCH=386, on a hosted amd64 runner,
+# which executes 386 code (the image is multi-arch). The race detector
+# has no 386 port. Its caches are the container's own (.private-caches):
+# a hosted runner has no /cache volume.
+test-386:
+  stage: test
+  extends: [.min-go, .mr, .private-caches]
+  tags: [saas-linux-small-amd64]
+  timeout: 45m
+  script:
+    - GOOS=linux GOARCH=386 go test ./...
+    - cd mobile
+    - GOOS=linux GOARCH=386 go test -tags mobiletest ./...
 
 # examples/passport-vdc is its own Go module.
 examples:
@@ -1556,8 +1572,11 @@ conformance-oid4vp:
 # Merging a
 # release merge request (from .gitlab/scripts/release-prep.sh) releases
 # it, once everything else in that main pipeline has passed. Runs on
-# every push to main and does nothing when there's nothing new.
-# Authenticates with CI_JOB_TOKEN only.
+# every push to main and does nothing when there's nothing new; a later
+# pipeline finishes a release an earlier one didn't make only if the
+# release commit's own pipeline passed everything before this stage.
+# Authenticates with CI_JOB_TOKEN only, reading pipelines from the
+# public API.
 release:
   extends: .private-caches
   stage: release
@@ -1622,9 +1641,12 @@ polaris-mdoc-vectors:
 # MULTIPAZ_VERSION or CREDO_VERSION, as GitHub's dispatch inputs did.
 #
 # Like the conformance jobs they run on the dind runner (.dind). Each
-# keeps its work files under interop-work/ as artifacts: those matching
-# INTEROP_KEEP (find -name patterns), its logs and results, never the
-# run's throwaway keys.
+# keeps its work files under interop-work/ as artifacts (public, for 14
+# days): those matching INTEROP_KEEP (find -name patterns), its logs and
+# the result files its script writes, never the run's throwaway keys,
+# which its configuration files carry (the issuer's and verifiers'
+# configs, setup-issuer's issuer-files/, the attesters' JWKs); keep_work
+# drops a kept file that holds one.
 .interop:
   extends: .dind
   stage: test
@@ -1635,10 +1657,12 @@ polaris-mdoc-vectors:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   # Each suite's work directory is outside the checkout (the counterparts'
   # containers write files there, private keys among them); when the
-  # script ends, however it ends, only the logs and JSON results are
-  # copied into interop-work/ for the artifacts, as GitHub kept them.
+  # script ends, however it ends, only the files INTEROP_KEEP names are
+  # copied into interop-work/ for the artifacts. The default keeps the
+  # logs alone: each job adds its script's result files, by patterns
+  # none of its configuration files match.
   variables:
-    INTEROP_KEEP: "*.log *.json *.html"
+    INTEROP_KEEP: "*.log"
   before_script:
     - !reference [.drop-credentials, script]
     - ci-dockerd-start
@@ -1654,6 +1678,9 @@ polaris-mdoc-vectors:
         set -f; keep=(); for p in $INTEROP_KEEP; do keep+=(-o -name "$p"); done; set +f
         (cd "$WORK" 2>/dev/null && find . -maxdepth 2 -type f \( "${keep[@]:1}" \) -print0 |
           xargs -0 -r cp --parents -t "$out") || true
+        # A kept file holding a private key or a sealing key is dropped, not published.
+        grep -rlE -- '-----BEGIN [A-Z ]*PRIVATE KEY-----|"sealing_key"|_key_pem"|"d": ?"' "$out" 2>/dev/null |
+          while IFS= read -r f; do echo "not kept, it holds a key: ${f#"$out"/}"; rm -f "$f"; done || true
       }
       trap keep_work EXIT
     - set -o pipefail
@@ -1670,6 +1697,8 @@ interop-polaris:
   timeout: 30m
   variables:
     POLARIS_PIN: 6afe4e032687f653b9fdf3d4ee404c34ec788ebc
+    # The lab's pages (the wallet's answers); its config.json holds keys.
+    INTEROP_KEEP: "*.log *.html"
   script:
     - |
       ref="${POLARIS_REF:-$POLARIS_PIN}"
@@ -1688,10 +1717,17 @@ interop-polaris:
       (cd polaris-id && bash lab/interop/oid4vcgo/run.sh) 2>&1 | tee "$WORK/polaris-interop.log"
 
 # walt.id (interop/waltid/run.sh), development assurance with its stores
-# on a throwaway PostgreSQL, and production assurance.
+# on a throwaway PostgreSQL, and production assurance. Its results: the
+# wallet's outcomes (receive-*, present-*, tamper-*, status-*, with
+# Verifier2's session info beside them), Wallet2's answers (wallet2-*)
+# and OID4VCgo's verifiers' results (result-*).
 # interop/waltid/run.sh builds a Java truststore with keytool, which the
 # job's image doesn't have: run it from a pinned Java runtime image, in
 # the current directory.
+.waltid-results:
+  variables:
+    INTEROP_KEEP: "*.log receive-*.json present-*.json tamper-*.json status-*.json wallet2-*.json result-*.json result-*.html"
+
 .keytool:
   variables:
     KEYTOOL_IMAGE: eclipse-temurin:21-jre@sha256:6685f53f44eb3e4878625c6995e05384066e9d400df2eb18fcc7888740492ec7
@@ -1717,7 +1753,7 @@ interop-polaris:
       export POSTGRES_URL="postgres://postgres@127.0.0.1:$(docker port "$pg" 5432/tcp | head -1 | sed 's/.*://')/postgres?sslmode=disable"
 
 interop-waltid:
-  extends: [.interop, .keytool]
+  extends: [.interop, .waltid-results, .keytool]
   timeout: 30m
   script:
     - !reference [.keytool, script]
@@ -1729,7 +1765,7 @@ interop-waltid:
       bash interop/waltid/run.sh 2>&1 | tee "$WORK/waltid-interop.log"
 
 interop-waltid-production:
-  extends: [.interop, .keytool]
+  extends: [.interop, .waltid-results, .keytool]
   timeout: 30m
   variables:
     WALLET_ASSURANCE: production
@@ -1740,10 +1776,14 @@ interop-waltid-production:
       [ -n "${WALTID_TAG:-}" ] || unset WALTID_TAG
       bash interop/waltid/run.sh 2>&1 | tee "$WORK/waltid-interop.log"
 
-# EUDIPLO (interop/eudiplo/run.sh), both directions.
+# EUDIPLO (interop/eudiplo/run.sh), both directions. Its results: the
+# wallet's outcomes, EUDIPLO's sessions and their logs, its requests (and
+# the DC API form of them), and what its response endpoint answered.
 interop-eudiplo:
   extends: .interop
   timeout: 30m
+  variables:
+    INTEROP_KEEP: "*.log *-wallet.json *-session.json *-session-log.json *-request.json *-dcapi.json *-post.json *-post-status.txt"
   script:
     - |
       [ "$SCHEDULE" = "interop-latest" ] && export EUDIPLO_TAG=latest
@@ -1753,9 +1793,15 @@ interop-eudiplo:
 # ProtocolSoup (interop/protocolsoup/run.sh), built from source at the
 # pinned commit (master weekly). Its images are built on every run, not
 # kept in the runner's /cache volume, where a merge request's job could
-# leave images for a run on main to load.
+# leave images for a run on main to load. Its results: the wallet's
+# outcomes, ProtocolSoup's requests, results and answers (and the DC API
+# form of its requests), its offers, and the harness's imports,
+# presentations, resolutions and OID4VCgo's verifier's verdicts
+# (holder.sh), with the revocation it asked for.
 interop-protocolsoup:
   extends: .interop
+  variables:
+    INTEROP_KEEP: "*.log *-wallet.json *-request.json *-result.json *-dcapi.json *-post.json *-offer.json *-import.json *-present.json *-resolve.json *-verdict.json revoke.json revoked.json"
   script:
     - |
       ref="${PROTOCOLSOUP_REF_INPUT:-$(sed -n 's/^PROTOCOLSOUP_PIN=//p' interop/protocolsoup/run.sh)}"
