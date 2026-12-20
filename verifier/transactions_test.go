@@ -831,11 +831,14 @@ func TestWalletErrorCodeRedemption(t *testing.T) {
 		return u.Query().Get("response_code")
 	}
 	first := codeOf(f.txs.HandleUnencryptedError(ctx, "access_denied", state))
-	second, err := f.txs.HandleResponse(ctx, f.errorAnswer(tx, "access_denied", ""))
+	repeated, err := f.txs.HandleResponse(ctx, f.errorAnswer(tx, "access_denied", ""))
 	if !errors.As(err, new(*verifier.ResponseError)) {
 		t.Fatal(err)
 	}
-	current := codeOf(second)
+	if codeOf(repeated) != first {
+		t.Fatalf("the same error repeated: code %q, want %q again", codeOf(repeated), first)
+	}
+	current := codeOf(f.txs.HandleUnencryptedError(ctx, "invalid_request", state))
 	if _, err := f.txs.Redeem(ctx, first, browser); first == current || !errors.Is(err, verifier.ErrTransactionUnknown) {
 		t.Fatalf("superseded error code: %v", err)
 	}
@@ -843,7 +846,7 @@ func TestWalletErrorCodeRedemption(t *testing.T) {
 		t.Fatalf("wrong browser: %v", err)
 	}
 	view, err := f.txs.Redeem(ctx, current, browser)
-	if err != nil || view.Status != verifier.TransactionPending || view.Result != nil || !strings.Contains(view.LastError, "access_denied") {
+	if err != nil || view.Status != verifier.TransactionPending || view.Result != nil || !strings.Contains(view.LastError, "invalid_request") {
 		t.Fatalf("redeemed error: %+v %v", view, err)
 	}
 	if _, err := f.txs.Redeem(ctx, current, browser); !errors.Is(err, verifier.ErrTransactionUnknown) {
@@ -860,6 +863,95 @@ func TestWalletErrorCodeRedemption(t *testing.T) {
 	view, err = f.txs.Redeem(ctx, codeOf(success), browser)
 	if err != nil || view.Result == nil {
 		t.Fatalf("successful result: %+v %v", view, err)
+	}
+}
+
+// TestTransactions_RepeatedWalletErrorCostsOneWrite: a same-device
+// request's error redirect carries one response_code per error, so
+// the same error repeated — as an unauthenticated flood repeats it,
+// anyone holding the Request Object able to send one — returns the
+// same redirect and costs no store write, as a repeated refusal
+// does, and the code the holder's browser is following isn't
+// superseded by a repeat of it. A different error supersedes it, as
+// LastError records the latest; once redeemed, an identical error
+// arms the same code again.
+func TestTransactions_RepeatedWalletErrorCostsOneWrite(t *testing.T) {
+	ctx := context.Background()
+	f := newTxFixture(t, nil)
+	store := &countingStore{TransactionStore: f.store}
+	txs, err := verifier.NewTransactions(f.v, store, verifier.TransactionsConfig{
+		RequestURIBase: txBase, RedirectURI: "https://verifier.example.com/continue?x=1", Verify: f.verify,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.txs = txs
+	codeOf := func(redirectURI string) string {
+		t.Helper()
+		u, err := url.Parse(redirectURI)
+		if err != nil || len(u.Query().Get("response_code")) != 32 {
+			t.Fatalf("expected a response code in %q", redirectURI)
+		}
+		return u.Query().Get("response_code")
+	}
+
+	same := f.begin(testBinding, true)
+	state := f.stateOf(same)
+	before := store.saved
+	var redirects []string
+	for range 3 {
+		redirects = append(redirects, f.txs.HandleUnencryptedError(ctx, "access_denied", state).RedirectURI)
+	}
+	for range 3 {
+		answered, err := f.txs.HandleResponse(ctx, f.errorAnswer(same, "access_denied", ""))
+		if !errors.As(err, new(*verifier.ResponseError)) {
+			t.Fatalf("encrypted error response: %v", err)
+		}
+		redirects = append(redirects, answered.RedirectURI)
+	}
+	if store.saved-before != 1 {
+		t.Errorf("six identical wallet errors: %d store writes, want 1", store.saved-before)
+	}
+	for _, redirect := range redirects[1:] {
+		if redirect != redirects[0] {
+			t.Errorf("identical wallet errors: redirects %q and %q, want the same", redirects[0], redirect)
+		}
+	}
+	first := codeOf(redirects[0])
+
+	// A different error supersedes the recorded one.
+	before = store.saved
+	other := codeOf(f.txs.HandleUnencryptedError(ctx, "invalid_request", state).RedirectURI)
+	if store.saved-before != 1 || other == first {
+		t.Errorf("a different wallet error: %d store writes and code %q after %q, want 1 and another code", store.saved-before, other, first)
+	}
+	if _, err := f.txs.Redeem(ctx, first, testBinding); !errors.Is(err, verifier.ErrTransactionUnknown) {
+		t.Errorf("the superseded code: %v, want ErrTransactionUnknown", err)
+	}
+	if view, err := f.txs.Redeem(ctx, other, testBinding); err != nil || view.Status != verifier.TransactionPending || !strings.Contains(view.LastError, "invalid_request") {
+		t.Fatalf("the latest error's code: %+v, %v", view, err)
+	}
+
+	// Once redeemed, the same error arms the same code again, once.
+	before = store.saved
+	again := codeOf(f.txs.HandleUnencryptedError(ctx, "invalid_request", state).RedirectURI)
+	f.txs.HandleUnencryptedError(ctx, "invalid_request", state)
+	if store.saved-before != 1 || again != other {
+		t.Errorf("the same error after its code was redeemed: %d store writes and code %q after %q, want 1 and the same code", store.saved-before, again, other)
+	}
+	if _, err := f.txs.Redeem(ctx, again, testBinding); err != nil {
+		t.Errorf("the re-armed code: %v", err)
+	}
+
+	// A cross-device request records a repeated error once, as before.
+	cross := f.begin(testBinding, false)
+	crossState := f.stateOf(cross)
+	before = store.saved
+	for range 3 {
+		f.txs.HandleUnencryptedError(ctx, "access_denied", crossState)
+	}
+	if store.saved-before != 1 {
+		t.Errorf("cross-device, three identical wallet errors: %d store writes, want 1", store.saved-before)
 	}
 }
 

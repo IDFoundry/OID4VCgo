@@ -24,6 +24,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
+	"go.idfoundry.dev/oid4vcgo/internal/hkdf"
 	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
 	"go.idfoundry.dev/oid4vcgo/sealing"
 )
@@ -116,7 +117,8 @@ type Transaction struct {
 	Status TransactionStatus
 
 	// ResponseCodeHash is SHA-256 (base64url) of the response_code a
-	// same-device answer was given; "" once redeemed, and otherwise.
+	// same-device answer, or the latest error response to a pending
+	// same-device request, was given; "" once redeemed, and otherwise.
 	ResponseCodeHash string
 
 	// Result is set once the answer verified.
@@ -375,9 +377,11 @@ type TransactionsConfig struct {
 	//
 	// A wallet error also includes its normalized error code as a display hint.
 	// Redeem the response_code in the initiating browser to obtain the pending
-	// view and its LastError. Each new refusal replaces the previous error code.
-	// Anyone holding the request link can send an error, so a refusal is not
-	// evidence that the holder declined.
+	// view and its LastError. A different error, or a refused answer, replaces
+	// the previous error code; the same error repeated keeps it. Anyone
+	// holding the request link can send an error, so a refusal is not
+	// evidence that the holder declined, and a flood of differing errors
+	// can replace the code the holder's browser is following.
 	RedirectURI string
 
 	// Origins are the serialized origins of the pages that may make a
@@ -1179,14 +1183,30 @@ func (t *Transactions) answerNotPending(ctx context.Context, tx Transaction, res
 	return Answered{}, refusal
 }
 
-// walletErrorRedirect returns the same shape of fresh redirect for every
-// matching wallet error. Only the latest error of a pending request is
-// redeemable. A concurrent successful answer keeps its own response code.
+// walletErrorRedirect returns the same shape of redirect for every
+// matching wallet error, whether or not tx is still pending. Only the
+// latest error of a pending request is redeemable. A concurrent
+// successful answer keeps its own response code.
+//
+// The response_code is errorResponseCode's, one value per request and
+// error, not a fresh draw: the same error repeated — as an
+// unauthenticated flood repeats it, anyone holding the Request Object
+// able to send one — gets the same redirect and costs no store write
+// (nor, under a Sealer, a seal), as recordFailure dedups a repeated
+// refusal, and the code the holder's browser is following isn't
+// superseded by a repeat of it. A different error supersedes it, as
+// LastError records the latest. OpenID4VP 1.0 §8.2 has the redirect
+// carry a fresh, cryptographically random value so that only the
+// receiver of the redirect can fetch the Authorization Response; an
+// error response has none, and this code releases only the pending
+// view, to the browser bound to the request (Redeem).
 func (t *Transactions) walletErrorRedirect(ctx context.Context, tx Transaction, walletErr *ResponseError, refusal error) (Answered, error) {
-	code, err := t.randomToken()
+	text := failureText(walletErr)
+	code, err := errorResponseCode(tx, text)
 	if err != nil {
 		return Answered{}, &serverFault{err}
 	}
+	codeHash := hashToken(code)
 	if t.checkPending(tx) == nil {
 		t.cfg.Audit.Emit(ctx, "verifier.presentation", tx.ID, t.now(), 0, false)
 		if t.cfg.OnRefused != nil {
@@ -1196,15 +1216,43 @@ func (t *Transactions) walletErrorRedirect(ctx context.Context, tx Transaction, 
 			if err := t.checkPending(*cur); err != nil {
 				return err
 			}
-			cur.LastError, cur.ResponseCodeHash = failureText(walletErr), hashToken(code)
+			if cur.LastError == text && cur.ResponseCodeHash == codeHash {
+				// Nothing to write: the error, and the code the
+				// redirect carries, are the ones recorded.
+				return errFailureRecorded
+			}
+			cur.LastError, cur.ResponseCodeHash = text, codeHash
 			return nil
 		})
-		if err != nil && !isTransactionOutcome(err) {
+		if err != nil && !isTransactionOutcome(err) && !errors.Is(err, errFailureRecorded) {
 			return Answered{}, &serverFault{err}
 		}
 	}
 	redirect := withQuery(t.cfg.RedirectURI, "error", errorCodeOf(walletErr.Code))
 	return Answered{ID: tx.ID, RedirectURI: withQuery(redirect, "response_code", code)}, refusal
+}
+
+// errorResponseCode is the response_code the same-device request tx's
+// redirect carries for an error response LastError records as text:
+// 192 bits, the shape of randomToken's, derived with HKDF-SHA256 from
+// the request's response decryption key — a secret of the request's
+// own, so no one who hasn't sent the error can guess it, and a key the
+// KDF leaves untouched for its own use — with the request's ID and
+// text as its info. The same error of one request gets one code, so a
+// repeat of it writes nothing (walletErrorRedirect); another request,
+// or another error, gets another.
+func errorResponseCode(tx Transaction, text string) (string, error) {
+	key, err := tx.ResponseDecryptionKey.ECDH()
+	if err != nil {
+		return "", fmt.Errorf("verifier: transactions: request %s's response decryption key: %w", tx.ID, err)
+	}
+	// Length-prefixed, so no two (ID, text) pairs read alike.
+	info := fmt.Sprintf("oid4vcgo verifier error response_code\x00%d:%s%d:%s", len(tx.ID), tx.ID, len(text), text)
+	code, err := hkdf.Key(nil, key.Bytes(), []byte(info), 24)
+	if err != nil {
+		return "", fmt.Errorf("verifier: transactions: error response_code: %w", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(code), nil
 }
 
 // verify decrypts, checks state, verifies and accepts one answer.
@@ -1414,8 +1462,11 @@ func printableText(text string) string {
 
 // Redeem releases a same-device request's result to the browser the
 // Wallet sent back with responseCode. An error redirect returns the pending
-// view, including LastError, only in the initiating browser. A newer error
-// redirect or a successful answer supersedes it. The code is single-use. If
+// view, including LastError, only in the initiating browser. A different,
+// newer error or a successful answer supersedes it; the same error
+// response repeated carries the same code, so a repeat doesn't. The code
+// is single-use, though an identical error response arriving after an
+// error's code was redeemed arms that code again. If
 // the redirect is for a successful presentation and
 // browserBinding isn't the one the request began with — the redirect
 // arrived in another browser, e.g. a victim's in a session fixation
