@@ -111,15 +111,17 @@ func AlgForKey(pub crypto.PublicKey) (Alg, error) {
 	}
 }
 
-// AlgForKeyAndHeader selects the identifier for a key-derived SD-JWT
-// signature check. Ed25519 keys have two wire identifiers. Every other key
-// keeps its derived algorithm. Verify checks the protected header exactly.
+// AlgForKeyAndHeader is AlgForKey's algorithm for pub, spelled as
+// header's own alg spells it where both name Ed25519
+// (AlgAsHeaderSpells): the identifier for a key-derived signature
+// check of a JWS whose header is at hand. Every other key keeps its
+// derived algorithm, and Verify checks the protected header exactly.
 func AlgForKeyAndHeader(pub crypto.PublicKey, header map[string]any) (Alg, error) {
 	alg, err := AlgForKey(pub)
-	if alg == EdDSA && header["alg"] == string(Ed25519) {
-		return Ed25519, nil
+	if err != nil {
+		return "", err
 	}
-	return alg, err
+	return AlgAsHeaderSpells(alg, header), nil
 }
 
 // ecdsaAlg is an ECDSA JWS algorithm's curve and digest (RFC 7518

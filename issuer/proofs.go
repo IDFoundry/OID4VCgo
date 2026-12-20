@@ -243,7 +243,7 @@ func (iss *Issuer) verifyJWTProof(ctx context.Context, auth AuthorizedRequest, r
 		return nil, nil, "", newError(ErrorInvalidProof, 400, fmt.Sprintf("proof %d has typ %q, want %q", i, typ, jwtProofTyp), nil)
 	}
 	algStr, _ := header["alg"].(string)
-	if !slices.Contains(ptc.ProofSigningAlgValuesSupported, algStr) {
+	if !jose.ListsSignatureAlg(ptc.ProofSigningAlgValuesSupported, jose.Alg(algStr)) {
 		return nil, nil, "", newError(ErrorInvalidProof, 400, fmt.Sprintf("proof %d alg %q is not supported", i, algStr), nil)
 	}
 	if compact, ok := header["key_attestation"].(string); ok && namesAttestedKey(header) && iss.deps.AttestationVerifier != nil {
@@ -275,8 +275,12 @@ func (iss *Issuer) verifyJWTProof(ctx context.Context, auth AuthorizedRequest, r
 	// algorithm than the resolved key was actually trusted for is
 	// still cleanly refused. For a jwk-conveyed key (self-asserted, no
 	// external trust resolution — the same proof-of-possession model
-	// wallet's own DPoP proofs use), alg is exactly algStr.
-	return iss.verifyJWTProofBody(auth, raw, alg, pub, jwkRaw, i)
+	// wallet's own DPoP proofs use), alg is exactly algStr. Of
+	// Ed25519's two identifiers (EdDSA, Ed25519), the one algStr spells
+	// is verified under (jose.AlgAsHeaderSpells): they name one
+	// algorithm, so the resolver's vetting holds for either, and
+	// Verify's exact header check still refuses any other algStr.
+	return iss.verifyJWTProofBody(auth, raw, jose.AlgAsHeaderSpells(alg, header), pub, jwkRaw, i)
 }
 
 // verifyJWTProofBody verifies jwt proof i's signature by pub, with alg,
@@ -588,7 +592,9 @@ func (iss *Issuer) resolveAttestationProofKeys(ctx context.Context, values []str
 // alg JWT header of the key attestation MUST match one of the entries
 // in the proof_signing_alg_values_supported metadata parameter".
 // Checking the resolved algorithm covers the header too, since Verify
-// then requires the header's alg to equal it.
+// then requires the header's alg to equal it — or, for Ed25519, to be
+// either of its identifiers (EdDSA, Ed25519), under either of which
+// algs may list it too (jose.ListsSignatureAlg).
 func (iss *Issuer) verifyOneAttestation(ctx context.Context, raw string, i int, now time.Time, algs []string) (VerifiedKeyAttestation, error) {
 	parsed, err := attestation.Parse(raw)
 	if err != nil {
@@ -603,7 +609,7 @@ func (iss *Issuer) verifyOneAttestation(ctx context.Context, raw string, i int, 
 		}
 		return VerifiedKeyAttestation{}, newError(ErrorInvalidProof, 400, fmt.Sprintf("attestation %d: resolve trust key", i), err)
 	}
-	if !slices.Contains(algs, string(alg)) {
+	if !jose.ListsSignatureAlg(algs, alg) {
 		return VerifiedKeyAttestation{}, newError(ErrorInvalidProof, 400, fmt.Sprintf("attestation %d: alg %q is not in proof_signing_alg_values_supported", i, alg), nil)
 	}
 	verified, err := parsed.Verify(pub, alg, attestation.VerifyOptions{Now: now, Audience: iss.cfg.Issuer.String()})
@@ -699,10 +705,11 @@ func bindingKeyAlgs(cc CredentialConfiguration, proofType string) []string {
 }
 
 // keyAlgListed is the one algorithm jose.Verify takes with pub
-// (jose.AlgForKey), and whether algs lists it.
+// (jose.AlgForKey), and whether algs lists it — for an Ed25519 key,
+// under either of its identifiers (jose.ListsSignatureAlg).
 func keyAlgListed(pub crypto.PublicKey, algs []string) (jose.Alg, bool) {
 	alg, err := jose.AlgForKey(pub)
-	return alg, err == nil && slices.Contains(algs, string(alg))
+	return alg, err == nil && jose.ListsSignatureAlg(algs, alg)
 }
 
 // checkAttestationStatus runs Dependencies.AttestationStatus, when set,

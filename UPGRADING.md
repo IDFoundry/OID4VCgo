@@ -7,6 +7,19 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Ed25519 algorithm identifiers after v0.105.0
+
+Ed25519 goes by two JOSE identifiers, `EdDSA` (RFC 8037) and the fully
+specified `Ed25519` (RFC 9864). The Credential Issuer now treats them
+as one algorithm on every proof path: a
+`proof_signing_alg_values_supported` listing either accepts a jwt
+proof, an attested key or a key attestation signer of an Ed25519 key
+whichever of the two the JWT's header spells, where before a jwt
+proof's own key matched by exact name and an attested key or
+attestation signer matched `EdDSA` alone. Nothing to change: a
+configuration listing either identifier accepts what it advertises,
+and one listing neither still refuses Ed25519.
+
 ## Verifier transactions after v0.105.0
 
 Two `verifier.Transactions` behaviours changed; neither needs a code
