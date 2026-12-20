@@ -9,13 +9,19 @@ CHANGELOG.md's BREAKING CHANGES sections.
 
 ## Verifier transactions after v0.105.0
 
-A `verifier.Transactions` behaviour changed; it needs no code change.
-A same-device request's error redirect now carries one
+Two `verifier.Transactions` behaviours changed; neither needs a code
+change. A same-device request's error redirect now carries one
 `response_code` per error: the same error response repeated returns
 the same redirect and costs no store write, and only a different
 error, or a verified answer, supersedes the code the holder's browser
 is following; an identical error response arriving after that code was
-redeemed arms the same code again.
+redeemed arms the same code again. A Digital Credentials API request
+begun before a request-signing certificate renewal is now completed by
+the active Verifier while `TransactionsConfig.PreviousRequestSigners`
+names the signer that began it, under the derived scope too, as the
+redirect flow's already were. Configure that entry on every replica
+that serves Digital Credentials API responses, not only on those
+serving redirect-flow requests.
 
 ## FAPIgo v0.97.0 after v0.104.0
 

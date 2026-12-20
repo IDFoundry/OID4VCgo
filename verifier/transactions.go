@@ -259,9 +259,11 @@ type TransactionsConfig struct {
 	// It is optional. Use its Reference callback for role-scoped pseudonyms.
 	Audit audittrail.Recorder
 
-	// PreviousRequestSigners lets pending redirect requests finish during
-	// certificate renewal. New requests always use the current Verifier.
-	// Each entry explicitly identifies an earlier signer of this deployment.
+	// PreviousRequestSigners lets requests begun before a certificate
+	// renewal — pending redirect-flow requests, and Digital Credentials
+	// API requests — finish during it. New requests always use the
+	// current Verifier. Each entry explicitly identifies an earlier
+	// signer of this deployment.
 	PreviousRequestSigners []PreviousRequestSigner
 
 	// RequestURIBase is the URL request objects are served under; a

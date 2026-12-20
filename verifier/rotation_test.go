@@ -170,6 +170,58 @@ func TestMdocRedirectCertificateRenewal(t *testing.T) {
 	}
 }
 
+// TestDCAPICertificateRenewal: a Digital Credentials API request begun
+// before the request-signing certificate was renewed completes
+// afterwards while PreviousRequestSigners names the signer that began
+// it, under the derived scope too: nothing of a signer's identity
+// verifies its answer, so the active Verifier completes it. Without
+// the entry, or past its deadline, a derived-scope request is unknown.
+func TestDCAPICertificateRenewal(t *testing.T) {
+	for _, scope := range []string{"", "tenant-a"} {
+		t.Run("scope="+scope, func(t *testing.T) {
+			ctx := t.Context()
+			var cfg verifier.TransactionsConfig
+			f := newTxFixture(t, func(c *verifier.TransactionsConfig) {
+				c.Scope, c.Origins = scope, []string{dcapiOrigin}
+				cfg = *c
+			})
+			begun := f.beginDCAPI(testBinding)
+			answer := f.dcapiAnswer(begun, dcapiOrigin)
+			late := f.beginDCAPI(testBinding)
+			current, _ := renewedVerifier(t, f)
+			without, err := verifier.NewTransactions(current, f.store, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := without.Lookup(ctx, begun.ID, testBinding); scope == "" && !errors.Is(err, verifier.ErrTransactionUnknown) {
+				t.Fatalf("without the previous signer: %v, want ErrTransactionUnknown", err)
+			}
+			until := f.now.Add(5 * time.Minute)
+			cfg.PreviousRequestSigners = []verifier.PreviousRequestSigner{{Verifier: f.v, Until: until}}
+			restarted, err := verifier.NewTransactions(current, f.store, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if view, err := restarted.Lookup(ctx, begun.ID, testBinding); err != nil || view.Status != verifier.TransactionPending {
+				t.Fatalf("Lookup after renewal: %+v, %v", view, err)
+			}
+			view, err := restarted.HandleDCAPIResponse(ctx, begun.ID, testBinding, answer)
+			if err != nil || view.Status != verifier.TransactionDone || view.Result == nil {
+				t.Fatalf("HandleDCAPIResponse after renewal: %+v, %v", view, err)
+			}
+			f.txs = restarted
+			fresh := f.beginDCAPI(testBinding)
+			if _, err := restarted.HandleDCAPIResponse(ctx, fresh.ID, testBinding, f.dcapiAnswer(fresh, dcapiOrigin)); err != nil {
+				t.Fatalf("a request begun with the renewed identity: %v", err)
+			}
+			f.now = until
+			if _, err := restarted.Lookup(ctx, late.ID, testBinding); scope == "" && !errors.Is(err, verifier.ErrTransactionUnknown) {
+				t.Fatalf("the previous signer's request at its deadline: %v, want ErrTransactionUnknown", err)
+			}
+		})
+	}
+}
+
 func TestVerifierSigningCertificateReadiness(t *testing.T) {
 	cfg, deps := validConfig(t)
 	cfg.Assurance = verifier.AssuranceProduction
