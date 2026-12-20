@@ -37,6 +37,13 @@ const errBuildRequest = "couldn't build the request"
 // maxDCAPIResponseBody bounds the page's POST of a response.
 const maxDCAPIResponseBody = mdocdcapi.MaxResponseBytes + 1024
 
+// maxDCAPIAsks is how many times one page may ask in the browser
+// (handleDCAPIRequest): each ask's pair of requests is kept until the
+// page expires, so without a bound a page could hold any number, past
+// what Config.MaxRequests caps pages at. A person retrying the browser's
+// dialog needs a few.
+const maxDCAPIAsks = 20
+
 // dcapiRequest is what the page passes to navigator.credentials.get as
 // one of digital.requests.
 type dcapiRequest struct {
@@ -119,7 +126,8 @@ func (a *App) checkMdocClaimSets(sc Scenario, result verifier.VerifyResponseResu
 }
 
 // handleDCAPIRequest starts a Digital Credentials API request for the
-// page: one at a time, replacing any earlier one.
+// page: one at a time, replacing any earlier one, and at most
+// maxDCAPIAsks times for one page.
 func (a *App) handleDCAPIRequest(w http.ResponseWriter, r *http.Request) {
 	pageID := r.PathValue("id")
 	s, ok := a.session(pageID)
@@ -131,6 +139,14 @@ func (a *App) handleDCAPIRequest(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this scenario takes several passports, which one Digital Credentials API request can't", http.StatusBadRequest)
 		return
 	}
+	a.mu.Lock()
+	if s.dcapiAsks >= maxDCAPIAsks {
+		a.mu.Unlock()
+		http.Error(w, "this page has asked too many times — start a new request", http.StatusTooManyRequests)
+		return
+	}
+	s.dcapiAsks++
+	a.mu.Unlock()
 	elements, optional, err := a.mdocElements(s.scenario)
 	if err != nil {
 		http.Error(w, errBuildRequest, http.StatusInternalServerError)

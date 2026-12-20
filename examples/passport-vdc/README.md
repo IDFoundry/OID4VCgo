@@ -1097,6 +1097,15 @@ repository**:
 
 ```sh
 PASSPORT_VDC_SAMPLE=/path/to/passport.gmrtd go test ./...
+Creating a request page (`POST /demo/requests`) needs no login, so the
+verifier keeps at most 100 of them open at once
+(`verifierapp.Config.MaxRequests`), each with its requests, and its
+result once answered, until it expires ten minutes after it was made
+(`RequestLifetime`); past that, **Verify** answers 503 until one
+expires. A page may ask in the browser (the Digital Credentials API
+button) at most 20 times, since each ask's pair of requests is kept
+until the page expires.
+
 ```
 
 A real passport file is personal data. Never commit one — `*.gmrtd` is

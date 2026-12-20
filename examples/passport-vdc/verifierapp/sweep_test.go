@@ -16,14 +16,20 @@ import (
 	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
-func sweepApp(t *testing.T, store verifier.TransactionStore) *App {
+// sweepApp is an App whose age scenario keeps its requests in store,
+// with a two-minute request lifetime; opts adjust its Config first.
+func sweepApp(t *testing.T, store verifier.TransactionStore, opts ...func(*Config)) *App {
 	t.Helper()
 	ca, _, err := newCA(time.Now(), "test issuer", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := New(Config{VerifierURL: testVerifierURL, IssuerVCT: "https://issuer.example/vct", IssuerCAs: []*x509.Certificate{ca},
-		CSCAPool: &cms.GenericCertPool{}, RequestLifetime: 2 * time.Minute, StateDir: t.TempDir()})
+	cfg := Config{VerifierURL: testVerifierURL, IssuerVCT: "https://issuer.example/vct", IssuerCAs: []*x509.Certificate{ca},
+		CSCAPool: &cms.GenericCertPool{}, RequestLifetime: 2 * time.Minute, StateDir: t.TempDir()}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	app, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

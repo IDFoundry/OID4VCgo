@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"math"
@@ -418,7 +419,11 @@ func (a *App) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, err := a.createSession(r.Context(), Scenario(r.PostForm.Get("scenario")), token)
-	if err != nil {
+	switch {
+	case errors.Is(err, errTooManyRequests):
+		http.Error(w, "too many requests are open — try again in a few minutes", http.StatusServiceUnavailable)
+		return
+	case err != nil:
 		http.Error(w, "couldn't create a request", http.StatusBadRequest)
 		return
 	}
