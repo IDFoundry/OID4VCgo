@@ -1139,11 +1139,12 @@ on an emulator, in CI too (`mobile-android`).
   downloads only its own ABI's, so they cost a 64-bit device nothing;
   a universal APK carries all four (about 16 MB compressed rather than
   8 MB). An app shipping 64-bit only filters them out
-  (`ndk { abiFilters += listOf("arm64-v8a", "x86_64") }`). GitHub's
-  CI runs the Go tests at `GOARCH=386` and the instrumented tests on a
-  32-bit x86 emulator (`mobile-android-api26`); GitLab's runs its
-  emulators on an Apple-silicon Mac, which runs no 32-bit code, so
-  arm64 only. iOS never had a 32-bit target.
+  (`ndk { abiFilters += listOf("arm64-v8a", "x86_64") }`). CI runs the
+  Go tests at `GOARCH=386` (GitLab's `test-386` job, on a hosted amd64
+  runner); GitHub's also runs the instrumented tests on a 32-bit x86
+  emulator (`mobile-android-api26`), while GitLab's runs its emulators
+  on an Apple-silicon Mac, which runs no 32-bit code, so arm64 only.
+  iOS never had a 32-bit target.
 - **One library:** the AAR's Java bindings are in
   `dev.idfoundry.oid4vcwallet.gomobile` (`-javapkg`), but gomobile's own
   runtime (`go.Seq`, `libgojni.so`) isn't renamed, so an app can hold

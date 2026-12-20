@@ -21,7 +21,8 @@
 # Differences from the GitHub workflows:
 #
 # - The runner is arm64, which can't execute 386 or 32-bit arm code, so
-#   test-32-bit vets both rather than running the 386 tests.
+#   test-32-bit vets both there, and test-386 runs the 386 tests on a
+#   hosted amd64 runner.
 # - The Android emulators are arm64 (the Mac's), not x86_64 and 32-bit
 #   x86: an Apple-silicon Mac runs no 32-bit code, so the 32-bit Go
 #   library isn't run on Android here.
@@ -245,8 +246,8 @@ wallet-release-scripts:
     paths: [coverage.wallet-release.xml]
 
 # Catches 64-bit int assumptions that don't compile where int is 32 bits.
-# go vet builds every package, tests included. The GitHub job also runs
-# the 386 tests, which this arm64 runner can't execute.
+# go vet builds every package, tests included; this arm64 runner can't
+# execute 386 code, so the 386 tests run in test-386.
 test-32-bit:
   stage: test
   extends: [.min-go, .mr]
@@ -257,6 +258,21 @@ test-32-bit:
     - GOOS=linux GOARCH=arm go vet ./...
     - GOOS=linux GOARCH=arm go vet -tags mobiletest ./...
     - GOOS=linux GOARCH=386 go vet -tags mobiletest ./...
+
+# The tests where int is 32 bits, as on the Kotlin library's armeabi-v7a
+# and x86 (mobile/build-aar.sh): GOARCH=386, on a hosted amd64 runner,
+# which executes 386 code (the image is multi-arch). The race detector
+# has no 386 port. Its caches are the container's own (.private-caches):
+# a hosted runner has no /cache volume.
+test-386:
+  stage: test
+  extends: [.min-go, .mr, .private-caches]
+  tags: [saas-linux-small-amd64]
+  timeout: 45m
+  script:
+    - GOOS=linux GOARCH=386 go test ./...
+    - cd mobile
+    - GOOS=linux GOARCH=386 go test -tags mobiletest ./...
 
 # examples/passport-vdc is its own Go module.
 examples:
