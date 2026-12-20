@@ -45,6 +45,7 @@ package issuerapp
 import (
 	"database/sql"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/gmrtd/gmrtd/cms"
@@ -66,6 +67,13 @@ type Config struct {
 
 	// Wallet is the one Wallet client this demo registers.
 	Wallet WalletClient
+
+	// HTTP fetches the Wallet Provider's Token Status Lists, which its
+	// Wallet and Key Attestations name, to check the attesting wallet
+	// instance hasn't been revoked or suspended; it must trust the
+	// provider's TLS certificate. Nil uses a client trusting the system
+	// roots.
+	HTTP *http.Client
 
 	// TransactionLifetime bounds how long a verified passport stays
 	// redeemable; zero means 10 minutes.
@@ -173,6 +181,10 @@ type WalletClient struct {
 	//     type, Appendix F.3), held to the same binding: their iss is
 	//     ProviderIssuer, which the signing certificate names, and the
 	//     chain ends at this CA (issuer.AttestationIssuerBoundToAnchor).
+	// It's also the trust anchor for the provider's Token Status Lists,
+	// which every attestation names its wallet instance's entry in
+	// (its status claim), fetched with HTTP: an attestation whose entry
+	// isn't VALID, or that has no status claim, is refused.
 	ProviderCA []byte
 }
 

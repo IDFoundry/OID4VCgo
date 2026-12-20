@@ -262,6 +262,9 @@ func run(ctx context.Context, opts options) error {
 			ClientID: walletClientID, RedirectURIs: []string{cliRedirectURI, iosRedirectURI, walletURL + "/callback"},
 			ProviderIssuer: providerIssuer, ProviderCA: provider.CACertificatePEM(),
 		},
+		// Fetches the Wallet Provider's status lists, which its
+		// attestations name, over its TLS server (also with -ios-app).
+		HTTP: httpClient,
 	}
 	if name := opts.databaseName(); name != "" {
 		db, sealer, err := issuerapp.OpenDatabase(filepath.Join(issuerState, name+".db"), filepath.Join(issuerState, name+".key"))
