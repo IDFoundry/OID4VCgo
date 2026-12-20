@@ -57,9 +57,13 @@ var ErrRolledBack = errors.New("statuscache: the token is older than one already
 
 // Options bounds a Cache; a zero or negative field means its default.
 type Options struct {
+	// MaxEntries bounds the verified entries, and, apart from them, the
+	// failures: a failure never evicts an entry.
 	MaxEntries int
-	MaxBytes   int64
-	MaxAge     time.Duration
+	// MaxBytes bounds the entries' and failures' bytes together, the
+	// failures evicted first.
+	MaxBytes int64
+	MaxAge   time.Duration
 	// MaxFailureAge is how long a failure is kept; never longer than
 	// MaxAge.
 	MaxFailureAge time.Duration
@@ -230,14 +234,15 @@ type Cache struct {
 	opts        Options
 	storeKeyErr error
 
-	mu       sync.Mutex
-	entries  map[key]*entry
-	failures map[flightKey]*entry
-	lru      *list.List // of *entry, most recently used first
-	bytes    int64
-	flights  map[flightKey]*flight
-	floors   map[key]*floor
-	floorLRU *list.List // of *floor, most recently raised or confirmed first
+	mu         sync.Mutex
+	entries    map[key]*entry
+	failures   map[flightKey]*entry
+	lru        *list.List // of the entries, most recently used first
+	failureLRU *list.List // of the failures, most recently used first
+	bytes      int64      // of entries and failures together
+	flights    map[flightKey]*flight
+	floors     map[key]*floor
+	floorLRU   *list.List // of *floor, most recently raised or confirmed first
 }
 
 // ValidateForProduction checks the configured cache clock and the
@@ -289,7 +294,7 @@ func New(opts Options) *Cache {
 	opts.StoreKey = slices.Clone(opts.StoreKey)
 	return &Cache{
 		opts: opts, storeKeyErr: ValidateStoreKey(opts.StoreKey), entries: map[key]*entry{}, failures: map[flightKey]*entry{},
-		lru: list.New(), flights: map[flightKey]*flight{}, floors: map[key]*floor{}, floorLRU: list.New(),
+		lru: list.New(), failureLRU: list.New(), flights: map[flightKey]*flight{}, floors: map[key]*floor{}, floorLRU: list.New(),
 	}
 }
 
@@ -431,7 +436,7 @@ func (c *Cache) failure(fk flightKey) *entry {
 		c.remove(f)
 		return nil
 	}
-	c.lru.MoveToFront(f.elem)
+	c.failureLRU.MoveToFront(f.elem)
 	return f
 }
 
@@ -864,27 +869,35 @@ func (c *Cache) storeFailure(failure *entry, now time.Time) {
 	c.insert(failure)
 }
 
-// insert adds e, and evicts the least recently used entries until the
-// cache is within its bounds; c.mu is held.
+// insert adds e, and evicts the least recently used until the cache is
+// within its bounds: the failures first, so that a run of failing
+// fetches or refused tokens never evicts a verified entry, and a
+// failure that doesn't fit beside the entries goes itself; c.mu is
+// held.
 func (c *Cache) insert(e *entry) {
-	e.elem = c.lru.PushFront(e)
 	if e.failure != nil {
+		e.elem = c.failureLRU.PushFront(e)
 		c.failures[*e.failure] = e
 	} else {
+		e.elem = c.lru.PushFront(e)
 		c.entries[e.key] = e
 	}
 	c.bytes += e.size
-	for len(c.entries)+len(c.failures) > c.opts.MaxEntries || c.bytes > c.opts.MaxBytes {
+	for c.failureLRU.Len() > c.opts.MaxEntries || c.bytes > c.opts.MaxBytes && c.failureLRU.Len() > 0 {
+		c.remove(c.failureLRU.Back().Value.(*entry))
+	}
+	for c.lru.Len() > c.opts.MaxEntries || c.bytes > c.opts.MaxBytes {
 		c.remove(c.lru.Back().Value.(*entry))
 	}
 }
 
 // remove drops e; c.mu is held.
 func (c *Cache) remove(e *entry) {
-	c.lru.Remove(e.elem)
 	if e.failure != nil {
+		c.failureLRU.Remove(e.elem)
 		delete(c.failures, *e.failure)
 	} else {
+		c.lru.Remove(e.elem)
 		delete(c.entries, e.key)
 	}
 	c.bytes -= e.size
@@ -898,6 +911,7 @@ func (c *Cache) Purge() {
 	clear(c.entries)
 	clear(c.failures)
 	c.lru.Init()
+	c.failureLRU.Init()
 	c.bytes = 0
 }
 

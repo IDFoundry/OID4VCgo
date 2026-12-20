@@ -14,8 +14,10 @@ import (
 // CacheOptions bounds a Cache. A zero or negative field means its
 // default.
 type CacheOptions struct {
-	// MaxEntries is how many tokens, and failures, the Cache holds at
-	// most; the least recently used is dropped first. Zero means 256.
+	// MaxEntries is how many tokens the Cache holds at most, and, apart
+	// from them, how many failures (MaxFailureAge); the least recently
+	// used of each is dropped first, and a failure never displaces a
+	// token. Zero means 256.
 	// Size it above the number of list URIs its Checkers read within
 	// the tokens' lifetime, or lists are fetched again and again: the
 	// attestations of one Wallet Provider alone can name 128 (64 lists
@@ -26,7 +28,9 @@ type CacheOptions struct {
 	// MaxBytes bounds the total size of what the Cache keeps of its
 	// tokens, and of the refused tokens it keeps (MaxFailureAge); a
 	// token whose share is larger than that alone isn't cached. Zero
-	// means 64 MiB.
+	// means 64 MiB. Refused tokens give way first: they're dropped
+	// before any verified token is, and one that doesn't fit beside the
+	// verified tokens isn't kept.
 	//
 	// A token's share is about its list decompressed, entries × bits /
 	// 8 bytes, plus its lst as it carries it; the token itself isn't
@@ -176,6 +180,10 @@ var ErrRolledBack = statuscache.ErrRolledBack
 // of its uri in that time, and a token a check refused is verified
 // again by each of them instead of fetched, and cached once one passes,
 // unless they're the cached token's bytes, whose refusal then stands.
+// Failures are bounded apart from the tokens, by MaxEntries of their
+// own and before the tokens within MaxBytes, so however many uris a
+// holder's credentials name that can't be fetched, or serve what every
+// check refuses, the lists other checks depend on stay cached.
 //
 // A token older than the newest one a check verified for its uri, by
 // more than RollbackTolerance and either token's ttl, is refused with

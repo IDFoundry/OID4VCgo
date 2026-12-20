@@ -3,6 +3,7 @@ package statuscache
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"sync"
 	"sync/atomic"
@@ -409,5 +410,80 @@ func TestCheck_OlderTokenRefused(t *testing.T) {
 	before = fetches.Load()
 	if err := check("w", t1-3600, nil, ptr(t1+3600)); !errors.Is(err, ErrRolledBack) || fetches.Load() != before {
 		t.Errorf("kept bytes verified as an older list: %v after %d fetches, want ErrRolledBack without a fetch", err, fetches.Load()-before)
+	}
+}
+
+// Failures are bounded apart from the verified entries: however many
+// uris fail to fetch, or serve tokens every check refuses, the entries
+// stay, within MaxEntries of their own and before the failures within
+// MaxBytes; and the failures are bounded too.
+func TestCheck_FailuresDontEvictEntries(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	c := New(Options{Now: func() time.Time { return now }})
+	ctx := context.Background()
+	var fetches atomic.Int32
+	good := func(context.Context) ([]byte, error) { fetches.Add(1); return []byte("token"), nil }
+	v := Verified{Iat: now.Unix(), Memo: "memo", MemoBytes: 4}
+	if err := c.Check(ctx, "good", "m", "p", plain(good), func([]byte) (Verified, error) { return v, nil }, nil); err != nil {
+		t.Fatal(err)
+	}
+	down := errors.New("down")
+	failing := func(context.Context) ([]byte, error) { return nil, down }
+	for i := range 300 {
+		uri := fmt.Sprintf("https://attacker.example/%d", i)
+		if err := c.Check(ctx, uri, "m", "p", plain(failing), nil, nil); !errors.Is(err, down) {
+			t.Fatalf("%s: %v", uri, err)
+		}
+	}
+	if entries, _ := c.Len(); entries != 1 {
+		t.Errorf("%d entries after 300 failed fetches, want the verified one", entries)
+	}
+	if err := c.Check(ctx, "good", "m", "p", plain(good), nil, func(any) error { return nil }); err != nil || fetches.Load() != 1 {
+		t.Errorf("the verified entry: %v after %d fetches, want it served from the cache", err, fetches.Load())
+	}
+	c.mu.Lock()
+	failures := len(c.failures)
+	c.mu.Unlock()
+	if failures != DefaultMaxEntries {
+		t.Errorf("%d failures kept, want MaxEntries", failures)
+	}
+
+	// Refused tokens are bounded by MaxBytes after the entries: they
+	// give way to one another, and to an entry, not the other way
+	// round.
+	small := New(Options{MaxBytes: 100, Now: func() time.Time { return now }})
+	big := Verified{Iat: now.Unix(), Memo: "memo", MemoBytes: 60}
+	if err := small.Check(ctx, "good", "m", "p", plain(good), func([]byte) (Verified, error) { return big, nil }, nil); err != nil {
+		t.Fatal(err)
+	}
+	refused := errors.New("refused")
+	junk := func(context.Context) ([]byte, error) { return make([]byte, 30), nil }
+	for i := range 5 {
+		uri := fmt.Sprintf("https://attacker.example/%d", i)
+		if err := small.Check(ctx, uri, "m", "p", plain(junk), func([]byte) (Verified, error) { return Verified{}, refused }, nil); !errors.Is(err, refused) {
+			t.Fatalf("%s: %v", uri, err)
+		}
+		if entries, size := small.Len(); entries != 1 || size > 100 {
+			t.Fatalf("after %d refused tokens: %d entries, %d bytes", i+1, entries, size)
+		}
+	}
+	if err := small.Check(ctx, "good", "m", "p", plain(good), nil, func(any) error { return nil }); err != nil {
+		t.Errorf("the verified entry after refused tokens: %v", err)
+	}
+	// A refused token larger than what's left beside the entries isn't
+	// kept, and the entries aren't touched.
+	huge := func(context.Context) ([]byte, error) { return make([]byte, 50), nil }
+	if err := small.Check(ctx, "https://attacker.example/huge", "m", "p", plain(huge), func([]byte) (Verified, error) { return Verified{}, refused }, nil); !errors.Is(err, refused) {
+		t.Fatal(err)
+	}
+	if entries, size := small.Len(); entries != 1 || size > 100 {
+		t.Errorf("after a refused token that doesn't fit: %d entries, %d bytes", entries, size)
+	}
+	// An entry evicts refused tokens before other entries.
+	if err := small.Check(ctx, "good2", "m", "p", plain(good), func([]byte) (Verified, error) { return Verified{Iat: now.Unix(), Memo: "memo", MemoBytes: 40}, nil }, nil); err != nil {
+		t.Fatal(err)
+	}
+	if entries, size := small.Len(); entries != 2 || size != 100 {
+		t.Errorf("a second entry beside refused tokens: %d entries, %d bytes, want 2 and 100", entries, size)
 	}
 }

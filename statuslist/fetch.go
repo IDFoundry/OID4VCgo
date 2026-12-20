@@ -77,8 +77,9 @@ func (e *FetchError) Retryable() bool {
 // AllowedPrivateHosts is the production option for named private services.
 type Fetcher struct {
 	// HTTP is the client fetches use, e.g. one trusting a private CA.
-	// Nil means a client with a 30-second timeout, which is also the
-	// timeout of a client given without one. Its cookie Jar, if any,
+	// Nil means a client with DefaultFetchTimeout (10 seconds), which
+	// is also the timeout of a client given without one: set its
+	// Timeout for another. Its cookie Jar, if any,
 	// isn't used: no cookie a status list's server sets is sent back
 	// to it. Its CheckRedirect is
 	// overridden as described above, and its Transport must be nil or
@@ -126,13 +127,18 @@ type Fetcher struct {
 	UncheckedTransport bool
 }
 
-// fetchTimeout bounds a fetch whose HTTP client sets no Timeout.
-const fetchTimeout = 30 * time.Second
+// DefaultFetchTimeout bounds a fetch, redirects included, when
+// Fetcher.HTTP is nil or sets no Timeout: 10 seconds, ample for a
+// token of at most MaxBytes (1 MiB by default). A Referenced Token
+// names the uri its check fetches, so a holder presenting credentials
+// whose lists stall costs a relying party at most this per distinct
+// uri. Set Timeout on the client given as HTTP for another bound.
+const DefaultFetchTimeout = 10 * time.Second
 
 // client is a copy of f.HTTP, or a new client, that times out after
-// fetchTimeout unless f.HTTP sets a Timeout of its own: a client built
-// with fapihttp.NewClient, say, sets none, and a status list server
-// that stalls would otherwise hold the check until ctx ends. The copy
+// DefaultFetchTimeout unless f.HTTP sets a Timeout of its own: a client
+// built with fapihttp.NewClient, say, sets none, and a status list
+// server that stalls would otherwise hold the check until ctx ends. The copy
 // has no cookie jar: a Status List Token is public, signed data that
 // no fetch needs a cookie for, and with the caller's jar a Status
 // Provider that set one on a fetch would get it back on the next, and
@@ -145,7 +151,7 @@ func (f Fetcher) client() http.Client {
 		client = *f.HTTP
 	}
 	if client.Timeout <= 0 {
-		client.Timeout = fetchTimeout
+		client.Timeout = DefaultFetchTimeout
 	}
 	client.Jar = nil
 	return client

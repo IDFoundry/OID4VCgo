@@ -412,16 +412,21 @@ func TestChecker_FailsClosed(t *testing.T) {
 }
 
 // A given client without a Timeout, as fapihttp.NewClient builds one,
-// still times out: a stalled status list server can't hold a check
-// until its context ends. One with its own Timeout keeps it.
+// still times out, after DefaultFetchTimeout, 10 seconds: a stalled
+// status list server can't hold a check until its context ends, or for
+// long. One with its own Timeout keeps it.
 func TestFetcherClient_Timeout(t *testing.T) {
+	if DefaultFetchTimeout != 10*time.Second {
+		t.Errorf("DefaultFetchTimeout = %v, want 10s", DefaultFetchTimeout)
+	}
 	for name, tc := range map[string]struct {
 		given *http.Client
 		want  time.Duration
 	}{
-		"none":            {nil, fetchTimeout},
-		"without timeout": {&http.Client{}, fetchTimeout},
+		"none":            {nil, DefaultFetchTimeout},
+		"without timeout": {&http.Client{}, DefaultFetchTimeout},
 		"with timeout":    {&http.Client{Timeout: time.Second}, time.Second},
+		"longer timeout":  {&http.Client{Timeout: 30 * time.Second}, 30 * time.Second},
 	} {
 		if got := (Fetcher{HTTP: tc.given}).client().Timeout; got != tc.want {
 			t.Errorf("%s: Timeout = %v, want %v", name, got, tc.want)
