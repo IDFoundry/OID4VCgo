@@ -61,7 +61,6 @@ config = {
         "development": True,
         # Credentials from a passport kept for refresh come with a
         # refresh token, so the app can fetch fresh copies.
-        "batch_size": 1,
         "request_refresh": True,
         # Readers in person (and org-iso-mdoc requests) are recognized by
         # the mdoc reader CA of the demo.
