@@ -7,6 +7,26 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Holder-key batches with a Wallet Provider after v0.105.0
+
+A wallet built on `walletflow` (and the Swift and Kotlin packages through
+it) asked its Wallet Provider for one Key Attestation over every holder
+key of a batch, which `walletprovider` with its built-in Android Key
+Attestation and App Attest verifiers refuses — their evidence shows no
+shared storage component — so a key-attested issuance failed unless
+`Config.BatchSize` (`batch_size` on mobile) was 1. The wallet now has
+such a provider attest one holder key and requests one copy per
+issuance, so the issuance works without that setting. A batch of copies
+needs a Wallet Provider that attests several keys together and a
+`WalletProvider` that says so by implementing
+`walletflow.BatchKeyAttester` (as `walletprovider/flowclient` does when
+its `EvidenceSource` reports it): a Credential Request carries one Key
+Attestation, alone or in one jwt proof (OpenID4VCI 1.0 Appendix F.1),
+and the EUDI reference PID issuer accepts one proof with key
+attestations, so the wallet doesn't send one proof per key. The
+provider's refusal of a request over several keys keeps the
+`invalid_request` code and now carries a description naming the cause.
+
 ## Credential logo rendering after v0.105.0
 
 `walletflow.LogoImage`, and the rendering of a `data:image/svg+xml`

@@ -349,3 +349,8 @@ func (s *vpState) spawn(name, binary, config, addr string) error {
 	}
 	return fmt.Errorf("%s didn't start; see %s.log", name, filepath.Join(s.dir, name))
 }
+
+// AttestsKeyBatches implements walletflow.BatchKeyAttester: the stand-in
+// attests whatever keys it's asked for together, so the wallet requests
+// the issuer's batch of copies.
+func (p *provider) AttestsKeyBatches() bool { return true }

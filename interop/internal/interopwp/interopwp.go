@@ -135,3 +135,11 @@ func (p *Provider) KeyAttestation(ctx context.Context, instanceKey crypto.Public
 	}
 	return res.JWT, nil
 }
+
+var _ walletflow.BatchKeyAttester = (*Provider)(nil)
+
+// AttestsKeyBatches implements walletflow.BatchKeyAttester: the interop
+// provider's FakeVerifier reports every key in one simulated storage
+// component, so it attests all of an issuance's holder keys together,
+// and the wallet requests the issuer's batch of copies.
+func (p *Provider) AttestsKeyBatches() bool { return true }

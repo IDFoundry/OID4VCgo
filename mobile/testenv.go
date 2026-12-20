@@ -18,7 +18,9 @@ import (
 // Verifier (walletflowtest), for the Swift package's end-to-end tests.
 // It's only in a framework built with the mobiletest build tag, never in
 // one an app ships; while one runs, every Wallet trusts its TLS
-// certificate.
+// certificate, and takes its WalletProvider to attest key batches, as
+// the TestEnv's does (a Go WalletProvider implementing
+// walletflow.BatchKeyAttester says for itself).
 type TestEnv struct {
 	env *walletflowtest.Env
 	v   *walletflowtest.Verifier
@@ -85,12 +87,14 @@ func startTestEnv(opts walletflowtest.Options) (*TestEnv, error) {
 		return nil, newError(CodeInternal, err)
 	}
 	testHTTP.Store(env.HTTP)
+	testKeyBatches.Add(1)
 	return &TestEnv{env: env, v: v, rv: rv, dcapi: map[string]*walletflowtest.DCAPIRequest{}}, nil
 }
 
 // Close stops the TestEnv.
 func (e *TestEnv) Close() {
 	testHTTP.Store(nil)
+	testKeyBatches.Add(-1)
 	e.env.Close()
 }
 
@@ -275,7 +279,16 @@ func wrapTest(err error) error {
 }
 
 // testProvider is walletflowtest's Wallet Provider as a WalletProvider.
+// Like it, it attests all of an issuance's holder keys in one Key
+// Attestation; a test of the one-copy path the Swift and Kotlin
+// providers take wraps it in a type that is a
+// walletflow.BatchKeyAttester reporting false, since a TestEnv's run
+// has every other provider attest batches (testKeyBatches).
 type testProvider struct{ p *walletflowtest.Provider }
+
+// AttestsKeyBatches implements walletflow.BatchKeyAttester, as the
+// walletflowtest Provider does.
+func (t testProvider) AttestsKeyBatches() bool { return t.p.AttestsKeyBatches() }
 
 func (t testProvider) WalletAttestation(clientID string, instanceKeyJWK []byte) ([]byte, error) {
 	key, err := devjwk.ParseP256(instanceKeyJWK)

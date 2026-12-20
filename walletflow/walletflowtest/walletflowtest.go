@@ -1187,7 +1187,13 @@ func (a accessTokenAdapter) IssueAccessToken(ctx context.Context, p issuer.Acces
 }
 
 // Provider is the Wallet Provider: it attests any wallet instance and
-// key it's asked to, in process.
+// key it's asked to, in process, and all of an issuance's holder keys
+// in one Key Attestation (walletflow.BatchKeyAttester), as a provider
+// whose evidence shows they share one storage component does, so a
+// test receives the issuer's batch. A test of the one-copy path a real
+// provider with Android Key Attestation or App Attest evidence takes
+// wraps it in a type embedding walletflow.WalletProvider, which hides
+// AttestsKeyBatches.
 type Provider struct {
 	// Roots is the Wallet Provider's CA, as a pool.
 	Roots *x509.CertPool
@@ -1286,6 +1292,19 @@ func (p *Provider) KeyAttestations() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.keyAttestations
+}
+
+// AttestsKeyBatches implements walletflow.BatchKeyAttester: p attests
+// all of an issuance's holder keys in one Key Attestation.
+func (p *Provider) AttestsKeyBatches() bool { return true }
+
+// SignerChain is the key and certificate p signs its attestations with,
+// as walletprovider.Dependencies.Signer and Chain: a test standing up a
+// walletprovider.Provider in p's place, with Config.Identifier
+// ProviderIssuer, gets attestations the Env's Authorization Server and
+// issuer trust as they trust p's.
+func (p *Provider) SignerChain() (crypto.Signer, []*x509.Certificate) {
+	return p.key, []*x509.Certificate{p.cert}
 }
 
 // failure carries an error out of setup code to recoverInto.

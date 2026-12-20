@@ -21,10 +21,39 @@ type WalletProvider interface {
 	// Credential Issuer's nonce: the attestation proof the wallet sends
 	// in a Credential Request, or the key_attestation its jwt proofs
 	// carry. It must have an exp, which the jwt proof type requires
-	// (OpenID4VCI 1.0 Appendix D.1). instanceKey is the instance key of
+	// (OpenID4VCI 1.0 Appendix D.1). keys is one holder key, unless the
+	// provider is a BatchKeyAttester reporting true: then all of an
+	// issuance's holder keys, to attest together. instanceKey is the instance key of
 	// the issuance the keys are for, which WalletAttestation was asked to
 	// attest first: a provider that records its instance keys
 	// (oid4vcgo/walletprovider) gives the Key Attestation that key's
 	// status, so suspending or revoking the instance withdraws it too.
 	KeyAttestation(ctx context.Context, instanceKey crypto.PublicKey, keys []*ecdsa.PublicKey, nonce string) (string, error)
+}
+
+// BatchKeyAttester is a WalletProvider that says whether one Key
+// Attestation may cover all of an issuance's holder keys. A Wallet
+// Provider attests several keys together only when their platform
+// evidence shows they share one key-storage component
+// (walletprovider's AttestedKey.StorageComponent), which Android Key
+// Attestation chains and App Attest assertions don't show: so
+// oid4vcgo/walletprovider with its built-in verifiers refuses a Key
+// Attestation request over several keys. An issuance proving its keys
+// with a Key Attestation sends one, alone as the attestation proof type
+// or in one jwt proof's key_attestation header (Appendix F.1), so from a
+// WalletProvider that isn't a BatchKeyAttester, or reports false — the
+// mobile module's native providers, and walletprovider/flowclient unless
+// its EvidenceSource says otherwise — it requests one copy, attesting
+// one key; from one reporting true, Config.BatchSize copies, their keys
+// attested together.
+type BatchKeyAttester interface {
+	AttestsKeyBatches() bool
+}
+
+// attestsKeyBatches reports whether p attests all of an issuance's
+// holder keys in one Key Attestation, so the issuance may request a
+// batch of copies.
+func attestsKeyBatches(p WalletProvider) bool {
+	b, ok := p.(BatchKeyAttester)
+	return ok && b.AttestsKeyBatches()
 }

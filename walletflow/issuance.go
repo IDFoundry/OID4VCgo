@@ -1221,10 +1221,11 @@ func invalidNonce(err error) bool {
 	return errors.As(err, &protocol) && protocol.Code == "invalid_nonce"
 }
 
-// attestedHolders creates one holder key per copy to request, and has
-// the Wallet Provider attest them together for nonce, for the
-// issuance's instance key (attestationInstanceKey): the issuer issues
-// one copy bound to each. A key created before a failure is deleted.
+// attestedHolders creates one holder key per copy to request
+// (keyAttestationBatch), and has the Wallet Provider attest them
+// together, in one Key Attestation carrying nonce, for the issuance's
+// instance key (attestationInstanceKey): the issuer issues one copy
+// bound to each. A key created before a failure is deleted.
 //
 // The provider's refusal is returned as is. A refresh's Key Attestation
 // is for its grant's instance key, so RefreshCredential forgets the
@@ -1238,9 +1239,10 @@ func (s *Issuance) attestedHolders(ctx context.Context, nonce string) ([]Key, st
 	if err != nil {
 		return nil, "", err
 	}
-	holders := make([]Key, 0, s.batchSize())
-	pubs := make([]*ecdsa.PublicKey, 0, s.batchSize())
-	for range s.batchSize() {
+	n := s.keyAttestationBatch()
+	holders := make([]Key, 0, n)
+	pubs := make([]*ecdsa.PublicKey, 0, n)
+	for range n {
 		holder, err := newKey(ctx, s.w.deps.Keys, KeyPurposeHolder)
 		if err != nil {
 			s.w.deleteKeys(context.WithoutCancel(ctx), holders)
@@ -1256,6 +1258,24 @@ func (s *Issuance) attestedHolders(ctx context.Context, nonce string) ([]Key, st
 		return nil, "", fmt.Errorf("walletflow: key attestation: %w", err)
 	}
 	return holders, keyAttestation, nil
+}
+
+// keyAttestationBatch is how many copies an issuance proving its keys
+// with a Key Attestation requests: the batch (batchSize) from a Wallet
+// Provider that attests several keys in one Key Attestation
+// (BatchKeyAttester), else one. A Credential Request carries one Key
+// Attestation, alone as the attestation proof type or in one jwt
+// proof's key_attestation header (Appendix F.1), so a provider
+// attesting one key at a time can attest one key for it. Several jwt
+// proofs, each carrying its own key's attestation, would be the proofs
+// array §8.2 allows, but an issuer taking key attestations may accept
+// one proof — the EUDI reference PID issuer refuses more
+// (interop/eudi/README.md) — so the wallet sends one.
+func (s *Issuance) keyAttestationBatch() int {
+	if attestsKeyBatches(s.w.deps.Provider) {
+		return s.batchSize()
+	}
+	return 1
 }
 
 // attestationInstanceKey is the instance key the issuance's Key
@@ -1300,8 +1320,9 @@ func (s *Issuance) deleteKeyAttestationKey(ctx context.Context) error {
 	return s.w.deps.Keys.DeleteKey(ctx, id)
 }
 
-// jwtProofsWithKeyAttestation creates one holder key per copy to
-// request, has the Wallet Provider attest them together for nonce, and
+// jwtProofsWithKeyAttestation creates the holder keys (attestedHolders:
+// one per copy from a Wallet Provider attesting several keys together,
+// else one), has the provider attest them together for nonce, and
 // sends one jwt proof, signed by the first, carrying that attestation in
 // its key_attestation header (Appendix D.1, F.1), naming its key by its
 // index in the attestation, kid "0", or in jwk under

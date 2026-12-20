@@ -194,3 +194,15 @@ func (p *revokingProvider) WalletAttestation(ctx context.Context, clientID strin
 	p.attested = jwt
 	return jwt, nil
 }
+
+// AttestsKeyBatches implements walletflow.BatchKeyAttester: the stand-in
+// attests whatever keys it's asked for together, so the wallet requests
+// the issuer's batch of copies.
+func (p *provider) AttestsKeyBatches() bool { return true }
+
+// AttestsKeyBatches implements walletflow.BatchKeyAttester: what the
+// wrapped provider says (interopwp's attests batches).
+func (p *revokingProvider) AttestsKeyBatches() bool {
+	b, ok := p.WalletProvider.(walletflow.BatchKeyAttester)
+	return ok && b.AttestsKeyBatches()
+}
