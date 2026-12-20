@@ -29,7 +29,11 @@ import Foundation
 /// - ``keyAttestation(instanceKey:keys:nonce:)`` asks for a Key
 ///   Attestation over the holder keys, with one assertion over a
 ///   `holder` challenge and all of them, for the issuance of its
-///   instance key, which a Wallet Attestation recorded.
+///   instance key, which a Wallet Attestation recorded. A provider
+///   attests several keys together only when their evidence shows they
+///   share one storage component, which App Attest doesn't show, so the
+///   wallet asks for one key per issuance and receives one copy of a
+///   credential.
 ///
 /// App Attest attests the app, not the wallet's keys: the provider
 /// learns that a genuine copy of the app on a genuine Apple device asked
@@ -250,7 +254,10 @@ public final class HttpWalletProvider: WalletProvider, @unchecked Sendable {
 
     /// A Key Attestation over `keys`, for the issuance of `instanceKey`,
     /// with one assertion over a `holder` challenge and every key, signed
-    /// with the registration key.
+    /// with the registration key. The wallet sends one key: a provider
+    /// refuses several whose evidence doesn't show they share one storage
+    /// component, as App Attest's doesn't, so a credential is received as
+    /// one copy.
     public func keyAttestation(instanceKey: Data, keys: [Data], nonce: String) async throws -> String {
         guard !keys.isEmpty else { throw StoreError("no holder keys to attest") }
         let instancePoint = try jwkPoint(instanceKey, what: "the instance key")

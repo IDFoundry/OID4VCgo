@@ -131,7 +131,10 @@ public extension CredentialStore {
 public protocol WalletProvider: Sendable {
     /// A Wallet Attestation binding `instanceKey` to `clientID`.
     func walletAttestation(clientID: String, instanceKey: Data) async throws -> String
-    /// A Key Attestation over `keys`, carrying the issuer's `nonce`, for
+    /// A Key Attestation over `keys` — one key: the wallet requests one
+    /// copy of a credential from a native provider, as several keys would
+    /// need their evidence to show one storage component, which App
+    /// Attest's doesn't — carrying the issuer's `nonce`, for
     /// the issuance whose instance key is `instanceKey`: the wallet always
     /// asks ``walletAttestation(clientID:instanceKey:)`` for it first. A
     /// provider that records its instance keys gives the Key Attestation
