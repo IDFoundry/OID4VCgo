@@ -292,10 +292,10 @@ func (p *ProximityPresentation) establish(ctx context.Context, msg []byte) Proxi
 		return ProximityEvent{Send: p.s.Termination(), Ended: true, Err: err}
 	}
 	p.verifier = VerifierHash(p.verifierName)
-	stored, err := p.w.deps.Credentials.List(ctx)
+	stored, err := p.w.presentableMdocs(ctx)
 	if err != nil {
 		p.state = proximityEnded
-		return ProximityEvent{Send: p.s.Termination(), Ended: true, Err: fmt.Errorf("walletflow: list credentials: %w", err)}
+		return ProximityEvent{Send: p.s.Termination(), Ended: true, Err: err}
 	}
 	for _, d := range reqs {
 		r := MdocRequest{DocType: d.DocType, RequestInfo: d.RequestInfo}
@@ -303,7 +303,7 @@ func (p *ProximityPresentation) establish(ctx context.Context, msg []byte) Proxi
 			r.Elements = append(r.Elements, MdocElement{Namespace: e[0], Identifier: e[1], Retain: d.IntentToRetain[e]})
 		}
 		for _, c := range stored {
-			if c.Format == mdoc.CredentialFormat && c.DocType == d.DocType {
+			if c.DocType == d.DocType {
 				r.Credentials = append(r.Credentials, c)
 				p.byID[c.ID] = c
 			}

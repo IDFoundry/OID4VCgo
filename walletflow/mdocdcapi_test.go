@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
@@ -330,5 +331,77 @@ func TestStartMdocPresentation_ReaderTrust(t *testing.T) {
 	if _, err := walletflow.New(walletflow.Config{RequireTrustedMdocReader: true},
 		walletflow.Dependencies{Keys: f.keys, Credentials: f.store}); err == nil {
 		t.Error("RequireTrustedMdocReader without roots was accepted")
+	}
+}
+
+// revokeEveryCopy marks the stored credential id as CheckStatus would a
+// revoked one: its status invalid, every copy revoked.
+func revokeEveryCopy(t *testing.T, f fixture, id string) {
+	t.Helper()
+	ctx := context.Background()
+	if err := f.store.Update(ctx, id, func(c *walletflow.StoredCredential) error {
+		c.Status.Value = walletflow.StatusInvalid
+		copies := c.AllCopies()
+		for i := range copies {
+			copies[i].Revoked = true
+		}
+		c.Copies = copies
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := f.store.Get(ctx, id); err != nil || c.Presentable(time.Now()) {
+		t.Fatalf("credential %s is still presentable with every copy revoked (%v)", id, err)
+	}
+}
+
+// offeredIDs are the IDs of the credentials each of reqs offers.
+func offeredIDs(reqs []walletflow.MdocRequest) [][]string {
+	out := make([][]string, 0, len(reqs))
+	for _, r := range reqs {
+		ids := make([]string, 0, len(r.Credentials))
+		for _, c := range r.Credentials {
+			ids = append(ids, c.ID)
+		}
+		out = append(out, ids)
+	}
+	return out
+}
+
+// A credential every copy of which the wallet knows a reader would
+// refuse — revoked, expired, suspended — isn't offered for an
+// org-iso-mdoc request, as DefaultSelection never picks one for an
+// OpenID4VP request: the reader would refuse it once the holder had
+// disclosed its elements. One with a copy a reader could accept is.
+func TestMdocPresentation_SkipsUnpresentableCredentials(t *testing.T) {
+	f := newFixture(t, walletflowtest.Options{})
+	reader := newMdocReader(t)
+	w := mdocWallet(t, f, reader.roots, walletflow.CopyPerPresentation)
+	revoked := heldMdoc(t, receive(t, f, w, walletflowtest.MdocConfigurationID))
+	usable := heldMdoc(t, receive(t, f, w, walletflowtest.MdocConfigurationID))
+	revokeEveryCopy(t, f, revoked)
+	ctx := context.Background()
+
+	data, pending := reader.ask(t, shopOrigin)
+	p, err := w.StartMdocPresentation(ctx, data, shopOrigin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reqs := p.Requests(); len(reqs) != 1 || len(reqs[0].Credentials) != 1 || reqs[0].Credentials[0].ID != usable {
+		t.Fatalf("Requests offer %v, want only the presentable credential %s", offeredIDs(reqs), usable)
+	}
+	if _, err := p.Respond(ctx, 0, revoked, familyName()); !errors.Is(err, walletflow.ErrInvalidSelection) {
+		t.Errorf("Respond with the revoked credential = %v, want ErrInvalidSelection", err)
+	}
+	presented, err := p.Respond(ctx, 0, usable, familyName())
+	if err != nil {
+		t.Fatalf("Respond with the presentable credential: %v", err)
+	}
+	if _, err := mdocdcapi.VerifyResponse(ctx, mdocdcapi.VerifyParams{
+		Pending: pending, Response: base64.RawURLEncoding.EncodeToString(presented.EncryptedResponse),
+		IssuerKeys: verifier.X5ChainIssuerKeyResolver{Roots: f.env.IssuerRoots, Revocation: certrevocation.NoCheck{}},
+		Assurance:  verifier.AssuranceDevelopment,
+	}); err != nil {
+		t.Errorf("the reader refused the presentable credential: %v", err)
 	}
 }
