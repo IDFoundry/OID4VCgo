@@ -7,6 +7,52 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## FAPIgo v0.97.0 after v0.104.0
+
+OID4VCgo now requires FAPIgo v0.97.0. OID4VCgo's own API is unchanged;
+FAPIgo SQL stays at v0.16.0. FAPIgo v0.97.0's breaking changes that
+reach an OID4VCgo deployment:
+
+- **Authorizations in progress at deploy fail once.** The Credential
+  Issuer's authorization server stores pushed requests and interactions
+  under digests that now cover its issuer, and a cookie sealed by an
+  earlier version of `fapigo/server/interactioncookie`, which `issuer`'s
+  documentation uses for the consent step, no longer opens. A
+  `request_uri` pushed, or a sign-in begun, before the upgrade is
+  unknown afterwards: the end user sees the local error page and starts
+  again from the wallet. No store migration is needed; deploy when few
+  issuances are in progress.
+- **Withdrawing `offline_access` stops refreshes.** A wallet whose
+  registration no longer allows `offline_access` can't refresh a grant
+  that included it, whatever scope it asks for. Keep `offline_access`
+  in `AllowedScopes` for wallets that must go on refreshing, and revoke
+  grants to end their refresh tokens for good.
+- **Client certificates are checked for validity.** A client
+  authenticating with an expired or not-yet-valid TLS client
+  certificate is refused with `invalid_client`, a self-signed one whose
+  thumbprint is registered included.
+- **Grants follow the client as it authenticated.** Code serving its own
+  grant (as `issuer`'s pre-authorized code endpoint documentation
+  shows) passes the `server.AttestedClient` exactly as
+  `AuthenticateAttestedClient` returned it; replacing its `Client` with
+  another registration of the same client no longer changes what the
+  grant may contain. To grant less, narrow the request's scope,
+  authorization details and resources.
+- **A production wallet refuses a loopback authorization server when it
+  starts.** Under `AssuranceProduction`, `walletflow` (through
+  `client.New` and `client.NewPublicClient`) refuses an issuer, token or
+  revocation endpoint on `localhost` or a loopback address, over https
+  too, when it builds the client, where every request to it already
+  failed. Run a loopback test issuer with `Config.Development`.
+- **Stricter input.** A JWK or JWK Set repeating a member name, and a
+  DPoP proof without `iat`, are refused.
+
+FAPIgo v0.97.0's other breaking changes are to OpenID Federation, CIBA
+ping notification tokens, pairwise subject prefixes and `dpop_jkt` at
+mTLS-bound clients, none of which OID4VCgo uses. Code that uses them
+directly follows FAPIgo's UPGRADING.md (v0.97.0), which also covers
+each change above in full.
+
 ## Token requests through fapigo/client after v0.104.0
 
 `walletflow`'s pre-authorized code redemption, and an anonymous grant's
