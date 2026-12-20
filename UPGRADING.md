@@ -7,6 +7,20 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Unsupported Credential Formats after v0.105.0
+
+A Credential Query whose `format` is neither `dc+sd-jwt` nor `mso_mdoc`
+(`wallet.SupportsCredentialFormat`) now fails `wallet.MatchDCQLQuery`,
+`DefaultSelection`, `PreviewPresentation` and `PresentCredentials` with
+an error wrapping the new `wallet.ErrUnsupportedCredentialFormat`,
+where it was an untyped error. When no query of a request is of a
+format the wallet presents, `walletflow.Presentation.Decline` — and
+the mobile libraries' `Decline` — answers the Verifier with OpenID4VP
+1.0 §8.5's `vp_formats_not_supported` instead of `access_denied`, in
+the direct_post.jwt error response or the DC API's `{"error": ...}`
+object. An app that reads the DC API response's `error` for the
+holder's decline handles the new code; nothing else changes.
+
 ## Unpresentable mdocs after v0.105.0
 
 An org-iso-mdoc request over the Digital Credentials API

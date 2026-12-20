@@ -1266,7 +1266,7 @@ Steps: `Verifier` and `Queries`; choose a selection (or start from
 | `DefaultSelection()` | `{"selection": {query ID: [credential ID]}}`: what the wallet would choose itself, the first answerable option of each set and each query's first credential, even when it takes several (`multiple`): the holder adds the others. `no_matching_credential` when the request can't be answered |
 | `Preview(selectionJSON)` | `{"disclosures": [{"query_id", "credential_id", "claims": [path], "always_disclosed": [path], "always_sent_registered": [name], "retained": [path]}]}`: `always_disclosed` are the SD-JWT VC claims the Verifier receives beyond `claims`: those its issuer didn't make selectively disclosable, and what shares a Disclosure with a claim: the plaintext members of a disclosed object or array element a claim sits within, and the other elements of an array disclosed as one, each as a leaf (an index counts the credential's elements); show them with `claims` (added within ABI 12). For an SD-JWT VC wildcard with a value filter, `claims` identifies matching elements by their indices in the held credential. `always_sent_registered` lists the names of signed credential metadata shared regardless of selection, including the credential identifier, holder key and status reference when present. It is empty for mdocs and absent on older ABI 16 cores. Show these names during consent. `retained` are the claims the Verifier says it will keep (an mdoc query's `intent_to_retain`, OpenID4VP Appendix B.2.4): show that with them (added within ABI 12, later) |
 | `Respond(op, selectionJSON)` | `{"query_ids", "redirect_uri"}`. A failure in transit, or a Verifier's server error, is `delivery_unknown`, and the presentation is then answered |
-| `Decline(op)` | `{"query_ids": [], "redirect_uri"}`. The refusal stands from the first call. If sending it failed in transit, call `Decline` again to send the same refusal |
+| `Decline(op)` | `{"query_ids": [], "redirect_uri"}`. The Verifier is told `access_denied`, or `vp_formats_not_supported` when no query's format is one the wallet presents (`dc+sd-jwt`, `mso_mdoc`), so `Queries()` offered nothing (within ABI 19). The refusal stands from the first call. If sending it failed in transit, call `Decline` again to send the same refusal |
 
 `selectionJSON` is a JSON object of query ID to an array of credential
 IDs: the app's choice, from `Queries`, by whatever policy it applies.
@@ -1325,7 +1325,9 @@ returns a `Presentation`, answered with the same steps, except:
   `"dcapi_response"`, the response's data — a JSON object as text,
   `{"response": <the encrypted response>}` — for the platform to hand
   back to the page; `Decline`'s is OpenID4VP Appendix A.4's
-  `{"error": "access_denied"}` for an unconstrained request. Cancel the platform call when `dcapi_response` is absent.
+  `{"error": "access_denied"}` — or `{"error": "vp_formats_not_supported"}`
+  when no query's format is one the wallet presents (within ABI 19) —
+  for an unconstrained request. Cancel the platform call when `dcapi_response` is absent.
 - Presentations are bound to `"origin:" + origin`. A copy presented
   counts as shown to that origin for an unsigned request, and for a
   signed one to its `client_id` at that origin, so two Verifiers whose

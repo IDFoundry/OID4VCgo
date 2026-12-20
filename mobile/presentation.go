@@ -319,10 +319,13 @@ func (p *Presentation) Respond(op *Operation, selectionJSON string) (boundResult
 	return presentedJSON(presented)
 }
 
-// Decline tells the Verifier the holder declined and returns the usual
-// presentation result with an empty query_ids list. For a DC API request,
-// dcapi_response contains the unencrypted Appendix A.4 error
-// {"error":"access_denied"} for the platform.
+// Decline tells the Verifier the holder declined — or, when no query is
+// of a format the wallet presents, that it doesn't support the formats
+// requested (vp_formats_not_supported, OpenID4VP 1.0 §8.5) — and
+// returns the usual presentation result with an empty query_ids list.
+// For a DC API request, dcapi_response contains the unencrypted
+// Appendix A.4 error, {"error":"access_denied"} or
+// {"error":"vp_formats_not_supported"}, for the platform.
 func (p *Presentation) Decline(op *Operation) (boundResult string, boundErr error) {
 	if p == nil || p.boundary.failed.Load() {
 		return "", failedSession()

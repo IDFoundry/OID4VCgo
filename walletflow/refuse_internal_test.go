@@ -62,6 +62,12 @@ func TestRefuse_SendsTheErrorResponse(t *testing.T) {
 	if _, err := p.Decline(t.Context()); err != nil || got["error"] != "access_denied" {
 		t.Fatalf("decline reached verifier: %v, %v", got, err)
 	}
+	// A request for formats the wallet doesn't present is declined with
+	// OpenID4VP §8.5's own code for that.
+	formats := &Presentation{w: w, formatsUnsupported: true, req: wallet.AuthorizationRequest{ResponseURI: ts.URL, ResponseEncryptionKey: &key.PublicKey, ResponseEncryptionEnc: "A128GCM"}}
+	if _, err := formats.Decline(t.Context()); err != nil || got["error"] != "vp_formats_not_supported" {
+		t.Fatalf("decline of unsupported formats reached verifier: %v, %v", got, err)
+	}
 
 	// With nowhere to send it, a key it can't encrypt to, or a
 	// response_uri that can't be reached, the refusal stays local, and

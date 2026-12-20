@@ -100,13 +100,9 @@ func (s *server) answerDCAPI(r *http.Request, req dcapiRequest) dcapiAnswer {
 		if authReq.Query.HasValueOrAuthorityConstraints() {
 			return dcapiAnswer{Result: dcapiResult{Exception: &dcapiException{Name: "NotAllowedError", Message: "Request cancelled"}}}
 		}
-		code := "invalid_request"
-		if errors.Is(err, wallet.ErrNoMatchingCredential) {
-			code = "access_denied"
-		}
 		return s.dcapiError(req.Protocol, errorResponseParams{
 			encryptionKey: authReq.ResponseEncryptionKey, encryptionKeyID: authReq.ResponseEncryptionKeyID,
-			encryptionEnc: authReq.ResponseEncryptionEnc, code: code, description: err.Error(),
+			encryptionEnc: authReq.ResponseEncryptionEnc, code: errorCodeFor(err), description: err.Error(),
 		})
 	}
 	responseJWE, err := wallet.BuildDirectPostResponse(wallet.BuildDirectPostResponseParams{

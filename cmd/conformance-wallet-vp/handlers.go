@@ -117,16 +117,14 @@ func (s *server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		// own case — OID4VP §8.5/§6.4.2 call for "access_denied" there
 		// instead, confirmed live against a real OIDF conformance suite
 		// instance: VP1FinalWalletRequiredNonMatchingCredential.java's own
-		// EnsureAuthorizationEndpointErrorIsAccessDenied check.
+		// EnsureAuthorizationEndpointErrorIsAccessDenied check; and a
+		// query for a Credential Format this wallet doesn't present is
+		// §8.5's own vp_formats_not_supported (errorCodeFor).
 		log.Printf("present credentials: %v", err)
-		code := "invalid_request"
-		if errors.Is(err, wallet.ErrNoMatchingCredential) {
-			code = "access_denied"
-		}
 		s.respondWithError(w, errorResponseParams{
 			responseURI: authReq.ResponseURI, encryptionKey: authReq.ResponseEncryptionKey,
 			encryptionKeyID: authReq.ResponseEncryptionKeyID, encryptionEnc: authReq.ResponseEncryptionEnc,
-			state: authReq.State, code: code, description: err.Error(),
+			state: authReq.State, code: errorCodeFor(err), description: err.Error(),
 		})
 		return
 	}
@@ -239,4 +237,22 @@ func (s *server) submitDirectPostResponse(ctx context.Context, responseURI, resp
 		return "", err
 	}
 	return reply.RedirectURI, nil
+}
+
+// errorCodeFor is the OpenID4VP 1.0 §8.5 error code answering a
+// PresentCredentials failure for a request already verified authentic:
+// vp_formats_not_supported for a Credential Query of a format this
+// wallet doesn't present ("the Wallet does not support any of the
+// formats requested by the Verifier"), access_denied for one it does
+// that nothing held answers ("the Wallet did not have the requested
+// Credentials"), and RFC 6749 §5.2's generic invalid_request for the
+// rest.
+func errorCodeFor(err error) string {
+	switch {
+	case errors.Is(err, wallet.ErrUnsupportedCredentialFormat):
+		return "vp_formats_not_supported"
+	case errors.Is(err, wallet.ErrNoMatchingCredential):
+		return "access_denied"
+	}
+	return "invalid_request"
 }

@@ -34,6 +34,36 @@ import (
 // specifically expects this distinction).
 var ErrNoMatchingCredential = errors.New("no held credential satisfies this credential query")
 
+// ErrUnsupportedCredentialFormat indicates a Credential Query asks for
+// a Credential Format this package doesn't present: only "dc+sd-jwt"
+// and "mso_mdoc" are (SupportsCredentialFormat). MatchDCQLQuery,
+// DefaultSelection, PreviewPresentation and PresentCredentials wrap it
+// (errors.Is-detectable), and ValidateSelection does within
+// ErrInvalidSelection; MatchEachCredentialQuery leaves such a query
+// out. Where ErrNoMatchingCredential says the format is one this
+// package presents but nothing held answers, this says the Wallet
+// can't answer the format at all, and a caller answering the Verifier
+// picks OpenID4VP 1.0 §8.5's error code by it: the section defines
+// vp_formats_not_supported for when "the Wallet does not support any
+// of the formats requested by the Verifier, such as those included in
+// the vp_formats_supported registration parameter", and access_denied
+// for when "the Wallet did not have the requested Credentials to
+// satisfy the Authorization Request". So a request none of whose
+// Credential Queries is of a supported format is answered with the
+// former — walletflow.Presentation.Decline does so — and one with a
+// supported query nothing held answers with the latter.
+var ErrUnsupportedCredentialFormat = errors.New("this wallet presents no credential of the requested format")
+
+// SupportsCredentialFormat reports whether this package matches and
+// presents credentials of the Credential Format format: "dc+sd-jwt"
+// (credential/sdjwtvc.CredentialFormat, OpenID4VP 1.0 Appendix B.3)
+// and "mso_mdoc" (credential/mdoc.CredentialFormat, Appendix B.2). A
+// Credential Query of another format (W3C "jwt_vc_json", say) fails
+// matching with ErrUnsupportedCredentialFormat.
+func SupportsCredentialFormat(format string) bool {
+	return format == sdjwtvc.CredentialFormat || format == mdoc.CredentialFormat
+}
+
 // HeldCredential is a credential this Wallet holds and may present.
 // This package never verifies a held credential's own Issuer
 // signature itself — the same "resolving trust is a caller's own job"
@@ -169,7 +199,8 @@ func MatchDCQLQuery(ctx context.Context, query dcql.Query, candidates []HeldCred
 // order: what a holder chooses from, where MatchDCQLQuery chooses. It
 // ignores credential_sets and each query's multiple. A Credential
 // Query no candidate satisfies, or of a format this package doesn't
-// support, has no entry. Each candidate is decoded once, however many
+// present (SupportsCredentialFormat), has no entry. Each candidate is
+// decoded once, however many
 // Credential Queries query has.
 func MatchEachCredentialQuery(ctx context.Context, query dcql.Query, candidates []HeldCredential, trustedAuthorities dcql.TrustedAuthoritiesChecker) (map[string][]HeldCredential, error) {
 	if err := checkMatchable(query, trustedAuthorities); err != nil {
@@ -370,7 +401,7 @@ func (m *matcher) match(ctx context.Context, cq dcql.CredentialQuery) ([]HeldCre
 	case mdoc.CredentialFormat:
 		satisfiedBy = m.mdocSatisfies
 	default:
-		return nil, fmt.Errorf("format %q is not yet supported", cq.Format)
+		return nil, fmt.Errorf("format %q: %w", cq.Format, ErrUnsupportedCredentialFormat)
 	}
 	matches, err := m.matchAll(ctx, cq, satisfiedBy)
 	if err != nil {
@@ -593,7 +624,7 @@ func selectedClaimPaths(held HeldCredential, cq dcql.CredentialQuery) ([]dcql.Pa
 		}
 		return cq.SelectedMdocClaimPaths(held.MdocDocType, values)
 	default:
-		return nil, fmt.Errorf("format %q is not yet supported", held.Format)
+		return nil, fmt.Errorf("format %q: %w", held.Format, ErrUnsupportedCredentialFormat)
 	}
 }
 
@@ -1010,7 +1041,7 @@ func PresentCredentials(ctx context.Context, req PresentationRequest) (map[strin
 					ResponseURI: req.ResponseURI, ResponseEncryptionKey: req.ResponseEncryptionKey,
 				})
 			default:
-				err = fmt.Errorf("format %q is not yet supported", held.Format)
+				err = fmt.Errorf("format %q: %w", held.Format, ErrUnsupportedCredentialFormat)
 			}
 			if err != nil {
 				return nil, fmt.Errorf("wallet: present credentials: credential query %q: %w", id, err)
