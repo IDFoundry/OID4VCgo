@@ -171,8 +171,10 @@ func (a *App) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleDecision(w http.ResponseWriter, r *http.Request) {
 	// The interaction cookie is the approval's only state, so refuse a
 	// form another site posts (SameSite=Lax keeps the cookie off
-	// cross-site POSTs too).
-	if origin := r.Header.Get("Origin"); origin != "" && origin != a.cfg.IssuerURL {
+	// cross-site POSTs too). The browser's Origin is the issuer URL's
+	// origin, without any path the URL has; the CLI wallet's approver
+	// sends none.
+	if origin := r.Header.Get("Origin"); origin != "" && origin != a.origin {
 		a.writeHTMLError(w, http.StatusForbidden, "cross-origin approval refused")
 		return
 	}
