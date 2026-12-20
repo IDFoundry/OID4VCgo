@@ -7,6 +7,18 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Resuming an issuance after v0.105.0
+
+`walletflow.Wallet.ResumeIssuance` that fails before the redirect is
+used — the Authorization Server's metadata or the Wallet Attestation
+couldn't be fetched — now keeps the pending authorization and its
+instance and DPoP keys, where it deleted them and a retry got
+`ErrNoAuthorization`. An app that holds the redirect can call
+`ResumeIssuance` again with it once the network or Wallet Provider is
+back, instead of starting the issuance over. An authorization is still
+forgotten when it expires, when the issuer's metadata no longer offers
+what the holder agreed to, and once the redirect has been consumed.
+
 ## Status list fetch timeout after v0.105.0
 
 A `statuslist.Fetcher` whose `HTTP` client is nil or sets no `Timeout`
