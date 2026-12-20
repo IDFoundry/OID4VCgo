@@ -23,6 +23,7 @@ import (
 	"time"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/attestation"
 	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/androidattest"
 	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/statefile"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
@@ -273,6 +274,30 @@ func (t handlerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	rec := httptest.NewRecorder()
 	t.h.ServeHTTP(rec, req)
 	return rec.Result(), nil
+}
+
+// RevokeInstance revokes the wallet instance recorded for instanceKey,
+// an instance key a Wallet Attestation from this service was issued
+// for: the library sets the key's status list entry to INVALID, so an
+// issuer checking attestation status refuses the Wallet and Key
+// Attestations the instance holds, at its next fetch of the list, and
+// the service issues it no more. reason is recorded with the instance.
+// A key no Wallet Attestation recorded is an error wrapping
+// wp.ErrNotFound.
+func (s *Service) RevokeInstance(ctx context.Context, instanceKey crypto.PublicKey, reason string) error {
+	raw, err := attestation.AttestedKey(instanceKey)
+	if err != nil {
+		return fmt.Errorf("walletprovider: instance key: %w", err)
+	}
+	_, thumbprint, err := parseP256Key(raw)
+	if err != nil {
+		return fmt.Errorf("walletprovider: instance key: %w", err)
+	}
+	id, err := s.s.instanceOf(ctx, thumbprint)
+	if err != nil {
+		return fmt.Errorf("walletprovider: instance key %s: %w", thumbprint, err)
+	}
+	return s.s.lib.Revoke(ctx, id, reason)
 }
 
 // Sweep deletes the status lists of the periods the library Wallet

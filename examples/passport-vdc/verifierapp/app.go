@@ -65,6 +65,13 @@ type Config struct {
 	// answerable; zero means 10 minutes.
 	RequestLifetime time.Duration
 
+	// MaxRequests caps how many request pages are open at once, since
+	// creating one (POST /demo/requests) needs no login: each holds
+	// its requests, and its result once answered, until it expires.
+	// Past the cap a new page is refused (503) until one expires. Zero
+	// means 100.
+	MaxRequests int
+
 	// WebWalletURL, if set, adds an "Open in web wallet" button to the
 	// request page, linking to the demo web wallet's /present.
 	WebWalletURL string
@@ -121,6 +128,7 @@ type App struct {
 
 	mu       sync.Mutex
 	sessions map[string]*session // by page ID, known only to whoever created the request
+	reserved int                 // pages being created, counted against MaxRequests with sessions
 	byTx     map[string]string   // verifier transaction ID → page ID
 	// outcomes is what each accepted answer established, by verifier
 	// transaction ID and then resultKey: Accept runs before its answer
@@ -146,9 +154,12 @@ type session struct {
 
 	// dcapiMdoc and dcapiOpenID are the verifier.Transactions IDs of the
 	// page's Digital Credentials API requests, offered together: the
-	// org-iso-mdoc one and the OpenID4VP one. Both under App.mu.
+	// org-iso-mdoc one and the OpenID4VP one, and dcapiAsks how many
+	// times the page has asked for a pair (handleDCAPIRequest). All
+	// under App.mu.
 	dcapiMdoc   string
 	dcapiOpenID string
+	dcapiAsks   int
 }
 
 // channel is one of a session's two requests.
@@ -439,6 +450,40 @@ func (a *App) lifetime() time.Duration {
 	return a.cfg.RequestLifetime
 }
 
+func (a *App) maxRequests() int {
+	if a.cfg.MaxRequests == 0 {
+		return 100
+	}
+	return a.cfg.MaxRequests
+}
+
+// errTooManyRequests refuses a new page while Config.MaxRequests pages
+// are open.
+var errTooManyRequests = errors.New("verifierapp: too many requests are open")
+
+// reserve counts a page about to be created against Config.MaxRequests,
+// with the pages open and those being created, or returns
+// errTooManyRequests: before the page's requests are begun, so a flood
+// of pages costs no signatures past the cap. A reservation ends when
+// the page is added to sessions, or released on failure.
+func (a *App) reserve(ctx context.Context) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.dropExpired(ctx, a.now())
+	if len(a.sessions)+a.reserved >= a.maxRequests() {
+		return errTooManyRequests
+	}
+	a.reserved++
+	return nil
+}
+
+// release gives up a reservation whose page won't be created.
+func (a *App) release() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.reserved--
+}
+
 // CreateRequest starts a cross-device presentation request for scenario
 // sc and returns its page ID and the openid4vp:// link a wallet answers.
 // The ID reads the result (Outcome, the result page) and never appears
@@ -460,7 +505,8 @@ func (a *App) CreateRequest(sc Scenario) (id, link string, err error) {
 // same-device request whose answer Transactions releases only when the
 // redirect back arrives in that browser. Without a browser, the page's
 // requests are bound to a secret kept here, so a result is released
-// only through the page's own ID, never through the request_uri's.
+// only through the page's own ID, never through the request_uri's. It
+// returns errTooManyRequests while Config.MaxRequests pages are open.
 func (a *App) createSession(ctx context.Context, sc Scenario, browserToken string) (string, error) {
 	binding := browserToken
 	if binding == "" {
@@ -481,15 +527,20 @@ func (a *App) createSession(ctx context.Context, sc Scenario, browserToken strin
 	if err != nil {
 		return "", err
 	}
+	if err := a.reserve(ctx); err != nil {
+		return "", err
+	}
 	s := &session{scenario: sc, browserToken: browserToken, binding: binding}
 	cross, err := txs.BeginWith(ctx, verifier.BeginOptions{Query: query, BrowserBinding: binding})
 	if err != nil {
+		a.release()
 		return "", err
 	}
 	s.cross = channel{id: cross.ID, link: cross.Link}
 	if browserToken != "" {
 		same, err := txs.BeginWith(ctx, verifier.BeginOptions{Query: query, BrowserBinding: binding, SameDevice: true})
 		if err != nil {
+			a.release()
 			return "", err
 		}
 		s.same = channel{id: same.ID, link: same.Link}
@@ -497,6 +548,7 @@ func (a *App) createSession(ctx context.Context, sc Scenario, browserToken strin
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.reserved-- // the page takes its reservation's place
 	now := a.now()
 	a.dropExpired(ctx, now)
 	s.expiresAt = now.Add(a.lifetime())

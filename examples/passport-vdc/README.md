@@ -314,6 +314,13 @@ be decided again, under production assurance:
 - **A 24-hour Wallet Attestation lifetime** on the Authorization Server,
   and the stand-in Wallet Provider below, which isn't a Wallet Provider
   a production issuer should trust.
+- **Status lists fetched from loopback.** The issuer's attestation
+  status checks (`statuslist.Fetcher{AllowLoopback: true}` in
+  `issuerapp/app.go`) and the verifier's credential status checks
+  (`verifierapp/status.go`) may fetch Token Status Lists from
+  127.0.0.1, where the local demo serves them; production assurance
+  refuses a fetcher that can, since a token could otherwise point the
+  checker at its own machine.
 
 ## Running the demo
 
@@ -569,7 +576,7 @@ state files (below):
 
 ```sh
 go run ./cmd/wallet-provider     # terminal 1: https://127.0.0.1:6443 — writes wallet-provider.pem (once), wallet-provider-ca.pem, wallet-provider-tls.pem
-go run ./cmd/issuer              # terminal 2: https://127.0.0.1:8543 — writes issuer-tls.pem, issuer-ca.pem; trusts wallet-provider-ca.pem
+go run ./cmd/issuer              # terminal 2: https://127.0.0.1:8543 — writes issuer-tls.pem, issuer-ca.pem; trusts wallet-provider-ca.pem and wallet-provider-tls.pem
 go run ./cmd/verifier            # terminal 3: https://127.0.0.1:9443 — writes verifier-tls.pem, verifier-ca.pem, registrar-ca.pem and mdoc-reader-ca.pem; trusts issuer-ca.pem and issuer-tls.pem
 go run ./cmd/webwallet           # terminal 4: https://127.0.0.1:7443 — writes webwallet-tls.pem; trusts issuer-ca.pem, verifier-ca.pem and the other TLS certificates
 ```
@@ -600,12 +607,17 @@ answer only verifiers whose request-signing certificate chains to a
 trusted verifier CA (`-trust-verifier-ca`, default `verifier-ca.pem`).
 The verifier trusts the issuer's CA (`-issuer-ca`) for credentials and
 its TLS certificate (`-trust`, default `issuer-tls.pem`) for fetching
-its status list.
+its status list. The issuer trusts the Wallet Provider's CA
+(`-wallet-provider-ca`) for attestations and its TLS certificate
+(`-wallet-provider-tls`, default `wallet-provider-tls.pem`) for
+fetching the status lists they name; without it, every attestation's
+status is unknown and the wallet is told to retry.
 
 **Restarting.** Every start generates a new CA and TLS certificate, and
 the others load them only when they start. The Wallet Provider keeps
 its key and CA in `wallet-provider.pem`, but not its TLS certificate:
-after restarting it, restart the web wallet. After restarting the issuer,
+after restarting it, restart the issuer, then the verifier and the web
+wallet. After restarting the issuer,
 restart the verifier and then the web wallet; after restarting the
 verifier, restart the web wallet. Credentials issued by an earlier
 issuer run no longer verify (the CA they chain to is gone), so delete
@@ -642,7 +654,15 @@ Wallet Providers can't let one attest for another's wallets. A
 and rerun `cmd/wallet-provider`.
 
 - **Wallet Attestations** authenticate the wallet at PAR and the token
-  endpoint (HAIP 1.0 §4.4.1; fapigo's `X5CAttesterChain`).
+  endpoint (HAIP 1.0 §4.4.1; fapigo's `X5CAttesterChain`). Each one's
+  `status` claim names its wallet instance's entry in one of the
+  provider's Token Status Lists (OID4VCI 1.0 Appendix E), which the
+  Authorization Server fetches and checks
+  (`haip.WalletAttestationStatusList` as fapigo's
+  `server.Dependencies.ClientAttestationStatus`): a revoked or
+  suspended instance's attestation is refused with `invalid_client`,
+  and so is one with no `status` claim, which the provider couldn't
+  withdraw.
 - **Key Attestations** prove each holder key. Each credential
   request must prove its holder key with a Key Attestation, in either
   of HAIP 1.0 §4.5.1's combinations the issuer offers: `jwt` proofs
@@ -652,7 +672,25 @@ and rerun `cmd/wallet-provider`.
   bare Key Attestation names no audience, so another issuer handed
   one could redeem it here. The attestation carries the provider's
   certificate as `x5c` and the issuer's `c_nonce`, as HAIP 1.0 §4.5.1
-  requires.
+  requires, and its `status` claim is checked as a Wallet
+  Attestation's is (`issuer.StatusListAttestationStatus` as
+  `issuer.Dependencies.AttestationStatus`): a revoked or suspended
+  instance's is refused with `invalid_proof`.
+
+Both checks fetch the lists with `issuerapp.Config.HTTP`, which must
+trust the provider's TLS certificate (`cmd/demo` shares one
+certificate; `cmd/issuer -wallet-provider-tls`, default
+`wallet-provider-tls.pem`), through one `statuslist.Cache`, so a list
+is fetched once per its five-minute `ttl` rather than once per
+request: a revocation reaches the issuer within that. The list's
+signer is bound to the attestation's own key, the arrangement
+draft-ietf-oauth-status-list §11.3 describes and the stand-in provider
+uses; a list signed over fifteen minutes ago is refused. A list that
+can't be fetched or verified makes the status unknown, which the
+Authorization Server answers with `server_error` and the Credential
+Endpoint with a server error, so the wallet retries rather than
+giving up — see `DEPLOYING.md`'s "Key Attestation and Wallet
+Attestation status" for what a deployment configures.
 
 The wallets never hold the provider's key. They ask its service
 (`walletprovider.Client`, `-wallet-provider-url`):
@@ -668,7 +706,9 @@ The wallets never hold the provider's key. They ask its service
   signature with SHA-256, DER, unpadded base64url, over
   `passport-vdc instance key proof`, the nonce and each holder key's
   RFC 7638 thumbprint, one per line), the attestation carries that
-  instance key's status, so revoking the instance withdraws it too. An
+  instance key's status, so revoking the instance withdraws it too:
+  the issuer refuses it at the Credential Endpoint once it fetches the
+  list again, within its five-minute `ttl`. An
   instance key is no secret, since it's the `cnf` of its Wallet
   Attestation, so a request naming one without the proof gets the
   shared holder instance's status instead, as does one naming none.
@@ -753,7 +793,11 @@ shared instance). Every attestation then names its
 instance key's entry in one of the provider's Token Status Lists,
 served under `/v1/status/`, one set a week (`-url` on
 `cmd/wallet-provider`, `-provider-url` on `cmd/demo`), and a revoked
-or suspended instance gets no more Wallet or Key Attestations.
+or suspended instance gets no more Wallet or Key Attestations, while
+the issuer, which checks those lists at PAR, the token endpoint and
+the Credential Endpoint, refuses the ones it already holds
+(`walletprovider.Service.RevokeInstance` revokes an instance by its
+instance key; the demo has no page for it).
 Instances and
 their instance keys are kept in `wallet-provider-instances.json` and
 the instance keys' status list indices and statuses in
@@ -818,7 +862,7 @@ demo verifier's `response_uri`, though, must be `https`.
 | Step | Endpoint | What happens |
 |---|---|---|
 | Upload | `POST /demo/passport` | gmrtd verification → a transaction T holding the `Evidence` (in memory, 10 minutes, at most 100 at once) → a credential offer with `issuer_state` = T, as a link and a QR code, and a six-digit confirmation code |
-| PAR | `POST /par` | fapigo verifies the Wallet Attestation (its `x5c` chain to the Wallet Provider CA) + PoP and DPoP; the Wallet sends the offer's `issuer_state` (T) |
+| PAR | `POST /par` | fapigo verifies the Wallet Attestation (its `x5c` chain to the Wallet Provider CA, and its status on the provider's Token Status List) + PoP and DPoP; the Wallet sends the offer's `issuer_state` (T) |
 | Approve | `GET /authorize`, `POST /authorize/decision` | reads T back from the interaction request's `issuer_state`, seals the interaction (handle and request) into an encrypted cookie on this browser (fapigo's `interactioncookie`), then asks for the confirmation code (the page shows no passport data). The decision is read back from that cookie, so it can't name another offer, and only that browser can submit it; a cross-origin post is refused. Approval with the right code **claims T** — no other authorization can reach it — and authorizes **subject = T**, granting the scopes the wallet requested. Three wrong codes end the page, its interaction ending without a redirect (fapigo's `DenyLocally`), and ten, on any pages, void T. **Deny** sends the wallet `access_denied` whatever the code, and the offer page shows it only when it came with the right one |
 | Token | `POST /token` | DPoP-bound access token with `sub` = T; for a passport kept for refresh whose wallet asked for `offline_access`, a refresh token too (grant ID T, lasting 24 hours), which the `refresh_token` grant redeems for another access token for T |
 | Credential | `POST /nonce`, `POST /credential` | the request and response are both encrypted (OID4VCI 1.0 §10, required by the issuer's metadata: the credential carries passport data); the token's `sub` finds T's `Evidence`; the requested configuration (`passport_mdoc` or `passport_sdjwt`), if not already issued for T, is encoded, bound to the key the Key Attestation attests, given its own random index in the issuer's Token Status List, and signed; once both are issued, T and its passport data are dropped — or, kept for refresh, T is issued again on each request until 24 hours after its first credential, or until the wallet revokes its refresh token at `POST /revoke` or T is forgotten on `/demo/kept`. The wallet checks each credential before keeping it: issuer signature chaining to `issuer-ca.pem`, bound to its own holder key, and the offered vct or doctype |
@@ -840,7 +884,7 @@ needs only the PIN, given separately.
 | Step | Endpoint | What happens |
 |---|---|---|
 | Offer | `POST /demo/passport` | the transaction T is claimed at once; a pre-authorized code is stored with T as its subject and the six-digit PIN as its `tx_code` |
-| Token | `POST /token` | fapigo/server reads the request once (`TokenEndpointRequestFromHTTP`), and `grant_type` routes it. fapigo/server authenticates the wallet by its Wallet Attestation and PoP (`AuthenticateAttestedClient`, HAIP 1.0 §4.4.1), refuses a `client_id` naming another client, and verifies the DPoP proof with the same replay record and nonce policy as its own grants (`VerifyTokenRequestBinding`). Only then does `issuer.ExchangePreAuthorizedCode` (`issuer.VerifiedPreAuthorizedCode`) redeem the code and PIN (ten wrong PINs void it, counted per code, whichever wallets send them). The token is signed with the Authorization Server's keys, names T as its subject and the wallet as its client, and is DPoP-bound |
+| Token | `POST /token` | fapigo/server reads the request once (`TokenEndpointRequestFromHTTP`), and `grant_type` routes it. fapigo/server authenticates the wallet by its Wallet Attestation (its chain and its status) and PoP (`AuthenticateAttestedClient`, HAIP 1.0 §4.4.1), refuses a `client_id` naming another client, and verifies the DPoP proof with the same replay record and nonce policy as its own grants (`VerifyTokenRequestBinding`). Only then does `issuer.ExchangePreAuthorizedCode` (`issuer.VerifiedPreAuthorizedCode`) redeem the code and PIN (ten wrong PINs void it, counted per code, whichever wallets send them). The token is signed with the Authorization Server's keys, names T as its subject and the wallet as its client, and is DPoP-bound |
 | Credential | `POST /nonce`, `POST /credential` | as for the authorization code flow, the wallet presenting the token with `wallet.DPoPResourceClient` |
 
 The Authorization Server's metadata lists the grant in
@@ -1052,6 +1096,15 @@ scenario has its own endpoints under `/s/<scenario>/`. Selective
 disclosure is real: in every scenario the verifier receives only what it
 asked for — though for the bank and the hotel that's the whole passport
 file.
+
+Creating a request page (`POST /demo/requests`) needs no login, so the
+verifier keeps at most 100 of them open at once
+(`verifierapp.Config.MaxRequests`), each with its requests, and its
+result once answered, until it expires ten minutes after it was made
+(`RequestLifetime`); past that, **Verify** answers 503 until one
+expires. A page may ask in the browser (the Digital Credentials API
+button) at most 20 times, since each ask's pair of requests is kept
+until the page expires.
 
 Each request also names the issuer CA in DCQL `trusted_authorities`
 (its Authority Key Identifier, the `aki` type HAIP 1.0 §5 requires):

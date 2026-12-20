@@ -1,12 +1,14 @@
 // Command issuer runs the passport-vdc demo Credential Issuer over
 // HTTPS on loopback.
 //
-//	go run ./cmd/wallet-provider     # first: the Wallet Provider service; writes wallet-provider-ca.pem
+//	go run ./cmd/wallet-provider     # first: the Wallet Provider service; writes wallet-provider-ca.pem and wallet-provider-tls.pem
 //	go run ./cmd/issuer              # https://127.0.0.1:8543, writes issuer-tls.pem
 //
 // Without -tls-cert/-tls-key it generates a self-signed certificate for
 // 127.0.0.1 and localhost and writes it to -tls-cert-out, for the demo
-// wallet (and your browser) to trust. Passports are verified against
+// wallet (and your browser) to trust. It trusts the Wallet Provider's
+// TLS certificate (-wallet-provider-tls) to fetch the status lists its
+// attestations name. Passports are verified against
 // gmrtd's built-in ICAO CSCA master list. With -db it keeps its
 // Authorization Server's and Credential Issuer's stores in a SQLite
 // file, sealed under a key in the file beside it (FILE.key), rather
@@ -38,6 +40,7 @@ func main() {
 	caOut := flag.String("issuer-ca-out", "issuer-ca.pem", "where to write the demo CA certificate for verifiers to trust")
 	providerCAPath := flag.String("wallet-provider-ca", "wallet-provider-ca.pem", "the demo Wallet Provider's CA certificate (trust anchor for Wallet and Key Attestations)")
 	providerIssuer := flag.String("wallet-provider-issuer", "https://wallet-provider.passport-vdc.demo", "the demo Wallet Provider's identifier (Wallet Attestation iss)")
+	providerTLS := flag.String("wallet-provider-tls", "wallet-provider-tls.pem", "comma-separated PEM files of TLS certificates to trust when fetching the Wallet Provider's status lists (from cmd/wallet-provider); missing files are skipped")
 	clientID := flag.String("wallet-client-id", "passport-vdc-wallet", "the demo wallet's client_id")
 	redirectURIs := flag.String("wallet-redirect-uris", "http://127.0.0.1/callback,https://127.0.0.1:7443/callback", "the demo wallets' redirect URIs, comma-separated (CLI wallet, web wallet)")
 	allowSample := flag.Bool("allow-sample-document", false, "offer to issue gmrtd's sample passport without checking it, simulating an issuer that skipped Passive Authentication (demo only)")
@@ -54,6 +57,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("load CSCA master list: %v", err)
 	}
+	httpClient, err := demotls.TrustingClient(*providerTLS)
+	if err != nil {
+		log.Fatal(err)
+	}
 	cfg := issuerapp.Config{
 		IssuerURL:           *issuerURL,
 		CSCAPool:            pool,
@@ -62,6 +69,7 @@ func main() {
 			ClientID: *clientID, RedirectURIs: splitList(*redirectURIs),
 			ProviderIssuer: *providerIssuer, ProviderCA: providerCA,
 		},
+		HTTP:         httpClient,
 		WebWalletURL: *webWallet,
 		Access:       *access,
 	}

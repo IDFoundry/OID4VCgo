@@ -29,6 +29,7 @@ import (
 	"go.idfoundry.dev/fapigo/storage/memstore"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/credential"
@@ -55,24 +56,29 @@ const VCTPath = "/vct/passport/1"
 
 // App is a running passport-vdc issuer.
 type App struct {
-	cfg               Config
-	issuerURL         fapi.URL
-	origin            string // IssuerURL's origin, which the pages' forms post from
-	vct               string
-	credentialURL     url.URL
-	deferredURL       url.URL
-	notificationURL   url.URL
-	stores            stores
-	tokenLifetime     time.Duration  // the Authorization Server's access token lifetime
-	reviews           *reviews       // deferred issuances awaiting a decision
-	progress          *progressBoard // each offer's progress, for its page
-	notifications     *notifications // what the wallets have reported
-	now               func() time.Time
-	server            *server.Server
-	resourceVerifier  *fapires.Verifier
-	transactions      *transactions
-	consent           *interactioncookie.Cookie    // the approval step's state, sealed in the browser
-	providerAnchors   server.StaticAttesterAnchors // the Wallet Provider CA, bound to Wallet.ProviderIssuer
+	cfg              Config
+	issuerURL        fapi.URL
+	origin           string // IssuerURL's origin, which the pages' forms post from
+	vct              string
+	credentialURL    url.URL
+	deferredURL      url.URL
+	notificationURL  url.URL
+	stores           stores
+	tokenLifetime    time.Duration  // the Authorization Server's access token lifetime
+	reviews          *reviews       // deferred issuances awaiting a decision
+	progress         *progressBoard // each offer's progress, for its page
+	notifications    *notifications // what the wallets have reported
+	now              func() time.Time
+	server           *server.Server
+	resourceVerifier *fapires.Verifier
+	transactions     *transactions
+	consent          *interactioncookie.Cookie    // the approval step's state, sealed in the browser
+	providerAnchors  server.StaticAttesterAnchors // the Wallet Provider CA, bound to Wallet.ProviderIssuer
+	providerRoots    *x509.CertPool               // the same CA, as the signer roots of the provider's status lists
+	// attestationStatus keeps the Wallet Provider's Token Status Lists
+	// the Authorization Server's and the Credential Issuer's attestation
+	// status checks fetched (attestationStatusChecker).
+	attestationStatus *statuslist.Cache
 	endpoints         issuer.Endpoints
 	requestKey        *ecdsa.PrivateKey // decrypts Credential Requests, whichever signer signs
 	nonceKey          []byte            // tags c_nonces (issuer.Dependencies.NonceKeys), whichever signer signs
@@ -150,6 +156,11 @@ func New(cfg Config) (*App, error) {
 	if a.providerAnchors, err = attesterAnchors(cfg.Wallet.ProviderCA, cfg.Wallet.ProviderIssuer); err != nil {
 		return nil, err
 	}
+	a.providerRoots = x509.NewCertPool()
+	for _, anchor := range a.providerAnchors {
+		a.providerRoots.AddCert(anchor.Certificate)
+	}
+	a.attestationStatus = statuslist.NewCache(statuslist.CacheOptions{Now: func() time.Time { return a.now() }})
 
 	if err := a.buildAuthorizationServer(); err != nil {
 		return nil, err
@@ -270,6 +281,12 @@ func (a *App) buildAuthorizationServer() error {
 			IssuerBinding: server.AttesterIssuerBoundToAnchor,
 			Revocation:    server.NoClientCertificateRevocationCheck{},
 		},
+		// Each Wallet Attestation's status claim names its wallet
+		// instance's entry in one of the Wallet Provider's Token Status
+		// Lists: a revoked or suspended instance's is refused
+		// (invalid_client), and so is one with no status claim, which
+		// the provider couldn't withdraw.
+		ClientAttestationStatus: haip.WalletAttestationStatusList{Checker: a.attestationStatusChecker(), RequireStatus: true},
 	}
 	if a.server, err = server.New(cfg, deps); err != nil {
 		return fmt.Errorf("issuerapp: server.New: %w", err)
@@ -472,6 +489,10 @@ func (a *App) newSigning(key *ecdsa.PrivateKey, cert *x509.Certificate) (*signin
 		AttestationVerifier: issuer.X5CAttestationVerifier{
 			IssuerBinding: issuer.AttestationIssuerBoundToAnchor, Anchors: keyAttestationAnchors(a.providerAnchors),
 		},
+		// And their status is checked as Wallet Attestations' is: a
+		// revoked or suspended instance's Key Attestation is refused
+		// (invalid_proof), as is one with no status claim.
+		AttestationStatus: issuer.StatusListAttestationStatus{Checker: a.attestationStatusChecker(), RequireStatus: true},
 		SDJWTSigner: &issuer.SDJWTSigner{
 			Signer: key, Alg: oid4vci.ES256, IssuerCertificate: cert,
 		},
@@ -637,6 +658,32 @@ func attesterAnchors(data []byte, providerIssuer string) (server.StaticAttesterA
 		return nil, fmt.Errorf("issuerapp: Wallet.ProviderCA holds no PEM certificate")
 	}
 	return anchors, nil
+}
+
+// attestationStatusChecker fetches and checks the Token Status Lists
+// the Wallet Provider's attestations name, for the Authorization
+// Server's Wallet Attestation status check
+// (haip.WalletAttestationStatusList) and the Credential Issuer's Key
+// Attestation one (issuer.StatusListAttestationStatus) alike. Both
+// bind a list's signer to the attestation's own key, as the demo
+// provider signs its lists; the lists' signing certificates are
+// checked against the provider CA, which publishes no CRL, so their
+// revocation isn't (as the attestations' isn't, AttesterTrust above).
+// A list signed over fifteen minutes ago is refused: the provider
+// signs a new one every five. The lists are kept once fetched, for
+// the ttl each sets (five minutes), so a revocation reaches this
+// issuer within that.
+func (a *App) attestationStatusChecker() statuslist.Checker {
+	return statuslist.Checker{
+		// The demo's Wallet Provider serves its lists on 127.0.0.1; a
+		// real issuer leaves AllowLoopback off, so an attestation can't
+		// point it at its own machine, and production assurance
+		// refuses it.
+		Fetcher: statuslist.Fetcher{HTTP: a.cfg.HTTP, AllowLoopback: true},
+		Roots:   a.providerRoots,
+		Options: statuslist.VerifyOptions{Now: a.now, Revocation: certrevocation.NoCheck{}, MaxAge: 15 * time.Minute},
+		Cache:   a.attestationStatus,
+	}
 }
 
 // keyAttestationAnchors is anchors, the Wallet Attestations' bound

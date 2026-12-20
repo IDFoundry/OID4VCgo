@@ -53,13 +53,16 @@ type Env struct {
 	// WebWalletURL is reserved (and registered with the issuer as a
 	// redirect URI) up front; StartWebWallet starts it.
 	WebWalletURL string
-	// Provider is the Wallet Provider; its service runs at ProviderURL.
-	Provider    *walletprovider.Provider
-	ProviderURL string
-	HTTP        *http.Client
-	roots       *x509.CertPool
-	verifierCAs *x509.CertPool // the wallets' trusted verifier CAs; StartVerifier adds its own
-	webSrv      *httptest.Server
+	// Provider is the Wallet Provider; ProviderService is its service,
+	// which runs at ProviderURL and serves the status lists its
+	// attestations name under it.
+	Provider        *walletprovider.Provider
+	ProviderService *walletprovider.Service
+	ProviderURL     string
+	HTTP            *http.Client
+	roots           *x509.CertPool
+	verifierCAs     *x509.CertPool // the wallets' trusted verifier CAs; StartVerifier adds its own
+	webSrv          *httptest.Server
 	// verifier is Verifier, for the issuer's OnRevoke, which runs on
 	// its server's goroutines.
 	verifier atomic.Pointer[verifierapp.App]
@@ -80,7 +83,10 @@ func New(t *testing.T, cscaPool cms.CertPool, opts ...func(*issuerapp.Config)) *
 	e := &Env{Provider: provider, roots: x509.NewCertPool(), verifierCAs: x509.NewCertPool()}
 	providerSrv := httptest.NewUnstartedServer(nil)
 	e.ProviderURL = httpsURL + providerSrv.Listener.Addr().String()
-	e.start(t, providerSrv, provider.Handler(WalletClientID))
+	if e.ProviderService, err = provider.NewService(walletprovider.ServiceConfig{ClientID: WalletClientID, URL: e.ProviderURL}); err != nil {
+		t.Fatalf("walletprovider.NewService: %v", err)
+	}
+	e.start(t, providerSrv, e.ProviderService)
 	e.webSrv = httptest.NewUnstartedServer(nil)
 	e.WebWalletURL = httpsURL + e.webSrv.Listener.Addr().String()
 	t.Cleanup(func() {
@@ -97,6 +103,8 @@ func New(t *testing.T, cscaPool cms.CertPool, opts ...func(*issuerapp.Config)) *
 			ClientID: WalletClientID, RedirectURIs: []string{RedirectURI, e.WebWalletURL + "/callback"},
 			ProviderIssuer: ProviderIssuer, ProviderCA: provider.CACertificatePEM(),
 		},
+		// Trusts the provider's TLS certificate, to fetch its status lists.
+		HTTP: e.HTTP,
 		// As cmd/demo does: the verifier, once started, sees a
 		// revocation at once.
 		OnRevoke: func() {
