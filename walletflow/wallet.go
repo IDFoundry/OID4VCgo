@@ -520,8 +520,10 @@ type Config struct {
 	// talking to services on this machine. Never set it in a wallet
 	// that holders use, nor just to use memory stores: it also drops
 	// the network protections below. It:
-	//   - lets issuers, Authorization Servers, Verifiers and status
-	//     lists be on loopback addresses, over http there too;
+	//   - lets issuers, Authorization Servers and Verifiers be on
+	//     loopback addresses, over http there too, and status and
+	//     identifier lists on loopback addresses over https: a list
+	//     is fetched over https alone (statuslist.Fetcher);
 	//   - permits wallet.NoVerifierTrust as VerifierTrust;
 	//   - makes requests through an ordinary HTTP client, which reaches
 	//     private networks, instead of the hardened one (outside
@@ -856,7 +858,12 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		Locales:              cfg.Locales,
 		Fetch: fapihttp.Config{
 			MaxResponseBytes: maxResponseBytes, RequestTimeout: httpTimeout, MaxRedirects: 2,
-			AllowLoopbackHosts: cfg.Development, AllowedPrivateHosts: cfg.AllowedPrivateHosts,
+			// Development's loopback services may be plain http: the
+			// fetcher's allowance, which the core applies to decoding
+			// metadata and to a response_uri too, beside urlOptions'
+			// for the Authorization Server's endpoints.
+			AllowLoopbackHosts: cfg.Development, AllowLoopbackHTTP: cfg.Development,
+			AllowedPrivateHosts: cfg.AllowedPrivateHosts,
 		},
 	}, wallet.Dependencies{HTTP: deps.HTTP, Clock: wallet.ClockFunc(deps.Clock), Random: deps.Random})
 	if err != nil {
