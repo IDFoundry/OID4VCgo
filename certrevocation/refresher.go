@@ -167,8 +167,10 @@ type RefresherConfig struct {
 	// host, so a name resolving to an internal address is refused too.
 	// A client given here is used as given, and its transport decides
 	// what it can reach: build it with fapihttp.NewClient too. Either
-	// way its CheckRedirect is replaced (see Refresh), and a client
-	// without a Timeout gets DefaultCRLFetchTimeout.
+	// way its CheckRedirect is replaced (see Refresh), a client
+	// without a Timeout gets DefaultCRLFetchTimeout, and its cookie
+	// Jar, if any, isn't used: no cookie a distribution point sets is
+	// sent back to it.
 	HTTPClient *http.Client
 
 	// AllowLoopback lets the default client dial loopback addresses,
@@ -423,7 +425,10 @@ func validateIssuerNames(cfg RefresherConfig) error {
 }
 
 // refresherClient is the client cfg asks for, with the redirect policy
-// and a timeout applied.
+// and a timeout applied, and without a cookie jar: a CRL is public,
+// signed data that no fetch needs a cookie for, and with the caller's
+// jar a distribution point that set one would recognise this process
+// across its fetches.
 func refresherClient(cfg RefresherConfig) (http.Client, error) {
 	var client http.Client
 	switch {
@@ -444,6 +449,7 @@ func refresherClient(cfg RefresherConfig) (http.Client, error) {
 		client.Timeout = DefaultCRLFetchTimeout
 	}
 	client.CheckRedirect = checkCRLRedirect
+	client.Jar = nil
 	return client, nil
 }
 

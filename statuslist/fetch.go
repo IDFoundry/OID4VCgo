@@ -78,7 +78,9 @@ func (e *FetchError) Retryable() bool {
 type Fetcher struct {
 	// HTTP is the client fetches use, e.g. one trusting a private CA.
 	// Nil means a client with a 30-second timeout, which is also the
-	// timeout of a client given without one. Its CheckRedirect is
+	// timeout of a client given without one. Its cookie Jar, if any,
+	// isn't used: no cookie a status list's server sets is sent back
+	// to it. Its CheckRedirect is
 	// overridden as described above, and its Transport must be nil or
 	// an *http.Transport: a copy of it is used whose connections are
 	// checked against the address policy above, with its proxy and
@@ -130,7 +132,13 @@ const fetchTimeout = 30 * time.Second
 // client is a copy of f.HTTP, or a new client, that times out after
 // fetchTimeout unless f.HTTP sets a Timeout of its own: a client built
 // with fapihttp.NewClient, say, sets none, and a status list server
-// that stalls would otherwise hold the check until ctx ends.
+// that stalls would otherwise hold the check until ctx ends. The copy
+// has no cookie jar: a Status List Token is public, signed data that
+// no fetch needs a cookie for, and with the caller's jar a Status
+// Provider that set one on a fetch would get it back on the next, and
+// so recognise this Relying Party, or Wallet, across its fetches of
+// every list and over time, beyond what the request's own address
+// tells it (Token Status List draft-14 §12.1, §12.6).
 func (f Fetcher) client() http.Client {
 	var client http.Client
 	if f.HTTP != nil {
@@ -139,6 +147,7 @@ func (f Fetcher) client() http.Client {
 	if client.Timeout <= 0 {
 		client.Timeout = fetchTimeout
 	}
+	client.Jar = nil
 	return client
 }
 
