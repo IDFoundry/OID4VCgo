@@ -702,7 +702,8 @@ For a planned request-signing certificate renewal, register the new
 certificate's client ID with any registrar that supplies `verifier_info`.
 Configure the renewed Verifier as active. Supply the previous Verifier
 and an absolute UTC deadline in `TransactionsConfig.PreviousRequestSigners`
-on every replica serving pending redirect transactions. Keep its original signing key,
+on every replica serving pending transactions, those of the redirect flow
+and of the Digital Credentials API alike. Keep its original signing key,
 certificate chain, algorithm and registration available through the overlap.
 The deadline is exclusive and at most two transaction lifetimes ahead at
 startup. Renew before the earliest certificate in the previous chain expires.
@@ -719,7 +720,10 @@ of your renewal lead time, for example `time.Now().Add(7 * 24 * time.Hour)`.
 New requests use the active identity. With the default scope, a saved
 transaction identifies its original signer through its owner. With an
 explicit scope, it identifies the signer through its saved signed Request
-Object. Keep the scope and endpoint URLs stable across replicas and restarts.
+Object. A Digital Credentials API request the previous signer began is
+completed by the active Verifier until the entry's deadline: its answer
+is bound to the page's origin, not to a signer's identity.
+Keep the scope and endpoint URLs stable across replicas and restarts.
 Drain legacy explicit-scope records that lack a signed Request Object on
 the original replica before enabling overlap. For a compromised key, remove
 it from every replica immediately and have holders restart affected requests.

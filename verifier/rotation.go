@@ -12,8 +12,11 @@ import (
 
 // PreviousRequestSigner retains a previous Verifier built by New. Its
 // certificate, key, algorithm and verifier attestations are used for
-// request_uri POSTs belonging to that identity. Its ResponseURI and
-// assurance level must match the active Verifier's.
+// request_uri POSTs belonging to that identity. A Digital Credentials
+// API request it began is completed by the active Verifier, since
+// nothing of a signer's identity verifies such an answer; only Until
+// applies to it. Its ResponseURI and assurance level must match the
+// active Verifier's.
 type PreviousRequestSigner struct {
 	Verifier *Verifier
 	// Until is an exclusive deadline. It may be at most two transaction
@@ -65,7 +68,13 @@ func (t *Transactions) transactionVerifier(tx Transaction) *Verifier {
 		return nil
 	}
 	if tx.Origin != "" {
-		if currentOwner {
+		// A Digital Credentials API answer is verified against the
+		// request's origin and nonce, never its signer's identity: the
+		// Key Binding JWT's aud is the origin (OpenID4VP 1.0 Appendix
+		// A.4), as is the mdoc handover's (Appendix B.2.6.2). So the
+		// active Verifier completes a request a previous signer began,
+		// within that signer's deadline.
+		if currentOwner || t.previousOwner(tx.Owner) {
 			return t.v
 		}
 		return nil
@@ -101,6 +110,19 @@ func (t *Transactions) transactionVerifier(tx Transaction) *Verifier {
 		}
 	}
 	return nil
+}
+
+// previousOwner is whether owner is a configured previous signer's,
+// within its deadline. The signer's certificate isn't checked: nothing
+// of its identity is used for the transactions this decides.
+func (t *Transactions) previousOwner(owner string) bool {
+	now := t.now()
+	for _, prev := range t.previous {
+		if subtle.ConstantTimeCompare([]byte(prev.owner), []byte(owner)) == 1 && now.Before(prev.Until) {
+			return true
+		}
+	}
+	return false
 }
 
 // issuedRequest checks the saved JAR against a configured signer. The
