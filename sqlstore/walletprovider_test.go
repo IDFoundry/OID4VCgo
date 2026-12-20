@@ -249,6 +249,65 @@ func TestWalletProviderInstanceKeepsItsKey(t *testing.T) {
 	})
 }
 
+// An Update keeps the CredentialID its Create stored, an empty one
+// included: the compare-and-swap matches the row's credential_id, NULL
+// for an empty ID, so an Update with the stored ID — or with none, of
+// a row with none — is stored, and one setting, changing or dropping
+// the ID is refused with the row unchanged.
+func TestWalletProviderInstanceUpdateKeepsItsCredentialID(t *testing.T) {
+	forEachDialect(t, func(t *testing.T, e *env) {
+		ctx := context.Background()
+		s := e.db().WalletProviderInstances()
+		withCredential := testInstance("with")
+		withCredential.CredentialID = "cred"
+		for _, in := range []walletprovider.Instance{testInstance("without"), withCredential} {
+			if err := s.Create(ctx, in); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, tc := range []struct {
+			name, id, credentialID string
+			stored                 bool
+		}{
+			{"none stays none", "without", "", true},
+			{"none can't be set", "without", "cred-new", false},
+			{"one stays itself", "with", "cred", true},
+			{"one can't change", "with", "other", false},
+			{"one can't be dropped", "with", "", false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				before, err := s.Get(ctx, tc.id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				next := before
+				next.Counter++
+				next.CredentialID = tc.credentialID
+				err = s.Update(ctx, next)
+				after, getErr := s.Get(ctx, tc.id)
+				if getErr != nil {
+					t.Fatal(getErr)
+				}
+				if tc.stored {
+					if err != nil {
+						t.Fatalf("Update = %v, want it stored", err)
+					}
+					if after.Revision != before.Revision+1 || after.Counter != next.Counter || after.CredentialID != before.CredentialID {
+						t.Fatalf("after Update: %+v, want revision %d, counter %d, credential ID %q", after, before.Revision+1, next.Counter, before.CredentialID)
+					}
+					return
+				}
+				if err == nil || errors.Is(err, walletprovider.ErrNotFound) {
+					t.Fatalf("Update changing the credential ID = %v, want it refused", err)
+				}
+				if after.Revision != before.Revision || after.Counter != before.Counter || after.CredentialID != before.CredentialID {
+					t.Fatalf("after a refused Update: %+v, want %+v", after, before)
+				}
+			})
+		}
+	})
+}
+
 // A store that couldn't answer never reports an instance or challenge
 // as unknown, nor one as already stored.
 func TestWalletProviderStoreOutageIsNotUnknown(t *testing.T) {

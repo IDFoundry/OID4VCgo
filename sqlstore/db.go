@@ -28,11 +28,13 @@ const (
 	// runs again in a READ COMMITTED transaction.
 	Postgres
 
-	// SQLite is SQLite, 3.35 or later, through any database/sql driver
-	// (modernc.org/sqlite, say, which needs no cgo). A transaction
-	// starts with BEGIN IMMEDIATE, taking the database's write lock up
-	// front, after setting the connection's busy timeout to 10 seconds.
-	// Open it in WAL mode — see the package documentation.
+	// SQLite is SQLite, 3.35 or later (for RETURNING; no statement or
+	// migration needs a later release's syntax), through any
+	// database/sql driver (modernc.org/sqlite, say, which needs no
+	// cgo). A transaction starts with BEGIN IMMEDIATE, taking the
+	// database's write lock up front, after setting the connection's
+	// busy timeout to 10 seconds. Open it in WAL mode — see the
+	// package documentation.
 	SQLite
 )
 
