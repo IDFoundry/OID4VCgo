@@ -329,11 +329,16 @@ func (v VerifiedClaims) KeyAttested(pub crypto.PublicKey) (bool, error) {
 }
 
 // Verify checks a's signature against pub and its claims against opts.
+// alg is the algorithm pub is trusted for, as the caller's trust
+// policy resolved it, never a's own header's claim. Where it names
+// Ed25519, a header spelling it under either of Ed25519's identifiers,
+// EdDSA (RFC 8037) or Ed25519 (RFC 9864), verifies: both name one
+// algorithm.
 func (a KeyAttestation) Verify(pub crypto.PublicKey, alg oid4vci.JOSEAlg, opts VerifyOptions) (VerifiedClaims, error) {
 	if typ, _ := a.header["typ"].(string); !jose.TypeIs(typ, TypHeader) {
 		return VerifiedClaims{}, fmt.Errorf("attestation: typ is %q, want %q", typ, TypHeader)
 	}
-	if _, _, err := jose.Verify(alg, pub, a.compact); err != nil {
+	if _, _, err := jose.Verify(jose.AlgAsHeaderSpells(alg, a.header), pub, a.compact); err != nil {
 		return VerifiedClaims{}, fmt.Errorf("attestation: verify signature: %w", err)
 	}
 	if err := jwtaud.Check(a.audience, opts.Audience); err != nil {

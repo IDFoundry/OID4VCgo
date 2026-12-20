@@ -657,7 +657,10 @@ changes whether *every* bullet below is `(done)`.
   it: beside a `jwt` proof, the `jwt` proof type's
   `proof_signing_alg_values_supported`, as for the proof's own key;
   under the `attestation` proof type, whose list is the attestation's
-  own signature's (Appendix F.3), either proof type's. A `jwt` proof
+  own signature's (Appendix F.3), either proof type's. Each list names
+  Ed25519 under either of its identifiers, `EdDSA` or `Ed25519`, and a
+  header may spell either (`internal/jose.ListsSignatureAlg`,
+  `AlgAsHeaderSpells`). A `jwt` proof
   is dated by the consumed `c_nonce` or, with no Nonce Endpoint, by
   its `iat` within `Limits.MaxProofAge` (Appendix F.4). Signing keys
   (`SDJWTSigner`/`MdocSigner`) and the attestation trust policy

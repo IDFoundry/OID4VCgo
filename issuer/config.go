@@ -608,7 +608,10 @@ func (s *MdocSigner) certificateChain() ([]*x509.Certificate, error) {
 // algorithm) to verify a parsed Key Attestation JWT's signature with —
 // entirely this issuer's own trust policy for which attestation
 // providers it accepts, the same "resolving trust is the caller's job"
-// split attestation.Verify itself draws.
+// split attestation.Verify itself draws. For an Ed25519 key, either of
+// its identifiers may be returned, EdDSA or Ed25519: the attestation
+// verifies under whichever of the two its own header spells, as both
+// name one algorithm.
 //
 // An error refuses the attestation as untrusted (invalid_proof, and a
 // deferred transaction's re-check denies the transaction), unless it
@@ -649,6 +652,9 @@ type AttestationVerifier interface {
 // today only because internal/jose's own type-safe per-algorithm
 // dispatch happens to reject any key whose type doesn't match the
 // claimed algorithm, not because the resolver contract made it safe.
+// For an Ed25519 key, either of its identifiers may be returned, EdDSA
+// or Ed25519: the proof verifies under whichever of the two its own
+// header spells, as both name one algorithm.
 //
 // An error refuses the key as untrusted (invalid_proof, and a deferred
 // transaction's re-check denies the transaction, ErrDeferredProofKey),

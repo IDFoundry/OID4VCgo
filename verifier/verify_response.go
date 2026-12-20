@@ -949,7 +949,7 @@ func (v *Verifier) verifySDJWTVCPresentation(ctx context.Context, cq dcql.Creden
 	var holderAlg jose.Alg
 	if requireHolderBinding {
 		keyBindingRequirement = sdjwtvc.KeyBindingRequired
-		holderPub, holderAlg, err = holderPublicKeyFromCNF(payload["cnf"])
+		holderPub, holderAlg, err = holderPublicKeyFromCNF(payload["cnf"], keyBindingHeader(compact))
 		if err != nil {
 			return nil, nil, newError(ReasonHolderBinding, "resolve holder binding key", err)
 		}
@@ -1287,11 +1287,14 @@ func mdocAlgForKey(pub crypto.PublicKey) (cose.Alg, error) {
 
 // holderPublicKeyFromCNF derives the Holder Binding key from an
 // already-cryptographically-verified Issuer JWT payload's own "cnf"
-// claim (RFC 7800). This is the only source of that key VerifyResponse
-// ever uses — see verifySDJWTVCPresentation's own doc comment for why
-// accepting it from anywhere else would make the binding check
-// meaningless.
-func holderPublicKeyFromCNF(cnf any) (crypto.PublicKey, jose.Alg, error) {
+// claim (RFC 7800), and the algorithm that key takes (jose.AlgForKey)
+// — for an Ed25519 key, spelled as kbHeader, the Key Binding JWT's own
+// header, spells it, EdDSA or Ed25519 (jose.AlgForKeyAndHeader), as
+// the Issuer-signed JWT's algorithm is. This is the only source of
+// that key VerifyResponse ever uses — see verifySDJWTVCPresentation's
+// own doc comment for why accepting it from anywhere else would make
+// the binding check meaningless.
+func holderPublicKeyFromCNF(cnf any, kbHeader map[string]any) (crypto.PublicKey, jose.Alg, error) {
 	cnfObj, ok := cnf.(map[string]any)
 	if !ok {
 		return nil, "", fmt.Errorf("credential carries no cnf claim")
@@ -1308,11 +1311,30 @@ func holderPublicKeyFromCNF(cnf any) (crypto.PublicKey, jose.Alg, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("parse cnf.jwk: %w", err)
 	}
-	alg, err := jose.AlgForKey(pub)
+	alg, err := jose.AlgForKeyAndHeader(pub, kbHeader)
 	if err != nil {
 		return nil, "", err
 	}
 	return pub, alg, nil
+}
+
+// keyBindingHeader is the JOSE header of compact's Key Binding JWT,
+// the part after its last "~", decoded but unverified, or nil where
+// there's none or it doesn't decode, which sdjwtvc.VerifyPresentation
+// then refuses. It's read before verification only to pick, of
+// Ed25519's two identifiers, the one the holder signed under
+// (holderPublicKeyFromCNF); the algorithm itself comes from the
+// verified cnf key.
+func keyBindingHeader(compact string) map[string]any {
+	i := strings.LastIndexByte(compact, '~')
+	if i < 0 || i == len(compact)-1 {
+		return nil
+	}
+	header, _, err := jose.DecodeUnverified(compact[i+1:])
+	if err != nil {
+		return nil
+	}
+	return header
 }
 
 // errNotThisRequest marks a presentation that isn't bound to this

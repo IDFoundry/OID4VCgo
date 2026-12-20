@@ -520,8 +520,12 @@ Confirmed directly against HAIP 1.0's text (not paraphrased from memory):
   Token Status List JWTs, signed Credential Issuer Metadata, jwt
   proofs and key attestations. Each ECDSA algorithm verifies with a
   key on its own curve only (RFC 7518 §3.4), and the algorithm is taken
-  from the trusted key, not from the token's header. An issuer's
-  `proof_signing_alg_values_supported` may list ES384 and ES512.
+  from the trusted key, not from the token's header. Ed25519 has two
+  identifiers, EdDSA (RFC 8037) and the fully specified Ed25519 (RFC
+  9864): an advertised list naming either accepts both, and a trusted
+  Ed25519 key verifies a JWS under whichever its header spells. An
+  issuer's `proof_signing_alg_values_supported` may list ES384 and
+  ES512.
 
 ## Scope note
 
