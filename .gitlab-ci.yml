@@ -1622,9 +1622,12 @@ polaris-mdoc-vectors:
 # MULTIPAZ_VERSION or CREDO_VERSION, as GitHub's dispatch inputs did.
 #
 # Like the conformance jobs they run on the dind runner (.dind). Each
-# keeps its work files under interop-work/ as artifacts: those matching
-# INTEROP_KEEP (find -name patterns), its logs and results, never the
-# run's throwaway keys.
+# keeps its work files under interop-work/ as artifacts (public, for 14
+# days): those matching INTEROP_KEEP (find -name patterns), its logs and
+# the result files its script writes, never the run's throwaway keys,
+# which its configuration files carry (the issuer's and verifiers'
+# configs, setup-issuer's issuer-files/, the attesters' JWKs); keep_work
+# drops a kept file that holds one.
 .interop:
   extends: .dind
   stage: test
@@ -1635,10 +1638,12 @@ polaris-mdoc-vectors:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   # Each suite's work directory is outside the checkout (the counterparts'
   # containers write files there, private keys among them); when the
-  # script ends, however it ends, only the logs and JSON results are
-  # copied into interop-work/ for the artifacts, as GitHub kept them.
+  # script ends, however it ends, only the files INTEROP_KEEP names are
+  # copied into interop-work/ for the artifacts. The default keeps the
+  # logs alone: each job adds its script's result files, by patterns
+  # none of its configuration files match.
   variables:
-    INTEROP_KEEP: "*.log *.json *.html"
+    INTEROP_KEEP: "*.log"
   before_script:
     - !reference [.drop-credentials, script]
     - ci-dockerd-start
@@ -1654,6 +1659,9 @@ polaris-mdoc-vectors:
         set -f; keep=(); for p in $INTEROP_KEEP; do keep+=(-o -name "$p"); done; set +f
         (cd "$WORK" 2>/dev/null && find . -maxdepth 2 -type f \( "${keep[@]:1}" \) -print0 |
           xargs -0 -r cp --parents -t "$out") || true
+        # A kept file holding a private key or a sealing key is dropped, not published.
+        grep -rlE -- '-----BEGIN [A-Z ]*PRIVATE KEY-----|"sealing_key"|_key_pem"|"d": ?"' "$out" 2>/dev/null |
+          while IFS= read -r f; do echo "not kept, it holds a key: ${f#"$out"/}"; rm -f "$f"; done || true
       }
       trap keep_work EXIT
     - set -o pipefail
@@ -1670,6 +1678,8 @@ interop-polaris:
   timeout: 30m
   variables:
     POLARIS_PIN: 6afe4e032687f653b9fdf3d4ee404c34ec788ebc
+    # The lab's pages (the wallet's answers); its config.json holds keys.
+    INTEROP_KEEP: "*.log *.html"
   script:
     - |
       ref="${POLARIS_REF:-$POLARIS_PIN}"
@@ -1688,10 +1698,17 @@ interop-polaris:
       (cd polaris-id && bash lab/interop/oid4vcgo/run.sh) 2>&1 | tee "$WORK/polaris-interop.log"
 
 # walt.id (interop/waltid/run.sh), development assurance with its stores
-# on a throwaway PostgreSQL, and production assurance.
+# on a throwaway PostgreSQL, and production assurance. Its results: the
+# wallet's outcomes (receive-*, present-*, tamper-*, status-*, with
+# Verifier2's session info beside them), Wallet2's answers (wallet2-*)
+# and OID4VCgo's verifiers' results (result-*).
 # interop/waltid/run.sh builds a Java truststore with keytool, which the
 # job's image doesn't have: run it from a pinned Java runtime image, in
 # the current directory.
+.waltid-results:
+  variables:
+    INTEROP_KEEP: "*.log receive-*.json present-*.json tamper-*.json status-*.json wallet2-*.json result-*.json result-*.html"
+
 .keytool:
   variables:
     KEYTOOL_IMAGE: eclipse-temurin:21-jre@sha256:6685f53f44eb3e4878625c6995e05384066e9d400df2eb18fcc7888740492ec7
@@ -1717,7 +1734,7 @@ interop-polaris:
       export POSTGRES_URL="postgres://postgres@127.0.0.1:$(docker port "$pg" 5432/tcp | head -1 | sed 's/.*://')/postgres?sslmode=disable"
 
 interop-waltid:
-  extends: [.interop, .keytool]
+  extends: [.interop, .waltid-results, .keytool]
   timeout: 30m
   script:
     - !reference [.keytool, script]
@@ -1729,7 +1746,7 @@ interop-waltid:
       bash interop/waltid/run.sh 2>&1 | tee "$WORK/waltid-interop.log"
 
 interop-waltid-production:
-  extends: [.interop, .keytool]
+  extends: [.interop, .waltid-results, .keytool]
   timeout: 30m
   variables:
     WALLET_ASSURANCE: production
@@ -1740,10 +1757,14 @@ interop-waltid-production:
       [ -n "${WALTID_TAG:-}" ] || unset WALTID_TAG
       bash interop/waltid/run.sh 2>&1 | tee "$WORK/waltid-interop.log"
 
-# EUDIPLO (interop/eudiplo/run.sh), both directions.
+# EUDIPLO (interop/eudiplo/run.sh), both directions. Its results: the
+# wallet's outcomes, EUDIPLO's sessions and their logs, its requests (and
+# the DC API form of them), and what its response endpoint answered.
 interop-eudiplo:
   extends: .interop
   timeout: 30m
+  variables:
+    INTEROP_KEEP: "*.log *-wallet.json *-session.json *-session-log.json *-request.json *-dcapi.json *-post.json *-post-status.txt"
   script:
     - |
       [ "$SCHEDULE" = "interop-latest" ] && export EUDIPLO_TAG=latest
@@ -1753,9 +1774,15 @@ interop-eudiplo:
 # ProtocolSoup (interop/protocolsoup/run.sh), built from source at the
 # pinned commit (master weekly). Its images are built on every run, not
 # kept in the runner's /cache volume, where a merge request's job could
-# leave images for a run on main to load.
+# leave images for a run on main to load. Its results: the wallet's
+# outcomes, ProtocolSoup's requests, results and answers (and the DC API
+# form of its requests), its offers, and the harness's imports,
+# presentations, resolutions and OID4VCgo's verifier's verdicts
+# (holder.sh), with the revocation it asked for.
 interop-protocolsoup:
   extends: .interop
+  variables:
+    INTEROP_KEEP: "*.log *-wallet.json *-request.json *-result.json *-dcapi.json *-post.json *-offer.json *-import.json *-present.json *-resolve.json *-verdict.json revoke.json revoked.json"
   script:
     - |
       ref="${PROTOCOLSOUP_REF_INPUT:-$(sed -n 's/^PROTOCOLSOUP_PIN=//p' interop/protocolsoup/run.sh)}"
