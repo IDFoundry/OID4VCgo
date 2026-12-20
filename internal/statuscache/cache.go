@@ -32,6 +32,29 @@ const (
 	DefaultMaxFailureAge = 30 * time.Second
 )
 
+// RollbackTolerance is how much older than the newest token a Cache has
+// verified for a uri a token fetched from it afterwards may be, when
+// neither token's ttl is longer, before the check refuses it with
+// ErrRolledBack: the clock differences and signing intervals of a
+// Status Provider's replicas, which each sign their own token unless
+// they share one, keep the tokens they serve within their ttl of one
+// another.
+const RollbackTolerance = 5 * time.Minute
+
+// floorAgeWithoutExp is how long the floor a token without exp raises
+// is kept: a token without exp is refused that long after its iat
+// anyway (statuslist.DefaultMaxAgeWithoutExp).
+const floorAgeWithoutExp = 24 * time.Hour
+
+// ErrRolledBack is a check's error for a token fetched from a uri that
+// was issued earlier, by more than RollbackTolerance and either token's
+// ttl, than one the Cache has already verified for it, while that one
+// hasn't expired: whoever serves the uri has gone back to an older
+// list, which a Status Provider never does, so a revocation the newer
+// list carried isn't undone by replaying the older one. The floor is
+// this process's: another process's Cache starts without it.
+var ErrRolledBack = errors.New("statuscache: the token is older than one already verified for its uri")
+
 // Options bounds a Cache; a zero or negative field means its default.
 type Options struct {
 	MaxEntries int
@@ -190,6 +213,18 @@ type flight struct {
 	users   int
 }
 
+// floor is the latest iat of the tokens verified for key, with its
+// ttl, kept until that token expires: a token older than it by more
+// than RollbackTolerance and either ttl is refused (ErrRolledBack). It
+// outlives the entry, which its ttl or an eviction may end sooner.
+type floor struct {
+	key     key
+	iat     int64
+	ttl     int64
+	expires time.Time
+	elem    *list.Element
+}
+
 // Cache is safe for concurrent use.
 type Cache struct {
 	opts        Options
@@ -201,6 +236,8 @@ type Cache struct {
 	lru      *list.List // of *entry, most recently used first
 	bytes    int64
 	flights  map[flightKey]*flight
+	floors   map[key]*floor
+	floorLRU *list.List // of *floor, most recently raised or confirmed first
 }
 
 // ValidateForProduction checks the configured cache clock and the
@@ -252,7 +289,7 @@ func New(opts Options) *Cache {
 	opts.StoreKey = slices.Clone(opts.StoreKey)
 	return &Cache{
 		opts: opts, storeKeyErr: ValidateStoreKey(opts.StoreKey), entries: map[key]*entry{}, failures: map[flightKey]*entry{},
-		lru: list.New(), flights: map[flightKey]*flight{},
+		lru: list.New(), flights: map[flightKey]*flight{}, floors: map[key]*floor{}, floorLRU: list.New(),
 	}
 }
 
@@ -400,7 +437,8 @@ func (c *Cache) failure(fk flightKey) *entry {
 
 // verifyKept verifies the bytes a failure kept, and stores them once
 // verify passes. It returns errStale when they're older than they may
-// be used: a fresh fetch's are then needed.
+// be used: a fresh fetch's are then needed. Bytes older than the uri's
+// floor are refused (ErrRolledBack), and that failure replaces them.
 func (c *Cache) verifyKept(k key, failed *entry, verify Verify) error {
 	v, err := verify(failed.token)
 	if err != nil {
@@ -409,7 +447,10 @@ func (c *Cache) verifyKept(k key, failed *entry, verify Verify) error {
 	if !c.opts.Now().Before(c.expiry(v, failed.at, failed.maxAge)) {
 		return errStale
 	}
-	c.store(k, failed.digest, v, failed.at, failed.fetchMeta)
+	if err := c.store(k, failed.digest, v, failed.at, failed.fetchMeta); err != nil {
+		c.fail(*failed.failure, failed.at, err)
+		return err
+	}
 	return nil
 }
 
@@ -580,15 +621,27 @@ func (c *Cache) settle(ctx context.Context, k key, fk flightKey, f *flight, veri
 		err = errStoredUnusable
 	}
 	if err == nil {
+		err = c.store(k, f.digest, v, f.at, f.fetchMeta)
+	}
+	switch {
+	case err == nil:
 		f.memo, f.ok = v.Memo, true
-		c.store(k, f.digest, v, f.at, f.fetchMeta)
 		c.save(ctx, k, f)
-	} else if f.fromStore {
+	case errors.Is(err, ErrRolledBack):
+		// An older token than the uri has served, however it verifies:
+		// kept as a failed fetch, so the checks that follow don't fetch
+		// it again to refuse it again. One the store kept is dropped,
+		// so the next check downloads the uri's token.
+		c.fail(fk, f.at, err)
+		if f.fromStore {
+			c.unsave(ctx, k)
+		}
+	case f.fromStore:
 		// Bytes the store kept that don't verify, whatever the server's
 		// validators say: the next check downloads the token, as one
 		// whose memo a 304 kept that a check refuses.
 		c.unsave(ctx, k)
-	} else {
+	default:
 		c.refuse(fk, f)
 	}
 	return err
@@ -604,11 +657,16 @@ func (c *Cache) settleNotModified(ctx context.Context, k key, fk flightKey, f *f
 	prior := f.prior
 	err := recheck(prior.memo)
 	if err == nil {
-		f.memo, f.ok = prior.memo, true
-		c.store(k, prior.digest, Verified{
+		// The entry's own token, which raised the uri's floor when it
+		// was stored; store refuses it only when a newer token stored
+		// under k since raised the floor past it.
+		err = c.store(k, prior.digest, Verified{
 			Iat: prior.iat, Exp: prior.exp, TTL: prior.ttl, PreferSignedFreshness: prior.preferSignedFreshness,
 			Memo: prior.memo, MemoBytes: int(prior.size),
 		}, f.at, f.fetchMeta)
+	}
+	if err == nil {
+		f.memo, f.ok = prior.memo, true
 		if f.validators != f.held {
 			c.resave(ctx, k, prior.digest, f.validators)
 		} else {
@@ -688,27 +746,93 @@ func earlier(a, b time.Time) time.Time {
 
 // store caches the memo of the token with digest, verified as v and
 // fetched at with meta, under k, unless it has already expired or is
-// larger than the whole cache.
-func (c *Cache) store(k key, digest [sha256.Size]byte, v Verified, at time.Time, meta fetchMeta) {
+// larger than the whole cache. A token older than k's floor is refused
+// with ErrRolledBack, cached or not; otherwise it raises the floor,
+// cached or not.
+func (c *Cache) store(k key, digest [sha256.Size]byte, v Verified, at time.Time, meta fetchMeta) error {
+	now := c.opts.Now()
 	expires := c.expiry(v, at, meta.maxAge)
 	size := int64(max(v.MemoBytes, 0))
-	if !c.opts.Now().Before(expires) || size > c.opts.MaxBytes {
-		return
-	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if err := c.raiseFloor(k, v, now); err != nil {
+		return err
+	}
+	if !now.Before(expires) || size > c.opts.MaxBytes {
+		return nil
+	}
 	if e, ok := c.entries[k]; ok {
 		// The same bytes, fetched again: kept as long as the new fetch
 		// allows.
 		if e.digest == digest {
 			e.expires, e.fetchMeta = expires, meta
 			c.lru.MoveToFront(e.elem)
-			return
+			return nil
 		}
 		c.remove(e)
 	}
 	c.insert(&entry{key: k, digest: digest, memo: v.Memo, iat: v.Iat, exp: v.Exp, ttl: v.TTL,
 		preferSignedFreshness: v.PreferSignedFreshness, fetchMeta: meta, size: size, expires: expires})
+	return nil
+}
+
+// raiseFloor refuses a token verified as v for k that is older than
+// k's floor, and otherwise raises the floor to it, when later; at most
+// MaxEntries floors are kept, the least recently raised or confirmed
+// dropped first. c.mu is held.
+func (c *Cache) raiseFloor(k key, v Verified, now time.Time) error {
+	fl, ok := c.floors[k]
+	if ok && !now.Before(fl.expires) {
+		c.removeFloor(fl)
+		ok = false
+	}
+	if ok {
+		if v.Iat < fl.iat-tolerance(fl.ttl, v.TTL) {
+			return fmt.Errorf("%w: %s: issued at %d, after one issued at %d", ErrRolledBack, k.uri, v.Iat, fl.iat)
+		}
+		c.floorLRU.MoveToFront(fl.elem)
+	} else {
+		fl = &floor{key: k}
+		fl.elem = c.floorLRU.PushFront(fl)
+		c.floors[k] = fl
+		for len(c.floors) > c.opts.MaxEntries {
+			c.removeFloor(c.floorLRU.Back().Value.(*floor))
+		}
+	}
+	if !ok || v.Iat >= fl.iat {
+		fl.iat, fl.ttl, fl.expires = v.Iat, 0, time.Unix(v.Iat, 0).Add(floorAgeWithoutExp)
+		if v.TTL != nil {
+			fl.ttl = *v.TTL
+		}
+		if v.Exp != nil {
+			fl.expires = time.Unix(*v.Exp, 0)
+		}
+	}
+	return nil
+}
+
+// tolerance is how much older than a floor with ttl a token with ttl
+// may be: RollbackTolerance, or either ttl when longer.
+func tolerance(floorTTL int64, ttl *int64) int64 {
+	t := max(floorTTL, int64(RollbackTolerance/time.Second))
+	if ttl != nil {
+		t = max(t, *ttl)
+	}
+	return t
+}
+
+// removeFloor drops fl; c.mu is held.
+func (c *Cache) removeFloor(fl *floor) {
+	c.floorLRU.Remove(fl.elem)
+	delete(c.floors, fl.key)
+}
+
+// fail keeps err as fk's fetch's failure, for MaxFailureAge after at.
+func (c *Cache) fail(fk flightKey, at time.Time, err error) {
+	now := c.opts.Now()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.storeFailure(&entry{failure: &fk, err: err, at: at}, now)
 }
 
 // refuse keeps f's token, which a check refused, as a failure under fk,
@@ -766,7 +890,8 @@ func (c *Cache) remove(e *entry) {
 	c.bytes -= e.size
 }
 
-// Purge drops every entry and failure.
+// Purge drops every entry and failure. The floors stay: a list fetched
+// afresh is still refused when it's older than one verified before.
 func (c *Cache) Purge() {
 	c.mu.Lock()
 	defer c.mu.Unlock()

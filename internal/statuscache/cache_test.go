@@ -311,3 +311,103 @@ func plain(fetch func(context.Context) ([]byte, error)) Fetch {
 		return Fetched{Token: token}, err
 	}
 }
+
+// A token older than the newest one verified for its uri, by more than
+// RollbackTolerance and either token's ttl, is refused with
+// ErrRolledBack while the newer one hasn't expired, cached or not, and
+// the refusal is kept as a failed fetch; one older by less is accepted.
+// The floor outlives the entry, isn't lowered by what it accepts, and
+// stays through Purge; it ends with the newer token's exp.
+func TestCheck_OlderTokenRefused(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	c := New(Options{MaxAge: time.Minute, Now: func() time.Time { return now }})
+	ctx := context.Background()
+	var fetches atomic.Int32
+	fetch := func(context.Context) ([]byte, error) { fetches.Add(1); return []byte(time.Now().String()), nil }
+	t1 := now.Unix()
+	check := func(uri string, iat int64, ttl *int64, exp *int64) error {
+		t.Helper()
+		var n counter
+		v := Verified{Iat: iat, TTL: ttl, Exp: exp, Memo: "memo"}
+		return c.Check(ctx, uri, "m", "p", plain(fetch), n.verify(v, nil), n.rechecks(nil))
+	}
+	// The newest list, kept for MaxAge, then past it (no validators:
+	// the entry is dropped).
+	if err := check("u", t1, ptr(300), ptr(t1+7200)); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(2 * time.Minute)
+	if entries, _ := c.Len(); entries != 1 {
+		t.Fatalf("%d entries", entries)
+	}
+
+	// The list from an hour before it, past its own ttl: refused, not
+	// accepted uncached as it would be without the floor.
+	err := check("u", t1-3600, ptr(300), ptr(t1+3600))
+	if !errors.Is(err, ErrRolledBack) {
+		t.Fatalf("an hour-older list: %v, want ErrRolledBack", err)
+	}
+	if entries, _ := c.Len(); entries != 0 {
+		t.Errorf("%d entries after the refusal, want none", entries)
+	}
+	// Kept as a failed fetch for MaxFailureAge.
+	before := fetches.Load()
+	if err := check("u", t1-3600, ptr(300), ptr(t1+3600)); !errors.Is(err, ErrRolledBack) || fetches.Load() != before {
+		t.Errorf("within MaxFailureAge: %v after %d fetches, want ErrRolledBack without a fetch", err, fetches.Load()-before)
+	}
+	now = now.Add(DefaultMaxFailureAge)
+
+	// Older by less than RollbackTolerance: accepted and cached (a
+	// replica's, say). The floor stays where it was.
+	if err := check("u", t1-240, ptr(1800), ptr(t1+3600)); err != nil {
+		t.Fatalf("a list 4 minutes older: %v", err)
+	}
+	if entries, _ := c.Len(); entries != 1 {
+		t.Errorf("%d entries after accepting the older list, want 1", entries)
+	}
+	c.Purge()
+	if err := check("u", t1-360, ptr(300), ptr(t1+3600)); !errors.Is(err, ErrRolledBack) {
+		t.Errorf("a list 6 minutes older, after an accepted older one and Purge: %v, want ErrRolledBack", err)
+	}
+	now = now.Add(DefaultMaxFailureAge)
+	// Older by more than RollbackTolerance but within its ttl.
+	if err := check("u", t1-360, ptr(600), ptr(t1+3600)); err != nil {
+		t.Errorf("a list 6 minutes older with a 10-minute ttl: %v", err)
+	}
+	// A newer list raises the floor (each accepted list is kept for
+	// MaxAge, past which the next check fetches again).
+	now = now.Add(2 * time.Minute)
+	if err := check("u", t1+600, ptr(300), ptr(t1+7200)); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(2 * time.Minute)
+	if err := check("u", t1+180, ptr(300), ptr(t1+7200)); !errors.Is(err, ErrRolledBack) {
+		t.Errorf("a list 7 minutes older than the newest: %v, want ErrRolledBack", err)
+	}
+
+	// The floor ends with the newer token's exp.
+	if err := check("v", t1, nil, ptr(t1+600)); err != nil {
+		t.Fatal(err)
+	}
+	now = time.Unix(t1+601, 0)
+	if err := check("v", t1-3600, nil, ptr(t1+7200)); err != nil {
+		t.Errorf("an older list once the newer one expired: %v", err)
+	}
+
+	// Bytes a check refused that another check verifies are held to
+	// the floor too.
+	now = time.Unix(t1, 0)
+	if err := check("w", t1, ptr(300), ptr(t1+7200)); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(2 * time.Minute)
+	refused := errors.New("refused")
+	var n counter
+	if err := c.Check(ctx, "w", "m", "p", plain(fetch), n.verify(Verified{}, refused), nil); !errors.Is(err, refused) {
+		t.Fatal(err)
+	}
+	before = fetches.Load()
+	if err := check("w", t1-3600, nil, ptr(t1+3600)); !errors.Is(err, ErrRolledBack) || fetches.Load() != before {
+		t.Errorf("kept bytes verified as an older list: %v after %d fetches, want ErrRolledBack without a fetch", err, fetches.Load()-before)
+	}
+}

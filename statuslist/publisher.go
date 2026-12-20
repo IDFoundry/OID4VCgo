@@ -106,7 +106,11 @@ type Publisher struct {
 	// new one. Zero means TTL when TTL is set, and 30 seconds
 	// otherwise; negative means sign a new token for every request. It
 	// is capped at half of Lifetime so a refresh normally starts while
-	// at least half the lifetime remains.
+	// at least half the lifetime remains. Where replicas don't share
+	// their tokens (Tokens), keep it within TTL, as the default does:
+	// a Relying Party's Cache refuses a token older than one it has
+	// verified by more than the ttl and RollbackTolerance
+	// (ErrRolledBack), which replicas signing further apart would serve.
 	CacheFor time.Duration
 
 	// MaxStale permits serving a signed list while a single refresh runs

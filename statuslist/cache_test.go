@@ -62,7 +62,8 @@ type cacheServer struct {
 	ttl      *int64
 	audience string        // signed JWT audience when configured
 	jwtTTL   json.Number   // optional wire spelling of a JWT ttl
-	expIn    time.Duration // zero: no exp
+	expIn    time.Duration // zero: no exp; counted from the token's iat
+	issuedAt time.Time     // the token's iat; zero: the clock's now
 	statuses []uint8
 	lst      string // when set, the lst served in place of statuses'
 	failing  bool
@@ -100,6 +101,7 @@ func (s *cacheServer) serve(w http.ResponseWriter, r *http.Request) {
 	s.fetches.Add(1)
 	s.mu.Lock()
 	gate, failing, ttl, expIn, statuses, lst := s.gate, s.failing, s.ttl, s.expIn, s.statuses, s.lst
+	issuedAt := s.issuedAt
 	audience := s.audience
 	jwtTTL := s.jwtTTL
 	etag, cacheControl, held := s.etag, s.cacheControl, s.signed[r.URL.Path+" "+r.Header.Get("Accept")]
@@ -135,6 +137,9 @@ func (s *cacheServer) serve(w http.ResponseWriter, r *http.Request) {
 		sl.Lst = lst
 	}
 	now := s.clock.Now()
+	if !issuedAt.IsZero() {
+		now = issuedAt
+	}
 	claims := TokenClaims{Sub: s.srv.URL + r.URL.Path, Iat: now.Unix(), TTL: ttl, StatusList: sl}
 	if expIn != 0 {
 		exp := now.Add(expIn).Unix()
@@ -781,4 +786,68 @@ func TestCachedListRetainsAudienceRestriction(t *testing.T) {
 		t.Fatalf("cached token checked for another audience: %v", err)
 	}
 	s.check(t, c, "/list", 0, false)
+}
+
+// A list older than the newest one the Cache has verified for its uri,
+// by more than RollbackTolerance and its ttl, is refused while the
+// newer one hasn't expired, however validly signed and whoever serves
+// it: a revocation a check has seen isn't undone by replaying the list
+// from before it. One older by less, a replica's say, is accepted.
+func TestCache_RefusesRolledBackList(t *testing.T) {
+	s := newCacheServer(t)
+	cache := NewCache(CacheOptions{Now: s.clock.Now})
+	c := s.checker(cache)
+	c.Options.MaxAge = 24 * time.Hour
+	ctx := context.Background()
+	ref := StatusListRef{Idx: 1, URI: s.uri("/l")}
+	ttl := int64(300)
+	s.set(func(s *cacheServer) { s.ttl = &ttl; s.expIn = 2 * time.Hour })
+
+	// The issuer revoked index 1 and signed the list at t1.
+	t1 := s.clock.Now()
+	if got := s.check(t, c, "/l", 1, false); got != StatusInvalid {
+		t.Fatalf("the revoked index: %v", got)
+	}
+
+	// Past the token's ttl, the host serves the list from an hour
+	// before the revocation: validly signed, unexpired, within MaxAge.
+	s.clock.Add(6 * time.Minute)
+	s.set(func(s *cacheServer) { s.issuedAt = t1.Add(-time.Hour); s.statuses = []uint8{0, 0} })
+	_, _, err := c.Check(ctx, ref, false)
+	if !errors.Is(err, ErrRolledBack) {
+		t.Fatalf("the pre-revocation list: %v, want ErrRolledBack", err)
+	}
+	if !strings.Contains(err.Error(), s.uri("/l")) {
+		t.Errorf("the error doesn't name the uri: %v", err)
+	}
+	if _, _, err := c.Check(ctx, ref, false); !errors.Is(err, ErrRolledBack) {
+		t.Errorf("checked again: %v, want ErrRolledBack", err)
+	}
+	s.wantFetches(t, 2, "the refusal kept as a failed fetch")
+
+	// The list from 30 seconds before the revocation, within
+	// RollbackTolerance: accepted and, within its ttl, cached.
+	s.clock.Add(DefaultCacheMaxFailureAge)
+	longer := int64(1800)
+	s.set(func(s *cacheServer) { s.issuedAt = t1.Add(-30 * time.Second); s.expIn = 3 * time.Hour; s.ttl = &longer })
+	if got := s.check(t, c, "/l", 1, false); got != StatusValid {
+		t.Errorf("a list 30 seconds older: %v, want VALID (within RollbackTolerance)", got)
+	}
+	s.clock.Add(time.Minute)
+	s.check(t, c, "/l", 1, false)
+	s.wantFetches(t, 3, "the accepted older list, cached")
+
+	// The floor isn't lowered by what it accepts.
+	s.clock.Add(DefaultCacheMaxAge)
+	s.set(func(s *cacheServer) { s.issuedAt = t1.Add(-10 * time.Minute); s.ttl = &ttl })
+	if _, _, err := c.Check(ctx, ref, false); !errors.Is(err, ErrRolledBack) {
+		t.Errorf("a list 10 minutes older: %v, want ErrRolledBack", err)
+	}
+
+	// A Checker without the Cache, or another process's, accepts it
+	// within MaxAge: the floor is the Cache's.
+	c.Cache = nil
+	if got := s.check(t, c, "/l", 1, false); got != StatusValid {
+		t.Errorf("without the Cache: %v, want VALID", got)
+	}
 }

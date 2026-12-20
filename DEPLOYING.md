@@ -927,7 +927,11 @@ it from every replica immediately and have holders restart affected requests.
   served. Set it above the longest interval your issuers sign their
   lists at: 24 hours for issuers that sign them at least daily. It
   isn't `CacheOptions.MaxAge`, which bounds how long a list fetched is
-  used before it's fetched again.
+  used before it's fetched again. Within `MaxAge`, a `Cache` also
+  refuses a list older than the newest it has verified for the same
+  URI, by more than `statuslist.RollbackTolerance` (5 minutes) and the
+  tokens' ttl, with `statuslist.ErrRolledBack`; that floor is each
+  process's own.
 
 ```go
 crls, _ := certrevocation.NewRefresher(certrevocation.RefresherConfig{

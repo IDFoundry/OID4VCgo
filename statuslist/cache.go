@@ -120,6 +120,19 @@ const DefaultCacheMaxAge = statuscache.DefaultMaxAge
 // seconds.
 const DefaultCacheMaxFailureAge = statuscache.DefaultMaxFailureAge
 
+// RollbackTolerance is how much older than the newest token a Cache has
+// verified for a uri a token it fetches from it afterwards may be, when
+// neither token's ttl is longer, before the check refuses it with
+// ErrRolledBack: 5 minutes.
+const RollbackTolerance = statuscache.RollbackTolerance
+
+// ErrRolledBack is a check's error, through a Cache, for a token older
+// than the newest one verified for its uri by more than
+// RollbackTolerance and either token's ttl, while that one hasn't
+// expired (Cache). Use errors.Is: the error carries the uri and both
+// iats.
+var ErrRolledBack = statuscache.ErrRolledBack
+
 // Cache keeps fetched Status List Tokens for a Checker, or for several
 // sharing it, so a list several credentials reference, or one checked
 // again soon after, isn't fetched each time: for no longer than the
@@ -164,6 +177,17 @@ const DefaultCacheMaxFailureAge = statuscache.DefaultMaxFailureAge
 // again by each of them instead of fetched, and cached once one passes,
 // unless they're the cached token's bytes, whose refusal then stands.
 //
+// A token older than the newest one a check verified for its uri, by
+// more than RollbackTolerance and either token's ttl, is refused with
+// ErrRolledBack while that newer one hasn't expired, however validly
+// it's signed and whoever served it, and the refusal is kept as a
+// failed fetch: a revocation a check has seen isn't undone by replaying
+// the list from before it. VerifyOptions.MaxAge still bounds what a
+// Cache that hasn't seen the newer list accepts. The floor is this
+// process's alone, and stays through Purge. A Status Provider whose
+// replicas each sign their own token keeps them within their ttl of
+// one another, as Publisher's CacheFor does by default.
+//
 // A Cache is safe for concurrent use. The claims a check through one
 // returns may share memory with it: treat them as read-only.
 type Cache struct {
@@ -204,6 +228,7 @@ func NewCacheChecked(opts CacheOptions) (*Cache, error) {
 // Purge drops every token c keeps: for an application told a status
 // changed, say, so that its next check fetches the list afresh. Its
 // CacheStore's records stay: a check revalidates one before using it.
+// So do the floors it refuses older lists by (ErrRolledBack).
 func (c *Cache) Purge() { c.engine.Purge() }
 
 func init() {
