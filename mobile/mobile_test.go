@@ -1,10 +1,12 @@
 package mobile
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func code(err error) string {
@@ -29,5 +31,29 @@ func TestParseRequestLink(t *testing.T) {
 	}
 	if _, err := ParseRequestLink("openid4vp://?client_id=x"); code(err) != CodeInvalidInput || !strings.HasPrefix(err.Error(), "[invalid_input] ") {
 		t.Errorf("a link without request_uri: %v", err)
+	}
+}
+
+// TestLogoImageBoundsSVG: a static SVG logo within walletflow's bounds
+// is returned as PNG; one whose drawn geometry would keep the renderer
+// busy for hours is nil, at once.
+func TestLogoImageBoundsSVG(t *testing.T) {
+	if png := LogoImage([]byte(`<svg viewBox="30 10 12 6"><rect x="30" y="10" width="12" height="6" fill="blue"/></svg>`)); !bytes.HasPrefix(png, []byte("\x89PNG")) {
+		t.Fatalf("ordinary logo: %q", png)
+	}
+	hostile := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M-32768 0H32768" fill="none" stroke="#000" stroke-dasharray="0.02"/></svg>`
+	done := make(chan []byte, 1)
+	start := time.Now()
+	go func() { done <- LogoImage([]byte(hostile)) }()
+	select {
+	case png := <-done:
+		if png != nil {
+			t.Fatalf("hostile logo rendered to %d bytes", len(png))
+		}
+		if took := time.Since(start); took > time.Second {
+			t.Errorf("refused only after %s", took)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("LogoImage still running after 5s")
 	}
 }
