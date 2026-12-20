@@ -16,9 +16,11 @@ as one algorithm on every proof path: a
 proof, an attested key or a key attestation signer of an Ed25519 key
 whichever of the two the JWT's header spells, where before a jwt
 proof's own key matched by exact name and an attested key or
-attestation signer matched `EdDSA` alone. Nothing to change: a
-configuration listing either identifier accepts what it advertises,
-and one listing neither still refuses Ed25519.
+attestation signer matched `EdDSA` alone. The Verifier likewise
+accepts a Key Binding JWT whose header says `Ed25519`, as it already
+did an Issuer-signed JWT's. Nothing to change: a configuration listing
+either identifier accepts what it advertises, and one listing neither
+still refuses Ed25519.
 
 ## Verifier transactions after v0.105.0
 
