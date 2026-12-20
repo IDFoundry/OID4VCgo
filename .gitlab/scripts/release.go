@@ -5,8 +5,12 @@
 // with nothing new does nothing.
 //
 // Each release tags the first main commit carrying its version and takes its
-// notes from the version's section of the component's CHANGELOG.md. It
-// authenticates with the job's own CI_JOB_TOKEN: no stored token.
+// notes from the version's section of the component's CHANGELOG.md. A version
+// another commit than the pipeline's own introduced (a release an earlier
+// pipeline didn't make) is tagged only once that commit's own push pipeline
+// on the branch has passed every job before the release stage, read from the
+// public API. It authenticates with the job's own CI_JOB_TOKEN: no stored
+// token.
 //
 // Usage (from the repository root): go run .gitlab/scripts/release.go [-dry-run]
 package main
@@ -61,11 +65,13 @@ func run(dryRun bool) error {
 		base:    os.Getenv("CI_API_V4_URL"),
 		project: os.Getenv("CI_PROJECT_ID"),
 		token:   os.Getenv("CI_JOB_TOKEN"),
+		commit:  os.Getenv("CI_COMMIT_SHA"),
+		branch:  os.Getenv("CI_COMMIT_BRANCH"),
 		client:  &http.Client{Timeout: 30 * time.Second},
 	}
-	ref := os.Getenv("CI_COMMIT_SHA")
-	if !dryRun && (api.base == "" || api.project == "" || api.token == "" || ref == "") {
-		return errors.New("CI_API_V4_URL, CI_PROJECT_ID, CI_JOB_TOKEN and CI_COMMIT_SHA must be set (run in CI, or pass -dry-run)")
+	ref := api.commit
+	if !dryRun && (api.base == "" || api.project == "" || api.token == "" || ref == "" || api.branch == "") {
+		return errors.New("CI_API_V4_URL, CI_PROJECT_ID, CI_JOB_TOKEN, CI_COMMIT_SHA and CI_COMMIT_BRANCH must be set (run in CI, or pass -dry-run)")
 	}
 
 	// A local dry-run also previews uncommitted release notes. CI always has
@@ -190,7 +196,11 @@ func changelogSection(raw []byte, path, version string) (string, error) {
 
 type gitlabAPI struct {
 	base, project, token string
-	client               *http.Client
+	// The pipeline's own commit and branch. A version another commit
+	// introduced is released only once that commit's own pipeline on the
+	// branch has passed (requireGreenPipeline).
+	commit, branch string
+	client         *http.Client
 }
 
 func (a gitlabAPI) releaseURL(tag string) string {
@@ -273,6 +283,14 @@ func (a gitlabAPI) publish(tag, ref, notes string) error {
 		}
 		return nil
 	}
+	// This pipeline's jobs tested its own commit. A version another main
+	// commit introduced (a release an earlier pipeline didn't make) is
+	// tagged only once that commit's own pipeline has passed its checks.
+	if ref != a.commit {
+		if err := a.requireGreenPipeline(ref); err != nil {
+			return err
+		}
+	}
 	// GitLab uses ref only when creating a new tag. Check the POST response
 	// as well, since a tag could have appeared after the lookup.
 	status, body, err := a.do(http.MethodPost, a.releaseURL(""), map[string]string{
@@ -288,4 +306,103 @@ func (a gitlabAPI) publish(tag, ref, notes string) error {
 		return fmt.Errorf("creating release: HTTP %d: %s", status, body)
 	}
 	return checkRevision(body, ref)
+}
+
+// pipeline and pipelineJob are what the pipelines API lists of each.
+type pipeline struct {
+	ID     int64  `json:"id"`
+	Status string `json:"status"`
+	Source string `json:"source"`
+	WebURL string `json:"web_url"`
+}
+
+type pipelineJob struct {
+	Name         string `json:"name"`
+	Stage        string `json:"stage"`
+	Status       string `json:"status"`
+	AllowFailure bool   `json:"allow_failure"`
+}
+
+// The stages after the checks, whose jobs publish the pipeline's results:
+// the release itself and the badges. One of them failing is what a later
+// pipeline comes to finish, not a reason to withhold the release.
+var publishingStages = map[string]bool{"release": true, "badges": true}
+
+// requireGreenPipeline requires revision's push pipeline on the branch to
+// have passed every job before the release stage that isn't allowed to
+// fail, as a release commit's own pipeline has before its release job
+// runs. It reads the pipelines from the public API without the job token,
+// as .gitlab/scripts/badges reads the job list: a job token can't list
+// pipelines or jobs (of the Pipelines API it may call the metadata
+// endpoint alone), and the project and its pipelines are public.
+func (a gitlabAPI) requireGreenPipeline(revision string) error {
+	u := fmt.Sprintf("%s/projects/%s/pipelines?sha=%s&ref=%s&per_page=100",
+		a.base, url.PathEscape(a.project), url.QueryEscape(revision), url.QueryEscape(a.branch))
+	var pipelines []pipeline
+	if err := a.getPublic(u, &pipelines); err != nil {
+		return fmt.Errorf("listing the pipelines of %s: %w", revision, err)
+	}
+	var push *pipeline
+	for i := range pipelines {
+		if p := &pipelines[i]; p.Source == "push" && (push == nil || p.ID > push.ID) {
+			push = p
+		}
+	}
+	if push == nil {
+		return fmt.Errorf("%s has no push pipeline on %s to have passed; not released", revision, a.branch)
+	}
+	if push.Status == "success" {
+		return nil
+	}
+	jobs, err := a.pipelineJobs(push.ID)
+	if err != nil {
+		return fmt.Errorf("listing the jobs of pipeline %d: %w", push.ID, err)
+	}
+	var notPassed []string
+	for _, j := range jobs {
+		if j.Status != "success" && !j.AllowFailure && !publishingStages[j.Stage] {
+			notPassed = append(notPassed, j.Name+" "+j.Status)
+		}
+	}
+	if len(notPassed) == 0 {
+		return nil
+	}
+	return fmt.Errorf("the pipeline of %s (%s, %s) has not passed: %s; not released until it does (retry its failed jobs, and it releases, or prepare a new version)",
+		revision, push.WebURL, push.Status, strings.Join(notPassed, ", "))
+}
+
+// pipelineJobs lists the pipeline's jobs (the latest attempt of each).
+func (a gitlabAPI) pipelineJobs(id int64) ([]pipelineJob, error) {
+	var all []pipelineJob
+	for page := 1; ; page++ {
+		u := fmt.Sprintf("%s/projects/%s/pipelines/%d/jobs?per_page=100&page=%d", a.base, url.PathEscape(a.project), id, page)
+		var jobs []pipelineJob
+		if err := a.getPublic(u, &jobs); err != nil {
+			return nil, err
+		}
+		all = append(all, jobs...)
+		if len(jobs) < 100 {
+			return all, nil
+		}
+	}
+}
+
+// getPublic reads a public API resource into v, without the job token.
+func (a gitlabAPI) getPublic(u string, v any) error {
+	resp, err := a.client.Get(u)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, body)
+	}
+	if err := json.Unmarshal(body, v); err != nil {
+		return fmt.Errorf("decode: %w", err)
+	}
+	return nil
 }

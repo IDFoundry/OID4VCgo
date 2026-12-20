@@ -165,8 +165,13 @@ Releases go through a merge request like any other change:
    passed, tags the merge commit that introduced each component version
    and creates its GitLab release from the `CHANGELOG.md` section
    (`.gitlab/scripts/release.go`). A retry checks each tag and release
-   against that component’s original commit. The job authenticates with
-   its own token.
+   against that component’s original commit. A later `main` pipeline
+   finishes a release an earlier one didn't make (its `release` job
+   failed, say) only if the release commit's own push pipeline passed
+   every job before the release stage; if that pipeline failed, retry
+   its failed jobs so that it releases, or prepare a new version. The
+   job authenticates with its own token and reads pipelines from the
+   public API.
 
 The Swift and Kotlin wallet libraries (`mobile/`) release separately;
 see AGENTS.md.

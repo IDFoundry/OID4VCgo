@@ -1556,8 +1556,11 @@ conformance-oid4vp:
 # Merging a
 # release merge request (from .gitlab/scripts/release-prep.sh) releases
 # it, once everything else in that main pipeline has passed. Runs on
-# every push to main and does nothing when there's nothing new.
-# Authenticates with CI_JOB_TOKEN only.
+# every push to main and does nothing when there's nothing new; a later
+# pipeline finishes a release an earlier one didn't make only if the
+# release commit's own pipeline passed everything before this stage.
+# Authenticates with CI_JOB_TOKEN only, reading pipelines from the
+# public API.
 release:
   extends: .private-caches
   stage: release
