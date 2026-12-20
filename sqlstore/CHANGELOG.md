@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.29.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.28.0...sqlstore/v0.29.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** OID4VCgo requires FAPIgo v0.97.0. An authorization in progress at the Credential Issuer when it is upgraded fails once and the holder starts again; a wallet whose registration loses offline_access can no longer refresh; a client certificate outside its validity period no longer authenticates; a production wallet refuses a loopback authorization server when it starts. See UPGRADING.md. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.105.0/UPGRADING.md)
+
+
+### Bug Fixes
+
+* **walletprovider:** separate key roles and validate production random sources ([6d20ca6](https://gitlab.com/idfoundry/oid4vcgo/-/commit/6d20ca6cfaf7fc38942259151a6e02ddec4b3bf5))
+* **sqlstore:** scope provider key-role locks to the tenant table ([a290d4a](https://gitlab.com/idfoundry/oid4vcgo/-/commit/a290d4aeea3594eb6f4a5bdcccf7a9d674f8020a))
+* **deps:** pin FAPIgo v0.97.0 ([8f12205](https://gitlab.com/idfoundry/oid4vcgo/-/commit/8f12205266af3bdf58eff133d27421fc0e836690))
+
 ## [0.28.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.27.0...sqlstore/v0.28.0) (2026-12-11)
 
 
