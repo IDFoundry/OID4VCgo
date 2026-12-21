@@ -15,9 +15,10 @@
 # headers are fit to list. A header repeated, as release-please's
 # multiple-changes form repeats one, is listed once, at its first commit.
 #
-# A breaking change is one whose header has "!" or whose body has a line
-# starting BREAKING CHANGE: or BREAKING-CHANGE:, as release-please reads
-# them. Git's trailer parsing can't see that footer: it's a paragraph of
+# A breaking change is one whose header has "!" (after the scope, as
+# Conventional Commits puts it, or before it, as some commits have it) or
+# whose body has a line starting BREAKING CHANGE: or BREAKING-CHANGE:, as
+# release-please reads them. Git's trailer parsing can't see that footer: it's a paragraph of
 # its own above Co-Authored-By. An app can't call the Go API, so only a
 # breaking change to what it can call is listed as breaking: one that
 # touches the platform library or mobile/*.go (the gomobile API and its
@@ -59,11 +60,11 @@ git log --reverse --no-merges --name-only --format='%x1e%h%x1f%s%x1f%B%x1f' "$PR
 	}
 	NF < 4 { next }
 	{ hash = $1; header = $2; body = $3; files = $4 }
-	header !~ /^(feat|fix|perf)(\([^)]*\))?!?: / { next }
+	header !~ /^(feat|fix|perf)!?(\([^)]*\))?!?: / { next }
 	platform == "ios" && header ~ /(NFC|TNEP|Android)/ && !touches(files, lib) { if (!(header in left)) { left[header]; nl++ } next }
 	seen[header]++ { next }
 	{
-		breaking = header ~ /^[a-z]+(\([^)]*\))?!: /
+		breaking = header ~ /^[a-z]+(\([^)]*\))?!: / || header ~ /^[a-z]+!\([^)]*\): /
 		n = split(body, lines, "\n")
 		for (i = 1; i <= n; i++) if (lines[i] ~ /^BREAKING[ -]CHANGE: /) breaking = 1
 		app = 0

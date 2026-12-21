@@ -54,7 +54,8 @@ fact.
 PRs are usually merged as regular merge commits, so every commit lands
 in history exactly as written — **every commit message, not just the PR
 title,** must follow [Conventional Commits](https://www.conventionalcommits.org/):
-`fix: …`, `feat: …`, `feat!: …`/`fix!: …` for a breaking change, or another
+`fix: …`, `feat: …`, `feat!: …`/`fix!: …` for a breaking change (with a
+scope, `fix(issuer)!: …`: the `!` follows the scope), or another
 standard type (`docs:`, `chore:`, `test:`, `refactor:`, `ci:`) for anything
 that shouldn't bump the version at all. The release tooling reads these to compute the next version and
 `CHANGELOG.md` entry (see "Releasing" below). Only `feat`, `fix`, `perf`
