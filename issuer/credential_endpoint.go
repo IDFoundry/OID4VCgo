@@ -807,6 +807,9 @@ func (iss *Issuer) resolveProofKeys(
 	case oid4vci.ProofTypeAttestation:
 		keys, err = iss.resolveAttestationProofKeys(ctx, values, ptc, keyAlgs)
 	default:
+		// Unreachable through a configuration New accepted, which
+		// advertises only the two above (validateBindingAndProofTypes);
+		// kept as defence in depth.
 		return nil, newError(ErrorInvalidProof, 400, fmt.Sprintf("proof type %q is not supported", proofType), nil)
 	}
 	if err != nil {

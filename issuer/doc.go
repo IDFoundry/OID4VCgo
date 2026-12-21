@@ -36,7 +36,9 @@
 // protocol (§9), and the Notification Endpoint (§11) all exist now.
 // See CredentialRequest's own doc comment for exactly what the
 // Credential Endpoint doesn't implement yet (di_vp, unbound
-// credentials — and note it never defers issuance itself), and its
+// credentials — and note it never defers issuance itself; New refuses
+// a Credential Configuration advertising a proof type other than jwt
+// and attestation, since the endpoint could only refuse it), and its
 // PerCredential and PerBatch hooks for what must differ between a
 // batch's Credentials, such as a Token Status List reference; both
 // credential_configuration_id- and credential_identifier-based

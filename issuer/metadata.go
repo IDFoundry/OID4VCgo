@@ -44,7 +44,10 @@ type CredentialConfiguration struct {
 
 	// ProofTypesSupported is REQUIRED exactly when
 	// CryptographicBindingMethodsSupported is present, keyed by proof
-	// type identifier (oid4vci.ProofTypeJWT, oid4vci.ProofTypeAttestation).
+	// type identifier: oid4vci.ProofTypeJWT or oid4vci.ProofTypeAttestation,
+	// the two the Credential Endpoint serves. New refuses another
+	// (di_vp, say, OpenID4VCI 1.0 Appendix F.2), which it could only
+	// advertise and then refuse with invalid_proof.
 	//
 	// Each key a Credential is bound to must be a key for an algorithm
 	// listed here: the jwt proof type's ProofSigningAlgValuesSupported
@@ -152,8 +155,18 @@ func (c CredentialConfiguration) validateFormatSpecific() error {
 }
 
 // validateBindingAndProofTypes checks CryptographicBindingMethodsSupported
-// and ProofTypesSupported are set together or not at all, and delegates
-// each proof type's own validation.
+// and ProofTypesSupported are set together or not at all, that every
+// proof type is one the Credential Endpoint serves, and delegates each
+// proof type's own validation.
+//
+// Advertised is what's verified: proof_types_supported "describes
+// specifics of the key proof(s) that the Credential Issuer supports"
+// (OpenID4VCI 1.0 §12.2.4), and the Wallet picks one of them for its
+// Credential Request (§8.2). Appendix F lets "additional proof types
+// ... be defined and used" (di_vp, Appendix F.2, for W3C Data Integrity
+// proofs, say), but this issuer verifies only the jwt and attestation
+// proof types (resolveProofKeys), so another identifier, like an
+// algorithm it can't verify, would only ever fail as invalid_proof.
 func (c CredentialConfiguration) validateBindingAndProofTypes() error {
 	if len(c.CryptographicBindingMethodsSupported) > 0 && len(c.ProofTypesSupported) == 0 {
 		return fmt.Errorf("proof_types_supported is required when cryptographic_binding_methods_supported is present")
@@ -162,15 +175,11 @@ func (c CredentialConfiguration) validateBindingAndProofTypes() error {
 		return fmt.Errorf("cryptographic_binding_methods_supported is required when proof_types_supported is present")
 	}
 	for id, p := range c.ProofTypesSupported {
+		if id != oid4vci.ProofTypeJWT && id != oid4vci.ProofTypeAttestation {
+			return fmt.Errorf("proof_types_supported[%q]: this issuer serves only the %q and %q proof types (OpenID4VCI 1.0 Appendix F.1 and F.3)", id, oid4vci.ProofTypeJWT, oid4vci.ProofTypeAttestation)
+		}
 		if err := p.Validate(); err != nil {
 			return fmt.Errorf("proof_types_supported[%q]: %w", id, err)
-		}
-		// Advertised is what's verified (§12.2.4): an algorithm this
-		// issuer can't verify would only ever fail as invalid_proof. The
-		// jwt and attestation proof types are signed with JOSE
-		// algorithms; another type names its own.
-		if id != oid4vci.ProofTypeJWT && id != oid4vci.ProofTypeAttestation {
-			continue
 		}
 		for _, alg := range p.ProofSigningAlgValuesSupported {
 			if !jose.IsVerifiable(jose.Alg(alg)) {

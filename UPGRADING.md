@@ -7,6 +7,34 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Credential Configuration proof types after v0.106.0
+
+`issuer.New` now refuses a `CredentialConfiguration` whose
+`ProofTypesSupported` names a proof type other than `oid4vci.ProofTypeJWT`
+(`jwt`) and `oid4vci.ProofTypeAttestation` (`attestation`), the two the
+Credential Endpoint verifies. It used to take any identifier, publish it
+in the Credential Issuer Metadata's `proof_types_supported` (OpenID4VCI
+1.0 §12.2.4) and then refuse every Credential Request that used it with
+`invalid_proof`. Appendix F lets further proof types be defined, `di_vp`
+(Appendix F.2, W3C Data Integrity proofs) among them, but this issuer
+implements none, so a Wallet choosing one could never obtain the
+Credential. An adopter whose configuration carries such an entry removes
+it; the error names the offending identifier and the two served ones.
+
+```go
+// Before: accepted, advertised, and refused at the Credential Endpoint
+ProofTypesSupported: map[string]oid4vci.ProofTypeConfiguration{
+	oid4vci.ProofTypeJWT: {ProofSigningAlgValuesSupported: []string{"ES256"}},
+	"di_vp":              {ProofSigningAlgValuesSupported: []string{"eddsa-2022"}},
+},
+// After: only the proof types the endpoint serves
+ProofTypesSupported: map[string]oid4vci.ProofTypeConfiguration{
+	oid4vci.ProofTypeJWT: {ProofSigningAlgValuesSupported: []string{"ES256"}},
+},
+```
+
+Nothing changes for a configuration listing only `jwt` and `attestation`.
+
 ## Holder-key batches with a Wallet Provider after v0.105.0
 
 A wallet built on `walletflow` (and the Swift and Kotlin packages through

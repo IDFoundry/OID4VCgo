@@ -324,6 +324,14 @@ guard against a third party say so.
 - **Batch proof nonces.** The issuer requires every JWT proof in one Credential
   Request to carry the same `c_nonce`. It consumes the nonce once for the
   request, including when several keys are proved.
+- **Proof types the issuer advertises.** `issuer.New` refuses a Credential
+  Configuration whose `proof_types_supported` names a proof type other than
+  `jwt` and `attestation` (OpenID4VCI 1.0 Appendix F.1 and F.3), the two its
+  Credential Endpoint verifies. Appendix F lets additional proof types be
+  defined, and `di_vp` (Appendix F.2, W3C Data Integrity proofs) is one this
+  library doesn't implement; §12.2.4's `proof_types_supported` describes what
+  the Credential Issuer supports, so an advertised type the endpoint can only
+  refuse with `invalid_proof` is a configuration error, not a choice.
 - **JSON member names and key sets.** OpenID4VCI metadata, offers and token,
   nonce and credential responses, and OpenID4VP Request Objects, client and
   wallet metadata and DCQL queries match known JSON member names exactly.
