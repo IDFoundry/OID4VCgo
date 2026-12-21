@@ -408,6 +408,19 @@ public object OID4VC {
     }
 
     /**
+     * Exercises [agreement] with a holder key from [keyStore] as the
+     * wallet will in person: true when it agrees keys (deviceMac), false
+     * when it can't (the wallet signs). A store asking for user presence
+     * on holder keys may prompt.
+     */
+    public suspend fun checkKeyAgreement(keyStore: KeyStore, agreement: KeyAgreement): Boolean {
+        val keys = KeyStoreAdapter(keyStore)
+        val ka = KeyAgreementAdapter(agreement)
+        val report = decode<KeyAgreementReport>(offMain { Mobile.checkKeyAgreement(keys, ka) })
+        return report.keyAgreement == "supported"
+    }
+
+    /**
      * Runs [body] with an Operation, off the caller's thread; cancelling
      * the calling coroutine cancels the Operation, so the Go call returns
      * at once, and the coroutine ends with its CancellationException.
@@ -451,6 +464,10 @@ public object OID4VC {
 /** CheckKeyStore's result. */
 @Serializable
 internal data class KeyStoreReport(val checked: List<String>)
+
+/** CheckKeyAgreement's result. */
+@Serializable
+internal data class KeyAgreementReport(@SerialName("key_agreement") val keyAgreement: String)
 
 internal val json = Json { ignoreUnknownKeys = true }
 

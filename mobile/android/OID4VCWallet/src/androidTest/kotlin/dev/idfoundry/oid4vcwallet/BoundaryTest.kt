@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -18,13 +19,19 @@ import org.junit.runner.RunWith
 import java.math.BigInteger
 import java.net.ServerSocket
 import java.net.URLEncoder
+import java.security.AlgorithmParameters
+import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
+import java.security.spec.ECParameterSpec
+import java.security.spec.ECPoint
+import java.security.spec.ECPublicKeySpec
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.KeyAgreement as JavaKeyAgreement
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -107,6 +114,16 @@ class BoundaryTest {
         assertTrue("every key was deleted", store.keys.isEmpty())
     }
 
+    /** Go agrees a key with a holder key held in Kotlin, and sees a store that can't agree keys as unsupported. */
+    @Test
+    fun checkKeyAgreementCallsBack(): Unit = runBlocking {
+        val store = SoftwareKeyStore()
+        assertTrue(OID4VC.checkKeyAgreement(store, store))
+        val refusing = KeyAgreement { _, _ -> throw KeyAgreementUnsupportedException("signing only") }
+        assertFalse(OID4VC.checkKeyAgreement(store, refusing))
+        assertTrue("every key was deleted", store.keys.isEmpty())
+    }
+
     /** A callback's exception reaches Go and comes back as a platform error carrying its message. */
     @Test
     fun callbackErrorIsPlatform(): Unit = runBlocking {
@@ -157,8 +174,8 @@ class BoundaryTest {
     }
 }
 
-/** P-256 software keys, for tests: Go's crypto.Signer contract over java.security. */
-class SoftwareKeyStore : KeyStore {
+/** P-256 software keys, for tests: Go's crypto.Signer and ECDH contracts over java.security. */
+class SoftwareKeyStore : KeyStore, KeyAgreement {
     val keys = ConcurrentHashMap<String, KeyPair>()
 
     override fun createKey(purpose: KeyPurpose): String {
@@ -185,6 +202,21 @@ class SoftwareKeyStore : KeyStore {
 
     override fun deleteKey(id: String) {
         keys.remove(id)
+    }
+
+    /** ECDH between key [id] and an uncompressed P-256 point, as [publicKey] writes one. */
+    override fun agree(id: String, peerPublicKey: ByteArray): ByteArray {
+        val key = keys[id] ?: throw StoreException("no key $id")
+        if (peerPublicKey.size != 65 || peerPublicKey[0] != 4.toByte()) throw StoreException("the peer key isn't an uncompressed P-256 point")
+        val params = AlgorithmParameters.getInstance("EC").apply { init(ECGenParameterSpec("secp256r1")) }
+            .getParameterSpec(ECParameterSpec::class.java)
+        val w = ECPoint(BigInteger(1, peerPublicKey.copyOfRange(1, 33)), BigInteger(1, peerPublicKey.copyOfRange(33, 65)))
+        val peer = KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(w, params))
+        return JavaKeyAgreement.getInstance("ECDH").run {
+            init(key.private)
+            doPhase(peer, true)
+            generateSecret()
+        }
     }
 
     private fun fixed(n: BigInteger): ByteArray {
