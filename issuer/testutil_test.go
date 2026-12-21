@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/audittrail"
 	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
@@ -262,26 +263,26 @@ func (errReader) Read([]byte) (int, error) { return 0, errReadFailed }
 
 const errReadFailed = fakeErr("simulated read failure")
 
-// fakeAuditSink is an in-memory issuer.AuditSink for tests, recording
-// every event it was called with.
+// fakeAuditSink is an in-memory audittrail.Recorder for tests,
+// recording every event it was called with.
 type fakeAuditSink struct {
 	mu     sync.Mutex
-	events []issuer.AuditEvent
+	events []audittrail.Event
 }
 
 func newFakeAuditSink() *fakeAuditSink {
 	return &fakeAuditSink{}
 }
 
-func (f *fakeAuditSink) Record(_ context.Context, event issuer.AuditEvent) error {
+func (f *fakeAuditSink) Record(_ context.Context, event audittrail.Event) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.events = append(f.events, event)
 	return nil
 }
 
-func (f *fakeAuditSink) recorded() []issuer.AuditEvent {
+func (f *fakeAuditSink) recorded() []audittrail.Event {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]issuer.AuditEvent(nil), f.events...)
+	return append([]audittrail.Event(nil), f.events...)
 }

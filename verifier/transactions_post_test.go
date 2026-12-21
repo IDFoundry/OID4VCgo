@@ -329,7 +329,7 @@ func TestTransactions_RequestURIPostProductionEncryptionMetadata(t *testing.T) {
 	verify.Now = nil
 	verify.AnyIssuerForAnyType = true
 	txs, err := verifier.NewTransactions(v, assuredTransactionStore{f.store}, verifier.TransactionsConfig{
-		RequestURIBase: txBase, RequestURIMethodPost: true, Verify: verify, NoStatusCheck: true,
+		RequestURIBase: txBase, RequestURIMethodPost: true, Verify: verify, NoStatusCheck: true, Audit: discardAudit,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -305,8 +305,13 @@ var (
 
 // TransactionsConfig configures Transactions.
 type TransactionsConfig struct {
-	// Audit observes completed operations and refusals outside store locks.
-	// It is optional. Use its Reference callback for role-scoped pseudonyms.
+	// Audit records each completed operation and refusal — "verifier.begin",
+	// "verifier.presentation", "verifier.redeem", "verifier.close" and
+	// "verifier.forget" — as an audittrail.Event, outside store locks,
+	// through the same audittrail.Recorder the Credential Issuer and the
+	// Wallet Provider take. Under AssuranceProduction it is required. A
+	// Recorder implementing audittrail.Referencer gives each event the
+	// transaction's pseudonym as its Resource.
 	Audit audittrail.Recorder
 
 	// PreviousRequestSigners lets requests begun before a certificate
@@ -632,7 +637,7 @@ func ownerScope(v *Verifier, cfg TransactionsConfig) (owner string, derived bool
 // shows when it's set: a store that loses one is refused on every
 // Begin of that kind, not just the first.
 func (t *Transactions) create(ctx context.Context, tx Transaction) (outcomeErr error) {
-	defer func() { t.cfg.Audit.Emit(ctx, "verifier.begin", tx.ID, t.now(), 0, outcomeErr == nil) }()
+	defer func() { t.audit(ctx, "verifier.begin", tx.ID, outcomeErr == nil) }()
 	if err := t.store.Create(ctx, tx); err != nil {
 		return fmt.Errorf("verifier: transactions: store: %w", err)
 	}
@@ -806,6 +811,9 @@ func checkProductionTransactions(store TransactionStore, cfg TransactionsConfig)
 	asserter, ok := store.(StoreAssurance)
 	if !ok || !asserter.Capabilities().Durable || !asserter.Capabilities().AtomicUpdate {
 		errs = append(errs, errors.New("verifier: transactions: the store must implement verifier.StoreAssurance with Durable and AtomicUpdate under AssuranceProduction: go.idfoundry.dev/oid4vcgo/sqlstore provides such stores (DB.Transactions)"))
+	}
+	if cfg.Audit == nil {
+		errs = append(errs, errors.New("verifier: transactions: audit is required under AssuranceProduction: set TransactionsConfig.Audit to an audittrail.Recorder writing to a restricted security log, the one the Credential Issuer and the Wallet Provider take"))
 	}
 	if !sealsTransactions(store) && !cfg.UnsealedStore {
 		errs = append(errs, errors.New("verifier: transactions: under AssuranceProduction, the store must seal transactions (verifier.SealingStore: a TransactionCodec with a Sealer, such as sealing.AESGCMSealer), or set unsealed_store where it's as protected as the Verifier's keys"))
@@ -1193,7 +1201,7 @@ func (t *Transactions) HandleResponse(ctx context.Context, responseJWE string) (
 	if err != nil {
 		return Answered{}, storeFault(err)
 	}
-	t.cfg.Audit.Emit(ctx, "verifier.presentation", id, t.now(), 0, true)
+	t.audit(ctx, "verifier.presentation", id, true)
 	answered := Answered{ID: id}
 	if tx.SameDevice {
 		answered.RedirectURI = withQuery(t.cfg.RedirectURI, "response_code", code)
@@ -1261,7 +1269,7 @@ func (t *Transactions) walletErrorRedirect(ctx context.Context, tx Transaction, 
 	}
 	codeHash := hashToken(code)
 	if t.checkPending(tx) == nil {
-		t.cfg.Audit.Emit(ctx, "verifier.presentation", tx.ID, t.now(), 0, false)
+		t.audit(ctx, "verifier.presentation", tx.ID, false)
 		if t.cfg.OnRefused != nil {
 			t.cfg.OnRefused(ctx, tx.ID, walletErr)
 		}
@@ -1426,7 +1434,7 @@ func (t *Transactions) handleUnencryptedError(ctx context.Context, code, state s
 // recordFailure notes why a pending answer was refused. The write is best
 // effort so a store failure is reported separately from the original refusal.
 func (t *Transactions) recordFailure(ctx context.Context, id string, cause error) {
-	t.cfg.Audit.Emit(ctx, "verifier.presentation", id, t.now(), 0, false)
+	t.audit(ctx, "verifier.presentation", id, false)
 	if t.cfg.OnRefused != nil {
 		t.cfg.OnRefused(ctx, id, cause)
 	}
@@ -1526,7 +1534,7 @@ func printableText(text string) string {
 // attempt — the request is closed and ErrWrongBrowser returned.
 func (t *Transactions) Redeem(ctx context.Context, responseCode, browserBinding string) (out TransactionView, outcomeErr error) {
 	var id string
-	defer func() { t.cfg.Audit.Emit(ctx, "verifier.redeem", id, t.now(), 0, outcomeErr == nil) }()
+	defer func() { t.audit(ctx, "verifier.redeem", id, outcomeErr == nil) }()
 	if responseCode == "" {
 		return TransactionView{}, ErrTransactionUnknown
 	}
@@ -1673,7 +1681,7 @@ func forget(cur *Transaction) {
 // the request_uri), so call it only from the Verifier's own logic,
 // never for an id a caller supplies.
 func (t *Transactions) Close(ctx context.Context, id string) (outcomeErr error) {
-	defer func() { t.cfg.Audit.Emit(ctx, "verifier.close", id, t.now(), 0, outcomeErr == nil) }()
+	defer func() { t.audit(ctx, "verifier.close", id, outcomeErr == nil) }()
 	return t.update(ctx, id, func(cur *Transaction) error {
 		if cur.Status == TransactionPending || cur.Status == TransactionAwaitingRedirect {
 			cur.Status, cur.ResponseCodeHash, cur.Result = TransactionClosed, "", nil
@@ -1693,7 +1701,7 @@ func (t *Transactions) Close(ctx context.Context, id string) (outcomeErr error) 
 // one to a closed request. Like Close, it takes no browser binding:
 // call it only from the Verifier's own logic.
 func (t *Transactions) Forget(ctx context.Context, id string) (outcomeErr error) {
-	defer func() { t.cfg.Audit.Emit(ctx, "verifier.forget", id, t.now(), 0, outcomeErr == nil) }()
+	defer func() { t.audit(ctx, "verifier.forget", id, outcomeErr == nil) }()
 	return t.update(ctx, id, func(cur *Transaction) error {
 		forget(cur)
 		return nil
@@ -1729,6 +1737,12 @@ func (t *Transactions) now() time.Time {
 		return t.cfg.Verify.Now()
 	}
 	return time.Now()
+}
+
+// audit records operation on the transaction id through cfg.Audit, the
+// transaction's pseudonym standing for id (audittrail.Emit).
+func (t *Transactions) audit(ctx context.Context, operation, id string, success bool) {
+	audittrail.Emit(ctx, t.cfg.Audit, audittrail.Event{Time: t.now(), Operation: operation, Resource: id, Success: success})
 }
 
 // randomToken is a 192-bit random, URL-safe token.

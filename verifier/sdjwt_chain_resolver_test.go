@@ -154,7 +154,7 @@ func TestNewTransactions_ProductionRequiresSDJWTVCChainResolver(t *testing.T) {
 			{name: "a wrapped X5CIssuerKeyResolver", keys: sdJWTVCWrapper{x5c}},
 		} {
 			cfg := flow.cfg
-			cfg.NoStatusCheck = true
+			cfg.NoStatusCheck, cfg.Audit = true, discardAudit
 			cfg.Verify = verifier.VerifyResponseRequest{IssuerKeys: tc.keys, MaxKeyBindingAge: time.Minute, AllowUnanchoredSDJWTVCIssuers: tc.unanchored, AnyIssuerForAnyType: true}
 			_, err := verifier.NewTransactions(prod, assured, cfg)
 			switch {

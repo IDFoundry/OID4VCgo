@@ -10,6 +10,132 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
+## Unreleased
+
+### One audit recorder
+
+`audittrail.Recorder` is now an interface, `Record(ctx context.Context,
+e Event) error`, that the Credential Issuer (`issuer.Dependencies.Audit`),
+the Verifier (`verifier.TransactionsConfig.Audit`) and the Wallet
+Provider (`walletprovider.Dependencies.Audit`) all take, so one sink
+serves every role; it was a struct of functions (`Record`, `Reference`,
+`OnError`) that the verifier and the Wallet Provider alone took. That
+struct is now `audittrail.RecorderFuncs`, with the fields `RecordFunc`,
+`ReferenceFunc` and `OnErrorFunc`, and it implements the interface. A
+recorder derives the pseudonym `Event.Resource` carries by implementing
+`audittrail.Referencer` (`Reference`), and hears of its own delivery
+failures by implementing `audittrail.ErrorHandler` (`OnError`, now given
+the `audittrail.Event` as well as the error); without them `Resource`
+stays empty and a failure is logged once ("audit event delivery failed",
+with the operation). The struct's `audittrail.Recorder.Emit` method is
+the package function `audittrail.Emit(ctx, recorder, event)`.
+`audittrail.Event` gains `ClientID` and `Detail` (the issuer's client_id
+and error code) beside `Operation`, `Resource`, `Success`, `Count` and
+`Metadata`, and logs as one `slog` group (`LogValue`): `operation`,
+`time`, `outcome`, then `count`, `resource`, `client_id`, `detail`,
+`correlation` and `actor` when set.
+
+Before:
+
+```go
+cfg.Audit = audittrail.Recorder{
+	Record:    func(ctx context.Context, e audittrail.Event) error { return sink.Write(ctx, e) },
+	Reference: func(ctx context.Context, id string) [16]byte { return pseudonym(id) },
+	OnError:   func(ctx context.Context, err error) { failures.Add(1) },
+}
+```
+
+After:
+
+```go
+cfg.Audit = audittrail.RecorderFuncs{
+	RecordFunc:    func(ctx context.Context, e audittrail.Event) error { return sink.Write(ctx, e) },
+	ReferenceFunc: func(ctx context.Context, id string) [16]byte { return pseudonym(id) },
+	OnErrorFunc:   func(ctx context.Context, e audittrail.Event, err error) { failures.Add(1) },
+}
+```
+
+### Issuer audit events
+
+`issuer.Dependencies.Audit` is an `audittrail.Recorder`, the one the
+Verifier and the Wallet Provider take; `issuer.AuditSink`,
+`issuer.AuditEvent`, `issuer.AuditOutcome` (with `AuditOutcomeSuccess`
+and `AuditOutcomeFailure`) and `issuer.Dependencies.OnAuditError` are
+gone. The issuer records an `audittrail.Event` per operation: its
+`Operation` is the `issuer.AuditEventType`'s new `Operation()`,
+`"issuer."` and the type's name (`issuer.request_credential`), its
+`Success` the outcome, its `Detail` the `ErrorCode` on failure (the old
+`Description`), and its `ClientID` and `Metadata` as before.
+`AuditEventType`, its constants and `String()` stay. A delivery failure
+reaches the recorder's `audittrail.ErrorHandler`, or is logged as "audit
+event delivery failed" with the operation (it was "issuer audit delivery
+failed" with the event type). A sink written for the issuer alone adapts
+its `Record`; one written for the verifier or the Wallet Provider now
+serves the issuer too, and `AssuranceProduction` still requires one.
+
+Before:
+
+```go
+type sink struct{}
+
+func (sink) Record(ctx context.Context, e issuer.AuditEvent) error {
+	return write(ctx, e.Type.String(), e.Outcome == issuer.AuditOutcomeSuccess, e.ClientID, e.Description)
+}
+
+deps.Audit = sink{}
+deps.OnAuditError = func(ctx context.Context, e issuer.AuditEvent, err error) { failures.Add(1) }
+```
+
+After:
+
+```go
+type sink struct{}
+
+func (sink) Record(ctx context.Context, e audittrail.Event) error {
+	return write(ctx, e.Operation, e.Success, e.ClientID, e.Detail)
+}
+
+func (sink) OnError(ctx context.Context, e audittrail.Event, err error) { failures.Add(1) }
+
+deps.Audit = sink{}
+```
+
+### Verifier audit under production
+
+Under `verifier.AssuranceProduction`, `verifier.NewTransactions` now
+refuses a `TransactionsConfig` without `Audit`, as `issuer.New` refuses
+`Dependencies` without one: the refusal names `audittrail.Recorder` and
+is reported with the other production refusals in one error. A
+production deployment that recorded no audit trail sets
+`TransactionsConfig.Audit` to the recorder its Credential Issuer or
+Wallet Provider uses, or to one writing to its security log; the
+conformance verifier's production mode logs each event. Development is
+unchanged.
+
+```go
+txs, err := verifier.NewTransactions(v, store, verifier.TransactionsConfig{
+	RequestURIBase: base, Verify: verify, Status: status,
+	Audit: recorder, // required under AssuranceProduction
+})
+```
+
+### Wallet Provider audit under production
+
+Under `walletprovider.AssuranceProduction`, `walletprovider.New` now
+refuses `Dependencies` without `Audit`, after its random-source,
+evidence-verifier and sealed-store checks; the refusal names
+`audittrail.Recorder`. A production deployment that recorded no audit
+trail sets `Dependencies.Audit` to the recorder its Credential Issuer or
+Verifier uses, or to one writing to its security log. Development is
+unchanged.
+
+```go
+p, err := walletprovider.New(cfg, walletprovider.Dependencies{
+	Signer: signer, Chain: chain, Instances: instances, // …
+	Audit: recorder, // required under AssuranceProduction
+})
+```
+
 ## v0.107.0 → v0.107.1
 
 ### Transaction codecs under production

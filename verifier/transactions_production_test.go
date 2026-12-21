@@ -23,8 +23,9 @@ func TestNewTransactions_ProductionReportsEveryRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An in-memory store declaring no capabilities, no status decision,
-	// no IssuerAuthorized and a lifetime past the production cap: four
-	// independent refusals, each saying what to change.
+	// no IssuerAuthorized, no audit recorder and a lifetime past the
+	// production cap: five independent refusals, each saying what to
+	// change.
 	verify := verifier.VerifyResponseRequest{MaxKeyBindingAge: time.Minute, IssuerKeys: verifier.X5CIssuerKeyResolver{Roots: x509.NewCertPool(), Revocation: certrevocation.NoCheck{}}}
 	_, err = verifier.NewTransactions(prod, storage.NewVerifierTransactionStore(), verifier.TransactionsConfig{
 		RequestURIBase: txBase, Verify: verify, Lifetime: verifier.MaxProductionTransactionLifetime + time.Second,
@@ -32,12 +33,12 @@ func TestNewTransactions_ProductionReportsEveryRefusal(t *testing.T) {
 	if err == nil {
 		t.Fatal("accepted")
 	}
-	for _, want := range []string{"verifier.StoreAssurance", "sqlstore", "NoStatusCheck", "any_issuer_for_any_type", "lifetime is"} {
+	for _, want := range []string{"verifier.StoreAssurance", "sqlstore", "NoStatusCheck", "any_issuer_for_any_type", "audittrail.Recorder", "lifetime is"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal doesn't say %q:\n%v", want, err)
 		}
 	}
-	if joined, ok := err.(interface{ Unwrap() []error }); !ok || len(joined.Unwrap()) < 4 {
+	if joined, ok := err.(interface{ Unwrap() []error }); !ok || len(joined.Unwrap()) < 5 {
 		t.Errorf("not every refusal is reported as its own error:\n%v", err)
 	}
 }

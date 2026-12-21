@@ -84,6 +84,9 @@ func ExampleNewTransactions() {
 			Roots: issuerRoots, Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}},
 			Cache: statuslist.NewCache(statuslist.CacheOptions{}),
 		}},
+		// Audit: an audittrail.Recorder writing each operation to the
+		// security log, the one the Credential Issuer and the Wallet
+		// Provider take. Under AssuranceProduction it's required.
 	})
 	if err != nil {
 		panic(err)

@@ -39,7 +39,7 @@ func stateError(s State) error {
 // until ctx ends. Their ErrConflict, wrapped, is then transient: call
 // again.
 func (p *Provider) Suspend(ctx context.Context, id, reason string) (outcomeErr error) {
-	defer func() { p.deps.Audit.Emit(ctx, "provider.suspend", id, p.now(), 0, outcomeErr == nil) }()
+	defer func() { p.audit(ctx, "provider.suspend", id, 0, outcomeErr == nil) }()
 	return p.transition(ctx, id, StateSuspended, reason)
 }
 
@@ -49,7 +49,7 @@ func (p *Provider) Suspend(ctx context.Context, id, reason string) (outcomeErr e
 // instance. If the final rule check fails, Resume restores suspension and
 // returns the error. Resuming an active instance sets its statuses again.
 func (p *Provider) Resume(ctx context.Context, id string) (outcomeErr error) {
-	defer func() { p.deps.Audit.Emit(ctx, "provider.resume", id, p.now(), 0, outcomeErr == nil) }()
+	defer func() { p.audit(ctx, "provider.resume", id, 0, outcomeErr == nil) }()
 	if p.deps.RevocationRules == nil {
 		return p.transition(ctx, id, StateActive, "")
 	}
@@ -79,7 +79,7 @@ func (p *Provider) Resume(ctx context.Context, id string) (outcomeErr error) {
 // recorded. Revoking a revoked instance only sets the statuses again,
 // finishing a revocation whose status writes failed.
 func (p *Provider) Revoke(ctx context.Context, id, reason string) (outcomeErr error) {
-	defer func() { p.deps.Audit.Emit(ctx, "provider.revoke", id, p.now(), 0, outcomeErr == nil) }()
+	defer func() { p.audit(ctx, "provider.revoke", id, 0, outcomeErr == nil) }()
 	return p.transition(ctx, id, StateRevoked, reason)
 }
 
@@ -458,7 +458,7 @@ func (p *Provider) eachInstance(ctx context.Context, act func(Instance, time.Tim
 // failures, as when the store fails for every one. What it didn't
 // revoke is left for the next run: run it again to finish.
 func (p *Provider) RevokeWhere(ctx context.Context, match func(Instance) bool, reason string) (out int, outcomeErr error) {
-	defer func() { p.deps.Audit.Emit(ctx, "provider.revoke_where", "", p.now(), out, outcomeErr == nil) }()
+	defer func() { p.audit(ctx, "provider.revoke_where", "", out, outcomeErr == nil) }()
 	if match == nil {
 		return 0, errors.New("walletprovider: RevokeWhere needs a match function")
 	}
@@ -508,7 +508,7 @@ func (p *Provider) RevokeWhere(ctx context.Context, match func(Instance) bool, r
 // or after 100 failures. For a job that saves its progress between runs,
 // use FinishTransitionsPage.
 func (p *Provider) FinishTransitions(ctx context.Context) (out int, outcomeErr error) {
-	defer func() { p.deps.Audit.Emit(ctx, "provider.finish_transitions", "", p.now(), out, outcomeErr == nil) }()
+	defer func() { p.audit(ctx, "provider.finish_transitions", "", out, outcomeErr == nil) }()
 	finished, failed, stop := p.eachInstance(ctx, func(in Instance, now time.Time) (bool, error) {
 		return p.finishTransition(ctx, in, now)
 	})

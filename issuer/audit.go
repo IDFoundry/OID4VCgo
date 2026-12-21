@@ -4,14 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
-	"time"
 
 	"go.idfoundry.dev/oid4vcgo/audittrail"
 )
 
 // AuditEventType identifies an issuer operation. Its numeric values are
-// stable, and so are the names String gives them.
+// stable, and so are the names String gives them and the
+// audittrail.Event Operations they map onto (Operation).
 type AuditEventType uint8
 
 const (
@@ -103,119 +102,36 @@ func (t AuditEventType) String() string {
 	}
 }
 
-// AuditOutcome is a closed set of outcomes for an AuditEvent.
-type AuditOutcome uint8
-
-const (
-	_ AuditOutcome = iota
-
-	// AuditOutcomeSuccess records an operation that completed.
-	AuditOutcomeSuccess
-
-	// AuditOutcomeFailure records an operation that was refused or
-	// failed; AuditEvent.Description says how.
-	AuditOutcomeFailure
-)
-
-// String names the outcome for logs, "success" or "failure". A value
-// this version doesn't know prints as AuditOutcome(n).
-func (o AuditOutcome) String() string {
-	switch o {
-	case AuditOutcomeSuccess:
-		return "success"
-	case AuditOutcomeFailure:
-		return "failure"
-	default:
-		return fmt.Sprintf("AuditOutcome(%d)", uint8(o))
-	}
+// Operation is the audittrail.Event.Operation an event of this type
+// records: "issuer." and its name, so AuditEventRequestCredential's is
+// "issuer.request_credential", beside the Verifier's "verifier.begin"
+// and the Wallet Provider's "provider.register".
+func (t AuditEventType) Operation() string {
+	return "issuer." + t.String()
 }
 
-// AuditEvent is a structured, security-significant event. Description
-// is a short, safe summary (an ErrorCode, on failure) — never a raw
-// internal error or anything that could carry a token, key or proof
-// value. It logs as one slog group (LogValue), its type and outcome by
-// name.
-type AuditEvent struct {
-	audittrail.Metadata
-
-	// Type is the operation the event records.
-	Type AuditEventType
-
-	// Time is when the operation finished, by the Issuer's Clock.
-	Time time.Time
-
-	ClientID string // "" if the client could not be identified — see AuthorizedRequest.ClientIdentity's own doc comment
-
-	// Outcome is whether the operation completed.
-	Outcome AuditOutcome
-
-	// Description is empty on success. On failure it is the ErrorCode
-	// the operation failed with, or "internal_error" for any other
-	// error, whose own text is never recorded.
-	Description string
-}
-
-// LogValue renders the event as a group — type, time and outcome, the
-// first and last by name, then whichever of client_id, description,
-// correlation and actor are set — so a sink that logs an event as one
-// attribute shows what happened rather than numbers:
-//
-//	slog.InfoContext(ctx, "issuer audit", "event", event)
-func (e AuditEvent) LogValue() slog.Value {
-	attrs := []slog.Attr{
-		slog.String("type", e.Type.String()),
-		slog.Time("time", e.Time),
-		slog.String("outcome", e.Outcome.String()),
-	}
-	for _, field := range []struct{ key, value string }{
-		{"client_id", e.ClientID}, {"description", e.Description},
-		{"correlation", e.Correlation}, {"actor", e.Actor},
-	} {
-		if field.value != "" {
-			attrs = append(attrs, slog.String(field.key, field.value))
-		}
-	}
-	return slog.GroupValue(attrs...)
-}
-
-// AuditSink records AuditEvents. Under AssuranceProduction, New
-// requires one to be configured — the same requirement FAPIgo's own
-// server.AssuranceProduction places on server.Dependencies.Audit.
-type AuditSink interface {
-	Record(ctx context.Context, event AuditEvent) error
-}
-
-// audit records event via deps.Audit if configured — nil disables
-// auditing entirely (rejected under AssuranceProduction, see
-// checkProductionAssurance's own sibling check in assurance.go).
-// Best-effort: a failure to record itself never fails the caller's own
-// request — the audit trail is defense-in-depth, not the primary
-// security boundary, the same stance FAPIgo's own server.audit takes.
+// audit records the outcome of an operation of eventType through
+// deps.Audit — nil disables auditing entirely (refused under
+// AssuranceProduction, see checkProductionAssurance's own sibling check
+// in assurance.go). The event's Success is whether err is nil; on
+// failure its Detail is auditDescription(err). Best-effort: a failure
+// to record itself never fails the caller's own request — the audit
+// trail is defense-in-depth, not the primary security boundary, the
+// same stance FAPIgo's own server.audit takes.
 func (iss *Issuer) audit(ctx context.Context, eventType AuditEventType, clientID string, err error) {
 	if iss.deps.Audit == nil {
 		return
 	}
-	outcome := AuditOutcomeSuccess
-	description := ""
+	event := audittrail.Event{
+		Time:      iss.deps.Clock.Now(),
+		Operation: eventType.Operation(),
+		ClientID:  clientID,
+		Success:   err == nil,
+	}
 	if err != nil {
-		outcome = AuditOutcomeFailure
-		description = auditDescription(err)
+		event.Detail = auditDescription(err)
 	}
-	event := AuditEvent{
-		Metadata:    audittrail.FromContext(ctx),
-		Type:        eventType,
-		Time:        iss.deps.Clock.Now(),
-		ClientID:    clientID,
-		Outcome:     outcome,
-		Description: description,
-	}
-	if sinkErr := iss.deps.Audit.Record(ctx, event); sinkErr != nil {
-		if iss.deps.OnAuditError != nil {
-			iss.deps.OnAuditError(ctx, event, sinkErr)
-		} else {
-			slog.ErrorContext(ctx, "issuer audit delivery failed", "event_type", event.Type)
-		}
-	}
+	audittrail.Emit(ctx, iss.deps.Audit, event)
 }
 
 // auditDescription maps err to a short, safe summary: this package's

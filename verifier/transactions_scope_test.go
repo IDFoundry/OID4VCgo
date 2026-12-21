@@ -243,7 +243,7 @@ func TestTransactions_UnscopedTransactionProduction(t *testing.T) {
 	}
 	verify := f.verify
 	verify.AnyIssuerForAnyType = true
-	txs, err := verifier.NewTransactions(prod, assuredTransactionStore{f.store}, verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify, NoStatusCheck: true})
+	txs, err := verifier.NewTransactions(prod, assuredTransactionStore{f.store}, verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify, NoStatusCheck: true, Audit: discardAudit})
 	if err != nil {
 		t.Fatal(err)
 	}

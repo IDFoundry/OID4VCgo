@@ -76,9 +76,11 @@ const (
 	// than AttestationIssuerUnbound, or SingleWalletProvider to declare
 	// that its roots certify one Wallet Provider alone.
 	//
-	// Also requires Dependencies.Audit to be configured — the same
-	// requirement FAPIgo's own server.AssuranceProduction places on
-	// server.Dependencies.Audit — and Dependencies.Clock to be nil, the
+	// Also requires Dependencies.Audit, an audittrail.Recorder, to be
+	// configured — the same requirement FAPIgo's own
+	// server.AssuranceProduction places on server.Dependencies.Audit,
+	// and the one verifier.NewTransactions and walletprovider.New
+	// place on theirs — and Dependencies.Clock to be nil, the
 	// system clock, or a Clock declaring ClockAssurance. Each
 	// Dependencies.NonceKeys key must not be plainly degenerate: fewer
 	// than four distinct byte values, or a pattern repeated over it (see
@@ -214,7 +216,7 @@ func checkProductionAssurance(cfg Config, deps Dependencies) []error {
 		errs = append(errs, fmt.Errorf("config: limits.max_tx_code_attempts is %d; under AssuranceProduction it must be at most %d", cfg.Limits.MaxTxCodeAttempts, MaxProductionTxCodeAttempts))
 	}
 	if deps.Audit == nil {
-		errs = append(errs, fmt.Errorf("dependencies.audit is required under AssuranceProduction"))
+		errs = append(errs, fmt.Errorf("dependencies.audit is required under AssuranceProduction: an audittrail.Recorder writing to a restricted security log"))
 	}
 	if !cfg.Endpoints.Notification.IsZero() && cfg.Limits.NotificationLifetime <= 0 {
 		// A record naming the client and subject would otherwise be

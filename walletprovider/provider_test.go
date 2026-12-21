@@ -39,6 +39,7 @@ func TestNewRefuses(t *testing.T) {
 			c.Assurance = walletprovider.AssuranceProduction
 			sealAll(d)
 			d.Evidence = evidence
+			d.Audit = discardAudit
 		}
 	}
 	id, _ := url.Parse(identifier)
@@ -281,6 +282,7 @@ func TestNewAssurance(t *testing.T) {
 					}{d.InstanceKeys}
 					d.StatusIndices = testPersistentIndices{d.StatusIndices}
 					d.StatusListPeriods = &testPeriodStore{}
+					d.Audit = discardAudit
 				}
 				d.Evidence = append(d.Evidence, checkedVerifier{got: &checked},
 					appattest.EvidenceVerifier{Verifier: &appattest.Verifier{Apps: []string{iosApp}, AllowDevelopment: c.devFlags}},

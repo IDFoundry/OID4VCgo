@@ -152,7 +152,7 @@ func TestDeferral_UnmarkedRecordRefused(t *testing.T) {
 	before := len(sink.recorded())
 	_, err := f.iss.RequestDeferredCredential(ctx, deferralAuth, issuer.DeferredCredentialRequest{TransactionID: txID})
 	assertIssuerError(t, err, issuer.ErrorInvalidTransactionID)
-	if polled := sink.recorded()[before:]; len(polled) != 1 || polled[0].Type != issuer.AuditEventRequestDeferredCredential || polled[0].Outcome != issuer.AuditOutcomeFailure {
+	if polled := sink.recorded()[before:]; len(polled) != 1 || polled[0].Operation != issuer.AuditEventRequestDeferredCredential.Operation() || polled[0].Success {
 		t.Errorf("the refused poll recorded %+v, want its own failure alone", polled)
 	}
 

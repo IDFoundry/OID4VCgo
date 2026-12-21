@@ -11,7 +11,9 @@ import (
 	"log"
 	"net/http"
 	"sync"
+	"time"
 
+	"go.idfoundry.dev/oid4vcgo/audittrail"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/storage"
 	"go.idfoundry.dev/oid4vcgo/verifier"
@@ -119,6 +121,9 @@ func newTxServer(cfg Config) (*txServer, error) {
 	}
 	txCfg.Status = status
 	txCfg.NoStatusCheck = status == nil
+	if cfg.Production != nil {
+		txCfg.Audit = auditLog{}
+	}
 	if t.txs, err = verifier.NewTransactions(v, store, txCfg); err != nil {
 		return nil, err
 	}
@@ -307,4 +312,15 @@ func writeResultPage(w http.ResponseWriter, status int, heading string, lines ..
 		_, _ = fmt.Fprintf(w, "<pre>%s</pre>", html.EscapeString(line))
 	}
 	_, _ = fmt.Fprint(w, "</body></html>")
+}
+
+// auditLog is the production transactions engine's audit recorder:
+// each event, one line to the process's log, as the Credential
+// Issuer's conformance binary writes its own.
+type auditLog struct{}
+
+// Record implements audittrail.Recorder.
+func (auditLog) Record(_ context.Context, e audittrail.Event) error {
+	log.Printf("audit: verifier %s, resource %q, success %t (event time %s)", e.Operation, e.Resource, e.Success, e.Time.UTC().Format(time.RFC3339Nano))
+	return nil
 }

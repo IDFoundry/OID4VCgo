@@ -318,7 +318,7 @@ func (t *Transactions) handlePageAnswer(ctx context.Context, id, browserBinding 
 	if err != nil {
 		return TransactionView{}, storeFault(err)
 	}
-	t.cfg.Audit.Emit(ctx, "verifier.presentation", id, t.now(), 0, true)
+	t.audit(ctx, "verifier.presentation", id, true)
 	return view, nil
 }
 

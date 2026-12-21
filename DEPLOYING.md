@@ -266,11 +266,11 @@ ordinary proof when neither specifies levels.
 
 | Component | Setting at deployment | What the implementation checks |
 |---|---|---|
-| Credential Issuer | Select `issuer.AssuranceProduction` and configure the required proof, nonce, storage and offer policies in the Credential Issuer checklist below. | Issuer startup checks the deployment dependencies. Offer creation also requires the caller’s explicit transaction-code choice. |
+| Credential Issuer | Select `issuer.AssuranceProduction` and configure the required proof, nonce, storage and offer policies in the Credential Issuer checklist below. | Issuer startup checks the deployment dependencies, an `audittrail.Recorder` in `Dependencies.Audit` among them. Offer creation also requires the caller’s explicit transaction-code choice. |
 | Wallet | Select `wallet.AssuranceProduction`. Leave `Dependencies.Clock` unset to use system time. | Proofs, authorization requests, metadata and the Key Binding JWTs `Respond` signs use a current clock. A supplied clock must be within one minute of the host unless `AllowClockOffset` is set for a deliberately corrected source. |
-| Verifier | Select `verifier.AssuranceProduction` and configure HTTPS origins for browser presentation. | The default verification clock is host time. Transaction setup and verification check that a supplied clock is within one minute of the host. Set `Config.AllowClockOffset` only for a deliberately corrected clock. `MaxClockSkew` separately controls credential validity tolerance. The status checker and its cache use their own clocks. A managed offset for those clocks requires `StatusPolicy.AllowClockOffset`. |
+| Verifier | Select `verifier.AssuranceProduction` and configure HTTPS origins for browser presentation. | `NewTransactions` requires an `audittrail.Recorder` in `TransactionsConfig.Audit`. The default verification clock is host time. Transaction setup and verification check that a supplied clock is within one minute of the host. Set `Config.AllowClockOffset` only for a deliberately corrected clock. `MaxClockSkew` separately controls credential validity tolerance. The status checker and its cache use their own clocks. A managed offset for those clocks requires `StatusPolicy.AllowClockOffset`. |
 | Relying party status checks | Configure the allowed hosts and their TLS roots, a shared cache, the maximum signed list age and the list signer's revocation policy. | The status fetcher checks its effective transport. Private CA pools are supported. Production checks reject disabled certificate validation, TLS versions below 1.2 and weak persisted-cache keys. |
-| Wallet Provider | Set `Config.Assurance` explicitly. A readiness check can compare `Provider.Assurance()` with `AssuranceProduction`. Leave `Dependencies.Random` unset for the system cryptographic random source. | An omitted level fails startup. An explicitly supplied production random source is logged by type. |
+| Wallet Provider | Set `Config.Assurance` explicitly. A readiness check can compare `Provider.Assurance()` with `AssuranceProduction`. Leave `Dependencies.Random` unset for the system cryptographic random source. | An omitted level fails startup. Production requires an `audittrail.Recorder` in `Dependencies.Audit`. An explicitly supplied production random source is logged by type. |
 | Android evidence | Configure the permitted Android apps and signing certificate digests. Configure a current revocation `StatusSource` and the platform policy's `RequireVerifiedBoot` as appropriate. | Production checks the verifier at startup and logs optional revocation, custom roots or providers, and relaxed software or boot settings. Each accepted verification or stored-evidence recheck without a current list produces a warning. |
 | Apple evidence | Configure the permitted apps and use production App Attest credentials. | Production checks the permitted apps at startup and refuses `AllowDevelopment`. |
 
@@ -594,10 +594,15 @@ Use each detail's `Type` to select its profile before reading its fields.
   keep the authorized claims: store them with the business process your
   `Deferral.Reference` names, and narrow the `DeferredIssuance`'s
   claims in `Resolve`.
-- [ ] Configure `Dependencies.Audit` for production. Record offer creation,
-  lookup and withdrawal, code issuance and exchange, credential and deferred
-  requests, notification outcomes and HTTP refusals. Connect
-  `Dependencies.OnAuditError` to a delivery-failure counter.
+- [ ] **Audit: `Dependencies.Audit`**, an `audittrail.Recorder` writing
+  to a restricted security log; `AssuranceProduction` requires it. It
+  records offer creation, lookup and withdrawal, code issuance and
+  exchange, credential and deferred requests, notification outcomes and
+  HTTP refusals, each as an `audittrail.Event` whose `Operation` is an
+  `issuer.AuditEventType`'s `Operation()` (`issuer.request_credential`)
+  and whose `Detail` is the `ErrorCode` on failure. The same recorder
+  serves the Verifier and the Wallet Provider. Have it implement
+  `audittrail.ErrorHandler` to count delivery failures.
 - [ ] **Correlate wallet notifications with issuance.** In
   `CredentialHandlerConfig.Prepare`, set `req.NotificationReference` to an
   opaque key for the application's issuance record or batch. For a deferred
@@ -797,6 +802,13 @@ it from every replica immediately and have holders restart affected requests.
   one takes) is checked, not just the store's `SealsTransactions()`
   declaration: a store that reports a codec without a Sealer
   (`verifier.CodecStore`) is refused unless `UnsealedStore` is set.
+- [ ] **Audit: `TransactionsConfig.Audit`**, an `audittrail.Recorder`
+  writing to a restricted security log; `AssuranceProduction` requires
+  it. It records `verifier.begin`, `verifier.presentation`,
+  `verifier.redeem`, `verifier.close` and `verifier.forget`, each with
+  the transaction's pseudonym when the recorder implements
+  `audittrail.Referencer`. The same recorder serves the Credential
+  Issuer and the Wallet Provider.
 - [ ] **An explicit `TransactionsConfig.Scope` for each policy** where
   several `Transactions` share one store: each reads only the
   transactions of its own scope. The scope derived when `Scope` is
@@ -1123,10 +1135,22 @@ renewed signer.
     (`walletprovider.ConfigurationCheck`): App Attest's
     `AllowDevelopment`, and an Android `StatusSource` with
     `AllowLoopback`. A verifier of your own that wraps one should
-    forward the method, or embed the wrapped verifier.
+    forward the method, or embed the wrapped verifier;
+  - a missing `Dependencies.Audit` (next item).
 
   It takes `androidkey.EvidenceVerifier.AllowUncheckedLegacyEvidence`,
   whose upgrade window (below) production needs too.
+- [ ] **Audit: `Dependencies.Audit`**, an `audittrail.Recorder` writing
+  to a restricted security log; `AssuranceProduction` requires it. It
+  records registration, both attestation calls, operator transitions and
+  bulk cleanup (`provider.register`, `provider.wallet_attestation`,
+  `provider.key_attestation`, `provider.suspend`, `provider.resume`,
+  `provider.revoke`, `provider.revoke_where`, `provider.revoke_page`,
+  `provider.revoke_matched`, `provider.finish_transitions`,
+  `provider.finish_page` and `provider.finish_transition`), each with
+  the instance's pseudonym when the recorder implements
+  `audittrail.Referencer`, and a bulk event's `Count`. The same recorder
+  serves the Credential Issuer and the Verifier.
 - [ ] **Capacity: `Config.StatusListSize`.** A period's lists hold 64
   × `StatusListSize`/2 instance keys used in it, and every issuance
   uses a new one: the default (2^20) holds about 33.5M a week. Size it
@@ -1482,12 +1506,15 @@ with a tenant-scoped HMAC key, taking 16 bytes. Leave it zero for an unknown
 actor. Assign background jobs their own service identity. Accept trace
 context from another service only across an authenticated boundary.
 
-The issuer writes `issuer.AuditEvent` to `Dependencies.Audit`. The Wallet
-Provider's `Dependencies.Audit` and verifier's `TransactionsConfig.Audit`
-take an `audittrail.Recorder`. Set `Record` to write to a restricted log.
-Set `Reference` to a role-scoped HMAC of the instance or transaction ID
-when operators need to follow one resource between operations. Rotate
-this key at the retention boundary. Set and enforce a retention period
+The issuer's `Dependencies.Audit`, the verifier's
+`TransactionsConfig.Audit` and the Wallet Provider's `Dependencies.Audit`
+take one `audittrail.Recorder`, so one sink serves all three roles, and
+`AssuranceProduction` requires it in each. Its `Record` writes each
+`audittrail.Event` to a restricted log. Implement `audittrail.Referencer`
+(`Reference`) as a role-scoped HMAC of the instance or transaction ID
+when operators need to follow one resource between operations, with a
+key of each role's own. Rotate this key at the retention boundary. Set
+and enforce a retention period
 for incident response, with restricted read access and deletion of expired
 logs and backups. Keep consent claims, raw identifiers, free-text reasons,
 protocol messages, tokens and signing material out of the log.
@@ -1501,8 +1528,8 @@ bound browser. A refusal leaves a pending transaction available for a
 valid answer. Observe its configured expiry from the transaction store
 when counting abandoned interactions.
 
-Delivery is best-effort. Alert on `OnError` on each recorder and
-`OnAuditError` on the issuer. Bound synchronous sink latency. Recover
+Delivery is best-effort. Implement `audittrail.ErrorHandler` (`OnError`)
+on the recorder and alert on it. Bound synchronous sink latency. Recover
 a failed destination by replaying a durable logging queue. Repeating
 issuance can issue a second credential. A deployment requiring atomic
 business-state and event delivery must implement a transactional outbox
@@ -1511,33 +1538,37 @@ in its own persistence layer.
 ## Observability
 
 The library emits no metrics and, apart from the Wallet Provider's
-request log and two delivery-failure fallbacks, no log lines of its
+request log and one delivery-failure fallback, no log lines of its
 own: everything below is silent until the deployment sets the hook or
 reads the value. These are the points to wire, and what to alert on.
 
 **Audit events** ([Operation history](#operation-history) above says
-what to keep out of them). The issuer records an `issuer.AuditEvent`
-per operation to `Dependencies.Audit`, the Credential, Deferred
-Credential and Notification Endpoints' early HTTP refusals included.
-Its `Type` and `Outcome` print by name (`request_credential`,
-`failure`), and the event logs as one `slog` group (`LogValue`): `type`,
-`time`, `outcome`, then `client_id`, `description` (the `ErrorCode` on
-failure, never an internal error's text), `correlation` and `actor` when
-set. The verifier's `TransactionsConfig.Audit` and the Wallet
-Provider's `Dependencies.Audit` are `audittrail.Recorder`s whose
-`Record` gets an `audittrail.Event` per operation, named `verifier.begin`,
-`verifier.presentation`, `verifier.redeem`, `verifier.close`,
-`verifier.forget`, `provider.register`, `provider.wallet_attestation`,
-`provider.key_attestation`, `provider.suspend`, `provider.resume`,
-`provider.revoke`, `provider.revoke_where`, `provider.revoke_page`,
+what to keep out of them). All three roles record `audittrail.Event`s
+through one `audittrail.Recorder`, each event named by its role: the
+issuer's `Dependencies.Audit` gets one per operation, the Credential,
+Deferred Credential and Notification Endpoints' early HTTP refusals
+included, named by its `issuer.AuditEventType`'s `Operation()`
+(`issuer.request_credential`, `issuer.create_credential_offer`, …) with
+`ClientID` and, on failure, the `ErrorCode` as `Detail` (never an
+internal error's text); the verifier's `TransactionsConfig.Audit` gets
+`verifier.begin`, `verifier.presentation`, `verifier.redeem`,
+`verifier.close` and `verifier.forget`; the Wallet Provider's
+`Dependencies.Audit` gets `provider.register`,
+`provider.wallet_attestation`, `provider.key_attestation`,
+`provider.suspend`, `provider.resume`, `provider.revoke`,
+`provider.revoke_where`, `provider.revoke_page`,
 `provider.revoke_matched`, `provider.finish_transitions`,
-`provider.finish_page` and `provider.finish_transition`, with
-`Success` and, for bulk work, `Count`. Count events by operation and
-outcome for the success and refusal rates. Delivery is best-effort: a
-sink error reaches `Recorder.OnError`, or the issuer's
-`Dependencies.OnAuditError`, and without that hook is logged once at
-`slog` error level ("audit event delivery failed" with the operation;
-"issuer audit delivery failed" with the event type). Alert on either.
+`provider.finish_page` and `provider.finish_transition`, with `Count`
+for bulk work. Every event carries `Success`, the resource's pseudonym
+when the recorder implements `audittrail.Referencer`, and the context's
+correlation and actor, and logs as one `slog` group (`LogValue`):
+`operation`, `time`, `outcome` (`success` or `failure`), then `count`,
+`resource`, `client_id`, `detail`, `correlation` and `actor` when set.
+Count events by operation and outcome for the success and refusal
+rates. Delivery is best-effort: a sink error reaches the recorder's own
+`OnError` (`audittrail.ErrorHandler`) with the event, and without that
+is logged once at `slog` error level ("audit event delivery failed" with
+the operation). Alert on either.
 
 **Errors the handlers can't return.** The verifier's
 `TransactionsConfig.OnError` receives transaction-store and Request

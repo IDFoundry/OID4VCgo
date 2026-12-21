@@ -22,6 +22,7 @@ import (
 	"go.idfoundry.dev/fapigo/server"
 	"go.idfoundry.dev/fapigo/storage"
 
+	"go.idfoundry.dev/oid4vcgo/audittrail"
 	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 	"go.idfoundry.dev/oid4vcgo/internal/conformanceconfig"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
@@ -358,7 +359,7 @@ func TestProductionAuditRecordsEventTime(t *testing.T) {
 	if err := (auditLog{}).Record(t.Context(), server.AuditEvent{Time: at}); err != nil {
 		t.Fatal(err)
 	}
-	if err := (issuerAuditLog{}).Record(t.Context(), issuer.AuditEvent{Time: at}); err != nil {
+	if err := (issuerAuditLog{}).Record(t.Context(), audittrail.Event{Time: at}); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Count(out.String(), "event time 2024-01-02T02:04:05.987654321Z") != 2 {

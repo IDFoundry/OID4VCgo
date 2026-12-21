@@ -19,6 +19,7 @@ import (
 
 	"go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/attestation"
+	"go.idfoundry.dev/oid4vcgo/audittrail"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
@@ -933,14 +934,17 @@ type Dependencies struct {
 	// token itself redeems codes with RedeemPreAuthorizedCode instead.
 	AccessTokens AccessTokenIssuer
 
-	// Audit records issuer operations, including early HTTP refusals.
-	// Production assurance requires it. See AuditEventType for the events.
-	Audit AuditSink
-
-	// OnAuditError receives a delivery failure after the audited outcome is
-	// known. Keep error details in restricted monitoring. Without a hook the
-	// issuer logs the operation type.
-	OnAuditError func(context.Context, AuditEvent, error)
+	// Audit records issuer operations, the Credential, Deferred Credential
+	// and Notification Endpoints' early HTTP refusals included, as
+	// audittrail.Events — one per AuditEventType, whose Operation names
+	// it, with the client's client_id, whether it succeeded and, on
+	// failure, the ErrorCode as Detail — through the same
+	// audittrail.Recorder the Verifier and the Wallet Provider take.
+	// AssuranceProduction requires it, as FAPIgo's own
+	// server.AssuranceProduction requires server.Dependencies.Audit. A
+	// delivery failure reaches the Recorder's own audittrail.ErrorHandler,
+	// or is logged with the operation alone (audittrail.Emit).
+	Audit audittrail.Recorder
 }
 
 // Issuer is this Credential Issuer's own role implementation — the

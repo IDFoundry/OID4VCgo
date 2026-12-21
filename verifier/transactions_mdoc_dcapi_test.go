@@ -638,7 +638,7 @@ func TestTransactions_MdocDCAPIProduction(t *testing.T) {
 		t.Fatal(err)
 	}
 	sound := func(c *verifier.TransactionsConfig) {
-		c.NoStatusCheck, c.Verify.AnyIssuerForAnyType, c.Scope = true, true, "mdoc"
+		c.NoStatusCheck, c.Verify.AnyIssuerForAnyType, c.Scope, c.Audit = true, true, "mdoc", discardAudit
 	}
 	ctx := context.Background()
 

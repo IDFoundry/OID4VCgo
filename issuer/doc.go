@@ -31,6 +31,10 @@
 // for HAIP 1.0, under either assurance level — such as the SD-JWT VC
 // signing certificate HAIP 1.0 §6.1.1 puts in x5c, which production
 // requires too unless Config.AllowUnanchoredSDJWTVC.
+// Dependencies.Audit, the audittrail.Recorder the Verifier and the
+// Wallet Provider take too, records each operation as an
+// audittrail.Event named by its AuditEventType; AssuranceProduction
+// requires it.
 //
 // # Status
 //
