@@ -61,7 +61,8 @@ func hashString(alg HashAlg, s string) (string, error) {
 
 // PayloadHashAlg returns the supported disclosure digest named by _sd_alg,
 // or SHA-256 when absent (RFC 9901 §§4.1.1, 7.1). The second argument is
-// retained for source compatibility.
+// ignored: the signed declaration, or that default, decides the digest,
+// so no caller can choose another. It stays for source compatibility.
 func PayloadHashAlg(payload map[string]any, _ HashAlg) (HashAlg, error) {
 	raw, present := payload["_sd_alg"]
 	if !present {

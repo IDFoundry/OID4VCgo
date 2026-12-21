@@ -1,6 +1,7 @@
 package statuslist
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/x509"
@@ -57,10 +58,10 @@ func TestX5C_SignerCertificateCheckedAtNow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := CheckX5C(jwt, roots, ref, atThen); err != nil {
+	if _, _, err := CheckX5CContext(context.Background(), jwt, roots, ref, atThen); err != nil {
 		t.Errorf("JWT, at a time inside the certificate's validity: %v", err)
 	}
-	if _, _, err := CheckX5C(jwt, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
+	if _, _, err := CheckX5CContext(context.Background(), jwt, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
 		t.Error("JWT, at the current time: accepted a list whose signer's certificate has expired")
 	}
 
@@ -71,10 +72,10 @@ func TestX5C_SignerCertificateCheckedAtNow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := CheckCWTX5Chain(cwt, roots, ref, atThen); err != nil {
+	if _, _, err := CheckCWTX5ChainContext(context.Background(), cwt, roots, ref, atThen); err != nil {
 		t.Errorf("CWT, at a time inside the certificate's validity: %v", err)
 	}
-	if _, _, err := CheckCWTX5Chain(cwt, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
+	if _, _, err := CheckCWTX5ChainContext(context.Background(), cwt, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
 		t.Error("CWT, at the current time: accepted a list whose signer's certificate has expired")
 	}
 }

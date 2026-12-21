@@ -26,7 +26,7 @@ import (
 
 // ExampleWallet_FetchAuthorizationRequest demonstrates OID4VP §5.10's
 // own request_uri fetch — the one piece of the flow
-// wallet.ParseAuthorizationRequest deliberately never does itself (see
+// wallet.ParseAuthorizationRequestContext deliberately never does itself (see
 // its own doc comment: transport is the caller's job, the same split
 // verifier.BuildAuthorizationRequest draws on the building side).
 // FetchAuthorizationRequest is the batteries-included default: a plain

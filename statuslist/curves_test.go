@@ -76,7 +76,7 @@ func TestPublisher_CWTOnNISTCurves(t *testing.T) {
 	}
 }
 
-// CheckCWTX5Chain verifies a token signed with ES384 by a P-384 signer;
+// CheckCWTX5ChainContext verifies a token signed with ES384 by a P-384 signer;
 // the signer is refused under another curve's algorithm.
 func TestCheckCWTX5Chain_P384(t *testing.T) {
 	ca, caKey := testcert.CA(t, "status CA")
@@ -98,8 +98,8 @@ func TestCheckCWTX5Chain_P384(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := VerifyOptions{UnboundSigner: AnyListSigner}
-	if got, _, err := CheckCWTX5Chain(token, roots, StatusListRef{Idx: 0, URI: claims.Sub}, opts); err != nil || got != StatusInvalid {
-		t.Errorf("CheckCWTX5Chain: %v, %v", got, err)
+	if got, _, err := CheckCWTX5ChainContext(context.Background(), token, roots, StatusListRef{Idx: 0, URI: claims.Sub}, opts); err != nil || got != StatusInvalid {
+		t.Errorf("CheckCWTX5ChainContext: %v, %v", got, err)
 	}
 	if _, err := IssueTokenCWTX5Chain(key, cose.ES256, claims, []*x509.Certificate{cert}); err == nil {
 		t.Error("a P-384 key signed under ES256")

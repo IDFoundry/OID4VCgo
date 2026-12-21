@@ -202,25 +202,6 @@ func Recognize(format, data string) bool {
 	return jose.TypeIs(typ, Type)
 }
 
-// Verify checks token, a registration JWT, as Registrars.Verify does,
-// with roots, no revocation check (certrevocation.NoCheck) and
-// DefaultRegistrarLeafPolicy.
-//
-// Deprecated: use Registrars.Verify, which takes a context and needs a
-// decision on the registrars' certificates' revocation.
-func Verify(token string, roots *x509.CertPool, clientID string, now time.Time) (Registration, error) {
-	return VerifyWithPolicy(token, roots, clientID, now, nil)
-}
-
-// VerifyWithPolicy is Verify, with policy (if non-nil, in place of
-// DefaultRegistrarLeafPolicy) deciding whether the verified signing
-// certificate may act as a registrar.
-//
-// Deprecated: use Registrars.Verify, with LeafPolicy set to policy.
-func VerifyWithPolicy(token string, roots *x509.CertPool, clientID string, now time.Time, policy func(leaf *x509.Certificate, chains [][]*x509.Certificate) error) (Registration, error) {
-	return Registrars{Roots: roots, LeafPolicy: policy, Revocation: certrevocation.NoCheck{}}.Verify(context.Background(), token, clientID, now)
-}
-
 // Registrars are the registrars a Wallet recognizes: their trust
 // anchors, which of the certificates under them may sign registrations,
 // and the revocation check of those certificates.

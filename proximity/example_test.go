@@ -94,7 +94,7 @@ func ExampleNewDeviceSession() {
 	req := requests[0]
 	readerRoots := x509.NewCertPool()
 	readerRoots.AddCert(readerCA)
-	auth := holder.VerifyReaderAuth(req, proximity.ReaderTrust{
+	auth := holder.VerifyReaderAuthContext(context.Background(), req, proximity.ReaderTrust{
 		Roots:      readerRoots,
 		LeafPolicy: proximity.RequireReaderAuthenticationEKU,
 	})

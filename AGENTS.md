@@ -104,7 +104,7 @@ package layout and design rationale as it's built out.
   READMEs: edit them there, never in the published repository.
 - Which entry point answers a Digital Credentials API request depends
   on its `protocol`: `openid4vp-v1-*` is OpenID4VP
-  (`walletflow.StartDCAPIPresentation`, `wallet.ParseDCAPIRequestData`;
+  (`walletflow.StartDCAPIPresentation`, `wallet.ParseDCAPIRequestDataContext`;
   Android's route), and `org-iso-mdoc` is ISO/IEC TS 18013-7 Annex C
   (`walletflow.StartMdocPresentation`, `mdocdcapi`; Safari's, so iOS's).
 - `proximity` carries no radio: the native libraries carry BLE GATT

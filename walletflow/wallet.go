@@ -513,14 +513,6 @@ type Config struct {
 	// other proof.
 	ProofKeyByJWK bool
 
-	// ProofKeyByIndex named a key-attested jwt proof's key by its index,
-	// which is now the default.
-	//
-	// Deprecated: naming the key by its index is the default, so this
-	// has no effect; ProofKeyByJWK names it in jwk instead. New refuses
-	// both set.
-	ProofKeyByIndex bool
-
 	// Development relaxes what production requires, for a wallet
 	// talking to services on this machine. Never set it in a wallet
 	// that holders use, nor just to use memory stores: it also drops
@@ -1085,8 +1077,6 @@ func (c Config) validateChoices() error {
 		return fmt.Errorf("walletflow: Config.MaxPendingDeferredPerIssuer %d is negative", c.MaxPendingDeferredPerIssuer)
 	case c.MaxPendingDeferred < 0:
 		return fmt.Errorf("walletflow: Config.MaxPendingDeferred %d is negative", c.MaxPendingDeferred)
-	case c.ProofKeyByJWK && c.ProofKeyByIndex:
-		return errors.New("walletflow: Config.ProofKeyByJWK and ProofKeyByIndex name a proof's key in two ways; set one")
 	case slices.Contains(c.CredentialIssuers, ""):
 		return errors.New("walletflow: Config.CredentialIssuers names an empty issuer")
 	}

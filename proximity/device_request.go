@@ -134,7 +134,7 @@ func (s *DeviceSession) VerifyDeviceRequestContext(ctx context.Context, req *Dev
 // DocRequest counts: the reader is trusted only when one trusted
 // certificate signs them all, and otherwise is the weakest DocRequest's
 // result (invalid, then unauthenticated, then untrusted), as when each
-// is checked with VerifyReaderAuth. A request with no signature is
+// is checked with VerifyReaderAuthContext. A request with no signature is
 // ReaderUnauthenticated.
 //
 // Verification depends only on req, the transcript and t: it changes

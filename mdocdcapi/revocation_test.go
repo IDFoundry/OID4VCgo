@@ -1,6 +1,7 @@
 package mdocdcapi
 
 import (
+	"context"
 	"crypto/x509"
 	"errors"
 	"testing"
@@ -27,7 +28,7 @@ func TestVerifyReaderTrust_Revocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	testcert.RunRevocationCases(t, ca, caKey, cert, func(t *testing.T, revocation certrevocation.Checker) error {
-		_, err := in.VerifyReaderTrust(ReaderTrust{Roots: roots, Revocation: revocation})
+		_, err := in.VerifyReaderTrustContext(context.Background(), ReaderTrust{Roots: roots, Revocation: revocation})
 		if err != nil && !errors.Is(err, ErrUntrustedReader) {
 			t.Errorf("err = %v, want it to wrap ErrUntrustedReader", err)
 		}

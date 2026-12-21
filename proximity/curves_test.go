@@ -159,7 +159,7 @@ func TestReaderAuthNISTCurves(t *testing.T) {
 	for _, curve := range []elliptic.Curve{elliptic.P384(), elliptic.P521()} {
 		key, chain, roots := testReaderOn(t, curve, ReaderAuthenticationEKU)
 		f := establishReader(t, mDL, ageOver18, WithReaderAuth(key, chain))
-		got := f.holder.VerifyReaderAuth(f.req, ReaderTrust{Roots: roots, LeafPolicy: RequireReaderAuthenticationEKU})
+		got := f.holder.VerifyReaderAuthContext(context.Background(), f.req, ReaderTrust{Roots: roots, LeafPolicy: RequireReaderAuthenticationEKU})
 		if got.Status != ReaderTrusted {
 			t.Errorf("%s: Status = %v (%v)", curve.Params().Name, got.Status, got.Err)
 		}

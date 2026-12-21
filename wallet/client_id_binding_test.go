@@ -1,6 +1,7 @@
 package wallet_test
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -26,17 +27,17 @@ func TestParseAuthorizationRequest_RefusesAnotherVerifiersClientID(t *testing.T)
 	if other.ClientID() == f.clientID {
 		t.Fatal("both Verifiers have the same client_id: the test proves nothing")
 	}
-	if _, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	if _, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: f.object, ClientID: f.clientID, VerifierTrust: f.trust,
 	}); err != nil {
 		t.Fatalf("the Verifier's own client_id: %v", err)
 	}
 
 	object := f.sign(t, f.key, nil, func(p map[string]any) { p["client_id"] = other.ClientID() })
-	_, err = wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	_, err = wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: object, ClientID: other.ClientID(), VerifierTrust: f.trust,
 	})
 	if err == nil || !strings.Contains(err.Error(), "does not match x5c leaf") {
-		t.Errorf("ParseAuthorizationRequest = %v, want a client_id/x5c leaf mismatch", err)
+		t.Errorf("ParseAuthorizationRequestContext = %v, want a client_id/x5c leaf mismatch", err)
 	}
 }

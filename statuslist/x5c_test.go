@@ -46,14 +46,14 @@ func TestX5C_RoundTrips(t *testing.T) {
 	}
 	for idx, want := range map[uint64]StatusType{0: StatusValid, 1: StatusInvalid} {
 		ref := StatusListRef{Idx: idx, URI: x5cTestURI}
-		if got, _, err := CheckX5C(jwt, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err != nil || got != want {
-			t.Errorf("CheckX5C(idx %d) = %v, %v; want %v", idx, got, err, want)
+		if got, _, err := CheckX5CContext(context.Background(), jwt, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err != nil || got != want {
+			t.Errorf("CheckX5CContext(idx %d) = %v, %v; want %v", idx, got, err, want)
 		}
-		if got, _, err := CheckCWTX5Chain(cwt, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err != nil || got != want {
-			t.Errorf("CheckCWTX5Chain(idx %d) = %v, %v; want %v", idx, got, err, want)
+		if got, _, err := CheckCWTX5ChainContext(context.Background(), cwt, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err != nil || got != want {
+			t.Errorf("CheckCWTX5ChainContext(idx %d) = %v, %v; want %v", idx, got, err, want)
 		}
-		if got, _, err := CheckCWTX5Chain(cwt[1:], roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err != nil || got != want {
-			t.Errorf("CheckCWTX5Chain(untagged, idx %d) = %v, %v; want %v", idx, got, err, want)
+		if got, _, err := CheckCWTX5ChainContext(context.Background(), cwt[1:], roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err != nil || got != want {
+			t.Errorf("CheckCWTX5ChainContext(untagged, idx %d) = %v, %v; want %v", idx, got, err, want)
 		}
 	}
 }
@@ -95,18 +95,18 @@ func TestX5C_Rejects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := CheckX5C(jwt, untrusted, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
-		t.Error("CheckX5C accepted a chain that doesn't verify to roots")
+	if _, _, err := CheckX5CContext(context.Background(), jwt, untrusted, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
+		t.Error("CheckX5CContext accepted a chain that doesn't verify to roots")
 	}
-	if _, _, err := CheckCWTX5Chain(cwt, untrusted, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
-		t.Error("CheckCWTX5Chain accepted a chain that doesn't verify to roots")
+	if _, _, err := CheckCWTX5ChainContext(context.Background(), cwt, untrusted, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
+		t.Error("CheckCWTX5ChainContext accepted a chain that doesn't verify to roots")
 	}
-	if _, _, err := CheckX5C(selfJWT, selfRoots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
-		t.Error("CheckX5C accepted a self-signed signer")
+	if _, _, err := CheckX5CContext(context.Background(), selfJWT, selfRoots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
+		t.Error("CheckX5CContext accepted a self-signed signer")
 	}
 	other := StatusListRef{Idx: 0, URI: "https://issuer.example.com/statuslists/2"}
-	if _, _, err := CheckX5C(jwt, roots, other, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
-		t.Error("CheckX5C accepted another list's token")
+	if _, _, err := CheckX5CContext(context.Background(), jwt, roots, other, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
+		t.Error("CheckX5CContext accepted another list's token")
 	}
 	if _, err := IssueTokenX5C(selfSignedKey, jose.ES256, claims, []*x509.Certificate{leaf}); err == nil {
 		t.Error("IssueTokenX5C accepted a chain that isn't the signer's")
@@ -117,17 +117,17 @@ func TestX5C_Rejects(t *testing.T) {
 	refuse := VerifyOptions{UnboundSigner: AnyListSigner, LeafPolicy: func(*x509.Certificate, [][]*x509.Certificate) error {
 		return errors.New("not this credential's issuer")
 	}}
-	if _, _, err := CheckX5C(jwt, roots, ref, refuse); err == nil {
-		t.Error("CheckX5C accepted a signer its LeafPolicy refused")
+	if _, _, err := CheckX5CContext(context.Background(), jwt, roots, ref, refuse); err == nil {
+		t.Error("CheckX5CContext accepted a signer its LeafPolicy refused")
 	}
-	if _, _, err := CheckCWTX5Chain(cwt, roots, ref, refuse); err == nil {
-		t.Error("CheckCWTX5Chain accepted a signer its LeafPolicy refused")
+	if _, _, err := CheckCWTX5ChainContext(context.Background(), cwt, roots, ref, refuse); err == nil {
+		t.Error("CheckCWTX5ChainContext accepted a signer its LeafPolicy refused")
 	}
-	if _, _, err := CheckX5C("not.a.token", roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
-		t.Error("CheckX5C accepted a malformed token")
+	if _, _, err := CheckX5CContext(context.Background(), "not.a.token", roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
+		t.Error("CheckX5CContext accepted a malformed token")
 	}
-	if _, _, err := CheckCWTX5Chain([]byte("not cbor"), roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
-		t.Error("CheckCWTX5Chain accepted a malformed token")
+	if _, _, err := CheckCWTX5ChainContext(context.Background(), []byte("not cbor"), roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err == nil {
+		t.Error("CheckCWTX5ChainContext accepted a malformed token")
 	}
 }
 
@@ -182,16 +182,16 @@ func TestX5C_SignerIsTheIssuer(t *testing.T) {
 		return jwt
 	}
 	opts := VerifyOptions{UnboundSigner: AnyListSigner, Issuer: issuerA}
-	if _, _, err := CheckX5C(token(issuerA, issuerA), roots, ref, opts); err != nil {
+	if _, _, err := CheckX5CContext(context.Background(), token(issuerA, issuerA), roots, ref, opts); err != nil {
 		t.Errorf("issuer A's own list: %v", err)
 	}
-	if _, _, err := CheckX5C(token(issuerB, ""), roots, ref, opts); err == nil {
+	if _, _, err := CheckX5CContext(context.Background(), token(issuerB, ""), roots, ref, opts); err == nil {
 		t.Error("accepted issuer A's status signed by issuer B's certificate")
 	}
-	if _, _, err := CheckX5C(token(issuerA, issuerB), roots, ref, opts); err == nil {
+	if _, _, err := CheckX5CContext(context.Background(), token(issuerA, issuerB), roots, ref, opts); err == nil {
 		t.Error("accepted a list whose iss is another issuer's")
 	}
-	if _, _, err := CheckX5C(token(issuerB, ""), roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err != nil {
+	if _, _, err := CheckX5CContext(context.Background(), token(issuerB, ""), roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err != nil {
 		t.Errorf("without Issuer, the signer isn't bound: %v", err)
 	}
 }
@@ -233,10 +233,10 @@ func TestX5C_SignerHoldsTheIssuersKey(t *testing.T) {
 	}
 	credentialKey, otherKey := testKey(t), testKey(t)
 	opts := VerifyOptions{UnboundSigner: AnyListSigner, Issuer: "https://backend.issuer.example", IssuerKey: &credentialKey.PublicKey}
-	if _, _, err := CheckX5C(token(credentialKey), roots, ref, opts); err != nil {
+	if _, _, err := CheckX5CContext(context.Background(), token(credentialKey), roots, ref, opts); err != nil {
 		t.Errorf("signed with the credential's own key: %v", err)
 	}
-	if _, _, err := CheckX5C(token(otherKey), roots, ref, opts); err == nil {
+	if _, _, err := CheckX5CContext(context.Background(), token(otherKey), roots, ref, opts); err == nil {
 		t.Error("accepted a list signed by another key whose certificate names no one")
 	}
 }
@@ -280,10 +280,10 @@ func TestCheckCWTX5Chain_HonorsIssuerKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := StatusListRef{URI: x5cTestURI}
-	if _, _, err := CheckCWTX5Chain(cwt, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner, IssuerKey: &leafKey.PublicKey}); err != nil {
+	if _, _, err := CheckCWTX5ChainContext(context.Background(), cwt, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner, IssuerKey: &leafKey.PublicKey}); err != nil {
 		t.Errorf("signed by the issuer's key: %v", err)
 	}
-	if _, _, err := CheckCWTX5Chain(cwt, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner, IssuerKey: &otherKey.PublicKey}); err == nil {
+	if _, _, err := CheckCWTX5ChainContext(context.Background(), cwt, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner, IssuerKey: &otherKey.PublicKey}); err == nil {
 		t.Error("a list another key signed was accepted for this issuer")
 	}
 }
@@ -312,10 +312,10 @@ func TestCheckCWTX5Chain_X5ChainProtectedOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := StatusListRef{URI: x5cTestURI}
-	if _, _, err := CheckCWTX5Chain(token, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err != nil {
+	if _, _, err := CheckCWTX5ChainContext(context.Background(), token, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner}); err != nil {
 		t.Errorf("unprotected x5chain: %v", err)
 	}
-	if _, _, err := CheckCWTX5Chain(token, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner, X5ChainProtectedOnly: true}); err == nil {
+	if _, _, err := CheckCWTX5ChainContext(context.Background(), token, roots, ref, VerifyOptions{UnboundSigner: AnyListSigner, X5ChainProtectedOnly: true}); err == nil {
 		t.Error("unprotected x5chain accepted with X5ChainProtectedOnly")
 	}
 	// A Cache's memo of it is refused alike.

@@ -88,7 +88,7 @@ type Config struct {
 	AcceptX509SANDNS bool
 
 	// RequireSignedDCAPIRequests refuses unsigned OpenID4VP requests over
-	// the Digital Credentials API (ParseDCAPIRequestData's
+	// the Digital Credentials API (ParseDCAPIRequestDataContext's
 	// DCAPIProtocolUnsigned) with ErrUntrustedVerifier: their only
 	// identity is the origin the platform reports, which VerifierTrust
 	// can't judge. HAIP 1.0 §5.2 requires a Wallet to support them, so

@@ -42,7 +42,7 @@ type DocRequest struct {
 	ItemsRequestBytes []byte
 
 	// ReaderAuth is the request's readerAuth COSE_Sign1 as received, or
-	// nil: DeviceSession.VerifyReaderAuth checks it.
+	// nil: DeviceSession.VerifyReaderAuthContext checks it.
 	ReaderAuth []byte
 
 	// RequestInfo is the document request's DocRequestInfo (its

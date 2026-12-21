@@ -94,7 +94,13 @@ func TestBuildAuthorizationRequest_AttachesResource(t *testing.T) {
 	if len(req.Resource) != 1 || req.Resource[0] != "https://issuer.example.com" {
 		t.Errorf("Resource = %v, want the Credential Issuer", req.Resource)
 	}
-	if _, ok := extension.Get(req.Extensions, oid4vci.ResourceExtension); ok { //nolint:staticcheck // checks the deprecated form isn't also set
+	// A resource extension would reach only the pushed request, and
+	// fapigo/client refuses one beside Resource.
+	resourceExtension := extension.Definition[string]{
+		Name: "resource", Cardinality: extension.Single,
+		AllowedSources: extension.SourcePlainParameter | extension.SourceRequestObject, MaxBytes: 2048,
+	}
+	if _, ok := extension.Get(req.Extensions, resourceExtension); ok {
 		t.Error("resource is also set as an extension, which fapigo/client refuses alongside Resource")
 	}
 }

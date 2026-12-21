@@ -127,7 +127,7 @@ func (b *txBrowser) begin() (string, wallet.AuthorizationRequest) {
 		RequestObject: object.Body.String(), ClientID: link.Query().Get("client_id"), VerifierTrust: wallet.NoVerifierTrust{}, WalletNonce: walletNonce,
 	})
 	if err != nil {
-		b.t.Fatalf("ParseAuthorizationRequest: %v", err)
+		b.t.Fatalf("ParseAuthorizationRequestContext: %v", err)
 	}
 	return strings.TrimPrefix(requestURI.Path, "/request/"), req
 }

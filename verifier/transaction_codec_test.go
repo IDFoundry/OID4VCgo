@@ -519,33 +519,6 @@ func TestTransactionCodec_BindsRequestObject(t *testing.T) {
 	}
 }
 
-// TestAESGCMSealer_Deprecated: the deprecated verifier.AESGCMSealer is
-// sealing.AESGCMSealer, so a value one seals the other opens.
-func TestAESGCMSealer_Deprecated(t *testing.T) {
-	key := make([]byte, 32)
-	if _, err := rand.Read(key); err != nil {
-		t.Fatal(err)
-	}
-	old, err := verifier.AESGCMSealer(key) //nolint:staticcheck // the deprecated forwarder under test
-	if err != nil {
-		t.Fatal(err)
-	}
-	current, err := sealing.AESGCMSealer(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sealed, err := old.Seal([]byte("x"), []byte("ad"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := current.Open(sealed, []byte("ad")); err != nil || string(got) != "x" {
-		t.Errorf("sealing.AESGCMSealer didn't open verifier.AESGCMSealer's value: %q, %v", got, err)
-	}
-	if _, err := verifier.AESGCMSealer(make([]byte, 16)); err == nil { //nolint:staticcheck // as above
-		t.Error("AESGCMSealer took a 16-byte key")
-	}
-}
-
 // TestTransactionCodec_RefusesWhatItDidntWrite: another version, an
 // unknown field, a status a store never holds, no ID.
 func TestTransactionCodec_RefusesWhatItDidntWrite(t *testing.T) {

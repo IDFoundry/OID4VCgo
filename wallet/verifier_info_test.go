@@ -37,7 +37,7 @@ func TestVerifierInfo_RoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{RequestObject: built.RequestObject, ClientID: clientID, VerifierTrust: trust})
+	got, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{RequestObject: built.RequestObject, ClientID: clientID, VerifierTrust: trust})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestVerifierInfo_RoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gotDC, err := wallet.ParseDCAPIRequest(wallet.ParseDCAPIRequestParams{Request: dcapi.RequestObject, Origin: "https://verifier.example.com", VerifierTrust: trust})
+	gotDC, err := wallet.ParseDCAPIRequestContext(context.Background(), wallet.ParseDCAPIRequestParams{Request: dcapi.RequestObject, Origin: "https://verifier.example.com", VerifierTrust: trust})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestVerifierInfo_RoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if req, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{RequestObject: plain.RequestObject, ClientID: clientID, VerifierTrust: trust}); err != nil || req.VerifierInfo != nil {
+	if req, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{RequestObject: plain.RequestObject, ClientID: clientID, VerifierTrust: trust}); err != nil || req.VerifierInfo != nil {
 		t.Errorf("no verifier_info: %+v, %v", req.VerifierInfo, err)
 	}
 }

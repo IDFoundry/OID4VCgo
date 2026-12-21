@@ -31,7 +31,7 @@ import (
 const requestObjectTyp = "oauth-authz-req+jwt"
 
 // ParseAuthorizationRequestParams is the input to
-// ParseAuthorizationRequest. Not to be confused with
+// ParseAuthorizationRequestContext. Not to be confused with
 // BuildAuthorizationRequest (authorization.go), this package's
 // unrelated OID4VCI Authorization Code Flow request builder — this
 // file is OID4VP (§5), the Wallet-side counterpart to
@@ -68,7 +68,7 @@ type ParseAuthorizationRequestParams struct {
 	// WalletNonce, when non-empty, is the "wallet_nonce" value this
 	// Wallet sent on a POST fetch of request_uri (§5.10) — the
 	// Request Object's own "wallet_nonce" claim MUST echo it back
-	// (§5.10.1), and ParseAuthorizationRequest enforces that. Leave
+	// (§5.10.1), and ParseAuthorizationRequestContext enforces that. Leave
 	// empty for a plain GET fetch.
 	WalletNonce string
 
@@ -88,7 +88,7 @@ type ParseAuthorizationRequestParams struct {
 // AuthorizationRequest is a verified Request Object's own relevant
 // claims — the Wallet-side counterpart to
 // verifier.BuildAuthorizationRequestResult, returned by
-// ParseAuthorizationRequest instead of built by a Verifier.
+// ParseAuthorizationRequestContext instead of built by a Verifier.
 type AuthorizationRequest struct {
 	// RequestURI is the source of a fetched request object, when known.
 	RequestURI  string
@@ -129,7 +129,7 @@ type AuthorizationRequest struct {
 	// must contain a supported algorithm.
 	ResponseEncryptionEnc string
 
-	// Origin is set for a DC API request (ParseDCAPIRequest): the
+	// Origin is set for a DC API request (ParseDCAPIRequestContext): the
 	// calling page's or app's origin, as the platform reported it and
 	// the request's expected_origins listed it. ResponseURI and State
 	// are then empty.
@@ -146,7 +146,7 @@ type AuthorizationRequest struct {
 }
 
 // RequestRejectedError carries a protocol refusal that the wallet can
-// return to the Verifier. ParseAuthorizationRequest verifies the signature
+// return to the Verifier. ParseAuthorizationRequestContext verifies the signature
 // and client_id before returning this error. Its response fields can be
 // passed to BuildDirectPostErrorResponse. For a Digital Credentials API
 // request, the error goes back through the platform to the calling origin.
@@ -194,7 +194,7 @@ func (e *RequestRejectedError) Error() string {
 // reject: RedirectURI and TransactionData are never acted on (this
 // function only ever supports a direct_post(.jwt) response via
 // ResponseURI, and recognizes no transaction_data type at all), but
-// their presence still causes ParseAuthorizationRequest to refuse the
+// their presence still causes ParseAuthorizationRequestContext to refuse the
 // request rather than silently ignore them and let a caller proceed —
 // confirmed live against the OIDF conformance suite's own
 // negative-test-redirect-uri-with-direct-post/
@@ -242,7 +242,7 @@ type wireJWKKid struct {
 	Alg    string   `json:"alg"`
 }
 
-// ParseAuthorizationRequest validates the certificate chain in
+// ParseAuthorizationRequestContext validates the certificate chain in
 // params.RequestObject's "x5c" header with params.VerifierTrust (OID4VP
 // §5.9.3), verifies the JWS signature against its leaf (RFC9101 §5,
 // matching verifier.BuildAuthorizationRequest's own signed-JAR
@@ -278,12 +278,8 @@ type wireJWKKid struct {
 // DNS name response_uri's host must then be (OpenID4VP 1.0 §5.9.3).
 // Any other prefix is refused.
 //
-// Deprecated: Use [ParseAuthorizationRequestContext] to pass the caller's context.
-func ParseAuthorizationRequest(params ParseAuthorizationRequestParams) (AuthorizationRequest, error) {
-	return ParseAuthorizationRequestContext(context.Background(), params)
-}
-
-// ParseAuthorizationRequestContext verifies a signed request and passes ctx to its trust policy.
+// ctx reaches params.VerifierTrust when it is a ContextVerifierTrust,
+// so a revocation check made over the network ends with it.
 func ParseAuthorizationRequestContext(ctx context.Context, params ParseAuthorizationRequestParams) (AuthorizationRequest, error) {
 	now := requestVerificationTime(params.Now)
 	cert, payload, err := verifyRequestObject(ctx, params.RequestObject, params.VerifierTrust, now)
@@ -526,13 +522,13 @@ func responseEnc(offered []string) (string, error) {
 	return "", fmt.Errorf("client_metadata.encrypted_response_enc_values_supported %v has none this wallet supports", offered)
 }
 
-// FetchAuthorizationRequest is ParseAuthorizationRequest's own
+// FetchAuthorizationRequest is ParseAuthorizationRequestContext's own
 // batteries-included counterpart for §5.10's plain GET fetch of
 // request_uri — the OID4VP analog of ResolveCredentialOffer (offer.go)
 // dereferencing a by-reference Credential Offer, using this Wallet's
 // own hardened fetcher (SSRF/size/redirect protection, Config.Fetch)
 // the same way. Fetches requestURI, then verifies the result with
-// (*Wallet).ParseAuthorizationRequest — which requires
+// (*Wallet).ParseAuthorizationRequestContext — which requires
 // Config.VerifierTrust.
 //
 // request_uri comes straight from the invocation link (a QR code or
@@ -567,7 +563,7 @@ const requestURIPostContentType = "application/" + requestObjectTyp
 // it POSTs walletNonce and walletMetadata to requestURI as the
 // form-encoded wallet_nonce and wallet_metadata parameters (§5.10.1),
 // through this Wallet's hardened fetcher, and verifies the Request
-// Object that comes back with (*Wallet).ParseAuthorizationRequest,
+// Object that comes back with (*Wallet).ParseAuthorizationRequestContext,
 // which also requires its wallet_nonce claim to be walletNonce.
 //
 // walletNonce is REQUIRED: a fresh value from crypto/rand for each
@@ -606,21 +602,14 @@ func (w *Wallet) FetchAuthorizationRequestPost(ctx context.Context, requestURI, 
 	return w.parseAuthorizationRequest(ctx, string(res.Body), clientID, walletNonce, requestURI)
 }
 
-// ParseAuthorizationRequest is the package-level ParseAuthorizationRequest
-// with this Wallet's own configuration: Config.VerifierTrust, which it
-// therefore requires, Config.AcceptX509SANDNS,
-// Config.Fetch.AllowLoopbackHTTP for response_uri,
-// and Dependencies.Clock for exp and nbf. Use it for a Request Object
-// obtained some other way than FetchAuthorizationRequest or
-// FetchAuthorizationRequestPost; walletNonce is the wallet_nonce sent
-// for it, or empty when none was.
-//
-// Deprecated: Use [Wallet.ParseAuthorizationRequestContext] to pass the caller's context.
-func (w *Wallet) ParseAuthorizationRequest(requestObject, clientID, walletNonce string) (AuthorizationRequest, error) {
-	return w.ParseAuthorizationRequestContext(context.Background(), requestObject, clientID, walletNonce)
-}
-
-// ParseAuthorizationRequestContext verifies the request using the wallet clock and ctx.
+// ParseAuthorizationRequestContext is the package-level
+// ParseAuthorizationRequestContext with this Wallet's own
+// configuration: Config.VerifierTrust, which it therefore requires,
+// Config.AcceptX509SANDNS, Config.Fetch.AllowLoopbackHTTP for
+// response_uri, and Dependencies.Clock for exp and nbf. Use it for a
+// Request Object obtained some other way than FetchAuthorizationRequest
+// or FetchAuthorizationRequestPost; walletNonce is the wallet_nonce
+// sent for it, or empty when none was.
 func (w *Wallet) ParseAuthorizationRequestContext(ctx context.Context, requestObject, clientID, walletNonce string) (AuthorizationRequest, error) {
 	return w.parseAuthorizationRequest(ctx, requestObject, clientID, walletNonce, "")
 }

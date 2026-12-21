@@ -19,7 +19,7 @@ const (
 type AuthorizationRequestLink struct {
 	// ClientID is the Verifier's client_id, e.g. "x509_hash:...". Pass
 	// it with the fetched Request Object to FetchAuthorizationRequest or
-	// ParseAuthorizationRequest, which check the two agree.
+	// ParseAuthorizationRequestContext, which check the two agree.
 	ClientID string
 
 	// RequestURI is where to fetch the Request Object.

@@ -1,6 +1,7 @@
 package proximity
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -12,7 +13,7 @@ import (
 
 // FuzzDeviceRequestDisclosure takes a DeviceRequest's plaintext, which
 // a reader controls once a session is established, through what the
-// holder does with it: ParseDeviceRequest, VerifyReaderAuth, and
+// holder does with it: ParseDeviceRequest, VerifyReaderAuthContext, and
 // BuildDeviceResponse with the consented elements (a subset of each
 // request's, by mask, and maybe one it didn't request). A DeviceResponse
 // it builds is for the requested document type and discloses only
@@ -59,7 +60,7 @@ func FuzzDeviceRequestDisclosure(f *testing.F) {
 			return
 		}
 		for _, req := range reqs {
-			if got := holder.VerifyReaderAuth(req, ReaderTrust{}); got.Status == ReaderTrusted {
+			if got := holder.VerifyReaderAuthContext(context.Background(), req, ReaderTrust{}); got.Status == ReaderTrusted {
 				t.Fatalf("readerAuth trusted with no roots: %+v", got)
 			}
 			var elements [][2]string

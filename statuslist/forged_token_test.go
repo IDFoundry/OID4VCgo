@@ -1,6 +1,7 @@
 package statuslist
 
 import (
+	"context"
 	"crypto/x509"
 	"encoding/base64"
 	"strings"
@@ -97,8 +98,8 @@ func TestCheckX5C_RefusesTokenNotSignedByTheLeaf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status, _, err := CheckX5C(jwt, roots, ref, opts); err != nil || status != StatusInvalid {
-		t.Fatalf("the leaf's JWT: CheckX5C = %v, %v; want %v", status, err, StatusInvalid)
+	if status, _, err := CheckX5CContext(context.Background(), jwt, roots, ref, opts); err != nil || status != StatusInvalid {
+		t.Fatalf("the leaf's JWT: CheckX5CContext = %v, %v; want %v", status, err, StatusInvalid)
 	}
 	forgedJWT, err := issueToken(forgerKey, jose.ES256, valid, map[string]any{
 		"typ": TokenTyp, "x5c": []any{base64.StdEncoding.EncodeToString(leaf.Raw)},
@@ -106,22 +107,22 @@ func TestCheckX5C_RefusesTokenNotSignedByTheLeaf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := CheckX5C(forgedJWT, roots, ref, opts); err == nil || !strings.Contains(err.Error(), "verify token signature") {
-		t.Errorf("CheckX5C = %v, want a signature refusal", err)
+	if _, _, err := CheckX5CContext(context.Background(), forgedJWT, roots, ref, opts); err == nil || !strings.Contains(err.Error(), "verify token signature") {
+		t.Errorf("CheckX5CContext = %v, want a signature refusal", err)
 	}
 
 	cwt, err := IssueTokenCWTX5Chain(leafKey, cose.ES256, revoked, []*x509.Certificate{leaf})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status, _, err := CheckCWTX5Chain(cwt, roots, ref, opts); err != nil || status != StatusInvalid {
-		t.Fatalf("the leaf's CWT: CheckCWTX5Chain = %v, %v; want %v", status, err, StatusInvalid)
+	if status, _, err := CheckCWTX5ChainContext(context.Background(), cwt, roots, ref, opts); err != nil || status != StatusInvalid {
+		t.Fatalf("the leaf's CWT: CheckCWTX5ChainContext = %v, %v; want %v", status, err, StatusInvalid)
 	}
 	forgedCWT, err := issueTokenCWT(forgerKey, cose.ES256, valid, cose.Headers{Typ: CWTTokenMediaType, X5Chain: [][]byte{leaf.Raw}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := CheckCWTX5Chain(forgedCWT, roots, ref, opts); err == nil || !strings.Contains(err.Error(), "verify CWT signature") {
-		t.Errorf("CheckCWTX5Chain = %v, want a signature refusal", err)
+	if _, _, err := CheckCWTX5ChainContext(context.Background(), forgedCWT, roots, ref, opts); err == nil || !strings.Contains(err.Error(), "verify CWT signature") {
+		t.Errorf("CheckCWTX5ChainContext = %v, want a signature refusal", err)
 	}
 }

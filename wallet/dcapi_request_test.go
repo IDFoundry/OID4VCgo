@@ -34,7 +34,7 @@ func TestParseDCAPIRequest_RoundTrip(t *testing.T) {
 		t.Fatalf("BuildDCAPIAuthorizationRequest: %v", err)
 	}
 
-	_, err = wallet.ParseDCAPIRequest(wallet.ParseDCAPIRequestParams{Request: built.RequestObject, Origin: testDCAPIOrigin, VerifierTrust: trust,
+	_, err = wallet.ParseDCAPIRequestContext(context.Background(), wallet.ParseDCAPIRequestParams{Request: built.RequestObject, Origin: testDCAPIOrigin, VerifierTrust: trust,
 		VerifierEndpointPolicy: func(_ context.Context, cert *x509.Certificate, ep wallet.VerifierEndpoints) error {
 			if cert == nil || ep.Origin != testDCAPIOrigin || len(ep.ExpectedOrigins) != 2 {
 				t.Fatalf("endpoint policy: %+v", ep)
@@ -45,11 +45,11 @@ func TestParseDCAPIRequest_RoundTrip(t *testing.T) {
 	if !errors.Is(err, wallet.ErrUntrustedVerifier) {
 		t.Fatalf("origin policy: %v", err)
 	}
-	req, err := wallet.ParseDCAPIRequest(wallet.ParseDCAPIRequestParams{
+	req, err := wallet.ParseDCAPIRequestContext(context.Background(), wallet.ParseDCAPIRequestParams{
 		Request: built.RequestObject, Origin: testDCAPIOrigin, VerifierTrust: trust,
 	})
 	if err != nil {
-		t.Fatalf("ParseDCAPIRequest: %v", err)
+		t.Fatalf("ParseDCAPIRequestContext: %v", err)
 	}
 	if req.Origin != testDCAPIOrigin || req.ClientID != built.ClientID || req.Nonce != built.Nonce ||
 		req.ResponseURI != "" || req.ResponseEncryptionKey == nil || len(req.Query.Credentials) != 1 {
@@ -121,7 +121,7 @@ func TestParseDCAPIRequest_Refusals(t *testing.T) {
 		"no trust":              {wallet.ParseDCAPIRequestParams{Request: built.RequestObject, Origin: testDCAPIOrigin}, "VerifierTrust is required", false},
 		"not a JWS":             {wallet.ParseDCAPIRequestParams{Request: "not-a-jws", Origin: testDCAPIOrigin, VerifierTrust: trust}, "decode", false},
 	} {
-		_, err := wallet.ParseDCAPIRequest(tc.params)
+		_, err := wallet.ParseDCAPIRequestContext(context.Background(), tc.params)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want one mentioning %q", name, err, tc.want)
 		}
@@ -180,7 +180,7 @@ func TestParseRequests_RequireTheirResponseTypeAndMode(t *testing.T) {
 		"response_mode dc_api": {func(c map[string]any) { c["response_mode"] = "dc_api.jwt" }, "invalid_request"},
 		"no response_mode":     {func(c map[string]any) { delete(c, "response_mode") }, "invalid_request"},
 	} {
-		_, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+		_, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 			RequestObject: resign(t, key, redirect.RequestObject, tc.mutate), ClientID: v.ClientID(), VerifierTrust: trust,
 		})
 		var rejected *wallet.RequestRejectedError
@@ -199,19 +199,19 @@ func TestParseRequests_RequireTheirResponseTypeAndMode(t *testing.T) {
 		"response_type code": func(c map[string]any) { c["response_type"] = "code" },
 		"no response_type":   func(c map[string]any) { delete(c, "response_type") },
 	} {
-		_, err := wallet.ParseDCAPIRequest(wallet.ParseDCAPIRequestParams{
+		_, err := wallet.ParseDCAPIRequestContext(context.Background(), wallet.ParseDCAPIRequestParams{
 			Request: resign(t, key, dcapi.RequestObject, mutate), Origin: testDCAPIOrigin, VerifierTrust: trust,
 		})
 		if err == nil || !strings.Contains(err.Error(), "response_type") {
 			t.Errorf("DC API, %s: err = %v, want response_type refused", name, err)
 		}
 	}
-	_, err = wallet.ParseDCAPIRequest(wallet.ParseDCAPIRequestParams{
+	_, err = wallet.ParseDCAPIRequestContext(context.Background(), wallet.ParseDCAPIRequestParams{
 		Request: resign(t, key, dcapi.RequestObject, func(c map[string]any) { c["transaction_data"] = []string{"e30"} }),
 		Origin:  testDCAPIOrigin, VerifierTrust: trust,
 	})
 	if err == nil || !strings.HasPrefix(err.Error(), "wallet: parse dc api request:") {
-		t.Errorf("DC API transaction_data: err = %v, want it named as ParseDCAPIRequest's", err)
+		t.Errorf("DC API transaction_data: err = %v, want it named as ParseDCAPIRequestContext's", err)
 	}
 }
 
@@ -251,10 +251,10 @@ func TestWallet_ParseDCAPIRequest(t *testing.T) {
 		t.Errorf("trusting wallet: %+v, %v", req, err)
 	}
 	_, _, otherTrust := newTestVerifier(t)
-	if _, err := newTestWalletTrusting(t, otherTrust, nil).ParseDCAPIRequest(built.RequestObject, testDCAPIOrigin); err == nil || !strings.Contains(err.Error(), "untrusted verifier") {
+	if _, err := newTestWalletTrusting(t, otherTrust, nil).ParseDCAPIRequestContext(context.Background(), built.RequestObject, testDCAPIOrigin); err == nil || !strings.Contains(err.Error(), "untrusted verifier") {
 		t.Errorf("wallet trusting another CA: err = %v, want the Verifier untrusted", err)
 	}
-	if _, err := newTestWalletTrusting(t, nil, nil).ParseDCAPIRequest(built.RequestObject, testDCAPIOrigin); err == nil {
+	if _, err := newTestWalletTrusting(t, nil, nil).ParseDCAPIRequestContext(context.Background(), built.RequestObject, testDCAPIOrigin); err == nil {
 		t.Error("a wallet without VerifierTrust parsed a DC API request")
 	}
 }
@@ -272,7 +272,7 @@ func TestParseDCAPIRequest_RequiresNonceAndQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, claim := range []string{"nonce", "dcql_query"} {
-		_, err := wallet.ParseDCAPIRequest(wallet.ParseDCAPIRequestParams{
+		_, err := wallet.ParseDCAPIRequestContext(context.Background(), wallet.ParseDCAPIRequestParams{
 			Request: resign(t, key, dcapi.RequestObject, func(c map[string]any) { delete(c, claim) }), Origin: testDCAPIOrigin, VerifierTrust: trust,
 		})
 		var rejected *wallet.RequestRejectedError

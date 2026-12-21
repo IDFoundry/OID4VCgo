@@ -14,7 +14,7 @@ import (
 )
 
 // ReaderTrust is which mdoc readers a holder recognizes, for
-// VerifyReaderAuth.
+// VerifyReaderAuthContext.
 type ReaderTrust struct {
 	// Roots are the trust anchors a reader's certificate must chain to;
 	// a nil pool recognizes no reader (never the system's roots).
@@ -49,7 +49,7 @@ func RequireReaderAuthenticationEKU(leaf *x509.Certificate, chains [][]*x509.Cer
 	return readerauth.RequireEKU(leaf, chains)
 }
 
-// ReaderStatus is what VerifyReaderAuth found out about who sent a
+// ReaderStatus is what VerifyReaderAuthContext found out about who sent a
 // request.
 type ReaderStatus int
 
@@ -87,7 +87,7 @@ func (s ReaderStatus) String() string {
 	}
 }
 
-// ReaderAuthentication is VerifyReaderAuth's result.
+// ReaderAuthentication is VerifyReaderAuthContext's result.
 type ReaderAuthentication struct {
 	// Status is how far the request's reader authentication goes:
 	// trusted, untrusted, unauthenticated (unsigned) or invalid.
@@ -101,31 +101,18 @@ type ReaderAuthentication struct {
 	Err error
 }
 
-// VerifyReaderAuth checks req's readerAuth (§9.1.4): a signature over
-// ReaderAuthentication, this session's SessionTranscript and req's
-// ItemsRequestBytes, by the certificate it carries, which should chain
-// to t.Roots. Call it after HandleSessionEstablishment, before the
-// consent prompt, which shows the result.
-//
-// Deprecated: Use [DeviceSession.VerifyReaderAuthContext] to pass the caller's context.
-func (s *DeviceSession) VerifyReaderAuth(req DocRequest, t ReaderTrust) ReaderAuthentication {
-	return s.VerifyReaderAuthContext(context.Background(), req, t)
-}
-
-// VerifyReaderAuthContext passes ctx to certificate revocation checks.
+// VerifyReaderAuthContext checks req's readerAuth (§9.1.4): a
+// signature over ReaderAuthentication, this session's SessionTranscript
+// and req's ItemsRequestBytes, by the certificate it carries, which
+// should chain to t.Roots. Call it after HandleSessionEstablishment,
+// before the consent prompt, which shows the result. ctx reaches the
+// certificate revocation checks (t.Revocation).
 func (s *DeviceSession) VerifyReaderAuthContext(ctx context.Context, req DocRequest, t ReaderTrust) ReaderAuthentication {
 	return VerifyReaderAuthContext(ctx, req, s.sessionTranscriptBytes, t)
 }
 
-// VerifyReaderAuth is DeviceSession.VerifyReaderAuth for the session
-// whose SessionTranscriptBytes is sessionTranscriptBytes.
-//
-// Deprecated: Use [VerifyReaderAuthContext] to pass the caller's context.
-func VerifyReaderAuth(req DocRequest, sessionTranscriptBytes []byte, t ReaderTrust) ReaderAuthentication {
-	return VerifyReaderAuthContext(context.Background(), req, sessionTranscriptBytes, t)
-}
-
-// VerifyReaderAuthContext passes ctx to certificate revocation checks.
+// VerifyReaderAuthContext is DeviceSession.VerifyReaderAuthContext for
+// the session whose SessionTranscriptBytes is sessionTranscriptBytes.
 func VerifyReaderAuthContext(ctx context.Context, req DocRequest, sessionTranscriptBytes []byte, t ReaderTrust) ReaderAuthentication {
 	if len(req.ReaderAuth) == 0 {
 		return ReaderAuthentication{Status: ReaderUnauthenticated, Err: errors.New("the request carries no reader authentication")}

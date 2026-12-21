@@ -132,7 +132,7 @@ func (f *txFixture) answerWith(begun verifier.Begun, alter func(*wallet.Authoriz
 		RequestObject: object, ClientID: link.Query().Get("client_id"), VerifierTrust: wallet.NoVerifierTrust{},
 	})
 	if err != nil {
-		f.t.Fatalf("ParseAuthorizationRequest: %v", err)
+		f.t.Fatalf("ParseAuthorizationRequestContext: %v", err)
 	}
 	if alter != nil {
 		alter(&req)
@@ -171,7 +171,7 @@ func (f *txFixture) errorAnswerWithState(begun verifier.Begun, code, description
 		RequestObject: object, ClientID: link.Query().Get("client_id"), VerifierTrust: wallet.NoVerifierTrust{},
 	})
 	if err != nil {
-		f.t.Fatalf("ParseAuthorizationRequest: %v", err)
+		f.t.Fatalf("ParseAuthorizationRequestContext: %v", err)
 	}
 	state := req.State
 	if setState != nil {

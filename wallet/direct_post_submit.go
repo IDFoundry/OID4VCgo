@@ -85,7 +85,7 @@ func (e *DirectPostRejectedError) Error() string {
 // if any; otherwise a *DirectPostRejectedError.
 //
 // responseURI is AuthorizationRequest.ResponseURI, from a Request
-// Object ParseAuthorizationRequest has verified; client performs the
+// Object ParseAuthorizationRequestContext has verified; client performs the
 // POST. Redirects are never followed: §8.2's reply is a 200 carrying
 // JSON, and following one would resend the response, and take the
 // redirect_uri, from wherever it pointed — plain http included. A

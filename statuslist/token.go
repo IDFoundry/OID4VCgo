@@ -91,7 +91,7 @@ type VerifyOptions struct {
 	Audience string
 
 	// Now is the time the token's iat, nbf and exp, and its signer's
-	// certificates (CheckX5C, CheckCWTX5Chain), are checked at, read
+	// certificates (CheckX5CContext, CheckCWTX5ChainContext), are checked at, read
 	// once per check; it defaults to time.Now.
 	Now func() time.Time
 
@@ -113,14 +113,14 @@ type VerifyOptions struct {
 	// Token Status List draft-14 otherwise leaves exp optional.
 	RequireExp bool
 
-	// X5ChainProtectedOnly has CheckCWTX5Chain read the signer's
+	// X5ChainProtectedOnly has CheckCWTX5ChainContext read the signer's
 	// x5chain from the protected header alone, as ISO/IEC 18013-5
 	// §12.3.6.3 has an mdoc's revocation list carry it. Unset, an
 	// unprotected x5chain is accepted too, as RFC 9360 allows.
 	// Checker.Check sets it for the CWT form.
 	X5ChainProtectedOnly bool
 
-	// LeafPolicy, used by CheckX5C/CheckCWTX5Chain only, is run on the
+	// LeafPolicy, used by CheckX5CContext/CheckCWTX5ChainContext only, is run on the
 	// token signer's chain-verified certificate and its verified paths,
 	// and can refuse it. Chain validation accepts any certificate under
 	// the roots, whatever its role, and nothing ties the status list's
@@ -129,7 +129,7 @@ type VerifyOptions struct {
 	// policy), where the roots are shared.
 	LeafPolicy func(leaf *x509.Certificate, chains [][]*x509.Certificate) error
 
-	// Revocation, used by CheckX5C/CheckCWTX5Chain only, checks the
+	// Revocation, used by CheckX5CContext/CheckCWTX5ChainContext only, checks the
 	// token signer's certificate chain for revocation: the token is
 	// accepted only through a verified path LeafPolicy approves and
 	// Revocation passes, and one signed by a revoked certificate is
@@ -140,7 +140,7 @@ type VerifyOptions struct {
 	Revocation certrevocation.Checker
 
 	// Issuer, if set, is the Referenced Token's issuer: its iss, or
-	// the URI its signing certificate names. CheckX5C then refuses a
+	// the URI its signing certificate names. CheckX5CContext then refuses a
 	// Status List Token another issuer under the same Roots signed: its
 	// signer must hold IssuerKey, the key that signed the Referenced
 	// Token (the same-key arrangement draft-ietf-oauth-status-list §11.3
@@ -158,7 +158,7 @@ type VerifyOptions struct {
 	// issuer has no such name, and its status lists are bound by Roots,
 	// which the MSO's status reference can name.
 	//
-	// With neither Issuer nor IssuerKey set, CheckX5C, CheckCWTX5Chain
+	// With neither Issuer nor IssuerKey set, CheckX5CContext, CheckCWTX5ChainContext
 	// and Checker refuse the check unless UnboundSigner decides the
 	// signer; with either set, UnboundSigner is ignored. All three
 	// describe one Referenced Token's issuer, so leave them unset on a
@@ -170,14 +170,14 @@ type VerifyOptions struct {
 	// IssuerKey is the public key that signed the Referenced Token: a
 	// Status List Token signed with the same key is the issuer's own,
 	// whatever names the certificates carry. Set without Issuer, it's
-	// the only signer CheckX5C accepts, as for a Referenced Token with
+	// the only signer CheckX5CContext accepts, as for a Referenced Token with
 	// no issuer name (draft-ietf-oauth-status-list §11.3's same-key
 	// arrangement); a separate Status Issuer is then the caller's
 	// LeafPolicy to accept.
 	IssuerKey crypto.PublicKey
 
-	// UnboundSigner decides the token's signer, for CheckX5C,
-	// CheckCWTX5Chain and Checker, when neither Issuer nor IssuerKey
+	// UnboundSigner decides the token's signer, for CheckX5CContext,
+	// CheckCWTX5ChainContext and Checker, when neither Issuer nor IssuerKey
 	// binds it to the Referenced Token's issuer: run, as LeafPolicy is
 	// and before it, on a signer that chains to the roots, nil to accept
 	// it, an error to refuse. Nil refuses every such check, since any CA
@@ -191,7 +191,7 @@ type VerifyOptions struct {
 	UnboundSigner func(leaf *x509.Certificate, chains [][]*x509.Certificate) error
 
 	// MaxTokenBytes is the largest token VerifyToken, VerifyTokenCWT,
-	// CheckX5C and CheckCWTX5Chain parse; zero means
+	// CheckX5CContext and CheckCWTX5ChainContext parse; zero means
 	// DefaultMaxTokenBytes. Checker uses its Fetcher's MaxBytes when this
 	// is zero. Over MaxTokenBytesLimit is an error.
 	MaxTokenBytes int

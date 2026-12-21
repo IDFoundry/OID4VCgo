@@ -72,7 +72,7 @@ func ExampleBuildRequest() {
 	in := must(mdocdcapi.ParseRequest(data, origin))
 	readerRoots := x509.NewCertPool()
 	readerRoots.AddCert(readerCA)
-	reader := must(in.VerifyReaderTrust(mdocdcapi.ReaderTrust{
+	reader := must(in.VerifyReaderTrustContext(context.Background(), mdocdcapi.ReaderTrust{
 		Roots:      readerRoots,
 		LeafPolicy: mdocdcapi.RequireReaderAuthenticationEKU,
 		Now:        time.Now(),

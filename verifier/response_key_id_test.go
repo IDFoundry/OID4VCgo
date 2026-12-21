@@ -31,7 +31,7 @@ func TestResponseKeyID_RoutesAWalletResponseToItsRequest(t *testing.T) {
 		RequestObject: built.RequestObject, ClientID: built.ClientID, VerifierTrust: wallet.NoVerifierTrust{},
 	})
 	if err != nil {
-		t.Fatalf("ParseAuthorizationRequest: %v", err)
+		t.Fatalf("ParseAuthorizationRequestContext: %v", err)
 	}
 	responseJWE, err := wallet.BuildDirectPostResponse(wallet.BuildDirectPostResponseParams{
 		VPToken: map[string][]string{"cred1": {"presentation"}}, State: authReq.State,

@@ -125,7 +125,7 @@ func testQuery(t *testing.T) dcql.Query {
 }
 
 // TestParseAuthorizationRequest_RoundTripsWithVerifierBuild proves
-// ParseAuthorizationRequest is a genuine, interoperable counterpart to
+// ParseAuthorizationRequestContext is a genuine, interoperable counterpart to
 // verifier.BuildAuthorizationRequest — not just independently
 // plausible-looking code — by building a real signed Request Object
 // with one and parsing it with the other.
@@ -140,11 +140,11 @@ func TestParseAuthorizationRequest_RoundTripsWithVerifierBuild(t *testing.T) {
 		t.Fatalf("BuildAuthorizationRequest: %v", err)
 	}
 
-	got, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	got, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: built.RequestObject, ClientID: clientID, VerifierTrust: trust,
 	})
 	if err != nil {
-		t.Fatalf("ParseAuthorizationRequest: %v", err)
+		t.Fatalf("ParseAuthorizationRequestContext: %v", err)
 	}
 
 	if got.ClientID != clientID {
@@ -184,16 +184,16 @@ func TestParseAuthorizationRequest_WalletNonceEcho(t *testing.T) {
 		t.Fatalf("BuildAuthorizationRequest: %v", err)
 	}
 
-	if _, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	if _, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: built.RequestObject, ClientID: clientID, VerifierTrust: trust, WalletNonce: "wn-1",
 	}); err != nil {
-		t.Errorf("ParseAuthorizationRequest with correct wallet_nonce: %v", err)
+		t.Errorf("ParseAuthorizationRequestContext with correct wallet_nonce: %v", err)
 	}
 
-	if _, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	if _, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: built.RequestObject, ClientID: clientID, VerifierTrust: trust, WalletNonce: "wn-wrong",
 	}); err == nil {
-		t.Error("ParseAuthorizationRequest with mismatched wallet_nonce: want error, got nil")
+		t.Error("ParseAuthorizationRequestContext with mismatched wallet_nonce: want error, got nil")
 	}
 }
 
@@ -208,10 +208,10 @@ func TestParseAuthorizationRequest_RejectsWrongClientID(t *testing.T) {
 		t.Fatalf("BuildAuthorizationRequest: %v", err)
 	}
 
-	if _, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	if _, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: built.RequestObject, ClientID: "x509_hash:not-the-real-hash", VerifierTrust: trust,
 	}); err == nil {
-		t.Error("ParseAuthorizationRequest with wrong client_id: want error, got nil")
+		t.Error("ParseAuthorizationRequestContext with wrong client_id: want error, got nil")
 	}
 }
 
@@ -219,7 +219,7 @@ func TestParseAuthorizationRequest_RejectsWrongClientID(t *testing.T) {
 // genuine GET-fetch-plus-parse: given a request_uri that serves a real
 // signed Request Object (built the same way
 // TestParseAuthorizationRequest_RoundTripsWithVerifierBuild does), it
-// returns the same AuthorizationRequest ParseAuthorizationRequest would
+// returns the same AuthorizationRequest ParseAuthorizationRequestContext would
 // from that same body.
 func TestFetchAuthorizationRequest(t *testing.T) {
 	v, clientID, trust := newTestVerifier(t)
@@ -269,11 +269,11 @@ func TestParseAuthorizationRequestAndBuildDirectPostResponse_RoundTripsWithVerif
 		t.Fatalf("BuildAuthorizationRequest: %v", err)
 	}
 
-	authReq, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	authReq, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: built.RequestObject, ClientID: clientID, VerifierTrust: trust,
 	})
 	if err != nil {
-		t.Fatalf("ParseAuthorizationRequest: %v", err)
+		t.Fatalf("ParseAuthorizationRequestContext: %v", err)
 	}
 
 	vpToken := map[string][]string{"cred1": {"~fake~presentation~"}}
@@ -326,11 +326,11 @@ func TestBuildDirectPostErrorResponse_RoundTripsWithVerifierParse(t *testing.T) 
 		t.Fatalf("BuildAuthorizationRequest: %v", err)
 	}
 
-	authReq, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	authReq, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: built.RequestObject, ClientID: clientID, VerifierTrust: trust,
 	})
 	if err != nil {
-		t.Fatalf("ParseAuthorizationRequest: %v", err)
+		t.Fatalf("ParseAuthorizationRequestContext: %v", err)
 	}
 
 	responseJWE, err := wallet.BuildDirectPostErrorResponse(wallet.BuildDirectPostErrorResponseParams{
@@ -406,7 +406,7 @@ func TestParseAuthorizationRequest_ChecksVerifierTrust(t *testing.T) {
 		t.Fatalf("BuildAuthorizationRequest: %v", err)
 	}
 	parse := func(trust wallet.VerifierTrust) (wallet.AuthorizationRequest, error) {
-		return wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+		return wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 			RequestObject: built.RequestObject, ClientID: clientID, VerifierTrust: trust,
 		})
 	}
@@ -444,7 +444,7 @@ func TestParseAuthorizationRequest_ChecksVerifierTrust(t *testing.T) {
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(selfCert)
-	if _, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	if _, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: builtSelf.RequestObject, ClientID: selfSigned.ClientID(), VerifierTrust: wallet.X5CVerifierRoots{Roots: roots},
 	}); err == nil || !strings.Contains(err.Error(), "self-signed") {
 		t.Errorf("self-signed leaf: error = %v, want it rejected as self-signed", err)
@@ -546,12 +546,12 @@ func TestParseAuthorizationRequest_RequiresHTTPSResponseURI(t *testing.T) {
 		"another scheme":             {"ftp://verifier.example.com/response", false, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+			_, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 				RequestObject: withResponseURI(tc.responseURI), ClientID: v.ClientID(), VerifierTrust: trust,
 				AllowLoopbackHTTP: tc.allowLoopback,
 			})
 			if (err != nil) != tc.wantErr {
-				t.Fatalf("ParseAuthorizationRequest(response_uri %q) error = %v, want error %v", tc.responseURI, err, tc.wantErr)
+				t.Fatalf("ParseAuthorizationRequestContext(response_uri %q) error = %v, want error %v", tc.responseURI, err, tc.wantErr)
 			}
 		})
 	}

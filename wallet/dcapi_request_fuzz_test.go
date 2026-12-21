@@ -1,6 +1,7 @@
 package wallet_test
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -22,7 +23,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
-// FuzzParseDCAPIRequest exercises ParseDCAPIRequest past the signature
+// FuzzParseDCAPIRequest exercises ParseDCAPIRequestContext past the signature
 // check, as FuzzParseAuthorizationRequestSigned does for the redirect
 // flow: the harness signs each fuzzed payload with its own self-signed
 // certificate, whose x509_hash it sets as client_id in the seeds, and
@@ -90,7 +91,7 @@ func FuzzParseDCAPIRequest(f *testing.F) {
 		if err != nil {
 			t.Fatalf("sign request object: %v", err)
 		}
-		req, err := wallet.ParseDCAPIRequest(wallet.ParseDCAPIRequestParams{
+		req, err := wallet.ParseDCAPIRequestContext(context.Background(), wallet.ParseDCAPIRequestParams{
 			Request: requestObject, Origin: origin, VerifierTrust: wallet.NoVerifierTrust{},
 		})
 		if err != nil {
@@ -114,7 +115,7 @@ func FuzzParseDCAPIRequest(f *testing.F) {
 	})
 }
 
-// FuzzParseDCAPIRequestData feeds ParseDCAPIRequestData arbitrary data
+// FuzzParseDCAPIRequestData feeds ParseDCAPIRequestDataContext arbitrary data
 // under each protocol, seeded with a valid request of each form signed
 // by the harness's own self-signed certificate. Whatever a page sends,
 // an accepted request is bound to the platform's origin, asks for
@@ -182,7 +183,7 @@ func FuzzParseDCAPIRequestData(f *testing.F) {
 	protocols := []string{wallet.DCAPIProtocolUnsigned, wallet.DCAPIProtocolSigned, wallet.DCAPIProtocolMultiSigned}
 	f.Fuzz(func(t *testing.T, which uint8, data []byte, origin string) {
 		protocol := protocols[int(which)%len(protocols)]
-		req, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+		req, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 			Protocol: protocol, Data: data, Origin: origin, VerifierTrust: wallet.NoVerifierTrust{},
 		})
 		if err != nil {

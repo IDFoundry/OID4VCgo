@@ -115,7 +115,7 @@ func (f *postFixture) parse(begun verifier.Begun, object, walletNonce string) wa
 		RequestObject: object, ClientID: link.Query().Get("client_id"), VerifierTrust: wallet.NoVerifierTrust{}, WalletNonce: walletNonce,
 	})
 	if err != nil {
-		f.t.Fatalf("ParseAuthorizationRequest: %v", err)
+		f.t.Fatalf("ParseAuthorizationRequestContext: %v", err)
 	}
 	return req
 }

@@ -505,16 +505,15 @@ func TestCopiesCorrelated_DistinctBatch(t *testing.T) {
 	}
 }
 
-// By default, and under the deprecated ProofKeyByIndex, the one jwt
-// proof names its key by its index in the Key Attestation's
-// attested_keys, kid "0", with no jwk (as ETSI TS 119 472-3 issuers
-// require); under ProofKeyByJWK it names it in jwk, with no kid. Either
-// way the issuer binds a copy to each attested key.
+// By default the one jwt proof names its key by its index in the Key
+// Attestation's attested_keys, kid "0", with no jwk (as ETSI TS 119
+// 472-3 issuers require); under ProofKeyByJWK it names it in jwk, with
+// no kid. Either way the issuer binds a copy to each attested key.
 func TestBatch_JWTProofsWithKeyAttestation_KeyNaming(t *testing.T) {
 	for _, tc := range []struct {
-		name         string
-		byJWK, index bool
-	}{{name: "default"}, {name: "ProofKeyByIndex", index: true}, {name: "ProofKeyByJWK", byJWK: true}} {
+		name  string
+		byJWK bool
+	}{{name: "default"}, {name: "ProofKeyByJWK", byJWK: true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t, walletflowtest.Options{BatchSize: 3, JWTKeyAttestation: true})
 			headers := &proofHeaders{base: f.env.HTTP.Transport}
@@ -522,7 +521,7 @@ func TestBatch_JWTProofsWithKeyAttestation_KeyNaming(t *testing.T) {
 			httpClient.Transport = headers
 			w, err := walletflow.New(walletflow.Config{
 				ClientID: walletflowtest.ClientID, RedirectURI: walletflowtest.RedirectURI, CredentialIssuers: []string{f.env.IssuerURL}, IssuerRoots: f.env.IssuerRoots, Development: true,
-				ProofKeyByJWK: tc.byJWK, ProofKeyByIndex: tc.index,
+				ProofKeyByJWK: tc.byJWK,
 			}, walletflow.Dependencies{Keys: f.keys, Credentials: f.store, Provider: f.env.Provider, HTTP: &httpClient})
 			if err != nil {
 				t.Fatal(err)
@@ -546,16 +545,6 @@ func TestBatch_JWTProofsWithKeyAttestation_KeyNaming(t *testing.T) {
 				t.Errorf("proof header = %v, want kid 0 and no jwk", h)
 			}
 		})
-	}
-}
-
-// New refuses ProofKeyByJWK with the deprecated ProofKeyByIndex: they
-// name a proof's key in two ways.
-func TestNew_ProofKeyByJWKAndIndex(t *testing.T) {
-	_, err := walletflow.New(walletflow.Config{Development: true, ProofKeyByJWK: true, ProofKeyByIndex: true},
-		walletflow.Dependencies{Keys: walletflow.NewMemoryKeyStore(), Credentials: walletflow.NewMemoryCredentialStore()})
-	if err == nil || !strings.Contains(err.Error(), "ProofKeyByJWK") {
-		t.Errorf("New = %v, want ProofKeyByJWK with ProofKeyByIndex refused", err)
 	}
 }
 

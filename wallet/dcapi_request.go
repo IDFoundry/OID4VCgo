@@ -25,7 +25,7 @@ const dcAPIResponseMode = "dc_api.jwt"
 // dcAPIParseOp names the DC API parsers in a RequestRejectedError.
 const dcAPIParseOp = "parse dc api request"
 
-// ParseDCAPIRequestParams is the input to ParseDCAPIRequest.
+// ParseDCAPIRequestParams is the input to ParseDCAPIRequestContext.
 type ParseDCAPIRequestParams struct {
 	// Request is REQUIRED: the signed Request Object, the "request"
 	// member of the DC API request's data (OID4VP Appendix A.3.2.1,
@@ -61,11 +61,11 @@ type ParseDCAPIRequestParams struct {
 	Now func() time.Time
 }
 
-// ParseDCAPIRequest verifies a signed OpenID4VP request delivered
+// ParseDCAPIRequestContext verifies a signed OpenID4VP request delivered
 // through the Digital Credentials API (OID4VP Appendix A) and returns
 // its claims, with Origin set and no ResponseURI or State.
 //
-// It checks the Request Object as ParseAuthorizationRequest does — its
+// It checks the Request Object as ParseAuthorizationRequestContext does — its
 // x5c chain with params.VerifierTrust, its signature, and that its
 // client_id is the x509_hash of the signing certificate, or with
 // params.AcceptX509SANDNS an x509_san_dns one of its dNSName subject
@@ -74,7 +74,7 @@ type ParseDCAPIRequestParams struct {
 // Origin does not match any of the entries in expected_origins, the
 // Wallet MUST return an error"), response_type must be vp_token and
 // response_mode dc_api.jwt. A request carrying transaction_data is
-// refused with a *RequestRejectedError, as ParseAuthorizationRequest
+// refused with a *RequestRejectedError, as ParseAuthorizationRequestContext
 // refuses it.
 //
 // The origin is checked first, before the signature, the certificate
@@ -102,19 +102,15 @@ type ParseDCAPIRequestParams struct {
 // to the returned Origin (it binds the presentations to it, Appendix
 // A.4), encrypt the vp_token with BuildDirectPostResponse, and return
 // {"response": <that JWE>} to the platform as the DC API response.
-// It takes only the JWS Compact form; ParseDCAPIRequestData takes the
-// DC API request as delivered, in any of the three forms.
+// It takes only the JWS Compact form; ParseDCAPIRequestDataContext
+// takes the DC API request as delivered, in any of the three forms.
 //
-// Prefer (*Wallet).ParseDCAPIRequest, which uses Config.VerifierTrust,
-// so AssuranceProduction's refusal of NoVerifierTrust applies.
+// Prefer (*Wallet).ParseDCAPIRequestContext, which uses
+// Config.VerifierTrust, so AssuranceProduction's refusal of
+// NoVerifierTrust applies.
 //
-// Deprecated: Use [ParseDCAPIRequestContext] to pass the caller's context.
-func ParseDCAPIRequest(params ParseDCAPIRequestParams) (AuthorizationRequest, error) {
-	return ParseDCAPIRequestContext(context.Background(), params)
-}
-
-// ParseDCAPIRequestContext is ParseDCAPIRequest ended early, with ctx's
-// error, once ctx is done.
+// It ends early, with ctx's error, once ctx is done, and ctx reaches
+// params.VerifierTrust.
 func ParseDCAPIRequestContext(ctx context.Context, params ParseDCAPIRequestParams) (AuthorizationRequest, error) {
 	if err := checkDCAPIOrigin(params.Origin); err != nil {
 		return AuthorizationRequest{}, err
@@ -322,18 +318,11 @@ func validateDCAPIRequest(ctx context.Context, wire wireRequestObjectPayload, or
 	}, nil
 }
 
-// ParseDCAPIRequest is the package-level ParseDCAPIRequest with this
-// Wallet's Config.VerifierTrust, which New refuses to be NoVerifierTrust
-// under AssuranceProduction. request is the "request" member of the DC
-// API request's data; origin is the calling origin the platform reports.
-//
-// Deprecated: Use [Wallet.ParseDCAPIRequestContext] to pass the caller's context.
-func (w *Wallet) ParseDCAPIRequest(request, origin string) (AuthorizationRequest, error) {
-	return w.ParseDCAPIRequestContext(context.Background(), request, origin)
-}
-
-// ParseDCAPIRequestContext verifies a compact DC API request using the wallet clock
-// and passes ctx to the configured trust policy.
+// ParseDCAPIRequestContext is the package-level ParseDCAPIRequestContext
+// with this Wallet's Config.VerifierTrust, which New refuses to be
+// NoVerifierTrust under AssuranceProduction, and its clock. request is
+// the "request" member of the DC API request's data; origin is the
+// calling origin the platform reports.
 func (w *Wallet) ParseDCAPIRequestContext(ctx context.Context, request, origin string) (AuthorizationRequest, error) {
 	if w.cfg.VerifierTrust == nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: Config.VerifierTrust is required (NoVerifierTrust{} opts out explicitly)")
@@ -362,7 +351,7 @@ const (
 	DCAPIProtocolMultiSigned = "openid4vp-v1-multisigned"
 )
 
-// Limits on what ParseDCAPIRequestData accepts: each signature of a
+// Limits on what ParseDCAPIRequestDataContext accepts: each signature of a
 // multi-signed request costs a certificate chain verification.
 const (
 	// MaxDCAPIRequestBytes is the largest request data accepted.
@@ -372,7 +361,7 @@ const (
 	MaxDCAPISignatures = 8
 )
 
-// ParseDCAPIRequestDataParams is the input to ParseDCAPIRequestData.
+// ParseDCAPIRequestDataParams is the input to ParseDCAPIRequestDataContext.
 type ParseDCAPIRequestDataParams struct {
 	// Protocol is REQUIRED: the request's "protocol", one of the
 	// DCAPIProtocol constants.
@@ -402,13 +391,13 @@ type ParseDCAPIRequestDataParams struct {
 	Now func() time.Time
 }
 
-// ParseDCAPIRequestData parses an OpenID4VP request delivered through
+// ParseDCAPIRequestDataContext parses an OpenID4VP request delivered through
 // the Digital Credentials API in any of the three forms a Wallet must
 // support (HAIP 1.0 §5.2: "The Wallet MUST support unsigned, signed,
-// and multi-signed requests"), and returns it as ParseDCAPIRequest
+// and multi-signed requests"), and returns it as ParseDCAPIRequestContext
 // does:
 //
-//   - DCAPIProtocolSigned: ParseDCAPIRequest of data.request.
+//   - DCAPIProtocolSigned: ParseDCAPIRequestContext of data.request.
 //   - DCAPIProtocolMultiSigned: data.request's signatures are tried in
 //     order, and the first whose x5c chain VerifierTrust accepts and
 //     whose signature verifies authenticates the request: its protected
@@ -426,7 +415,7 @@ type ParseDCAPIRequestDataParams struct {
 //     VerifierCertificate: the only thing identifying the Verifier is
 //     Origin, which the platform vouches for — show the holder that.
 //
-// Each is then checked as ParseDCAPIRequest checks a signed request,
+// Each is then checked as ParseDCAPIRequestContext checks a signed request,
 // expected_origins excepted for an unsigned one: Origin's form first,
 // in every form, and then a signed or multi-signed request is refused
 // with a plain error, before any of its signatures is checked, unless
@@ -434,14 +423,9 @@ type ParseDCAPIRequestDataParams struct {
 // presentations are bound to "origin:" + Origin in every form
 // (Appendix A.4).
 //
-// Deprecated: Use [ParseDCAPIRequestDataContext] to pass the caller's context.
-func ParseDCAPIRequestData(params ParseDCAPIRequestDataParams) (AuthorizationRequest, error) {
-	return ParseDCAPIRequestDataContext(context.Background(), params)
-}
-
-// ParseDCAPIRequestDataContext is ParseDCAPIRequestData ended early, with
-// ctx's error, once ctx is done: it's checked between a multi-signed
-// request's signatures and before the request's query is prepared.
+// It ends early, with ctx's error, once ctx is done: ctx is checked
+// between a multi-signed request's signatures and before the request's
+// query is prepared, and reaches params.VerifierTrust.
 func ParseDCAPIRequestDataContext(ctx context.Context, params ParseDCAPIRequestDataParams) (AuthorizationRequest, error) {
 	if err := checkDCAPIOrigin(params.Origin); err != nil {
 		return AuthorizationRequest{}, err
@@ -468,7 +452,7 @@ func ParseDCAPIRequestDataContext(ctx context.Context, params ParseDCAPIRequestD
 	}
 }
 
-// parseSignedDCAPIRequest is ParseDCAPIRequestData for
+// parseSignedDCAPIRequest is ParseDCAPIRequestDataContext for
 // DCAPIProtocolSigned.
 func parseSignedDCAPIRequest(ctx context.Context, params ParseDCAPIRequestDataParams) (AuthorizationRequest, error) {
 	var data struct {
@@ -522,7 +506,7 @@ func verifyDCAPISignature(ctx context.Context, protected, payloadSegment, signat
 	return cert, payload, header, nil
 }
 
-// parseMultiSignedDCAPIRequest is ParseDCAPIRequestData for
+// parseMultiSignedDCAPIRequest is ParseDCAPIRequestDataContext for
 // DCAPIProtocolMultiSigned.
 func parseMultiSignedDCAPIRequest(ctx context.Context, params ParseDCAPIRequestDataParams) (AuthorizationRequest, error) {
 	now := requestVerificationTime(params.Now)
@@ -577,23 +561,14 @@ func parseMultiSignedDCAPIRequest(ctx context.Context, params ParseDCAPIRequestD
 	return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: no signature verifies: %w", errors.Join(errs...))
 }
 
-// ParseDCAPIRequestData is the package-level ParseDCAPIRequestData with
-// this Wallet's Config.VerifierTrust for signed requests. protocol and
-// data are the DC API request's; origin is the calling origin the
-// platform reports.
+// ParseDCAPIRequestDataContext is the package-level
+// ParseDCAPIRequestDataContext with this Wallet's Config.VerifierTrust
+// for signed requests, and its clock. protocol and data are the DC API
+// request's; origin is the calling origin the platform reports. It ends
+// early, with ctx's error, once ctx is done.
 //
 // With Config.RequireSignedDCAPIRequests, an unsigned request is refused
 // with an error wrapping ErrUntrustedVerifier.
-//
-// Prefer ParseDCAPIRequestDataContext, whose ctx can end the parse.
-//
-// Deprecated: Use [Wallet.ParseDCAPIRequestDataContext] to pass the caller's context.
-func (w *Wallet) ParseDCAPIRequestData(protocol string, data []byte, origin string) (AuthorizationRequest, error) {
-	return w.ParseDCAPIRequestDataContext(context.Background(), protocol, data, origin)
-}
-
-// ParseDCAPIRequestDataContext is ParseDCAPIRequestData ended early, with
-// ctx's error, once ctx is done.
 func (w *Wallet) ParseDCAPIRequestDataContext(ctx context.Context, protocol string, data []byte, origin string) (AuthorizationRequest, error) {
 	if protocol == DCAPIProtocolUnsigned && w.cfg.RequireSignedDCAPIRequests {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: %w: unsigned requests are refused (Config.RequireSignedDCAPIRequests)", ErrUntrustedVerifier)

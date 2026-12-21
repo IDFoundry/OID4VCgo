@@ -58,7 +58,7 @@ func TestNFCStaticPresentation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := h.VerifyReaderAuth(reqs[0], ReaderTrust{Roots: roots, LeafPolicy: RequireReaderAuthenticationEKU}); got.Status != ReaderTrusted {
+			if got := h.VerifyReaderAuthContext(context.Background(), reqs[0], ReaderTrust{Roots: roots, LeafPolicy: RequireReaderAuthenticationEKU}); got.Status != ReaderTrusted {
 				t.Fatalf("reader authentication: %+v", got)
 			}
 			if !bytes.Equal(h.SessionTranscriptBytes(), r.sessionTranscriptBytes) {

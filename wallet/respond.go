@@ -21,7 +21,7 @@ type Responded struct {
 }
 
 // Respond answers req — a verified Authorization Request, from
-// ParseAuthorizationRequest or FetchAuthorizationRequest — with
+// ParseAuthorizationRequestContext or FetchAuthorizationRequest — with
 // credentials, in one call: it presents what req's query asks of them
 // (PresentCredentials, bound to req's client_id, nonce and response
 // encryption key), encrypts the answer to req's response key

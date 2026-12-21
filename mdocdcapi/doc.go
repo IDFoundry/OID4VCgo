@@ -10,7 +10,7 @@
 // Credentials API request's protocol says which it is: Protocol
 // ("org-iso-mdoc") is this package's, and "openid4vp-v1-…" OpenID4VP
 // (OpenID4VP Appendix A): package verifier's BuildDCAPIAuthorizationRequest
-// for a Verifier, and wallet.ParseDCAPIRequestData or
+// for a Verifier, and wallet.ParseDCAPIRequestDataContext or
 // walletflow.StartDCAPIPresentation for a wallet. A wallet built on
 // walletflow answers this protocol with walletflow.StartMdocPresentation.
 //
@@ -65,7 +65,7 @@
 // request data and the requesting page's origin, which the platform
 // reports: a web origin, scheme://host[:port] with no path or trailing
 // slash (an iOS URL's absoluteString ends in "/": strip it), which
-// ParseRequest refuses otherwise. VerifyReaderTrust checks who signed the request against the
+// ParseRequest refuses otherwise. VerifyReaderTrustContext checks who signed the request against the
 // reader roots the wallet trusts — and, with a LeafPolicy such as
 // RequireReaderAuthenticationEKU, that the certificate is one issued
 // for reader authentication — and returns the reader's certificate to

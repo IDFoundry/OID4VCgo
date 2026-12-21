@@ -56,7 +56,7 @@ func servedState(t *testing.T, f *txFixture, txs *verifier.Transactions, id stri
 		RequestObject: served, ClientID: f.v.ClientID(), VerifierTrust: wallet.NoVerifierTrust{},
 	})
 	if err != nil {
-		t.Fatalf("ParseAuthorizationRequest: %v", err)
+		t.Fatalf("ParseAuthorizationRequestContext: %v", err)
 	}
 	return req.State
 }

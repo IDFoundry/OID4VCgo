@@ -53,7 +53,7 @@ const maxDCAPIRequestBytes = 1 << 20
 // (conformance/wallet-vp/scripts/run-modules -response-mode dc_api.jwt)
 // stands in for the browser, passing the request and origin here and
 // the result on to the suite. It parses the request in whichever form
-// it arrives (wallet.ParseDCAPIRequestData), presents the fixture
+// it arrives (wallet.ParseDCAPIRequestDataContext), presents the fixture
 // credential bound to the origin, and returns its encrypted response.
 // A request the wallet rejects with a protocol error is answered with
 // that error, as Appendix A.4's {"error": code}; one it can't trust at all (a bad

@@ -7,6 +7,80 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Deprecated API removed after v0.106.0
+
+Every exported identifier deprecated through v0.106.0 is gone, in one
+release, each in favour of the replacement its deprecation notice
+named. The replacements have been in place for several releases, so a
+caller that followed the notices has nothing to change; one that did
+not changes each use as follows, by package.
+
+- `oid4vci`: `oid4vci.JWK.PublicOnly` → `JWK.PublicKey`, the same
+  result. `oid4vci.ResourceExtension` is gone: set fapigo/client's
+  `BeginAuthorizationRequest.Resource`, as `wallet.BuildAuthorizationRequest`
+  does; an extension reached only the pushed request, and fapigo/client
+  refused a request that set both.
+- `credential/sdjwtvc`: `sdjwtvc.VerifyOptions.HashAlg` is gone. It had
+  no effect: `Verify` takes the digest from the signed `_sd_alg`, or
+  SHA-256 when absent (RFC 9901 §4.1.1), so drop the field.
+  `PayloadHashAlg` keeps its second argument, still ignored.
+- `registration`: `registration.Verify` and
+  `registration.VerifyWithPolicy` → `Registrars.Verify`, which takes a
+  context and a revocation decision:
+  ```go
+  // before
+  reg, err := registration.VerifyWithPolicy(token, roots, clientID, now, policy)
+  // after
+  reg, err := registration.Registrars{Roots: roots, LeafPolicy: policy, Revocation: certrevocation.NoCheck{}}.
+      Verify(ctx, token, clientID, now)
+  ```
+- `statuslist`: `statuslist.CheckX5C` → `CheckX5CContext(ctx, …)` and
+  `statuslist.CheckCWTX5Chain` → `CheckCWTX5ChainContext(ctx, …)`, the
+  same arguments after `ctx`.
+- `proximity`: `proximity.DeviceSession.VerifyReaderAuth` →
+  `DeviceSession.VerifyReaderAuthContext(ctx, …)` and
+  `proximity.VerifyReaderAuth` → `VerifyReaderAuthContext(ctx, …)`.
+  `proximity.RequireMDLDocumentSignerEKU` is gone: it was
+  `DefaultDocumentSignerPolicy`, the check a reader makes without
+  `WithDocumentSignerPolicy`, so drop the option, or pass
+  `DefaultDocumentSignerPolicy`, which now counts as separating roles
+  as the removed function did.
+  `proximity/nfcapdu.CommandSelectDataNoFCI`, which `Classify` stopped
+  reporting, is gone; its value is retired, not reused, so
+  `CommandSelectOther` keeps its value.
+- `mdocdcapi`: `mdocdcapi.Incoming.VerifyReaderTrust` →
+  `Incoming.VerifyReaderTrustContext(ctx, …)`.
+- `wallet`: the context-less parsers go; each `…Context` form takes
+  `ctx` first and the same arguments after it. `wallet.ParseAuthorizationRequest`
+  → `ParseAuthorizationRequestContext`, `wallet.ParseDCAPIRequest` →
+  `ParseDCAPIRequestContext`, `wallet.ParseDCAPIRequestData` →
+  `ParseDCAPIRequestDataContext`, and the `*Wallet` methods
+  `wallet.Wallet.ParseAuthorizationRequest`,
+  `wallet.Wallet.ParseDCAPIRequest` and `wallet.Wallet.ParseDCAPIRequestData`
+  → their `…Context` methods:
+  ```go
+  // before
+  req, err := w.ParseDCAPIRequestData(protocol, data, origin)
+  // after
+  req, err := w.ParseDCAPIRequestDataContext(ctx, protocol, data, origin)
+  ```
+- `verifier`: `verifier.TransactionSealer` → `sealing.Sealer` (the same
+  interface) and `verifier.AESGCMSealer` → `sealing.AESGCMSealer`; values
+  sealed before open as they did.
+- `walletflow`: `walletflow.Config.ProofKeyByIndex` is gone. Naming a
+  key-attested jwt proof's key by its index is the default, so drop the
+  field; `ProofKeyByJWK` still names it in `jwk` instead, and `New` no
+  longer has a second field to refuse beside it.
+- `issuer`: the function `issuer.MetadataHandler` → `NewMetadataHandler`
+  or the `(*Issuer).MetadataHandler` method, both of which refuse a
+  misconfigured signer up front instead of serving unsigned metadata:
+  ```go
+  // before
+  mux.Handle(path, issuer.MetadataHandler(iss, signer, alg, cert, intermediates...))
+  // after
+  h, err := iss.MetadataHandler(&issuer.MetadataSigner{Signer: signer, Alg: alg, Certificate: cert, Intermediates: intermediates})
+  ```
+
 ## SD-JWT VC signing certificates after v0.106.0
 
 HAIP 1.0 §6.1.1 has an SD-JWT VC carry its issuer's signing certificate

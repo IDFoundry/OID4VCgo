@@ -1,6 +1,7 @@
 package wallet_test
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -77,12 +78,12 @@ func TestParseAuthorizationRequest_ES384ES512(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			requestObject, clientID := resign(tc.alg, tc.key, tc.cert)
-			got, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+			got, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 				RequestObject: requestObject, ClientID: clientID, VerifierTrust: trust,
 			})
 			if tc.want == "" {
 				if err != nil {
-					t.Fatalf("ParseAuthorizationRequest: %v", err)
+					t.Fatalf("ParseAuthorizationRequestContext: %v", err)
 				}
 				if got.ClientID != clientID || got.State != "s1" || got.Nonce != built.Nonce {
 					t.Errorf("got %+v", got)
@@ -90,7 +91,7 @@ func TestParseAuthorizationRequest_ES384ES512(t *testing.T) {
 				return
 			}
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("ParseAuthorizationRequest = %v, want an error containing %q", err, tc.want)
+				t.Errorf("ParseAuthorizationRequestContext = %v, want an error containing %q", err, tc.want)
 			}
 		})
 	}

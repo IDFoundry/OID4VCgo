@@ -113,21 +113,6 @@ type TransactionCodec struct {
 	Sealer sealing.Sealer
 }
 
-// TransactionSealer seals and opens a Transaction's secret fields for
-// TransactionCodec: a sealing.Sealer, the interface every store of this
-// library seals with.
-//
-// Deprecated: use sealing.Sealer, the same interface.
-type TransactionSealer = sealing.Sealer
-
-// AESGCMSealer is sealing.AESGCMSealer: a Sealer that seals with
-// AES-256-GCM under key, refusing a key that isn't 32 random bytes.
-//
-// Deprecated: use sealing.AESGCMSealer, which this calls.
-func AESGCMSealer(key []byte) (TransactionSealer, error) {
-	return sealing.AESGCMSealer(key)
-}
-
 // wireTransaction is a Transaction as TransactionCodec records it.
 type wireTransaction struct {
 	Version            int               `json:"v"`

@@ -40,7 +40,7 @@ func repeatPath(path string, n int) []string {
 func TestParseDCAPIRequestData_BoundsClaimsBeforeDeduplicating(t *testing.T) {
 	f := newDCAPIForms(t)
 	parse := func(paths []string) (wallet.AuthorizationRequest, error) {
-		return wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+		return wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 			Protocol: wallet.DCAPIProtocolUnsigned, Data: f.unsigned(t, withClaims(paths)), Origin: testDCAPIOrigin,
 		})
 	}
@@ -94,7 +94,7 @@ func withMeta(format string, meta map[string]any) func(map[string]any) {
 func TestParseDCAPIRequestData_BoundsMeta(t *testing.T) {
 	f := newDCAPIForms(t)
 	parse := func(format string, meta map[string]any) (wallet.AuthorizationRequest, error) {
-		return wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+		return wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 			Protocol: wallet.DCAPIProtocolUnsigned, Data: f.unsigned(t, withMeta(format, meta)), Origin: testDCAPIOrigin,
 		})
 	}
@@ -138,7 +138,7 @@ func TestParseDCAPIRequestData_DedupComparesWholeQueries(t *testing.T) {
 		`{"id":"m","format":"mso_mdoc","meta":{"doctype_value":"org.iso.18013.5.1.mDL"},"claims":[` +
 		`{"path":["ns","e"],"intent_to_retain":false},{"path":["ns","e"],"intent_to_retain":false}` +
 		`]}]}}`)
-	req, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+	req, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 		Protocol: wallet.DCAPIProtocolUnsigned, Data: data, Origin: testDCAPIOrigin,
 	})
 	if err != nil {
@@ -154,7 +154,7 @@ func TestParseDCAPIRequestData_DedupComparesWholeQueries(t *testing.T) {
 	// Differing only in intent_to_retain: not a duplicate, so the two
 	// reach Validate, which refuses a repeated path.
 	data = []byte(strings.Replace(string(data), `"intent_to_retain":false}]`, `"intent_to_retain":true}]`, 1))
-	if _, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+	if _, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 		Protocol: wallet.DCAPIProtocolUnsigned, Data: data, Origin: testDCAPIOrigin,
 	}); err == nil || !strings.Contains(err.Error(), "same claim") {
 		t.Errorf("claims queries differing in intent_to_retain: err = %v, want them kept apart", err)
@@ -177,7 +177,7 @@ func TestParseDCAPIRequestData_HonoursContext(t *testing.T) {
 		if !errors.Is(err, context.Canceled) || errors.As(err, &rejected) {
 			t.Errorf("%s: err = %v, want context.Canceled", name, err)
 		}
-		if _, err := wallet.ParseDCAPIRequestData(params); err != nil {
+		if _, err := wallet.ParseDCAPIRequestDataContext(context.Background(), params); err != nil {
 			t.Errorf("%s, no context: %v", name, err)
 		}
 	}

@@ -1,6 +1,7 @@
 package proximity
 
 import (
+	"context"
 	"crypto/x509"
 
 	"encoding/json"
@@ -226,8 +227,8 @@ func TestMultipazFixtures_LegacyPathSeesNoSignature(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := VerifyReaderAuth(docs[0], b.SessionTranscriptBytes, ReaderTrust{Roots: roots, Now: at}); got.Status != ReaderUnauthenticated {
-			t.Errorf("VerifyReaderAuth = %v, want unauthenticated", got.Status)
+		if got := VerifyReaderAuthContext(context.Background(), docs[0], b.SessionTranscriptBytes, ReaderTrust{Roots: roots, Now: at}); got.Status != ReaderUnauthenticated {
+			t.Errorf("VerifyReaderAuthContext = %v, want unauthenticated", got.Status)
 		}
 		return
 	}

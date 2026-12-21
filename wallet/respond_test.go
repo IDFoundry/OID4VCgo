@@ -100,11 +100,11 @@ func TestRespond(t *testing.T) {
 	link, _ := url.Parse(begun.Link)
 	verifierRoots := x509.NewCertPool()
 	verifierRoots.AddCert(verifierCA)
-	req, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	req, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: object, ClientID: link.Query().Get("client_id"), VerifierTrust: wallet.X5CVerifierRoots{Roots: verifierRoots},
 	})
 	if err != nil {
-		t.Fatalf("ParseAuthorizationRequest: %v", err)
+		t.Fatalf("ParseAuthorizationRequestContext: %v", err)
 	}
 
 	for _, bad := range []wallet.AuthorizationRequest{{Origin: "https://rp.example", ResponseURI: req.ResponseURI}, {}} {

@@ -35,7 +35,7 @@ type BuildDirectPostResponseParams struct {
 // verifier.ParseDirectPostJWTResponse's own decrypt-and-parse, on the
 // building side: this function does no POSTing of its own, the same
 // "protocol logic here, HTTP transport in the caller" split
-// ParseAuthorizationRequest already draws.
+// ParseAuthorizationRequestContext already draws.
 func BuildDirectPostResponse(params BuildDirectPostResponseParams) (string, error) {
 	if len(params.VPToken) == 0 {
 		return "", fmt.Errorf("wallet: build direct_post response: vp_token is required")

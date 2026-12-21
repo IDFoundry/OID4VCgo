@@ -1,6 +1,7 @@
 package wallet_test
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -74,7 +75,7 @@ func TestParseDCAPIRequestData_AnotherOriginLearnsNothing(t *testing.T) {
 			for _, trust := range []wallet.VerifierTrust{f.trust, otherTrust} {
 				for _, sanDNS := range []bool{false, true} {
 					var calls int
-					_, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+					_, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 						Protocol: r.protocol, Data: r.data, Origin: page,
 						VerifierTrust: countingTrust{trust, &calls}, AcceptX509SANDNS: sanDNS,
 					})
@@ -105,7 +106,7 @@ func TestParseDCAPIRequestData_AnotherOriginLearnsNothing(t *testing.T) {
 	// still answered with invalid_request for the page (Appendix A.4).
 	for _, name := range []string{"signed, redirect mode", "multi-signed, redirect mode"} {
 		r := requests[name]
-		_, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+		_, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 			Protocol: r.protocol, Data: r.data, Origin: testDCAPIOrigin, VerifierTrust: f.trust,
 		})
 		var rejected *wallet.RequestRejectedError
@@ -154,7 +155,7 @@ func TestParseDCAPIRequestData_OriginReadBeforeSignatureDecidesNothing(t *testin
 		wallet.DCAPIProtocolSigned:      signedData,
 		wallet.DCAPIProtocolMultiSigned: mustJSON(t, multi),
 	} {
-		_, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+		_, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 			Protocol: protocol, Data: data, Origin: page, VerifierTrust: f.trust,
 		})
 		if err == nil || errors.As(err, new(*wallet.RequestRejectedError)) || !strings.Contains(err.Error(), "signature") {
