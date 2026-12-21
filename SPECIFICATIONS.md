@@ -247,6 +247,14 @@ trust check.
   the single byte string RFC 9360 §2 asks for, and a `tdate` in an MSO's
   validityInfo is accepted with fractional seconds or a UTC offset,
   which the ISO/IEC 18013-5 second-edition CD §12.3.4 excludes; `mdoc.Issue` produces neither.
+  A proximity holder takes a SessionEstablishment whose EReaderKeyBytes
+  item writes its byte string length in more bytes than RFC 8949
+  §4.2.1's preferred serialization needs, or as an indefinite-length
+  string, which the second-edition CD §8.3 requires an encoder not to,
+  so long as the item is within `proximity.MaxEReaderKeyBytes` plus
+  eleven bytes of tag and head; its session transcript carries the item
+  as received (§8.3, §12.7.1; 2021 §9.1.5.1), so such a reader still
+  establishes. `proximity`'s reader writes the preferred serialization.
 - **mdoc rules for the issuer.** A reader doesn't check that each
   IssuerSignedItem's `random` is at least 16 bytes (ISO/IEC 18013-5 second-edition CD
   §12.3.5), or that an MSO's `validFrom` is no earlier than its

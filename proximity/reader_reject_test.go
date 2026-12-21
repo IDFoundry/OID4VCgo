@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxamacker/cbor/v2"
-
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 )
 
@@ -200,8 +198,11 @@ func TestTrySessionEstablishment_RefusesReaderChosenKeyParameters(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			eReaderKeyBytes := mustMarshal(t, tc.key)
-			transcript, err := buildSessionTranscriptBytes(holder.DeviceEngagementBytes(), eReaderKeyBytes, nullHandover)
+			tagged, err := wrapTag24(mustMarshal(t, tc.key))
+			if err != nil {
+				t.Fatal(err)
+			}
+			transcript, err := buildSessionTranscriptBytes(holder.DeviceEngagementBytes(), tagged, nullHandover)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -221,11 +222,7 @@ func TestTrySessionEstablishment_RefusesReaderChosenKeyParameters(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			tagged, err := wrapTag24(eReaderKeyBytes)
-			if err != nil {
-				t.Fatal(err)
-			}
-			est := mustMarshal(t, sessionEstablishment{EReaderKey: cbor.RawMessage(tagged), Data: ct})
+			est := mustMarshal(t, sessionEstablishment{EReaderKey: tagged, Data: ct})
 
 			_, err = holder.TrySessionEstablishment(est)
 			if !tc.refuse {

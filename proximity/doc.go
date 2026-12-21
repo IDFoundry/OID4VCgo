@@ -57,6 +57,11 @@
 //     reader reads any 1.x engagement, with or without them.
 //   - SessionTranscript (§9.1.5.1): [DeviceEngagementBytes,
 //     EReaderKeyBytes, Handover], Handover null for QR engagement.
+//     Both sides put EReaderKeyBytes in it as the SessionEstablishment
+//     carries it (the second edition's CD §8.3 has tagged byte strings
+//     used in cryptography taken as sent or received): a holder takes
+//     the reader's own encoding of the item, preferred serialization or
+//     not, rather than re-encoding its key.
 //   - Session keys (§9.1.5.2): ECDH, then HKDF-SHA256 with salt
 //     SHA-256(SessionTranscriptBytes) and info "SKReader" or
 //     "SKDevice". The mdoc generates its EDeviceKey on P-256; a reader

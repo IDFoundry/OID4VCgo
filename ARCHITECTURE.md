@@ -1342,7 +1342,10 @@ changes whether *every* bullet below is `(done)`.
   `MaxEReaderKeyBytes` with only an ephemeral key's COSE_Key
   parameters, a kid and alg only of RFC 9052's types and at most 64
   bytes, and a negotiated NFC Handover Request of at most
-  `MaxHandoverRequestBytes`: its device key signs both as sent.
+  `MaxHandoverRequestBytes`: its device key signs both as sent, the
+  EReaderKeyBytes item entering the transcript as received (§9.1.5.1),
+  never re-encoded, so a reader's non-minimal CBOR lengths hash the
+  same on both sides.
   The transport — BLE GATT, and chunking — stays in the mobile
   app, as does the NFC radio; see `proximity/README.md`. Not yet:
   BLE L2CAP, and more than one request per session.

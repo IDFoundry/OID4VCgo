@@ -131,18 +131,21 @@ func (s *cipherState) decrypt(ciphertext []byte) ([]byte, error) {
 }
 
 // buildSessionTranscriptBytes builds SessionTranscriptBytes (§9.1.5.1):
-// #6.24(bstr .cbor [DeviceEngagementBytes, EReaderKeyBytes, Handover]),
-// where DeviceEngagementBytes and EReaderKeyBytes tag the exact bytes
-// sent. handover is already-encoded CBOR: null for QR engagement, and
-// an NFC handover's [Hs, Hr] once that's supported.
-func buildSessionTranscriptBytes(deviceEngagement, eReaderKey []byte, handover cbor.RawMessage) ([]byte, error) {
+// #6.24(bstr .cbor [DeviceEngagementBytes, EReaderKeyBytes, Handover]).
+// DeviceEngagementBytes tags the engagement's exact bytes, as the QR
+// code or NFC record carried them. eReaderKeyBytes and handover are
+// already-encoded CBOR, inserted as they are: the EReaderKeyBytes item
+// the SessionEstablishment carries — the reader's own encoding of it,
+// which a holder takes as received rather than re-encoding its
+// COSE_Key, as the second edition (CD §8.3) has every tagged byte
+// string a cryptographic operation uses taken, so a byte string length
+// a reader wrote in more bytes than RFC 8949 §4.2.1's preferred
+// serialization needs still hashes the same on both sides — and the
+// handover, null for QR engagement or an NFC handover's [Hs, Hr].
+func buildSessionTranscriptBytes(deviceEngagement []byte, eReaderKeyBytes, handover cbor.RawMessage) ([]byte, error) {
 	deviceEngagementBytes, err := wrapTag24(deviceEngagement)
 	if err != nil {
 		return nil, fmt.Errorf("proximity: encode DeviceEngagementBytes: %w", err)
-	}
-	eReaderKeyBytes, err := wrapTag24(eReaderKey)
-	if err != nil {
-		return nil, fmt.Errorf("proximity: encode EReaderKeyBytes: %w", err)
 	}
 	transcript, err := encMode.Marshal([]cbor.RawMessage{deviceEngagementBytes, eReaderKeyBytes, handover})
 	if err != nil {
@@ -218,6 +221,34 @@ const MaxEReaderKeyBytes = 1024
 // maxEReaderKeyParamBytes is the longest kid, or alg written as text, a
 // holder takes in EReaderKeyBytes.
 const maxEReaderKeyParamBytes = 64
+
+// maxEReaderKeyItemBytes is the most a holder takes for the
+// EReaderKeyBytes item itself, #6.24(bstr .cbor COSE_Key), which the
+// session transcript carries as received (§9.1.5.1): MaxEReaderKeyBytes
+// of COSE_Key, the tag's two bytes and a byte string head of up to nine
+// (RFC 8949 §3.1). That leaves a reader its choice of length encoding —
+// the second edition (CD §8.3) requires the preferred serialization and
+// no indefinite-length items, which a holder doesn't refuse an
+// otherwise good key for — and nothing else.
+const maxEReaderKeyItemBytes = MaxEReaderKeyBytes + 2 + 9
+
+// decodeEReaderKeyBytes decodes a SessionEstablishment's EReaderKeyBytes
+// item, refusing one over maxEReaderKeyItemBytes, one that isn't
+// #6.24(bstr), and a COSE_Key decodeEReaderKey refuses.
+func decodeEReaderKeyBytes(item []byte) (*ecdsa.PublicKey, error) {
+	if len(item) > maxEReaderKeyItemBytes {
+		return nil, fmt.Errorf("proximity: EReaderKeyBytes item is %d bytes, over %d: %w", len(item), maxEReaderKeyItemBytes, ErrCBORDecoding)
+	}
+	coseKey, err := unwrapTag24(item)
+	if err != nil {
+		return nil, fmt.Errorf("proximity: decode EReaderKeyBytes: %w: %w", ErrCBORDecoding, err)
+	}
+	key, err := decodeEReaderKey(coseKey)
+	if err != nil {
+		return nil, fmt.Errorf("proximity: EReaderKey: %w", err)
+	}
+	return key, nil
+}
 
 // decodeEReaderKey decodes the reader's EReaderKeyBytes as decodeCoseKey
 // does, refusing more than MaxEReaderKeyBytes, or a parameter

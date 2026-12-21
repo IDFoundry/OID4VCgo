@@ -61,6 +61,16 @@ Keys and algorithms: the session uses cipher suite 1, so both ephemeral
 keys are on one curve. The mdoc generates its EDeviceKey on P-256; the
 reader accepts one on P-256, P-384 or P-521, compressed or uncompressed,
 generates its EReaderKey on the same curve, and sends it uncompressed.
+The EReaderKeyBytes item enters the session transcript as the
+SessionEstablishment carries it, on both sides (ISO/IEC 18013-5:2021
+§9.1.5.1; the second-edition CD's §8.3 has every tagged byte string a
+cryptographic operation uses taken as sent or received): a holder keeps
+the reader's own encoding of it rather than re-encoding the key, so a
+reader whose encoder writes a byte string length in more bytes than
+RFC 8949 §4.2.1's preferred serialization needs — which §8.3 requires,
+so such a reader deviates, but the holder's transcript still matches
+its — establishes, and takes an item of at most `MaxEReaderKeyBytes`
+plus eleven bytes of tag and head.
 IssuerAuth, the device signature and reader authentication are verified
 with ES256 (P-256), ES384 (P-384), ES512 (P-521) or EdDSA (Ed25519), the
 algorithm of the verified key's curve, as `credential/mdoc` supports;
