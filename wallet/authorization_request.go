@@ -727,7 +727,10 @@ func requestVerificationTime(clock func() time.Time) time.Time {
 // another audience, expired, or not yet valid (RFC 7519 §4.1.3–§4.1.5:
 // each a MUST, when the claim is present). Without them, a signed
 // request could be replayed indefinitely, or re-targeted at another
-// Wallet.
+// Wallet. A Request Object with no aud at all is accepted: OpenID4VP
+// 1.0 §5.8's requirement to set it is the Verifier's, and a signed
+// request built for another recipient names that recipient in its aud
+// and is refused by it (SPECIFICATIONS.md, "Known leniencies").
 func checkRequestObjectClaims(wire wireRequestObjectPayload, now time.Time) error {
 	if len(wire.Aud) > 0 {
 		var one string

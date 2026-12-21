@@ -227,6 +227,20 @@ trust check.
   HTTP 400 (413, 415) with RFC 6749's `invalid_request`: §5.10.2
   defines no error code, only that the Wallet terminates on any HTTP
   error, and §8.5's codes are the Wallet's.
+- **A Request Object without `aud`.** OpenID4VP 1.0 §5.8 has the
+  Verifier set a Request Object's `aud` — `https://self-issued.me/v2`
+  when Static Discovery metadata is used — a requirement on the
+  Verifier's building, which the wallet checks as RFC 7519 §4.1.3
+  checks any JWT's `aud`: when present, a string or an array, it must
+  contain `https://self-issued.me/v2`, or the Request Object is
+  refused. One that carries no `aud` is accepted, in the redirect flow
+  and in a signed Digital Credentials API request alike, so a Verifier
+  that omits the claim isn't refused; requiring it would refuse such
+  Verifiers without closing a gap, since a signed request built for
+  another recipient (an Authorization Server's RFC 9101 Request
+  Object, say) names that recipient in its `aud` and is refused by it.
+  This library's `verifier` sets the claim on every Request Object it
+  signs.
 - **Request encryption JWKs without `kid`.** OpenID4VCI 1.0 §12.2.4
   requires a `kid` on each key in an Issuer's
   `credential_request_encryption.jwks`. The wallet takes the first EC
