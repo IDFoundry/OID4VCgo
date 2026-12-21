@@ -323,7 +323,7 @@ go get go.idfoundry.dev/oid4vcgo@v0.105.0 go.idfoundry.dev/oid4vcgo/sqlstore@v0.
 
 Installing sqlstore v0.29.0 alone selects root v0.102.0, as listed
 below. Use the paired command above for the v0.105.0 root fixes. The SQL
-module on `main` requires root v0.102.0.
+module on `main` requires root v0.106.1-0.20261221083750-d9a2c17407b3, the commit that typed the age limit (v0.107.0 once released).
 
 ```sh
 go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.29.0
