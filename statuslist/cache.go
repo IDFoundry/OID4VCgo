@@ -190,7 +190,7 @@ var ErrRolledBack = statuscache.ErrRolledBack
 // ErrRolledBack while that newer one hasn't expired, however validly
 // it's signed and whoever served it, and the refusal is kept as a
 // failed fetch: a revocation a check has seen isn't undone by replaying
-// the list from before it. VerifyOptions.MaxAge still bounds what a
+// the list from before it. VerifyOptions.Age still bounds what a
 // Cache that hasn't seen the newer list accepts. The floor is this
 // process's alone, and stays through Purge. A Status Provider whose
 // replicas each sign their own token keeps them within their ttl of

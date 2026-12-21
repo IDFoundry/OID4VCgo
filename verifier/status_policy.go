@@ -23,7 +23,7 @@ import (
 //		Roots: issuerRoots,
 //		Options: statuslist.VerifyOptions{
 //			Revocation: certrevocation.CRLs{...},
-//			MaxAge:     24 * time.Hour, // how long ago a list may have been signed
+//			MaxAge:     oid4vci.MaxAge(24 * time.Hour), // how long ago a list may have been signed
 //		},
 //		Cache: statusCache,
 //	}},
@@ -51,21 +51,30 @@ type StatusPolicy struct {
 	// Options.Revocation set — certrevocation.CRLs, a
 	// certrevocation.Checker of your own, or certrevocation.NoCheck{}
 	// to decline checking the list signers' certificates explicitly —
-	// and its Options.MaxAge set, unless AnyListAge is.
+	// and its Options.Age set.
 	//
-	// Its Options.MaxAge bounds how long ago either kind of list may have
-	// been signed (its iat). A list signed before a revocation stays
-	// valid until its exp, which an issuer may put months ahead, so
-	// anyone who can serve bytes at the list's uri — a CDN, a mirror, a
-	// former owner of the domain — could replay it until then; with
-	// MaxAge, only for MaxAge after the revocation. A list older is
-	// refused, so MaxAge must be longer than the interval your issuers
-	// sign their lists at. 24 hours suits issuers that sign them at
-	// least daily (statuslist.Publisher signs a new token every 30
-	// seconds by default), and is the bound
-	// statuslist.DefaultMaxAgeWithoutExp puts on a list without exp. It
-	// isn't the Cache's CacheOptions.MaxAge, which bounds how long a
-	// fetched list is used before it's fetched again.
+	// Its Options.Age (an oid4vci.AgeLimit) bounds how long ago
+	// either kind of list may have been signed (its iat). A list signed
+	// before a revocation stays valid until its exp, which an issuer may
+	// put months ahead, so anyone who can serve bytes at the list's uri
+	// — a CDN, a mirror, a former owner of the domain — could replay it
+	// until then; with oid4vci.MaxAge(d), only for d after the
+	// revocation. A list older is refused, so the bound must be longer
+	// than the interval your issuers sign their lists at. 24 hours suits
+	// issuers that sign them at least daily (statuslist.Publisher signs
+	// a new token every 30 seconds by default), and is the bound
+	// statuslist.DefaultMaxAgeWithoutExp puts on a list without exp.
+	// oid4vci.AnyAge() accepts a list of any age, until its exp, however
+	// long before it was signed, so a list from before a revocation can
+	// be replayed until then (a status list without exp stays bounded by
+	// statuslist.DefaultMaxAgeWithoutExp): it exists so that declining
+	// the bound is a visible line of code, never a limit left unset by
+	// mistake — set it only where your issuers' lists expire soon after
+	// they're signed, or where whoever serves the lists' uris is trusted
+	// not to serve an old one. Under AssuranceProduction a Checker whose
+	// Age is unset is refused. It isn't the Cache's
+	// CacheOptions.MaxAge, which bounds how long a fetched list is used
+	// before it's fetched again.
 	//
 	// Its Fetcher's MaxBytes bounds both kinds of list: zero leaves
 	// each at its package's default, statuslist.DefaultMaxTokenBytes (1
@@ -95,18 +104,6 @@ type StatusPolicy struct {
 	// control for that is the issuer key resolver's certificate
 	// revocation check.
 	RequireReference bool
-
-	// AnyListAge accepts, under AssuranceProduction, a Checker whose
-	// Options.MaxAge is unset: a status or identifier list is then
-	// accepted until its exp, however long before it was signed, and a
-	// list from before a revocation can be replayed until then (a
-	// status list without exp stays bounded by
-	// statuslist.DefaultMaxAgeWithoutExp). It exists so that declining
-	// the bound is a visible line of code, never a MaxAge left unset by
-	// mistake: set it only where your issuers' lists expire soon after
-	// they're signed, or where whoever serves the lists' uris is trusted
-	// not to serve an old one. It can't be set with Options.MaxAge.
-	AnyListAge bool
 }
 
 // Check checks the status of each of vcs, as the policy says: nil when
@@ -141,14 +138,14 @@ func (p *StatusPolicy) Check(ctx context.Context, vcs ...VerifiedCredential) err
 }
 
 // validate refuses a policy that can't check anything, whose Checker
-// binds every list's signer to one issuer, or that both bounds a list's
-// age and accepts any, and under AssuranceProduction one whose Fetcher
-// may reach the Verifier's own network, that has no Cache, that hasn't
-// decided its list signers' revocation, or that leaves a list's age
-// unbounded without AnyListAge.
+// binds every list's signer to one issuer, or whose Options.Age is
+// negative, and under AssuranceProduction one whose Fetcher may reach
+// the Verifier's own network, that has no Cache, that hasn't decided
+// its list signers' revocation, or that leaves its Options.Age
+// unset.
 func (p *StatusPolicy) validate(assurance AssuranceLevel) error {
 	production := assurance == AssuranceProduction
-	if err := statuspolicy.Validate("Status.Checker", p.Checker, p.AnyListAge, production); err != nil {
+	if err := statuspolicy.Validate("Status.Checker", p.Checker, production); err != nil {
 		return err
 	}
 	if !production {

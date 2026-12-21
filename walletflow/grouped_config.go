@@ -179,16 +179,14 @@ func (c GroupedConfig) config() Config {
 		IssuerMetadataRevocation:    c.IssuerMetadata.Trust.Revocation,
 		RequireSignedIssuerMetadata: c.IssuerMetadata.RequireSigned,
 		RequireIssuerMetadataName:   c.IssuerMetadata.RequireIssuerName,
-		MaxIssuerMetadataAge:        c.IssuerMetadata.Age.Duration(),
-		IssuerMetadataAnyAge:        c.IssuerMetadata.Age.IsAny(),
+		IssuerMetadataAge:           c.IssuerMetadata.Age,
 
 		StatusRevocation:       c.Status.Revocation,
 		StatusIssuers:          c.Status.Issuers,
 		StatusAudience:         c.Status.Audience,
 		StatusMaxBytes:         c.Status.MaxBytes,
 		IdentifierListMaxBytes: c.Status.IdentifierListMaxBytes,
-		StatusMaxAge:           c.Status.Age.Duration(),
-		StatusAnyAge:           c.Status.Age.IsAny(),
+		StatusAge:              c.Status.Age,
 
 		VerifierTrust:              c.Presentation.VerifierTrust,
 		VerifierEndpointPolicy:     c.Presentation.VerifierEndpointPolicy,

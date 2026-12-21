@@ -357,17 +357,18 @@ they're not yet closed in the library.
   requires only that there is one), so anyone who can serve bytes at
   its URI (a CDN, a mirror, a former owner of the domain, a
   compromised status host) can answer a check with it. Only a bound on
-  a list's age closes that: `statuslist.VerifyOptions.MaxAge` (and
-  `identifierlist.VerifyOptions.MaxAge`) refuses a list signed longer
-  ago, and under production assurance a `verifier.StatusPolicy`
-  requires it, or `AnyListAge` to decline it; so does a wallet
-  receiving credentials outside development, as
-  `walletflow.Config.StatusMaxAge` or `StatusAnyAge`, and the mobile
-  libraries' wallet and reader as `status_max_age_seconds` or
-  `status_any_age`. A revocation then takes effect within that bound
-  whatever is served, or within the old list's exp where the bound is
-  declined. The Key Attestation and Wallet Attestation status checkers
-  also take `Checker.Options.MaxAge`. With this unset, a list with an
+  a list's age closes that: `statuslist.VerifyOptions.Age` (and
+  `identifierlist.VerifyOptions.Age`), an `oid4vci.AgeLimit`,
+  refuses a list signed longer ago than its `oid4vci.MaxAge`, and
+  under production assurance a `verifier.StatusPolicy` requires it
+  set, `oid4vci.AnyAge()` declining the bound explicitly; so does a
+  wallet receiving credentials outside development, as
+  `walletflow.Config.StatusAge`, and the mobile libraries' wallet and
+  reader as `status_max_age_seconds` or `status_any_age`. A revocation
+  then takes effect within that bound whatever is served, or within
+  the old list's exp where the bound is declined. The Key Attestation
+  and Wallet Attestation status checkers read the same
+  `Checker.Options.Age`. Where the bound is declined, a list with an
   `exp` can remain acceptable through that expiry while the attestation
   is usable. The AS also applies `MaxClientAttestationLifetime`. See the
   Credential Issuer and Wallet Provider sections of DEPLOYING.md for

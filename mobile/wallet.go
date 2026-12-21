@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/defaulttransport"
@@ -141,7 +142,10 @@ type config struct {
 	// asked for and verified; RequireSignedIssuerMetadata refuses an
 	// issuer without it, RequireIssuerMetadataName one whose metadata's
 	// certificate doesn't name it, and MaxIssuerMetadataAgeSeconds
-	// metadata signed longer ago (walletflow.Config).
+	// metadata signed longer ago; IssuerMetadataAnyAge accepts metadata
+	// of any age instead, and can't be set with it. The two set
+	// walletflow.Config.IssuerMetadataAge, which production requires
+	// with the roots.
 	IssuerMetadataRoots         string `json:"issuer_metadata_roots,omitempty"`
 	RequireSignedIssuerMetadata bool   `json:"require_signed_issuer_metadata,omitempty"`
 	RequireIssuerMetadataName   bool   `json:"require_issuer_metadata_name,omitempty"`
@@ -203,13 +207,13 @@ type config struct {
 	StatusMaxBytes         int `json:"status_max_bytes,omitempty"`
 	IdentifierListMaxBytes int `json:"identifier_list_max_bytes,omitempty"`
 	// StatusMaxAgeSeconds bounds how long ago a status or identifier
-	// list CheckStatus accepts may have been signed, at most a year
-	// (walletflow.Config.StatusMaxAge): a list older, fetched or kept,
-	// fails the check, so one served from before a revocation isn't
-	// accepted until its exp. StatusAnyAge accepts a list of any age
-	// instead (walletflow.Config.StatusAnyAge); it can't be set with
-	// StatusMaxAgeSeconds. Outside development, a wallet receiving
-	// credentials needs one of them.
+	// list CheckStatus accepts may have been signed, at most a year: a
+	// list older, fetched or kept, fails the check, so one served from
+	// before a revocation isn't accepted until its exp. StatusAnyAge
+	// accepts a list of any age instead; it can't be set with
+	// StatusMaxAgeSeconds. The two set walletflow.Config.StatusAge
+	// (oid4vci.MaxAge or oid4vci.AnyAge). Outside development, a wallet
+	// receiving credentials needs one of them.
 	StatusMaxAgeSeconds int64  `json:"status_max_age_seconds,omitempty"`
 	StatusAudience      string `json:"status_audience,omitempty"`
 	StatusAnyAge        bool   `json:"status_any_age,omitempty"`
@@ -642,15 +646,10 @@ func walletConfig(cfg config) (walletflow.Config, error) {
 	if (cfg.RequireSignedIssuerMetadata || cfg.RequireIssuerMetadataName) && wcfg.IssuerMetadataRoots == nil {
 		return walletflow.Config{}, newError(CodeInvalidInput, errors.New("require_signed_issuer_metadata and require_issuer_metadata_name need issuer_metadata_roots"))
 	}
-	if cfg.MaxIssuerMetadataAgeSeconds > math.MaxInt64/int64(time.Second) {
-		return walletflow.Config{}, newError(CodeInvalidInput, errors.New("max_issuer_metadata_age_seconds exceeds the supported duration"))
-	}
-	if cfg.MaxIssuerMetadataAgeSeconds < 0 {
-		return walletflow.Config{}, newError(CodeInvalidInput, errors.New("max_issuer_metadata_age_seconds must not be negative"))
+	if wcfg.IssuerMetadataAge, err = issuerMetadataAge(cfg.MaxIssuerMetadataAgeSeconds, cfg.IssuerMetadataAnyAge); err != nil {
+		return walletflow.Config{}, err
 	}
 	wcfg.RequireSignedIssuerMetadata, wcfg.RequireIssuerMetadataName = cfg.RequireSignedIssuerMetadata, cfg.RequireIssuerMetadataName
-	wcfg.MaxIssuerMetadataAge = time.Duration(cfg.MaxIssuerMetadataAgeSeconds) * time.Second
-	wcfg.IssuerMetadataAnyAge = cfg.IssuerMetadataAnyAge
 	verifierRoots, err := optionalCertPool("verifier_roots", cfg.VerifierRoots)
 	if err != nil {
 		return walletflow.Config{}, err
@@ -699,10 +698,9 @@ func walletConfig(cfg config) (walletflow.Config, error) {
 	}
 	// As walletflow requires them, with the configuration's own keys in
 	// its errors.
-	if wcfg.StatusMaxAge, err = statusMaxAge(cfg.StatusMaxAgeSeconds, cfg.StatusAnyAge, !cfg.Development && receivesCredentials(wcfg)); err != nil {
+	if wcfg.StatusAge, err = statusMaxAge(cfg.StatusMaxAgeSeconds, cfg.StatusAnyAge, !cfg.Development && receivesCredentials(wcfg)); err != nil {
 		return walletflow.Config{}, err
 	}
-	wcfg.StatusAnyAge = cfg.StatusAnyAge
 	wcfg.StatusAudience = cfg.StatusAudience
 	return wcfg, nil
 }
@@ -1025,4 +1023,23 @@ func marshal(v any) (string, error) {
 		return "", newError(CodeInternal, err)
 	}
 	return string(out), nil
+}
+
+// issuerMetadataAge is a Wallet's "max_issuer_metadata_age_seconds" and
+// "issuer_metadata_any_age" as walletflow.Config.IssuerMetadataAge, the
+// one limit both set: refused negative, over what a duration holds, or
+// set together. Unset, the limit is left to walletflow, which requires
+// it with issuer_metadata_roots outside development.
+func issuerMetadataAge(seconds int64, anyAge bool) (oid4vci.AgeLimit, error) {
+	switch {
+	case seconds > math.MaxInt64/int64(time.Second):
+		return oid4vci.AgeLimit{}, newError(CodeInvalidInput, errors.New("max_issuer_metadata_age_seconds exceeds the supported duration"))
+	case seconds < 0:
+		return oid4vci.AgeLimit{}, newError(CodeInvalidInput, errors.New("max_issuer_metadata_age_seconds must not be negative"))
+	case seconds > 0 && anyAge:
+		return oid4vci.AgeLimit{}, newError(CodeInvalidInput, errors.New("set max_issuer_metadata_age_seconds or issuer_metadata_any_age, not both"))
+	case anyAge:
+		return oid4vci.AnyAge(), nil
+	}
+	return oid4vci.MaxAge(time.Duration(seconds) * time.Second), nil
 }

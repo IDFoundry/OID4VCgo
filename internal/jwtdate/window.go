@@ -36,7 +36,7 @@ type Window struct {
 // its own.
 func (w Window) Check(iat int64, exp, nbf *int64, now time.Time) error {
 	if w.MaxAge < 0 {
-		return errors.New("VerifyOptions.MaxAge is negative")
+		return errors.New("VerifyOptions.Age is negative")
 	}
 	issued, err := FromUnix(iat)
 	if err != nil || iat == 0 {

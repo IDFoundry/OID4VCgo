@@ -208,7 +208,7 @@ func TestNewRequireSignedIssuerMetadataNeedsRoots(t *testing.T) {
 }
 
 // RequireIssuerMetadataName refuses signed metadata whose certificate
-// doesn't name the issuer, and MaxIssuerMetadataAge metadata issued too
+// doesn't name the issuer, and IssuerMetadataAge metadata issued too
 // long ago; without them, both are accepted.
 func TestFetchCredentialIssuerMetadata_SignedNameAndAge(t *testing.T) {
 	root, rootKey := testcert.CA(t, "metadata root")
@@ -257,7 +257,7 @@ func TestFetchCredentialIssuerMetadata_SignedNameAndAge(t *testing.T) {
 		})
 		cfg := validConfig()
 		cfg.IssuerMetadataRoots, cfg.RequireSignedIssuerMetadata = roots, true
-		cfg.RequireIssuerMetadataName, cfg.MaxIssuerMetadataAge = tc.requireName, tc.maxAge
+		cfg.RequireIssuerMetadataName, cfg.IssuerMetadataAge = tc.requireName, oid4vci.MaxAge(tc.maxAge)
 		deps := validDependencies()
 		deps.HTTP = http.DefaultClient
 		w, err := wallet.New(cfg, deps)

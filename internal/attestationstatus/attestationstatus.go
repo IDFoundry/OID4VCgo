@@ -26,14 +26,13 @@ import (
 type Policy struct {
 	// Checker fetches and verifies the Status List Token. Its
 	// Options.Issuer, IssuerKey and UnboundSigner are set from the
-	// attestation by each check, so must be left unset.
+	// attestation by each check, so must be left unset. Its
+	// Options.Age is the list's age limit, which production requires
+	// set (oid4vci.MaxAge or oid4vci.AnyAge).
 	Checker statuslist.Checker
 
 	// RequireStatus refuses an attestation without a status claim.
 	RequireStatus bool
-
-	// AnyListAge explicitly accepts the checker's default age policy.
-	AnyListAge bool
 
 	// ListSignerUnderAttesterCA also accepts a list signed under the CA
 	// that issued the attestation's signing certificate; otherwise only
@@ -57,15 +56,13 @@ type Attestation struct {
 	SignerCertificates []*x509.Certificate
 }
 
-// Validate refuses a policy that can't be used, and under production
-// one whose Fetcher may reach the deployment's own network, that hasn't
-// decided its list signers' revocation, or that would fetch the list
-// afresh on every request. Errors name the field as Checker.
+// Validate refuses a policy that can't be used (a negative
+// Options.Age among them), and under production one whose Fetcher
+// may reach the deployment's own network, that hasn't decided its list
+// signers' revocation or the list's age limit, or that would fetch the
+// list afresh on every request. Errors name the field as Checker.
 func (p Policy) Validate(production bool) error {
-	if p.Checker.Options.MaxAge < 0 {
-		return errors.New("Checker.Options.MaxAge must be non-negative")
-	}
-	return statuspolicy.Validate("Checker", p.Checker, p.AnyListAge, production)
+	return statuspolicy.Validate("Checker", p.Checker, production)
 }
 
 // Check checks a's status as p says: nil when it's VALID, or has no

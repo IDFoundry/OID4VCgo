@@ -72,9 +72,9 @@ func TestGroupedConfigMapping(t *testing.T) {
 		MdocIssuerRoots: doc.Roots, MdocIssuerRootsByDocType: doc.ByType, MdocIssuerLeafPolicy: doc.LeafPolicy,
 		IssuerRevocation: roleChecker{role: "credential"}, RequireIssuerName: true, AllowForeignIss: true,
 		IssuerMetadataRoots: metadata.Roots, IssuerMetadataLeafPolicy: metadata.LeafPolicy, IssuerMetadataRevocation: metadata.Revocation,
-		RequireSignedIssuerMetadata: true, RequireIssuerMetadataName: true, IssuerMetadataAnyAge: true,
+		RequireSignedIssuerMetadata: true, RequireIssuerMetadataName: true, IssuerMetadataAge: AnyAge(),
 		StatusRevocation: roleChecker{role: "status"}, StatusIssuers: map[string][]string{"issuer": {"status"}},
-		StatusAudience: "holder", StatusMaxBytes: 500, IdentifierListMaxBytes: 1000, StatusMaxAge: 24 * time.Hour,
+		StatusAudience: "holder", StatusMaxBytes: 500, IdentifierListMaxBytes: 1000, StatusAge: MaxAge(24 * time.Hour),
 		VerifierTrust: wallet.NoVerifierTrust{}, VerifierEndpointPolicy: wallet.VerifierDNSNames,
 		AcceptX509SANDNS: true, VerifierRedirectSchemes: []string{"https"},
 		RegistrarRoots: registrar.Roots, RegistrarLeafPolicy: registrar.LeafPolicy, RegistrarRevocation: registrar.Revocation,
@@ -97,7 +97,7 @@ func TestGroupedConfigMapping(t *testing.T) {
 	g.Status.Age, g.IssuerMetadata.Age = AnyAge(), MaxAge(time.Hour)
 	g.Issuance.Issuers = AnyIssuer()
 	cfg := g.config()
-	if !cfg.StatusAnyAge || cfg.StatusMaxAge != 0 || cfg.IssuerMetadataAnyAge || cfg.MaxIssuerMetadataAge != time.Hour ||
+	if cfg.StatusAge != AnyAge() || cfg.IssuerMetadataAge != MaxAge(time.Hour) ||
 		len(cfg.CredentialIssuers) != 0 || !cfg.AllowAnyCredentialIssuer {
 		t.Fatal("replacing a policy retained the prior choice")
 	}
@@ -141,7 +141,7 @@ func TestGroupedConfigProductionChecks(t *testing.T) {
 	check("IssuerRevocation")
 	g.Credentials.Revocation = certrevocation.NoCheck{}
 	g.Status.Age = MaxAge(-time.Hour)
-	check("StatusMaxAge")
+	check("StatusAge")
 	g.Status.Age = AnyAge()
 	g.Presentation.Registrars = CertificateTrust{Roots: roots, Revocation: certrevocation.NoCheck{}}
 	check("role-specific leaf policy")

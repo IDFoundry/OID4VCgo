@@ -159,15 +159,16 @@ type Config struct {
 	// IssuerMetadataRoots.
 	RequireIssuerMetadataName bool
 
-	// MaxIssuerMetadataAge, when positive, refuses signed Credential
-	// Issuer Metadata issued (iat) longer ago than this: a signed
-	// document without exp would otherwise stay usable indefinitely,
-	// after the issuer has changed its endpoints.
-	MaxIssuerMetadataAge time.Duration
-	// IssuerMetadataAnyAge explicitly accepts any issuance time in the past.
-	// Expiry and future issuance times are still checked. With metadata roots,
-	// production requires a positive MaxIssuerMetadataAge or this choice.
-	IssuerMetadataAnyAge bool
+	// IssuerMetadataAge bounds how long ago signed Credential Issuer
+	// Metadata may have been issued (its iat): oid4vci.MaxAge(d)
+	// refuses metadata issued longer ago than d — a signed document
+	// without exp would otherwise stay usable indefinitely, after the
+	// issuer has changed its endpoints — and oid4vci.AnyAge() accepts
+	// any issuance time in the past, as an explicit choice; expiry and
+	// future issuance times are checked either way. With
+	// IssuerMetadataRoots, New refuses an unset limit under
+	// AssuranceProduction.
+	IssuerMetadataAge oid4vci.AgeLimit
 }
 
 // Clock supplies the current time — a plain function value satisfies
@@ -332,17 +333,14 @@ func checkIssuerMetadataConfig(cfg Config) error {
 	if cfg.RequireIssuerMetadataName && cfg.IssuerMetadataRoots == nil {
 		return fmt.Errorf("wallet: config: require_issuer_metadata_name needs issuer_metadata_roots")
 	}
-	if cfg.MaxIssuerMetadataAge < 0 {
-		return fmt.Errorf("wallet: config: max_issuer_metadata_age must not be negative")
+	if cfg.IssuerMetadataAge.Duration() < 0 {
+		return fmt.Errorf("wallet: config: issuer_metadata_age is %s: it must be positive", cfg.IssuerMetadataAge)
 	}
 	if cfg.Assurance == AssuranceProduction && cfg.IssuerMetadataRoots != nil && cfg.IssuerMetadataRevocation == nil {
 		return fmt.Errorf("wallet: config: issuer_metadata_revocation is required with issuer_metadata_roots under AssuranceProduction: %s", certchain.RevocationChoices)
 	}
-	if cfg.IssuerMetadataAnyAge && cfg.MaxIssuerMetadataAge != 0 {
-		return errors.New("wallet: config: choose max_issuer_metadata_age or issuer_metadata_any_age")
-	}
-	if cfg.Assurance == AssuranceProduction && cfg.IssuerMetadataRoots != nil && cfg.MaxIssuerMetadataAge == 0 && !cfg.IssuerMetadataAnyAge {
-		return errors.New("wallet: config: issuer_metadata_roots requires max_issuer_metadata_age or issuer_metadata_any_age under AssuranceProduction")
+	if cfg.Assurance == AssuranceProduction && cfg.IssuerMetadataRoots != nil && cfg.IssuerMetadataAge.IsZero() {
+		return errors.New("wallet: config: issuer_metadata_roots requires issuer_metadata_age under AssuranceProduction: oid4vci.MaxAge bounds how long ago the metadata may have been signed, or oid4vci.AnyAge() accepts metadata of any age")
 	}
 	if err := certchain.ValidateRevocation(cfg.IssuerMetadataRevocation); err != nil {
 		return fmt.Errorf("wallet: config: issuer_metadata_revocation: %w", err)

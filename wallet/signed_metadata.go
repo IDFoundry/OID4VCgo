@@ -144,7 +144,7 @@ func (w *Wallet) checkSignedMetadataClaims(claims map[string]json.RawMessage, is
 	if iat.After(now.Add(maxSignedMetadataClockSkew)) {
 		return errors.New("iat is in the future")
 	}
-	if age := w.cfg.MaxIssuerMetadataAge; age > 0 && iat.Before(now.Add(-age)) {
+	if age := w.cfg.IssuerMetadataAge.Duration(); age > 0 && iat.Before(now.Add(-age)) {
 		return fmt.Errorf("issued %s ago, over the %s allowed", now.Sub(iat).Round(time.Second), age)
 	}
 	if raw, present := claims["exp"]; present {

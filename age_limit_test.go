@@ -30,8 +30,9 @@ func TestAgeLimit(t *testing.T) {
 				name, l.Duration(), l.IsAny(), l.IsZero(), l.String(), tc.duration, tc.any, tc.zero, tc.str)
 		}
 	}
-	if oid4vci.MaxAge(0) != (oid4vci.AgeLimit{}) || oid4vci.MaxAge(time.Hour) != oid4vci.MaxAge(time.Hour) ||
-		oid4vci.AnyAge() != oid4vci.AnyAge() || oid4vci.AnyAge() == oid4vci.MaxAge(time.Hour) || oid4vci.AnyAge() == (oid4vci.AgeLimit{}) {
+	bounded, anyAge := oid4vci.MaxAge(time.Hour), oid4vci.AnyAge()
+	if oid4vci.MaxAge(0) != (oid4vci.AgeLimit{}) || bounded != oid4vci.MaxAge(time.Hour) ||
+		anyAge != oid4vci.AnyAge() || anyAge == bounded || anyAge == (oid4vci.AgeLimit{}) || bounded == (oid4vci.AgeLimit{}) {
 		t.Error("limits built the same way must be equal, and only those")
 	}
 }

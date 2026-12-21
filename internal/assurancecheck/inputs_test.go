@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"go.idfoundry.dev/fapigo/fapihttp"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/identifierlist"
 	"go.idfoundry.dev/oid4vcgo/internal/attestationstatus"
@@ -34,11 +35,11 @@ func TestProductionInputPolicies(t *testing.T) {
 		{"verifier.Dependencies", "Random", "New uses system randomness by default and requires it in production."},
 		{"verifier.TransactionsConfig", "Lifetime", "NewTransactions applies the production transaction lifetime ceiling."},
 		{"verifier.VerifyResponseRequest", "Now MaxClockSkew MaxKeyBindingAge", "Response verification checks the time source, clock skew and SD-JWT key-binding freshness."},
-		{"wallet.Config", "IssuerMetadataRevocation MaxIssuerMetadataAge", "Signed issuer metadata follows the configured certificate and freshness policy."},
+		{"wallet.Config", "IssuerMetadataRevocation IssuerMetadataAge", "Signed issuer metadata follows the configured certificate and freshness policy."},
 		{"wallet.Dependencies", "HTTP", "The wallet constructs its bounded FAPI HTTP fetcher over this client."},
 		{"wallet.Dependencies", "Clock Random", "The production constructor checks clock offset and requires system randomness."},
 		{"walletflow.Config", "IssuerRevocation StatusRevocation IssuerMetadataRevocation RegistrarRevocation MdocReaderRevocation", "Production checks the applicable revocation decision for each trust role."},
-		{"walletflow.Config", "StatusMaxAge MaxIssuerMetadataAge", "Flows forward the operator's freshness decisions to credential and metadata verification."},
+		{"walletflow.Config", "StatusAge IssuerMetadataAge", "Flows forward the operator's freshness decisions to credential and metadata verification."},
 		{"walletflow.Dependencies", "Keys Credentials Deferred Authorizations Grants", "Flows check store capabilities when configuring issuance, persistence and production."},
 		{"walletflow.Dependencies", "HTTP Clock Random", "Flows configure timeouts and forward the effective clock and randomness to their protocol roles."},
 		{"walletprovider.Config", "StatusListPeriod StatusListLifetime StatusListTTL InstanceKeyRetention InstanceRetention WalletAttestationTTL KeyAttestationTTL ChallengeTTL", "The provider validates status, retention, attestation and challenge lifetimes at construction."},
@@ -54,8 +55,8 @@ func TestProductionInputPolicies(t *testing.T) {
 		{"identifierlist.Checker", "Fetcher", "The consuming verifier validates fetcher capabilities."},
 		{"statuslist.Publisher", "Lifetime TTL CacheFor MaxStale Tokens TokensCheck Now", "Independent publishers validate publication and cache lifetimes and use the store and clock chosen by the operator."},
 		{"identifierlist.Publisher", "Lifetime TTL CacheFor MaxStale Tokens TokensCheck Now", "Independent publishers validate publication and cache lifetimes and use the store and clock chosen by the operator."},
-		{"statuslist.VerifyOptions", "Now MaxAge MaxClockSkew Revocation", "The relying party selects verification time, freshness and revocation through its status policy."},
-		{"identifierlist.VerifyOptions", "Now MaxAge MaxClockSkew Revocation", "The relying party selects verification time, freshness and revocation through its status policy."},
+		{"statuslist.VerifyOptions", "Now Age MaxClockSkew Revocation", "The relying party selects verification time, freshness and revocation through its status policy."},
+		{"identifierlist.VerifyOptions", "Now Age MaxClockSkew Revocation", "The relying party selects verification time, freshness and revocation through its status policy."},
 		{"fapihttp.Config", "RequestTimeout", "FAPI HTTP validates the request timeout when constructing the bounded client."},
 		{"certrevocation.RefresherConfig", "HTTPClient MaxInterval Clock", "Refresher configuration bounds CRL fetches and refresh cadence. The operator provides its time source."},
 	} {
@@ -95,7 +96,7 @@ func TestProductionInputPolicies(t *testing.T) {
 
 func needsPolicy(f reflect.StructField) bool {
 	switch f.Type {
-	case reflect.TypeFor[time.Duration](), reflect.TypeFor[io.Reader](), reflect.TypeFor[*http.Client](),
+	case reflect.TypeFor[time.Duration](), reflect.TypeFor[oid4vci.AgeLimit](), reflect.TypeFor[io.Reader](), reflect.TypeFor[*http.Client](),
 		reflect.TypeFor[func() time.Time](), reflect.TypeFor[certrevocation.Checker]():
 		return true
 	}

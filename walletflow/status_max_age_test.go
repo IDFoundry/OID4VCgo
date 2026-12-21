@@ -12,7 +12,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
-// StatusMaxAge refuses a status list or an identifier list signed
+// StatusAge refuses a status list or an identifier list signed
 // longer ago, each kind alike, however far off its exp is, and passes
 // one signed within it. teststatuslist signs each list a minute before
 // it's served, valid for an hour.
@@ -30,13 +30,13 @@ func TestCheckStatus_MaxAge(t *testing.T) {
 		for maxAge, refused := range map[time.Duration]bool{30 * time.Second: true, time.Hour: false, 0: false} {
 			statusURI, idsURI, client := signer.ServeLists(t, teststatuslist.WellFormed)
 			c := mdocCredential(t, time.Now().Add(time.Hour), testmdoc.WithMSOStatus(t, testmdoc.Issue(t), status(statusURI, idsURI)).IssuerSigned)
-			cfg := walletflow.Config{Development: true, StatusMaxAge: maxAge}
+			cfg := walletflow.Config{Development: true, StatusAge: walletflow.MaxAge(maxAge)}
 			checked, err := walletHoldingWith(t, cfg, client, c).CheckStatus(context.Background(), c.ID)
 			switch {
 			case refused && (err == nil || !strings.Contains(err.Error(), "over the 30s allowed")):
-				t.Errorf("%s, StatusMaxAge %s: CheckStatus = %+v, %v, want it refused for its age", kind, maxAge, checked.Status, err)
+				t.Errorf("%s, StatusAge %s: CheckStatus = %+v, %v, want it refused for its age", kind, maxAge, checked.Status, err)
 			case !refused && (err != nil || checked.Status.Value != walletflow.StatusValid):
-				t.Errorf("%s, StatusMaxAge %s: CheckStatus = %+v, %v, want valid", kind, maxAge, checked.Status, err)
+				t.Errorf("%s, StatusAge %s: CheckStatus = %+v, %v, want valid", kind, maxAge, checked.Status, err)
 			}
 		}
 	}

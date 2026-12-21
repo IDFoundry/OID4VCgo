@@ -13,6 +13,7 @@ import (
 	"os"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 	"go.idfoundry.dev/oid4vcgo/internal/conformanceconfig"
@@ -404,7 +405,7 @@ func (c *Config) startIssuerCRL(ctx context.Context) error {
 const statusListFetchTimeout = 30 * time.Second
 
 // statusListMaxAge is how long ago a status or identifier list may have
-// been signed (statuslist.VerifyOptions.MaxAge).
+// been signed (statuslist.VerifyOptions.Age).
 const statusListMaxAge = 24 * time.Hour
 
 // statusPolicy is the Token Status List check StatusListTrustAnchorsPEM
@@ -450,7 +451,7 @@ func (c Config) statusPolicy() (*verifier.StatusPolicy, error) {
 			// under the IACA. A list signed over a day ago is
 			// refused, as production requires a bound: the suite and
 			// the interop runs sign theirs during the run.
-			Options: statuslist.VerifyOptions{Revocation: c.revocation(), MaxAge: statusListMaxAge},
+			Options: statuslist.VerifyOptions{Revocation: c.revocation(), Age: oid4vci.MaxAge(statusListMaxAge)},
 			Cache:   statuslist.NewCache(statuslist.CacheOptions{}),
 		},
 		RequireReference: !c.StatusReferenceOptional,

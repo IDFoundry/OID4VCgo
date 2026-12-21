@@ -31,7 +31,7 @@ func TestWindowCheck(t *testing.T) {
 		"nbf out of range":       {jwtdate.Window{}, at(0), nil, ptr(-1), "nbf is out of range"},
 		"older than MaxAge":      {jwtdate.Window{MaxAge: time.Hour}, at(-2 * time.Hour), nil, nil, "over the 1h0m0s allowed"},
 		"old, no exp, no MaxAge": {jwtdate.Window{}, at(-48 * time.Hour), nil, nil, "over the 24h0m0s allowed"},
-		"negative MaxAge":        {jwtdate.Window{MaxAge: -time.Second}, at(0), ptr(at(time.Hour)), nil, "MaxAge is negative"},
+		"negative MaxAge":        {jwtdate.Window{MaxAge: -time.Second}, at(0), ptr(at(time.Hour)), nil, "Age is negative"},
 		"no exp, required":       {jwtdate.Window{RequireExp: true}, at(0), nil, nil, "missing the required exp"},
 		"exp out of range":       {jwtdate.Window{}, at(0), ptr(jwtdate.Max + 1), nil, "exp is out of range"},
 		"exp at iat":             {jwtdate.Window{}, at(0), ptr(at(0)), nil, "exp isn't after its iat"},

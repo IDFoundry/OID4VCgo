@@ -31,7 +31,7 @@ func TestDeferredIssuanceAcrossAttesterRotation(t *testing.T) {
 	f := newDeferralFixture(t, func(_ *issuer.Config, d *issuer.Dependencies) {
 		d.AttestationVerifier = issuer.X5CAttestationVerifier{Roots: roots, SingleWalletProvider: true}
 		d.AttestationStatus = issuer.StatusListAttestationStatus{
-			Checker:       statuslist.Checker{Fetcher: list.Fetcher, Roots: roots, Options: statuslist.VerifyOptions{MaxAge: 15 * time.Minute}},
+			Checker:       statuslist.Checker{Fetcher: list.Fetcher, Roots: roots, Options: statuslist.VerifyOptions{Age: oid4vci.MaxAge(15 * time.Minute)}},
 			RequireStatus: true, ListSignerUnderAttesterCA: true,
 		}
 	})
@@ -130,7 +130,7 @@ func TestRequestCredential_StatusListAttestationStatus(t *testing.T) {
 // every level.
 func TestNewChecksStatusListAttestationStatus(t *testing.T) {
 	adequate := statuslist.Checker{
-		Roots: x509.NewCertPool(), Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}, MaxAge: time.Hour},
+		Roots: x509.NewCertPool(), Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}, Age: oid4vci.MaxAge(time.Hour)},
 		Cache: statuslist.NewCache(statuslist.CacheOptions{}),
 	}
 	for name, tc := range map[string]struct {

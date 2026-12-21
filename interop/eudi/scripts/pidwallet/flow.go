@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
@@ -57,7 +58,7 @@ func (env *environment) newWalletflow() (*walletflow.Wallet, error) {
 		StatusIssuers:               map[string][]string{o.issuer: {env.statusIssuer}},
 		RequireIssuerName:           true,
 		IssuerMetadataRoots:         env.metadataRoots,
-		MaxIssuerMetadataAge:        maxIssuerMetadataAge,
+		IssuerMetadataAge:           oid4vci.MaxAge(maxIssuerMetadataAge),
 		RequireSignedIssuerMetadata: true,
 		RequireIssuerMetadataName:   true,
 		IssuanceProfile:             walletflow.ProfileHAIP,
@@ -76,7 +77,7 @@ func (env *environment) newWalletflow() (*walletflow.Wallet, error) {
 		// A status list signed a day ago or more is refused, as
 		// production requires a bound: the stack signs its lists
 		// during the run.
-		StatusMaxAge: 24 * time.Hour,
+		StatusAge: oid4vci.MaxAge(24 * time.Hour),
 	}
 	deps := walletflow.Dependencies{
 		Keys: walletflow.NewMemoryKeyStore(), Credentials: walletflow.NewMemoryCredentialStore(),

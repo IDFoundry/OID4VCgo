@@ -23,6 +23,7 @@ import (
 	"time"
 	"weak"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
@@ -797,7 +798,7 @@ func TestCache_RefusesRolledBackList(t *testing.T) {
 	s := newCacheServer(t)
 	cache := NewCache(CacheOptions{Now: s.clock.Now})
 	c := s.checker(cache)
-	c.Options.MaxAge = 24 * time.Hour
+	c.Options.Age = oid4vci.MaxAge(24 * time.Hour)
 	ctx := context.Background()
 	ref := StatusListRef{Idx: 1, URI: s.uri("/l")}
 	ttl := int64(300)

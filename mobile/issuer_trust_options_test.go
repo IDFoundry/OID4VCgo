@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
 
@@ -22,17 +23,28 @@ func TestWalletflowConfig_IssuerTrustOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !wcfg.RequireIssuerName || !wcfg.AllowForeignIss || wcfg.IssuerMetadataRoots == nil || !wcfg.RequireSignedIssuerMetadata ||
-		!wcfg.RequireIssuerMetadataName || wcfg.MaxIssuerMetadataAge != time.Hour {
+		!wcfg.RequireIssuerMetadataName || wcfg.IssuerMetadataAge != oid4vci.MaxAge(time.Hour) {
 		t.Errorf("walletflow.Config = %+v", wcfg)
 	}
-	for name, cfg := range map[string]config{
-		"signed metadata required without roots": {Development: true, RequireSignedIssuerMetadata: true},
-		"a name required without roots":          {Development: true, RequireIssuerMetadataName: true},
-		"a negative max age":                     {Development: true, MaxIssuerMetadataAgeSeconds: -1},
-		"roots that aren't PEM":                  {Development: true, IssuerMetadataRoots: "not PEM"},
+	// issuer_metadata_any_age sets the same walletflow.Config.IssuerMetadataAge.
+	if wcfg, err = walletConfig(config{Development: true, IssuerMetadataRoots: roots, IssuerMetadataAnyAge: true}); err != nil || wcfg.IssuerMetadataAge != oid4vci.AnyAge() {
+		t.Errorf("issuer_metadata_any_age: walletflow.Config.IssuerMetadataAge = %v, %v, want AnyAge", wcfg.IssuerMetadataAge, err)
+	}
+	if wcfg, err = walletConfig(config{Development: true, IssuerMetadataRoots: roots}); err != nil || !wcfg.IssuerMetadataAge.IsZero() {
+		t.Errorf("neither key: walletflow.Config.IssuerMetadataAge = %v, %v, want unset", wcfg.IssuerMetadataAge, err)
+	}
+	for name, tc := range map[string]struct {
+		cfg    config
+		refuse string
+	}{
+		"signed metadata required without roots": {config{Development: true, RequireSignedIssuerMetadata: true}, "issuer_metadata_roots"},
+		"a name required without roots":          {config{Development: true, RequireIssuerMetadataName: true}, "issuer_metadata_roots"},
+		"a negative max age":                     {config{Development: true, MaxIssuerMetadataAgeSeconds: -1}, "max_issuer_metadata_age_seconds must not be negative"},
+		"a max age and any age":                  {config{Development: true, MaxIssuerMetadataAgeSeconds: 60, IssuerMetadataAnyAge: true}, "set max_issuer_metadata_age_seconds or issuer_metadata_any_age, not both"},
+		"roots that aren't PEM":                  {config{Development: true, IssuerMetadataRoots: "not PEM"}, "issuer_metadata_roots"},
 	} {
-		if _, err := walletConfig(cfg); err == nil || !strings.Contains(err.Error(), "issuer_metadata") {
-			t.Errorf("%s: %v, want refused", name, err)
+		if _, err := walletConfig(tc.cfg); code(err) != CodeInvalidInput || !strings.Contains(err.Error(), tc.refuse) {
+			t.Errorf("%s: %v, want invalid_input naming %q", name, err, tc.refuse)
 		}
 	}
 }

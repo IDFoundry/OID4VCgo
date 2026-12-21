@@ -26,6 +26,7 @@ import (
 	fapisqlstore "go.idfoundry.dev/fapigo/sqlstore"
 	"go.idfoundry.dev/fapigo/storage"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/haip"
 	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
@@ -228,7 +229,7 @@ func (b *productionBackend) statusChecker(roots *x509.CertPool) statuslist.Check
 	return statuslist.Checker{
 		Fetcher: b.statusFetcher,
 		Roots:   roots,
-		Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}, MaxAge: 15 * time.Minute},
+		Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}, Age: oid4vci.MaxAge(15 * time.Minute)},
 		Cache:   b.statusCache,
 	}
 }

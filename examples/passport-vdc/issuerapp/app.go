@@ -681,7 +681,7 @@ func (a *App) attestationStatusChecker() statuslist.Checker {
 		// refuses it.
 		Fetcher: statuslist.Fetcher{HTTP: a.cfg.HTTP, AllowLoopback: true},
 		Roots:   a.providerRoots,
-		Options: statuslist.VerifyOptions{Now: a.now, Revocation: certrevocation.NoCheck{}, MaxAge: 15 * time.Minute},
+		Options: statuslist.VerifyOptions{Now: a.now, Revocation: certrevocation.NoCheck{}, Age: oid4vci.MaxAge(15 * time.Minute)},
 		Cache:   a.attestationStatus,
 	}
 }

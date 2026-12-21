@@ -55,6 +55,7 @@ import (
 	"slices"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/conformancecrl"
 	"go.idfoundry.dev/oid4vcgo/internal/prodwallet"
@@ -267,7 +268,7 @@ func newWallet(o options, stores *prodwallet.Stores, provider walletflow.WalletP
 		// A status list signed a day ago or more is refused, as
 		// production requires a bound: the issuer's are signed during
 		// the run.
-		StatusMaxAge:  24 * time.Hour,
+		StatusAge:     oid4vci.MaxAge(24 * time.Hour),
 		VerifierTrust: wallet.X5CVerifierRoots{Roots: verifierRoots, Revocation: revocation},
 		Development:   o.assurance == assuranceDevelopment,
 	}
