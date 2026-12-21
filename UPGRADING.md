@@ -74,6 +74,21 @@ doesn't panic, and the ABI version is unchanged; an app that starts a
 new session on an operation's `internal` error should do the same on a
 getter's `{"abi", "error"}` result.
 
+### Verifier `redirect_uri` with user info
+
+A `redirect_uri` a Verifier returns from its `response_uri`
+(OpenID4VP 1.0 §8.2) whose authority carries user info
+(`https://verifier.example@evil.example/done`) is now refused by
+`wallet.SubmitDirectPostResponse`, `(*wallet.Wallet).Respond` and
+`RespondSelection`, and so by `walletflow`, whatever
+`VerifierRedirectSchemes` allows, as a `redirect_uri` with a scheme
+the Wallet never follows already was: the presentation is delivered
+(`wallet.ErrResponseDelivered`) and the holder isn't sent anywhere.
+Such a URI reads as one host and opens another, and no Verifier's
+return page needs it (`fapi.ParseEndpointURL` has refused it in a
+`response_uri` all along), so a conforming Verifier sees no change; one
+that embeds credentials in its `redirect_uri` drops them.
+
 ## v0.106.0 → v0.107.0
 
 ### Age limits after v0.106.0
