@@ -141,7 +141,7 @@ Clients decide on `error` and the status code, never the description.
 | 403 | `instance_key_expired` | The instance key's own evidence, recorded with its first Wallet Attestation and judged again each time the provider relies on it, no longer passes for a reason fresh evidence fixes (as for `registration_expired`), while the instance's registration still does. Make a new instance key and ask for its Wallet Attestation with fresh evidence; an issuance that needs the old key (a refresh bound to it) must start again. |
 | 403 | `policy_refused` | The evidence verified, but the provider's policy refuses it (platform, app version, boot state, security level) — or, for a registered instance, no longer accepts what its registration evidence proved, or the security level its instance key was recorded at, since the policy is applied again at every attestation. |
 | 409 | `instance_key_registered` | The key is already another's: a registration key that's already registered or is an instance key, an App Attest key another instance registered with, or an instance key that's another instance's or is this instance's registration key. Make a new key. |
-| 400 | `unknown_instance_key` | A Key Attestation request's `instance_key` isn't one a Wallet Attestation recorded for this instance, or the provider has deleted its record (retention). |
+| 400 | `unknown_instance_key` | A Key Attestation request's `instance_key` isn't one a Wallet Attestation recorded for this instance, or the provider has deleted its record (retention). A refresh grant bound to the key is over: the wallet forgets it (OID4VCgo's walletflow reports the refresh as `reissue_required`), and a new issuance makes a new instance key. |
 | 400 | `unknown_client` | The provider doesn't attest that client ID. |
 | 401 | `invalid_signed_request` | The signed request didn't verify (see below). It carries `WWW-Authenticate: Wallet-Provider-Request`. |
 | 401 | `clock_skew` | The registration key signed the request for this method, path and body, but the signing time is outside the provider's window. Correct the device clock and retry with a new challenge. The registration is retained. |
@@ -478,7 +478,9 @@ Signed. Asks for a Key Attestation over holder keys:
 
 `instance_key` is the instance key of the issuance the holder keys are
 for: one a Wallet Attestation recorded for this instance (else `400
-unknown_instance_key`). The Key Attestation's `status` is that key's
+unknown_instance_key`, on which a wallet forgets a refresh grant bound
+to the key: no refresh will be attested with it again). The Key
+Attestation's `status` is that key's
 entry (in a new period, its new one, as for a Wallet Attestation), so
 it's withdrawn with the issuance's Wallet Attestations.
 `keys` are the holder keys, each once, at most the provider's limit

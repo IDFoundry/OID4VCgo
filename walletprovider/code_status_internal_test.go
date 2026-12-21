@@ -11,6 +11,7 @@ func TestCodeStatus_IsTheHandlers(t *testing.T) {
 		ErrInstanceKeyExpired:    CodeInstanceKeyExpired,
 		ErrInstanceKeyRegistered: CodeInstanceKeyRegistered,
 		ErrEvidenceRequired:      CodeEvidenceRequired,
+		ErrUnknownInstanceKey:    CodeUnknownInstanceKey,
 		ErrInstanceRevoked:       "instance_revoked",
 		ErrRateLimited:           CodeRateLimited,
 	} {

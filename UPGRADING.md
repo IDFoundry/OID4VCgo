@@ -12,6 +12,27 @@ sections.
 
 ## Unreleased
 
+### Refresh grants and unknown instance keys
+
+A refresh whose Wallet Provider answers `unknown_instance_key` (HTTP
+400) for the grant's instance key — at the Wallet Attestation or at the
+Key Attestation of the new holder keys — now retires the grant:
+`walletflow` forgets the grant and its instance key and returns
+`ErrReissueRequired` wrapping the refusal, where it returned the
+refusal alone and retried at every later refresh until the
+Authorization Server refused the refresh token. The provider has no
+record of such a key (deleted after `Config.InstanceKeyRetention`, or
+recorded for a registration the wallet no longer has), so no refresh
+will be attested with it again. `walletprovider.CodeError` maps the new
+`CodeUnknownInstanceKey` to `ErrUnknownInstanceKey`, `CodeStatus` gives
+it 400, and a `walletprovider.Client` refusal with that code matches the
+sentinel with `errors.Is` at that status alone; the Swift and Kotlin
+`HttpWalletProvider` adapters carry the code only at that status too,
+and the mobile wallet reports such a refresh as `reissue_required` (ABI
+20, no key change). An app that distinguished this refusal from other
+`platform` errors to keep retrying should instead receive the credential
+again, as for `instance_key_expired`.
+
 ### Status list caches
 
 A zero `statuslist.Cache{}` is refused instead of panicking on first

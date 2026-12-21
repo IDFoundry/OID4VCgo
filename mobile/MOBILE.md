@@ -330,9 +330,11 @@ instance key goes alone, attested if the provider recorded it, refused
 instance key the provider no longer attests — its own evidence expired
 (`instance_key_expired`), or recorded for an instance that expired
 (`registration_expired`), was revoked, or that the app lost the
-registration of (`instance_key_registered`, once it registered again)
+registration of (`instance_key_registered`, once it registered again),
+or that the provider has no record of (`unknown_instance_key`: deleted
+after its retention, or never recorded for the instance the app now is)
 — is reported as `reissue_required`, and its refresh grant and instance
-key are deleted: Go recognises those three codes in the
+key are deleted: Go recognises those four codes in the
 `[refused:code]` marker (`walletprovider.CodeError`), as it does a
 `walletprovider.Client` refusal with `errors.Is`, and walletflow's
 refresh stops there, since only receiving the credential again, with a

@@ -42,13 +42,17 @@ func (p *refusingProvider) KeyAttestation(ctx context.Context, instanceKey crypt
 // instance key at a refresh's Key Attestation, and with
 // atWalletAttestation at its Wallet Attestation, as a
 // walletprovider.Client reports them, and as a provider that isn't one
-// may.
+// may. unknown_instance_key is the provider's answer, at either step,
+// for an instance key it has no record of: deleted after its retention,
+// or never recorded for the instance the wallet now is.
 func retiringRefusals(atWalletAttestation bool) map[string]error {
 	refusals := map[string]error{
-		"instance_key_expired":    &walletprovider.RefusedError{Status: 403, Code: walletprovider.CodeInstanceKeyExpired},
-		"registration_expired":    &walletprovider.RefusedError{Status: 403, Code: walletprovider.CodeRegistrationExpired},
-		"instance_key_registered": &walletprovider.RefusedError{Status: 409, Code: walletprovider.CodeInstanceKeyRegistered},
-		"wrapped sentinel":        fmt.Errorf("native provider: %w", walletprovider.ErrInstanceKeyExpired),
+		"instance_key_expired":                      &walletprovider.RefusedError{Status: 403, Code: walletprovider.CodeInstanceKeyExpired},
+		"registration_expired":                      &walletprovider.RefusedError{Status: 403, Code: walletprovider.CodeRegistrationExpired},
+		"instance_key_registered":                   &walletprovider.RefusedError{Status: 409, Code: walletprovider.CodeInstanceKeyRegistered},
+		"unknown_instance_key":                      &walletprovider.RefusedError{Status: 400, Code: walletprovider.CodeUnknownInstanceKey},
+		"wrapped sentinel":                          fmt.Errorf("native provider: %w", walletprovider.ErrInstanceKeyExpired),
+		"unknown_instance_key, a native provider's": fmt.Errorf("native provider: %w", walletprovider.ErrUnknownInstanceKey),
 	}
 	if atWalletAttestation {
 		// The record of the key deleted after its retention, and no
@@ -147,6 +151,7 @@ func TestRefreshCredential_ProviderRefusalKeepsTheGrant(t *testing.T) {
 		"instance_key_expired at 404":    &walletprovider.RefusedError{Status: 404, Code: walletprovider.CodeInstanceKeyExpired},
 		"instance_key_registered at 403": &walletprovider.RefusedError{Status: 403, Code: walletprovider.CodeInstanceKeyRegistered},
 		"evidence_required at 307":       &walletprovider.RefusedError{Status: 307, Code: walletprovider.CodeEvidenceRequired},
+		"unknown_instance_key at 404":    &walletprovider.RefusedError{Status: 404, Code: walletprovider.CodeUnknownInstanceKey},
 		"rate_limited":                   rateLimited(),
 		"rate_limited, a native one's":   fmt.Errorf("native provider: %w", walletprovider.ErrRateLimited),
 	})
@@ -226,6 +231,7 @@ func TestRefreshCredential_KeyAttestationRefusalKeepsTheGrant(t *testing.T) {
 		"instance_not_active":                    &walletprovider.RefusedError{Status: 403, Code: "instance_not_active"},
 		"evidence_required":                      evidenceRequired(),
 		"evidence_required, a native provider's": fmt.Errorf("native provider: %w", walletprovider.ErrEvidenceRequired),
+		"unknown_instance_key at 403":            &walletprovider.RefusedError{Status: 403, Code: walletprovider.CodeUnknownInstanceKey},
 		"rate_limited":                           rateLimited(),
 	})
 }

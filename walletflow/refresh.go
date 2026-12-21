@@ -748,17 +748,22 @@ const (
 // was recorded for expired (ErrRegistrationExpired), when the wallet
 // registers again, as a new instance; or it's recorded for an instance
 // the wallet no longer is (ErrInstanceKeyRegistered), as after
-// registering again; or, when step is the Wallet Attestation, the
-// provider has deleted its record of the key, unused for its retention,
-// and needs evidence for it again (ErrEvidenceRequired), which the
-// provider client couldn't give: a client that can make fresh evidence
-// for an existing key (App Attest's assertions can) sends it before
-// giving up, and one whose evidence is the key's own attestation over a
-// challenge (Android Key Attestation) can't. At the Key Attestation,
-// ErrEvidenceRequired retires nothing: the provider answers it there for
-// a request carrying no evidence for the holder keys, before it looks at
-// the instance key, whose record the refresh's Wallet Attestation has
-// just used, so it says only that the client sent none. Nor does
+// registering again; or the provider has no record of the key
+// (ErrUnknownInstanceKey), at either step: it was never recorded for
+// the instance the wallet now is, or its record, unused for its
+// retention, was deleted, which a Key Attestation naming it is answered
+// with, and a Wallet Attestation for a key deleted while it was asked;
+// or, when step is the Wallet Attestation, the provider has deleted its
+// record of the key, unused for its retention, and needs evidence for
+// it again (ErrEvidenceRequired), which the provider client couldn't
+// give: a client that can make fresh evidence for an existing key (App
+// Attest's assertions can) sends it before giving up, and one whose
+// evidence is the key's own attestation over a challenge (Android Key
+// Attestation) can't. At the Key Attestation, ErrEvidenceRequired
+// retires nothing: the provider answers it there for a request carrying
+// no evidence for the holder keys, before it looks at the instance key,
+// whose record the refresh's Wallet Attestation has just used, so it
+// says only that the client sent none. Nor does
 // walletprovider.ErrRateLimited, at either step: the provider's limit
 // on the instance's requests refused this one for now. A
 // walletprovider.Client's refusal matches, at the status the provider
@@ -768,6 +773,7 @@ func instanceKeyRetired(err error, step providerStep) bool {
 	return errors.Is(err, walletprovider.ErrInstanceKeyExpired) ||
 		errors.Is(err, walletprovider.ErrRegistrationExpired) ||
 		errors.Is(err, walletprovider.ErrInstanceKeyRegistered) ||
+		errors.Is(err, walletprovider.ErrUnknownInstanceKey) ||
 		step == atWalletAttestation && errors.Is(err, walletprovider.ErrEvidenceRequired)
 }
 

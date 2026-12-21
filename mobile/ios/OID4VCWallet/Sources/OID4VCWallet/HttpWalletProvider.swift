@@ -72,7 +72,8 @@ import Foundation
 /// `invalid_signed_request`, …), which `localizedDescription` explains to
 /// the holder. The codes below that discard something count only at the
 /// status the provider answers them with (403; 409 for
-/// `instance_key_registered`, 400 for `evidence_required`): the same code
+/// `instance_key_registered`, 400 for `evidence_required` and
+/// `unknown_instance_key`): the same code
 /// in a redirect, or in a page from a proxy in front of the provider, is
 /// a refusal without a code, which discards nothing, as is a code that
 /// isn't a plain token (1 to 64 letters, digits and underscores, as the
@@ -91,7 +92,9 @@ import Foundation
 /// refresh needs one must be received again: the wallet reports that
 /// refresh as `.reissueRequired`, and forgets its refresh grant, as it
 /// does on `instance_key_expired` (the instance key's own evidence
-/// expired: a new issuance makes a new instance key). On
+/// expired: a new issuance makes a new instance key) and on
+/// `unknown_instance_key` (the provider has no record of the key: deleted
+/// after its retention, or never recorded for this registration). On
 /// `instance_not_active` (suspended) it keeps the registration: tell the
 /// holder, as the provider may resume it. A signed request refused as
 /// `invalid_signed_request` isn't retried: check the device's clock, and
@@ -571,15 +574,17 @@ public final class HttpWalletProvider: WalletProvider, @unchecked Sendable {
     static let instanceKeyRegistered = "instance_key_registered"
     static let instanceKeyExpired = "instance_key_expired"
     static let evidenceRequired = "evidence_required"
+    static let unknownInstanceKey = "unknown_instance_key"
     /// The status the provider answers each code that discards something
     /// with (`walletprovider.CodeStatus`): the registration
     /// (`instance_revoked`, `registration_expired`), or, in Go, a refresh
     /// grant bound to an instance key (`instance_key_expired`,
     /// `registration_expired`, `instance_key_registered`,
-    /// `evidence_required`). Acted on only at that status.
+    /// `unknown_instance_key`, `evidence_required`). Acted on only at
+    /// that status.
     static let codeStatus: [String: Int] = [
         instanceRevoked: 403, registrationExpired: 403, instanceKeyExpired: 403,
-        instanceKeyRegistered: 409, evidenceRequired: 400, "clock_skew": 401,
+        instanceKeyRegistered: 409, evidenceRequired: 400, unknownInstanceKey: 400, "clock_skew": 401,
     ]
 
     /// The largest answer read, as the protocol's request limit.
