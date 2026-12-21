@@ -266,7 +266,7 @@ ordinary proof when neither specifies levels.
 
 | Component | Setting at deployment | What the implementation checks |
 |---|---|---|
-| Credential Issuer | Select `issuer.AssuranceProduction` and configure the required proof, nonce, storage and offer policies in the Credential Issuer checklist below. | Issuer startup checks the deployment dependencies. Offer creation also requires the caller’s explicit transaction-code choice. |
+| Credential Issuer | Select `issuer.AssuranceProduction` and configure the required proof, nonce, storage and offer policies in the Credential Issuer checklist below. | Issuer startup checks the deployment dependencies, an `audittrail.Recorder` in `Dependencies.Audit` among them. Offer creation also requires the caller’s explicit transaction-code choice. |
 | Wallet | Select `wallet.AssuranceProduction`. Leave `Dependencies.Clock` unset to use system time. | Proofs, authorization requests, metadata and the Key Binding JWTs `Respond` signs use a current clock. A supplied clock must be within one minute of the host unless `AllowClockOffset` is set for a deliberately corrected source. |
 | Verifier | Select `verifier.AssuranceProduction` and configure HTTPS origins for browser presentation. | The default verification clock is host time. Transaction setup and verification check that a supplied clock is within one minute of the host. Set `Config.AllowClockOffset` only for a deliberately corrected clock. `MaxClockSkew` separately controls credential validity tolerance. The status checker and its cache use their own clocks. A managed offset for those clocks requires `StatusPolicy.AllowClockOffset`. |
 | Relying party status checks | Configure the allowed hosts and their TLS roots, a shared cache, the maximum signed list age and the list signer's revocation policy. | The status fetcher checks its effective transport. Private CA pools are supported. Production checks reject disabled certificate validation, TLS versions below 1.2 and weak persisted-cache keys. |
@@ -594,10 +594,15 @@ Use each detail's `Type` to select its profile before reading its fields.
   keep the authorized claims: store them with the business process your
   `Deferral.Reference` names, and narrow the `DeferredIssuance`'s
   claims in `Resolve`.
-- [ ] Configure `Dependencies.Audit` for production. Record offer creation,
-  lookup and withdrawal, code issuance and exchange, credential and deferred
-  requests, notification outcomes and HTTP refusals. Connect
-  `Dependencies.OnAuditError` to a delivery-failure counter.
+- [ ] **Audit: `Dependencies.Audit`**, an `audittrail.Recorder` writing
+  to a restricted security log; `AssuranceProduction` requires it. It
+  records offer creation, lookup and withdrawal, code issuance and
+  exchange, credential and deferred requests, notification outcomes and
+  HTTP refusals, each as an `audittrail.Event` whose `Operation` is an
+  `issuer.AuditEventType`'s `Operation()` (`issuer.request_credential`)
+  and whose `Detail` is the `ErrorCode` on failure. The same recorder
+  serves the Verifier and the Wallet Provider. Have it implement
+  `audittrail.ErrorHandler` to count delivery failures.
 - [ ] **Correlate wallet notifications with issuance.** In
   `CredentialHandlerConfig.Prepare`, set `req.NotificationReference` to an
   opaque key for the application's issuance record or batch. For a deferred

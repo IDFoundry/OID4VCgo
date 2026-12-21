@@ -27,6 +27,7 @@ import (
 	"go.idfoundry.dev/fapigo/storage"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/audittrail"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/haip"
 	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
@@ -260,12 +261,12 @@ func (auditLog) Record(_ context.Context, e server.AuditEvent) error {
 	return nil
 }
 
-// issuerAuditLog is auditLog for issuer.AuditSink, whose Record takes
-// the issuer's own AuditEvent.
+// issuerAuditLog is auditLog for the Credential Issuer's
+// audittrail.Recorder.
 type issuerAuditLog struct{}
 
-// Record implements issuer.AuditSink.
-func (issuerAuditLog) Record(_ context.Context, e issuer.AuditEvent) error {
-	log.Printf("audit: credential issuer event %d, client %q, outcome %d: %s (event time %s)", e.Type, e.ClientID, e.Outcome, e.Description, e.Time.UTC().Format(time.RFC3339Nano))
+// Record implements audittrail.Recorder.
+func (issuerAuditLog) Record(_ context.Context, e audittrail.Event) error {
+	log.Printf("audit: credential issuer %s, client %q, success %t: %s (event time %s)", e.Operation, e.ClientID, e.Success, e.Detail, e.Time.UTC().Format(time.RFC3339Nano))
 	return nil
 }

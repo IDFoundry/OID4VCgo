@@ -363,7 +363,7 @@ type VerifiedTokenRequest struct {
 // A minting failure after consumption leaves the pre-authorized code spent.
 func (iss *Issuer) ExchangePreAuthorizedCode(ctx context.Context, req ExchangePreAuthorizedCodeRequest) (ExchangePreAuthorizedCodeResult, error) {
 	// clientID stays "" unless VerifiedPreAuthorizedCode authenticated
-	// the client (AuditEvent.ClientID's own "" convention).
+	// the client (audittrail.Event.ClientID's own "" convention).
 	var clientID string
 	result, err := iss.exchangePreAuthorizedCode(ctx, req, &clientID)
 	iss.audit(ctx, AuditEventExchangePreAuthorizedCode, clientID, err)

@@ -1,12 +1,9 @@
 package issuer_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
-	"strings"
 	"testing"
 	"time"
 
@@ -40,11 +37,11 @@ func TestAudit_RequestDeferredCredential(t *testing.T) {
 	if len(events) != 1 {
 		t.Fatalf("got %d audit events, want 1", len(events))
 	}
-	if events[0].Type != issuer.AuditEventRequestDeferredCredential {
-		t.Errorf("Type = %v, want AuditEventRequestDeferredCredential", events[0].Type)
+	if events[0].Operation != issuer.AuditEventRequestDeferredCredential.Operation() {
+		t.Errorf("Operation = %q, want AuditEventRequestDeferredCredential's", events[0].Operation)
 	}
-	if events[0].Outcome != issuer.AuditOutcomeSuccess {
-		t.Errorf("Outcome = %v, want AuditOutcomeSuccess", events[0].Outcome)
+	if !events[0].Success || events[0].Detail != "" {
+		t.Errorf("Success = %t, Detail = %q, want a success without detail", events[0].Success, events[0].Detail)
 	}
 	if events[0].ClientID != "client-a" {
 		t.Errorf("ClientID = %q, want client-a", events[0].ClientID)
@@ -61,11 +58,11 @@ func TestAudit_RequestDeferredCredential(t *testing.T) {
 	if len(events) != 2 {
 		t.Fatalf("got %d audit events, want 2", len(events))
 	}
-	if events[1].Outcome != issuer.AuditOutcomeFailure {
-		t.Errorf("Outcome = %v, want AuditOutcomeFailure", events[1].Outcome)
+	if events[1].Success {
+		t.Error("Success = true, want a failure")
 	}
-	if events[1].Description == "" {
-		t.Error("Description is empty, want a safe error-code summary")
+	if events[1].Detail == "" {
+		t.Error("Detail is empty, want a safe error-code summary")
 	}
 }
 
@@ -89,11 +86,11 @@ func TestAudit_RequestCredential(t *testing.T) {
 	if len(events) != 1 {
 		t.Fatalf("got %d audit events, want 1", len(events))
 	}
-	if events[0].Type != issuer.AuditEventRequestCredential {
-		t.Errorf("Type = %v, want AuditEventRequestCredential", events[0].Type)
+	if events[0].Operation != "issuer.request_credential" {
+		t.Errorf("Operation = %q, want issuer.request_credential", events[0].Operation)
 	}
-	if events[0].Outcome != issuer.AuditOutcomeSuccess {
-		t.Errorf("Outcome = %v, want AuditOutcomeSuccess", events[0].Outcome)
+	if !events[0].Success {
+		t.Error("Success = false, want a success")
 	}
 	if events[0].ClientID != "client-b" {
 		t.Errorf("ClientID = %q, want client-b", events[0].ClientID)
@@ -110,11 +107,11 @@ func TestAudit_RequestCredential(t *testing.T) {
 	if len(events) != 2 {
 		t.Fatalf("got %d audit events, want 2", len(events))
 	}
-	if events[1].Outcome != issuer.AuditOutcomeFailure {
-		t.Errorf("Outcome = %v, want AuditOutcomeFailure", events[1].Outcome)
+	if events[1].Success {
+		t.Error("Success = true, want a failure")
 	}
-	if events[1].Description != string(issuer.ErrorUnknownCredentialConfig) {
-		t.Errorf("Description = %q, want %q", events[1].Description, issuer.ErrorUnknownCredentialConfig)
+	if events[1].Detail != string(issuer.ErrorUnknownCredentialConfig) {
+		t.Errorf("Detail = %q, want %q", events[1].Detail, issuer.ErrorUnknownCredentialConfig)
 	}
 }
 
@@ -137,14 +134,14 @@ func TestAudit_ExchangePreAuthorizedCode(t *testing.T) {
 	if len(events) != 2 {
 		t.Fatalf("got %d audit events, want 2", len(events))
 	}
-	if events[0].Type != issuer.AuditEventIssuePreAuthorizedCode || events[0].Outcome != issuer.AuditOutcomeSuccess {
+	if events[0].Operation != issuer.AuditEventIssuePreAuthorizedCode.Operation() || !events[0].Success {
 		t.Fatalf("issuing code: %+v", events[0])
 	}
-	if events[1].Type != issuer.AuditEventExchangePreAuthorizedCode {
-		t.Errorf("Type = %v, want AuditEventExchangePreAuthorizedCode", events[1].Type)
+	if events[1].Operation != issuer.AuditEventExchangePreAuthorizedCode.Operation() {
+		t.Errorf("Operation = %q, want AuditEventExchangePreAuthorizedCode's", events[1].Operation)
 	}
-	if events[1].Outcome != issuer.AuditOutcomeSuccess {
-		t.Errorf("Outcome = %v, want AuditOutcomeSuccess", events[1].Outcome)
+	if !events[1].Success {
+		t.Error("Success = false, want a success")
 	}
 	if events[1].ClientID != "" {
 		t.Errorf("ClientID = %q, want empty (the pre-authorized_code grant never authenticates the client)", events[1].ClientID)
@@ -161,8 +158,8 @@ func TestAudit_ExchangePreAuthorizedCode(t *testing.T) {
 	if len(events) != 3 {
 		t.Fatalf("got %d audit events, want 3", len(events))
 	}
-	if events[2].Outcome != issuer.AuditOutcomeFailure {
-		t.Errorf("Outcome = %v, want AuditOutcomeFailure", events[2].Outcome)
+	if events[2].Success {
+		t.Error("Success = true, want a failure")
 	}
 }
 
@@ -182,23 +179,21 @@ func TestAudit_DisabledWhenNil(t *testing.T) {
 	}
 }
 
-type auditSinkFunc func(context.Context, issuer.AuditEvent) error
-
-func (f auditSinkFunc) Record(ctx context.Context, event issuer.AuditEvent) error {
-	return f(ctx, event)
-}
-
+// A delivery failure reaches the recorder's own OnError with the event
+// it could not record, and the issuer's events carry the context's
+// metadata.
 func TestOfferAndNotificationAuditDelivery(t *testing.T) {
 	cfg, deps := validConfig(t), validDependencies(t)
-	var events []issuer.AuditEvent
+	var events, failed []audittrail.Event
 	unavailable := errors.New("sink offline")
-	deps.Audit = auditSinkFunc(func(_ context.Context, e issuer.AuditEvent) error { events = append(events, e); return unavailable })
-	failures := 0
-	deps.OnAuditError = func(_ context.Context, _ issuer.AuditEvent, err error) {
-		if !errors.Is(err, unavailable) {
-			t.Fatal(err)
-		}
-		failures++
+	deps.Audit = audittrail.RecorderFuncs{
+		RecordFunc: func(_ context.Context, e audittrail.Event) error { events = append(events, e); return unavailable },
+		OnErrorFunc: func(_ context.Context, e audittrail.Event, err error) {
+			if !errors.Is(err, unavailable) {
+				t.Fatal(err)
+			}
+			failed = append(failed, e)
+		},
 	}
 	iss := newTestIssuer(t, cfg, deps)
 	ctx := audittrail.WithMetadata(t.Context(), [16]byte{1}, [16]byte{2})
@@ -208,30 +203,35 @@ func TestOfferAndNotificationAuditDelivery(t *testing.T) {
 	if err := iss.RequestNotification(ctx, issuer.AuthorizedRequest{}, issuer.NotificationRequest{}); err == nil {
 		t.Fatal("accepted an incomplete notification")
 	}
-	if failures != 2 || len(events) != 2 || events[0].Type != issuer.AuditEventCreateCredentialOffer || events[0].Outcome != issuer.AuditOutcomeSuccess || events[1].Type != issuer.AuditEventRequestNotification || events[1].Outcome != issuer.AuditOutcomeFailure {
-		t.Fatalf("events: %+v, deliveries: %d", events, failures)
+	if len(failed) != 2 || len(events) != 2 || events[0].Operation != "issuer.create_credential_offer" || !events[0].Success || events[1].Operation != "issuer.request_notification" || events[1].Success {
+		t.Fatalf("events: %+v, deliveries failed: %d", events, len(failed))
+	}
+	if failed[0].Operation != events[0].Operation || failed[1].Detail != events[1].Detail {
+		t.Fatalf("OnError got %+v", failed)
 	}
 	if events[0].Metadata != audittrail.FromContext(ctx) || len(events[1].Actor) != 32 {
 		t.Fatal("missing scoped metadata")
 	}
 }
 
+// auditEventTypeNames is every AuditEventType constant and its name.
+var auditEventTypeNames = map[issuer.AuditEventType]string{
+	issuer.AuditEventExchangePreAuthorizedCode: "exchange_pre_authorized_code",
+	issuer.AuditEventRequestCredential:         "request_credential",
+	issuer.AuditEventRequestDeferredCredential: "request_deferred_credential",
+	issuer.AuditEventIssueDeferredCredential:   "issue_deferred_credential",
+	issuer.AuditEventDenyDeferredCredential:    "deny_deferred_credential",
+	issuer.AuditEventRedeemPreAuthorizedCode:   "redeem_pre_authorized_code",
+	issuer.AuditEventCreateCredentialOffer:     "create_credential_offer",
+	issuer.AuditEventGetCredentialOffer:        "get_credential_offer",
+	issuer.AuditEventRevokeCredentialOffer:     "revoke_credential_offer",
+	issuer.AuditEventCreatePreAuthorizedOffer:  "create_pre_authorized_offer",
+	issuer.AuditEventIssuePreAuthorizedCode:    "issue_pre_authorized_code",
+	issuer.AuditEventRequestNotification:       "request_notification",
+}
+
 func TestAuditEventType_String(t *testing.T) {
-	names := map[issuer.AuditEventType]string{
-		issuer.AuditEventExchangePreAuthorizedCode: "exchange_pre_authorized_code",
-		issuer.AuditEventRequestCredential:         "request_credential",
-		issuer.AuditEventRequestDeferredCredential: "request_deferred_credential",
-		issuer.AuditEventIssueDeferredCredential:   "issue_deferred_credential",
-		issuer.AuditEventDenyDeferredCredential:    "deny_deferred_credential",
-		issuer.AuditEventRedeemPreAuthorizedCode:   "redeem_pre_authorized_code",
-		issuer.AuditEventCreateCredentialOffer:     "create_credential_offer",
-		issuer.AuditEventGetCredentialOffer:        "get_credential_offer",
-		issuer.AuditEventRevokeCredentialOffer:     "revoke_credential_offer",
-		issuer.AuditEventCreatePreAuthorizedOffer:  "create_pre_authorized_offer",
-		issuer.AuditEventIssuePreAuthorizedCode:    "issue_pre_authorized_code",
-		issuer.AuditEventRequestNotification:       "request_notification",
-	}
-	for eventType, want := range names {
+	for eventType, want := range auditEventTypeNames {
 		if got := eventType.String(); got != want {
 			t.Errorf("AuditEventType(%d).String() = %q, want %q", uint8(eventType), got, want)
 		}
@@ -239,7 +239,7 @@ func TestAuditEventType_String(t *testing.T) {
 	// Only a constant has a name: the reserved value between them, and
 	// any beyond the last, print as their number.
 	for v := issuer.AuditEventType(0); v <= issuer.AuditEventRequestNotification+1; v++ {
-		if _, named := names[v]; named {
+		if _, named := auditEventTypeNames[v]; named {
 			continue
 		}
 		if got, want := v.String(), fmt.Sprintf("AuditEventType(%d)", uint8(v)); got != want {
@@ -248,49 +248,21 @@ func TestAuditEventType_String(t *testing.T) {
 	}
 }
 
-func TestAuditOutcome_String(t *testing.T) {
-	for outcome, want := range map[issuer.AuditOutcome]string{
-		issuer.AuditOutcomeSuccess: "success",
-		issuer.AuditOutcomeFailure: "failure",
-		issuer.AuditOutcome(0):     "AuditOutcome(0)",
-		issuer.AuditOutcome(9):     "AuditOutcome(9)",
-	} {
-		if got := outcome.String(); got != want {
-			t.Errorf("AuditOutcome(%d).String() = %q, want %q", uint8(outcome), got, want)
+// Every event type maps onto the audittrail.Event Operation of its
+// name under the issuer's prefix, each distinct from the others'.
+func TestAuditEventType_Operation(t *testing.T) {
+	operations := map[string]issuer.AuditEventType{}
+	for eventType, name := range auditEventTypeNames {
+		got := eventType.Operation()
+		if want := "issuer." + name; got != want {
+			t.Errorf("AuditEventType(%d).Operation() = %q, want %q", uint8(eventType), got, want)
 		}
-	}
-}
-
-// A sink that hands slog the event as one attribute logs its type and
-// outcome by name, with the fields that are set.
-func TestAuditEvent_LogValue(t *testing.T) {
-	var buf bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{
-		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-			if len(groups) == 0 && a.Key == slog.TimeKey {
-				return slog.Attr{}
-			}
-			return a
-		},
-	}))
-	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	logger.Info("issuer audit", "event", issuer.AuditEvent{
-		Metadata: audittrail.Metadata{Correlation: "c0ffee", Actor: "a11ce"},
-		Type:     issuer.AuditEventCreateCredentialOffer, Time: at, ClientID: "wallet-1",
-		Outcome: issuer.AuditOutcomeFailure, Description: "invalid_request",
-	})
-	logger.Info("issuer audit", "event", issuer.AuditEvent{Type: issuer.AuditEventRequestCredential, Time: at, Outcome: issuer.AuditOutcomeSuccess})
-	want := []string{
-		`level=INFO msg="issuer audit" event.type=create_credential_offer event.time=2026-01-02T03:04:05.000Z event.outcome=failure event.client_id=wallet-1 event.description=invalid_request event.correlation=c0ffee event.actor=a11ce`,
-		`level=INFO msg="issuer audit" event.type=request_credential event.time=2026-01-02T03:04:05.000Z event.outcome=success`,
-	}
-	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
-	if len(lines) != len(want) {
-		t.Fatalf("got %d lines:\n%s", len(lines), buf.String())
-	}
-	for i := range want {
-		if lines[i] != want[i] {
-			t.Errorf("line %d:\n got %s\nwant %s", i, lines[i], want[i])
+		if other, taken := operations[got]; taken {
+			t.Errorf("%v and %v share the operation %q", other, eventType, got)
 		}
+		operations[got] = eventType
+	}
+	if got, want := issuer.AuditEventType(0).Operation(), "issuer.AuditEventType(0)"; got != want {
+		t.Errorf("an unknown value's operation is %q, want %q", got, want)
 	}
 }

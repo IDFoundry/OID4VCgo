@@ -55,6 +55,51 @@ cfg.Audit = audittrail.RecorderFuncs{
 }
 ```
 
+### Issuer audit events
+
+`issuer.Dependencies.Audit` is an `audittrail.Recorder`, the one the
+Verifier and the Wallet Provider take; `issuer.AuditSink`,
+`issuer.AuditEvent`, `issuer.AuditOutcome` (with `AuditOutcomeSuccess`
+and `AuditOutcomeFailure`) and `issuer.Dependencies.OnAuditError` are
+gone. The issuer records an `audittrail.Event` per operation: its
+`Operation` is the `issuer.AuditEventType`'s new `Operation()`,
+`"issuer."` and the type's name (`issuer.request_credential`), its
+`Success` the outcome, its `Detail` the `ErrorCode` on failure (the old
+`Description`), and its `ClientID` and `Metadata` as before.
+`AuditEventType`, its constants and `String()` stay. A delivery failure
+reaches the recorder's `audittrail.ErrorHandler`, or is logged as "audit
+event delivery failed" with the operation (it was "issuer audit delivery
+failed" with the event type). A sink written for the issuer alone adapts
+its `Record`; one written for the verifier or the Wallet Provider now
+serves the issuer too, and `AssuranceProduction` still requires one.
+
+Before:
+
+```go
+type sink struct{}
+
+func (sink) Record(ctx context.Context, e issuer.AuditEvent) error {
+	return write(ctx, e.Type.String(), e.Outcome == issuer.AuditOutcomeSuccess, e.ClientID, e.Description)
+}
+
+deps.Audit = sink{}
+deps.OnAuditError = func(ctx context.Context, e issuer.AuditEvent, err error) { failures.Add(1) }
+```
+
+After:
+
+```go
+type sink struct{}
+
+func (sink) Record(ctx context.Context, e audittrail.Event) error {
+	return write(ctx, e.Operation, e.Success, e.ClientID, e.Detail)
+}
+
+func (sink) OnError(ctx context.Context, e audittrail.Event, err error) { failures.Add(1) }
+
+deps.Audit = sink{}
+```
+
 ## v0.107.0 → v0.107.1
 
 ### Transaction codecs under production

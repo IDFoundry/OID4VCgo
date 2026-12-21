@@ -333,7 +333,7 @@ func TestCredentialHandlerRecordsEarlyRefusals(t *testing.T) {
 		t.Fatalf("got %d events for two refusals", len(events))
 	}
 	for _, e := range events {
-		if e.Type != issuer.AuditEventRequestCredential || e.Outcome != issuer.AuditOutcomeFailure {
+		if e.Operation != issuer.AuditEventRequestCredential.Operation() || e.Success {
 			t.Fatalf("early refusal: %+v", e)
 		}
 	}
