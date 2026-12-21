@@ -63,9 +63,14 @@ appear in the changelog. OID4VCgo is pre-1.0, so a breaking `feat!:`/`fix!:` bum
 not straight to `1.0.0` — that jump is a deliberate, manual decision, not
 something a commit message alone should trigger.
 
-A breaking change also gets an entry in [UPGRADING.md](UPGRADING.md),
-under the release it will ship in: what a caller has to change, grouped
-by role.
+A breaking change also gets an entry in [UPGRADING.md](UPGRADING.md):
+what a caller has to change, grouped by role. The guide is grouped by
+release, newest first, one `## vA → vB` section per library release
+with a `### <Topic>` subsection per change; a change merged before its
+release is named goes under `## Unreleased` at the top (create the
+heading if it's missing), which release preparation renames to the
+released range. Keep a subsection's heading stable once it's merged:
+other documents link to it.
 When a Go declaration changes incompatibly, name the old declaration in
 inline code, for example `oid4vci.JWK.D`. Release preparation links the
 API comparison to the section containing that name. Qualify it with its
