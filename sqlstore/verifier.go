@@ -134,6 +134,9 @@ func (s *TransactionStore) SealsTransactions() bool {
 	return s.codec.Sealer != nil
 }
 
+// A TransactionStore reports its codec to verifier.NewTransactions.
+var _ verifier.CodecStore = (*TransactionStore)(nil)
+
 // TransactionCodec reports the codec the store keeps each transaction
 // with: the one given to DB.Transactions, with the DB's Options.Sealer
 // where that had none. verifier.NewTransactions reads it, as a
