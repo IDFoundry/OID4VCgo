@@ -200,28 +200,26 @@ type Config struct {
 	StatusMaxBytes         int
 	IdentifierListMaxBytes int
 
-	// StatusMaxAge bounds how long ago a status list or identifier list
+	// StatusAge bounds how long ago a status list or identifier list
 	// CheckStatus accepts may have been signed (its iat;
-	// statuslist.VerifyOptions.MaxAge). A list signed before a
+	// statuslist.VerifyOptions.Age). A list signed before a
 	// revocation verifies until its exp, which an issuer may put months
 	// ahead, so anyone who can serve bytes at the list's uri — a CDN, a
 	// mirror, a former owner of the domain — could replay it until then;
-	// with StatusMaxAge, only for StatusMaxAge after the revocation. A
-	// list older, fetched or kept, fails the check, an error rather than
-	// a status: set it above the longest interval the issuers sign their
-	// lists at, 24 hours for issuers that sign them at least daily. It
-	// isn't how long a list fetched is kept before it's fetched again
-	// (Dependencies.StatusCache's CacheOptions.MaxAge). Negative is
-	// refused.
+	// with MaxAge(d), only for d after the revocation. A list older,
+	// fetched or kept, fails the check, an error rather than a status:
+	// set it above the longest interval the issuers sign their lists
+	// at, MaxAge(24 * time.Hour) for issuers that sign them at least
+	// daily. It isn't how long a list fetched is kept before it's
+	// fetched again (Dependencies.StatusCache's CacheOptions.MaxAge). A
+	// negative bound is refused.
 	//
 	// Outside Development, New requires it whenever the wallet receives
-	// credentials, as StatusRevocation, unless StatusAnyAge is set.
-	// StatusAnyAge accepts a list of any age, until its exp: it declines
-	// the bound as a visible choice, never a StatusMaxAge left unset by
-	// mistake, for issuers whose lists expire soon after they're signed.
-	// It can't be set with StatusMaxAge.
-	StatusMaxAge time.Duration
-	StatusAnyAge bool
+	// credentials, as StatusRevocation. AnyAge() accepts a list of any
+	// age, until its exp: it declines the bound as a visible choice,
+	// never a limit left unset by mistake, for issuers whose lists
+	// expire soon after they're signed.
+	StatusAge AgeLimit
 
 	// RequireIssuerName refuses a received SD-JWT VC whose iss its
 	// signing certificate doesn't name
@@ -247,23 +245,23 @@ type Config struct {
 
 	// IssuerMetadataRoots, IssuerMetadataLeafPolicy,
 	// IssuerMetadataRevocation, RequireSignedIssuerMetadata,
-	// RequireIssuerMetadataName and MaxIssuerMetadataAge are the
+	// RequireIssuerMetadataName and IssuerMetadataAge are the
 	// Credential Issuer Metadata trust settings of wallet.Config: with
 	// IssuerMetadataRoots set, signed metadata (OpenID4VCI §12.2.3, HAIP
 	// 1.0 §4.1) is asked for and verified, and RequireSignedIssuerMetadata
 	// refuses an issuer without it, before the holder authenticates or
 	// enters a transaction code. See wallet.Config for each. Outside
 	// Development, New requires IssuerMetadataRevocation with
-	// IssuerMetadataRoots: certrevocation.NoCheck{} declines.
+	// IssuerMetadataRoots: certrevocation.NoCheck{} declines. It
+	// requires IssuerMetadataAge too (wallet.Config.IssuerMetadataAge):
+	// MaxAge(d) refuses metadata signed longer ago than d, AnyAge()
+	// accepts metadata of any age.
 	IssuerMetadataRoots         *x509.CertPool
 	IssuerMetadataLeafPolicy    func(leaf *x509.Certificate, chains [][]*x509.Certificate) error
 	IssuerMetadataRevocation    certrevocation.Checker
 	RequireSignedIssuerMetadata bool
 	RequireIssuerMetadataName   bool
-	MaxIssuerMetadataAge        time.Duration
-	// IssuerMetadataAnyAge accepts signed metadata of any age. With metadata roots,
-	// production requires this decision or a positive MaxIssuerMetadataAge.
-	IssuerMetadataAnyAge bool
+	IssuerMetadataAge           AgeLimit
 
 	// CredentialIssuers are the only Credential Issuer Identifiers the
 	// wallet takes offers from, each compared exactly with an offer's
@@ -531,7 +529,7 @@ type Config struct {
 	//     declaring durable custody, stores that seal their records
 	//     (UnsealedStores), Random crypto/rand, roles' pools sharing no
 	//     anchor (or leaf policies), a revocation Checker for each role
-	//     in use, a bound on a status list's age (StatusMaxAge) — and
+	//     in use, a bound on a status list's age (StatusAge) — and
 	//     fapigo/client's own production checks.
 	Development bool
 
@@ -816,7 +814,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 	if err := cfg.validateStatusMaxBytes(); err != nil {
 		return nil, err
 	}
-	if err := cfg.validateStatusMaxAge(); err != nil {
+	if err := cfg.validateStatusAge(); err != nil {
 		return nil, err
 	}
 	if !cfg.Development {
@@ -827,7 +825,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		if err := cfg.checkRevocationChosen(); err != nil {
 			return nil, err
 		}
-		if err := cfg.checkStatusMaxAgeChosen(); err != nil {
+		if err := cfg.checkStatusAgeChosen(); err != nil {
 			return nil, err
 		}
 		if err := checkRoleSeparation(cfg, verifier); err != nil {
@@ -854,9 +852,8 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		VerifierRedirectSchemes: cfg.VerifierRedirectSchemes, IssuerMetadataRoots: cfg.IssuerMetadataRoots, IssuerMetadataAudience: cfg.ClientID, IssuerMetadataLeafPolicy: cfg.IssuerMetadataLeafPolicy,
 		IssuerMetadataRevocation:    cfg.IssuerMetadataRevocation,
 		RequireSignedIssuerMetadata: cfg.RequireSignedIssuerMetadata,
-		RequireIssuerMetadataName:   cfg.RequireIssuerMetadataName, MaxIssuerMetadataAge: cfg.MaxIssuerMetadataAge,
-		IssuerMetadataAnyAge: cfg.IssuerMetadataAnyAge,
-		Locales:              cfg.Locales,
+		RequireIssuerMetadataName:   cfg.RequireIssuerMetadataName, IssuerMetadataAge: cfg.IssuerMetadataAge,
+		Locales: cfg.Locales,
 		Fetch: fapihttp.Config{
 			MaxResponseBytes: maxResponseBytes, RequestTimeout: httpTimeout, MaxRedirects: 2,
 			// Development's loopback services may be plain http: the
@@ -1147,28 +1144,25 @@ func (c Config) validateStatusMaxBytes() error {
 	return nil
 }
 
-// validateStatusMaxAge refuses a negative StatusMaxAge, which every
-// status check would refuse, and one set with StatusAnyAge.
-func (c Config) validateStatusMaxAge() error {
-	switch {
-	case c.StatusMaxAge < 0:
-		return fmt.Errorf("walletflow: Config.StatusMaxAge is %s: it must be positive", c.StatusMaxAge)
-	case c.StatusMaxAge > 0 && c.StatusAnyAge:
-		return errors.New("walletflow: set Config.StatusMaxAge or StatusAnyAge, not both")
+// validateStatusAge refuses a negative StatusAge bound, which every
+// status check would refuse.
+func (c Config) validateStatusAge() error {
+	if c.StatusAge.Duration() < 0 {
+		return fmt.Errorf("walletflow: Config.StatusAge is %s: it must be positive", c.StatusAge)
 	}
 	return nil
 }
 
-// checkStatusMaxAgeChosen refuses, in production, a wallet receiving
-// credentials that leaves a status list's age unbounded without
-// StatusAnyAge saying so: any credential received may name a list,
-// which CheckStatus would otherwise accept until its exp, however long
-// before a revocation it was signed.
-func (c Config) checkStatusMaxAgeChosen() error {
-	if c.receivesCredentials() && c.StatusMaxAge == 0 && !c.StatusAnyAge {
-		return errors.New("walletflow: Config.StatusMaxAge is required outside Development when the wallet receives credentials: " +
-			"how long ago a status or identifier list may have been signed, so a list from before a revocation isn't accepted until its exp " +
-			"(24 hours where issuers sign their lists daily); or set StatusAnyAge to accept a list of any age")
+// checkStatusAgeChosen refuses, in production, a wallet receiving
+// credentials that leaves a status list's age undecided: any
+// credential received may name a list, which CheckStatus would
+// otherwise accept until its exp, however long before a revocation it
+// was signed, unless AnyAge() says so.
+func (c Config) checkStatusAgeChosen() error {
+	if c.receivesCredentials() && c.StatusAge.IsZero() {
+		return errors.New("walletflow: Config.StatusAge is required outside Development when the wallet receives credentials: " +
+			"MaxAge, how long ago a status or identifier list may have been signed, so a list from before a revocation isn't accepted until its exp " +
+			"(24 hours where issuers sign their lists daily); or AnyAge() to accept a list of any age")
 	}
 	return nil
 }

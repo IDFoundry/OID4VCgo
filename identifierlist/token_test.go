@@ -17,6 +17,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
@@ -266,8 +267,8 @@ func TestCheck_Refuses(t *testing.T) {
 		"no id in the reference":    {token, pki.roots, Ref{URI: testURI}, VerifyOptions{}, "needs an id and a uri"},
 		"expired":                   {token, pki.roots, ref, VerifyOptions{Now: at(time.Hour)}, "is expired"},
 		"issued in the future":      {token, pki.roots, ref, VerifyOptions{Now: at(-time.Hour)}, "issued in the future"},
-		"older than MaxAge":         {token, pki.roots, ref, VerifyOptions{Now: at(30 * time.Minute), MaxAge: time.Minute}, "over the 1m0s allowed"},
-		"negative MaxAge":           {token, pki.roots, ref, VerifyOptions{MaxAge: -time.Second}, "MaxAge is negative"},
+		"older than Age":            {token, pki.roots, ref, VerifyOptions{Now: at(30 * time.Minute), Age: oid4vci.MaxAge(time.Minute)}, "over the 1m0s allowed"},
+		"negative Age":              {token, pki.roots, ref, VerifyOptions{Age: oid4vci.MaxAge(-time.Second)}, "Age is negative"},
 		"no exp":                    {sign(map[int]any{cwtClaimSub: testURI, cwtClaimIat: now.Unix(), cwtClaimIdentifierList: list}), pki.roots, ref, VerifyOptions{}, "missing the required exp"},
 		"x5chain unprotected":       {unprotectedChain, pki.roots, ref, VerifyOptions{}, "token signer"},
 		"not yet valid (nbf)":       {sign(map[int]any{cwtClaimSub: testURI, cwtClaimIat: now.Unix(), cwtClaimExp: exp, cwtClaimNbf: now.Add(time.Hour).Unix(), cwtClaimIdentifierList: list}), pki.roots, ref, VerifyOptions{}, "isn't valid before"},

@@ -7,6 +7,81 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Age limits after v0.106.0
+
+How long ago a signed status list, mdoc identifier list or Credential
+Issuer Metadata document may have been signed is now one typed value,
+`oid4vci.AgeLimit`, built with `oid4vci.MaxAge(d)` or
+`oid4vci.AnyAge()`, in place of each role's pair of a duration and an
+"any age" boolean; its zero value is an unset limit, which production
+still refuses wherever it refused the old pair left unset, and a
+negative bound is refused at every assurance level. The pairs are
+removed: `walletflow.Config.StatusMaxAge` and
+`walletflow.Config.StatusAnyAge` become `walletflow.Config.StatusAge`,
+`walletflow.Config.MaxIssuerMetadataAge` and
+`walletflow.Config.IssuerMetadataAnyAge` become
+`walletflow.Config.IssuerMetadataAge`, `wallet.Config.MaxIssuerMetadataAge`
+and `wallet.Config.IssuerMetadataAnyAge` become
+`wallet.Config.IssuerMetadataAge`, and `verifier.StatusPolicy.AnyListAge`,
+`issuer.StatusListAttestationStatus.AnyListAge` and
+`haip.WalletAttestationStatusList.AnyListAge` are gone: each policy
+reads the limit from its `Checker.Options.Age`, the renamed and retyped
+`statuslist.VerifyOptions.MaxAge` and `identifierlist.VerifyOptions.MaxAge`
+(now `Age`, an `oid4vci.AgeLimit` rather than a `time.Duration`, so
+that `Age: oid4vci.AnyAge()` reads as what it is). There is no "set
+one, not both" error any more; the type can't say both.
+`statuslist.CacheOptions.MaxAge`, a cache lifetime, keeps its name and
+type.
+`walletflow.AgeLimit`, `walletflow.MaxAge` and `walletflow.AnyAge`
+are now aliases of the `oid4vci` ones, so a `GroupedConfig` is
+unchanged. The mobile keys (`status_max_age_seconds`, `status_any_age`,
+`max_issuer_metadata_age_seconds`, `issuer_metadata_any_age`) and the
+Swift and Kotlin wrappers are unchanged; the mobile façade now refuses
+`max_issuer_metadata_age_seconds` set with `issuer_metadata_any_age`
+itself (`invalid_input`), where `wallet.New` used to.
+
+Verifier, Credential Issuer and Authorization Server (one `Checker`
+shape for `verifier.StatusPolicy`, `issuer.StatusListAttestationStatus`
+and `haip.WalletAttestationStatusList`):
+
+```go
+// Before
+Checker: statuslist.Checker{Roots: roots, Options: statuslist.VerifyOptions{Revocation: crls, MaxAge: 24 * time.Hour}, Cache: cache}
+// or, declining the bound:
+verifier.StatusPolicy{Checker: statuslist.Checker{Roots: roots, Options: statuslist.VerifyOptions{Revocation: crls}, Cache: cache}, AnyListAge: true}
+
+// After
+Checker: statuslist.Checker{Roots: roots, Options: statuslist.VerifyOptions{Revocation: crls, Age: oid4vci.MaxAge(24 * time.Hour)}, Cache: cache}
+// or, declining the bound:
+verifier.StatusPolicy{Checker: statuslist.Checker{Roots: roots, Options: statuslist.VerifyOptions{Revocation: crls, Age: oid4vci.AnyAge()}, Cache: cache}}
+```
+
+Wallet (`wallet.Config`):
+
+```go
+// Before
+cfg.MaxIssuerMetadataAge = time.Hour   // or cfg.IssuerMetadataAnyAge = true
+// After
+cfg.IssuerMetadataAge = oid4vci.MaxAge(time.Hour)   // or oid4vci.AnyAge()
+```
+
+Go wallet (`walletflow.Config`; `GroupedConfig` users change nothing):
+
+```go
+// Before
+walletflow.Config{StatusMaxAge: 24 * time.Hour, MaxIssuerMetadataAge: time.Hour}
+walletflow.Config{StatusAnyAge: true, IssuerMetadataAnyAge: true}
+// After
+walletflow.Config{StatusAge: walletflow.MaxAge(24 * time.Hour), IssuerMetadataAge: walletflow.MaxAge(time.Hour)}
+walletflow.Config{StatusAge: walletflow.AnyAge(), IssuerMetadataAge: walletflow.AnyAge()}
+```
+
+A direct `statuslist.VerifyToken`, `statuslist.Checker` or
+`identifierlist` caller renames its `MaxAge:` to `Age:` and wraps the
+duration the same way; there, unset and `AnyAge()` verify alike
+(freshness is the token's `exp`'s, and
+`statuslist.DefaultMaxAgeWithoutExp` bounds a token without one).
+
 ## Deprecated API removed after v0.106.0
 
 Every exported identifier deprecated through v0.106.0 is gone, in one

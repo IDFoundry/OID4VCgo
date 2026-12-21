@@ -45,7 +45,7 @@ func ExampleNew() {
 		// A status list signed a day ago or more is refused, so one
 		// from before a revocation, served again, isn't accepted until
 		// its exp.
-		StatusMaxAge: 24 * time.Hour,
+		StatusAge: walletflow.MaxAge(24 * time.Hour),
 		// The issuers whose offers the wallet takes, so a transaction
 		// code never goes to another.
 		CredentialIssuers: []string{"https://issuer.example.com"},

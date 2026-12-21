@@ -143,7 +143,7 @@ func ExampleDB_productionWallet() {
 		IssuerRoots:       issuers.roots,
 		IssuerRevocation:  issuers.revocation,
 		StatusRevocation:  issuers.revocation,
-		StatusMaxAge:      time.Hour,
+		StatusAge:         oid4vci.MaxAge(time.Hour),
 		VerifierTrust:     wallet.X5CVerifierRoots{Roots: verifiers.roots, Revocation: verifiers.revocation},
 	}, walletflow.Dependencies{
 		Keys:           exampleMust(env.store.Keys()),
@@ -292,7 +292,7 @@ func (e *exampleDeployment) signer(name string) *ecdsa.PrivateKey {
 func (i exampleIdentity) statusChecker() statuslist.Checker {
 	return statuslist.Checker{
 		Roots:   i.roots,
-		Options: statuslist.VerifyOptions{Revocation: i.revocation, MaxAge: time.Hour},
+		Options: statuslist.VerifyOptions{Revocation: i.revocation, Age: oid4vci.MaxAge(time.Hour)},
 		Cache:   statuslist.NewCache(statuslist.CacheOptions{}),
 	}
 }

@@ -19,7 +19,7 @@ import (
 //	AttestationStatus: issuer.StatusListAttestationStatus{
 //		Checker: statuslist.Checker{
 //			Roots:   walletProviderRoots,
-//			Options: statuslist.VerifyOptions{Revocation: certrevocation.CRLs{...}, MaxAge: 15 * time.Minute},
+//			Options: statuslist.VerifyOptions{Revocation: certrevocation.CRLs{...}, Age: oid4vci.MaxAge(15 * time.Minute)},
 //			Cache:   statusCache,
 //		},
 //		RequireStatus: true,
@@ -57,21 +57,20 @@ type StatusListAttestationStatus struct {
 	// IssuerKey and UnboundSigner unset: each check binds the list's
 	// signer to the attestation's itself, and New refuses a Checker
 	// setting them. Options.LeafPolicy still applies to every signer.
-	// Share one statuslist.Cache across the process, so a Wallet
-	// Provider's list is fetched once per its ttl rather than once per
-	// Credential Request.
+	// Options.Age (an oid4vci.AgeLimit) bounds how long ago a list
+	// may have been signed: oid4vci.MaxAge above the Wallet Provider's
+	// re-signing interval, or oid4vci.AnyAge() to leave freshness to the
+	// list's signed exp and the statuslist defaults; New refuses a
+	// Checker leaving it unset under AssuranceProduction. Share one
+	// statuslist.Cache across the process, so a Wallet Provider's list
+	// is fetched once per its ttl rather than once per Credential
+	// Request.
 	Checker statuslist.Checker
 
 	// RequireStatus refuses a key attestation with no status claim:
 	// one its Wallet Provider couldn't revoke before it expires. Unset,
 	// such an attestation passes.
 	RequireStatus bool
-
-	// AnyListAge explicitly leaves freshness to the signed exp and the
-	// statuslist defaults. Set Checker.Options.MaxAge to limit time
-	// since signing, or set AnyListAge to accept that default policy.
-	// Production assurance requires one of these two settings.
-	AnyListAge bool
 
 	// ListSignerUnderAttesterCA also accepts a Status List Token whose
 	// signer's verified path passes through the CA that issued the
@@ -95,12 +94,14 @@ func (s StatusListAttestationStatus) CheckAttestationStatus(ctx context.Context,
 }
 
 // CheckConfiguration implements ConfigurationCheck: New refuses a
-// Checker without Roots, or setting Options.Issuer, IssuerKey or
-// UnboundSigner. Under AssuranceProduction it also refuses a
-// Checker.Fetcher that isn't HardenedForProduction, a nil
-// Options.Revocation (certrevocation.NoCheck{} declines checking the
-// list signers' certificates explicitly), and a nil Cache: without one,
-// every Credential Request a Wallet sends has the issuer fetch its
+// Checker without Roots, setting Options.Issuer, IssuerKey or
+// UnboundSigner, or with a negative Options.Age. Under
+// AssuranceProduction it also refuses a Checker.Fetcher that isn't
+// HardenedForProduction, a nil Options.Revocation
+// (certrevocation.NoCheck{} declines checking the list signers'
+// certificates explicitly), an unset Options.Age (oid4vci.AnyAge()
+// declines bounding a list's age explicitly), and a nil Cache: without
+// one, every Credential Request a Wallet sends has the issuer fetch its
 // Wallet Provider's list again, whatever the list's ttl says.
 func (s StatusListAttestationStatus) CheckConfiguration(assurance AssuranceLevel) error {
 	if err := s.policy().Validate(assurance == AssuranceProduction); err != nil {
@@ -110,5 +111,5 @@ func (s StatusListAttestationStatus) CheckConfiguration(assurance AssuranceLevel
 }
 
 func (s StatusListAttestationStatus) policy() attestationstatus.Policy {
-	return attestationstatus.Policy{Checker: s.Checker, RequireStatus: s.RequireStatus, AnyListAge: s.AnyListAge, ListSignerUnderAttesterCA: s.ListSignerUnderAttesterCA}
+	return attestationstatus.Policy{Checker: s.Checker, RequireStatus: s.RequireStatus, ListSignerUnderAttesterCA: s.ListSignerUnderAttesterCA}
 }

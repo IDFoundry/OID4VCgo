@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
@@ -123,7 +124,7 @@ func TestNew_ProductionRequiresRevocationChoice(t *testing.T) {
 	}{
 		"issuer metadata": {func(c *wallet.Config, r certrevocation.Checker) {
 			c.IssuerMetadataRoots, c.IssuerMetadataRevocation = roots, r
-			c.IssuerMetadataAnyAge = true
+			c.IssuerMetadataAge = oid4vci.AnyAge()
 		}, "issuer_metadata_revocation"},
 		"verifier trust": {func(c *wallet.Config, r certrevocation.Checker) {
 			c.VerifierTrust = wallet.X5CVerifierRoots{Roots: roots, Revocation: r}

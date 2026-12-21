@@ -483,14 +483,16 @@ Use each detail's `Type` to select its profile before reading its fields.
   `haip.WalletAttestationStatusList` if revocation is part of the trust
   agreement. Leaving it false accepts attestations issued without a list
   reference until they expire. The conformance issuer accepts this optional
-  form. For both checkers, set `Checker.Options.MaxAge` above the longest
-  normal interval between list signatures, allowing for clock differences
-  and delivery. Keep it below the list and attestation lifetimes and the
-  Authorization Server's `MaxClientAttestationLifetime` where a tighter
-  bound is needed. For a provider signing every five minutes, 15 minutes
-  allows two missed refreshes. Use `AnyListAge: true` to record a decision
-  to rely on the token's validity window. Both production constructors
-  require an explicit choice.
+  form. For both checkers, set `Checker.Options.Age` (an
+  `oid4vci.AgeLimit`) to `oid4vci.MaxAge` of a duration above the
+  longest normal interval between list signatures, allowing for clock
+  differences and delivery. Keep it below the list and attestation
+  lifetimes and the Authorization Server's `MaxClientAttestationLifetime`
+  where a tighter bound is needed. For a provider signing every five
+  minutes, 15 minutes allows two missed refreshes. Use
+  `oid4vci.AnyAge()` to record a decision to rely on the token's
+  validity window. Both production constructors require an explicit
+  choice: an unset `Age` is refused.
 - [ ] **Lifetimes within production's bounds.** Under
   `AssuranceProduction`, `New` refuses a
   `Limits.CredentialOfferLifetime` over
@@ -938,18 +940,19 @@ it from every replica immediately and have holders restart affected requests.
   across restarts needs a `StoreKey` (at least 32 random bytes, kept
   apart from the store, the same on every process sharing it), or a
   kept token is reused only within `MaxAge` of its iat.
-- [ ] **Bound a status list's age:** `statuslist.VerifyOptions.MaxAge`
-  on every status `Checker` (under `AssuranceProduction` a
-  `verifier.StatusPolicy` needs it, or `AnyListAge` to decline it). A
-  list signed before a revocation stays valid until its exp, which an
-  issuer may put months ahead, and anyone who can serve bytes at its
-  URI (a CDN, a mirror, a former owner of the domain) can replay it
-  until then. `MaxAge` refuses a list signed longer ago, wherever it
-  came from, so a revocation takes effect within `MaxAge` whatever is
-  served. Set it above the longest interval your issuers sign their
-  lists at: 24 hours for issuers that sign them at least daily. It
-  isn't `CacheOptions.MaxAge`, which bounds how long a list fetched is
-  used before it's fetched again. Within `MaxAge`, a `Cache` also
+- [ ] **Bound a status list's age:** `statuslist.VerifyOptions.Age`
+  (an `oid4vci.AgeLimit`) on every status `Checker`: under
+  `AssuranceProduction` a `verifier.StatusPolicy` refuses it unset, so
+  set `oid4vci.MaxAge(d)`, or `oid4vci.AnyAge()` to decline the bound
+  explicitly. A list signed before a revocation stays valid until its
+  exp, which an issuer may put months ahead, and anyone who can serve
+  bytes at its URI (a CDN, a mirror, a former owner of the domain) can
+  replay it until then. `oid4vci.MaxAge(d)` refuses a list signed
+  longer ago than `d`, wherever it came from, so a revocation takes
+  effect within the bound whatever is served. Set it above the longest interval your issuers
+  sign their lists at: 24 hours for issuers that sign them at least
+  daily. It isn't `CacheOptions.MaxAge`, which bounds how long a list
+  fetched is used before it's fetched again. Within the bound, a `Cache` also
   refuses a list older than the newest it has verified for the same
   URI, by more than `statuslist.RollbackTolerance` (5 minutes) and the
   tokens' ttl, with `statuslist.ErrRolledBack`; that floor is each
@@ -976,7 +979,7 @@ checker := statuslist.Checker{Fetcher: fetcher, Roots: roots, Cache: cache,
 	// and how long ago a list may have been signed. Leave Issuer,
 	// IssuerKey and UnboundSigner unset: a StatusPolicy binds each
 	// list's signer to its own credential's issuer.
-	Options: statuslist.VerifyOptions{Revocation: crls.Checker(), MaxAge: 24 * time.Hour}}
+	Options: statuslist.VerifyOptions{Revocation: crls.Checker(), Age: oid4vci.MaxAge(24 * time.Hour)}}
 txs, _ := verifier.NewTransactions(v, db.Transactions(verifier.TransactionCodec{Sealer: sealer}), cfg)
 ```
 

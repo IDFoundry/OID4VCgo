@@ -16,6 +16,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/fapihttp"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/prodwallet"
@@ -106,7 +107,7 @@ func (env *environment) newWallet() (*wallet.Wallet, error) {
 			AllowLoopbackHosts: true,
 		},
 		IssuerMetadataRoots:         env.metadataRoots,
-		MaxIssuerMetadataAge:        maxIssuerMetadataAge,
+		IssuerMetadataAge:           oid4vci.MaxAge(maxIssuerMetadataAge),
 		IssuerMetadataRevocation:    env.revocation,
 		RequireSignedIssuerMetadata: true,
 		RequireIssuerMetadataName:   true,

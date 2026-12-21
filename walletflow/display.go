@@ -291,7 +291,7 @@ type CredentialStatus struct {
 // ttl and exp allow and statuslist.DefaultCacheMaxAge at most (unless
 // that Cache says otherwise), so a status changed at its issuer may be
 // seen that much later; each check still verifies the kept list for its
-// own credential. A list signed longer ago than Config.StatusMaxAge,
+// own credential. A list signed longer ago than Config.StatusAge allows,
 // fetched or kept, fails the check: an error, not a status, so a list
 // from before a revocation, served again, can't make the credential
 // valid. A list whose signer's chain has no current CRL under
@@ -526,7 +526,7 @@ func (w *Wallet) checkStatusLists(ctx context.Context, c StoredCredential, live 
 	checker := statuslist.Checker{
 		Fetcher: w.statusFetcher(w.cfg.StatusMaxBytes),
 		Roots:   roots,
-		Options: statuslist.VerifyOptions{Audience: cmp.Or(w.cfg.StatusAudience, w.cfg.ClientID), Now: w.deps.Clock, Revocation: w.cfg.StatusRevocation, MaxAge: w.cfg.StatusMaxAge},
+		Options: statuslist.VerifyOptions{Audience: cmp.Or(w.cfg.StatusAudience, w.cfg.ClientID), Now: w.deps.Clock, Revocation: w.cfg.StatusRevocation, Age: w.cfg.StatusAge},
 		Cache:   w.statusCache,
 	}
 	// Its status is its issuer's to sign, or one of its Status Issuers',

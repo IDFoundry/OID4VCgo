@@ -1529,9 +1529,10 @@ changes whether *every* bullet below is `(done)`.
   as `TransactionsConfig.Status`, `VerifyResponseRequest.Status` or
   `mdocdcapi.VerifyParams.Status`, runs before `Accept`, and
   `AssuranceProduction` requires it, with a hardened fetcher, a
-  status-list signer revocation choice and a bound on how long ago a
-  list may have been signed (`Options.MaxAge`, or `AnyListAge` to
-  decline it), or an explicit `NoStatusCheck` (`CheckStatusDecision`). It passes a credential with no status
+  status-list signer revocation choice and a decision on how long ago a
+  list may have been signed (`Options.Age`, an `oid4vci.AgeLimit`:
+  `oid4vci.MaxAge`, or `oid4vci.AnyAge()` to decline the bound), or an
+  explicit `NoStatusCheck` (`CheckStatusDecision`). It passes a credential with no status
   reference unless `RequireReference` is set; `RequireValidStatus` and
   `RequireStatusReference` are the same checks as `Accept`s. Certificate
   revocation is checked for a credential's issuer: `X5CIssuerKeyResolver`
@@ -2095,3 +2096,8 @@ automatically to code they didn't originally govern:
   role package as a free function over these types, not a method here —
   Go methods can only be defined where a type is declared, and a
   role-specific rule doesn't belong in a package every role imports.
+  `AgeLimit` (`MaxAge`/`AnyAge`) is the one configuration value there:
+  how long ago a signed status list, identifier list or issuer metadata
+  document may have been signed is a decision every role makes in the
+  same words, and production requires it made, so each role's setting
+  takes the one type rather than a duration-and-boolean pair of its own.

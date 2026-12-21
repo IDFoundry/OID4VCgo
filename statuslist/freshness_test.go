@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
@@ -36,8 +37,8 @@ func TestVerifyToken_Freshness(t *testing.T) {
 		"no iat":               {issue(0, nil, nil), VerifyOptions{UnboundSigner: AnyListSigner}},
 		"iat out of range":     {issue(outOfRange, nil, nil), VerifyOptions{UnboundSigner: AnyListSigner}},
 		"exp out of range":     {issue(now.Unix(), &outOfRange, nil), VerifyOptions{UnboundSigner: AnyListSigner}},
-		"older than MaxAge":    {issue(now.Add(-2*time.Hour).Unix(), nil, nil), VerifyOptions{UnboundSigner: AnyListSigner, MaxAge: time.Hour}},
-		"negative MaxAge":      {issue(now.Unix(), nil, nil), VerifyOptions{UnboundSigner: AnyListSigner, MaxAge: -time.Second}},
+		"older than Age":       {issue(now.Add(-2*time.Hour).Unix(), nil, nil), VerifyOptions{UnboundSigner: AnyListSigner, Age: oid4vci.MaxAge(time.Hour)}},
+		"negative Age":         {issue(now.Unix(), nil, nil), VerifyOptions{UnboundSigner: AnyListSigner, Age: oid4vci.MaxAge(-time.Second)}},
 		"beyond a stated skew": {issue(now.Add(10*time.Second).Unix(), nil, nil), VerifyOptions{UnboundSigner: AnyListSigner, MaxClockSkew: time.Second}},
 		"no exp, RequireExp":   {issue(now.Unix(), nil, nil), VerifyOptions{UnboundSigner: AnyListSigner, RequireExp: true}},
 		"ttl 0":                {issue(now.Unix(), nil, &zero), VerifyOptions{UnboundSigner: AnyListSigner}},

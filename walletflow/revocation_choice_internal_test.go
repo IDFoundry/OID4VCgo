@@ -21,8 +21,8 @@ func declined(c Config) Config {
 	if c.checkCredentialIssuerTrust() != nil && !c.AllowAnyCredentialIssuer {
 		c.CredentialIssuers = []string{testIssuer}
 	}
-	if c.StatusMaxAge == 0 && !c.StatusAnyAge {
-		c.StatusMaxAge = testStatusMaxAge
+	if c.StatusAge.IsZero() {
+		c.StatusAge = MaxAge(testStatusMaxAge)
 	}
 	for _, field := range []*certrevocation.Checker{
 		&c.IssuerRevocation, &c.StatusRevocation, &c.IssuerMetadataRevocation, &c.RegistrarRevocation, &c.MdocReaderRevocation,
@@ -69,7 +69,7 @@ func TestNew_RevocationChosen(t *testing.T) {
 	}
 	full := func() Config {
 		return declined(Config{
-			IssuerRoots: pool("issuer CA"), IssuerMetadataRoots: pool("metadata CA"), IssuerMetadataAnyAge: true,
+			IssuerRoots: pool("issuer CA"), IssuerMetadataRoots: pool("metadata CA"), IssuerMetadataAge: AnyAge(),
 			VerifierTrust: wallet.X5CVerifierRoots{Roots: pool("verifier CA")}, RegistrarRoots: pool("registrar CA"),
 			MdocReaderRoots: pool("reader CA"),
 		})
@@ -108,7 +108,7 @@ func TestNew_RevocationChosen(t *testing.T) {
 	}
 	// Only the roles in use need one: an mdoc-only wallet's issuer roles
 	// and nothing else.
-	mdocOnly := Config{MdocIssuerRoots: pool("IACA"), CredentialIssuers: []string{testIssuer}, StatusMaxAge: testStatusMaxAge}
+	mdocOnly := Config{MdocIssuerRoots: pool("IACA"), CredentialIssuers: []string{testIssuer}, StatusAge: MaxAge(testStatusMaxAge)}
 	if _, err := New(mdocOnly, deps); err == nil || !strings.Contains(err.Error(), "Config.IssuerRevocation") {
 		t.Errorf("mdoc-only wallet without IssuerRevocation: New = %v", err)
 	}
@@ -117,7 +117,7 @@ func TestNew_RevocationChosen(t *testing.T) {
 		t.Errorf("mdoc-only wallet, issuer roles declined: %v", err)
 	}
 	// So do a wallet's whose only issuer roots are a vct's.
-	vctOnly := Config{IssuerRootsByVCT: map[string]*x509.CertPool{"urn:example:pid": pool("PID provider CA")}, CredentialIssuers: []string{testIssuer}, StatusMaxAge: testStatusMaxAge}
+	vctOnly := Config{IssuerRootsByVCT: map[string]*x509.CertPool{"urn:example:pid": pool("PID provider CA")}, CredentialIssuers: []string{testIssuer}, StatusAge: MaxAge(testStatusMaxAge)}
 	if _, err := New(vctOnly, deps); err == nil || !strings.Contains(err.Error(), "Config.IssuerRevocation") {
 		t.Errorf("vct-only wallet without IssuerRevocation: New = %v", err)
 	}
@@ -132,28 +132,26 @@ func TestNew_RevocationChosen(t *testing.T) {
 }
 
 // Outside Development, a wallet receiving credentials bounds a status
-// list's age (StatusMaxAge) or declines that (StatusAnyAge): neither is
-// refused, naming the field, rather than accepting a list until its
-// exp. Both, or a negative bound, are refused at every level. A wallet
-// that receives nothing, and Development, need neither.
-func TestNew_StatusMaxAgeChosen(t *testing.T) {
-	receiving := func(development bool, maxAge time.Duration, anyAge bool) Config {
+// list's age (StatusAge MaxAge) or declines that (AnyAge): an unset
+// limit is refused, naming the field, rather than accepting a list
+// until its exp. A negative bound is refused at every level. A wallet
+// that receives nothing, and Development, need no decision.
+func TestNew_StatusAgeChosen(t *testing.T) {
+	receiving := func(development bool, age AgeLimit) Config {
 		c := declined(Config{IssuerRoots: x509.NewCertPool(), Development: development})
-		c.StatusMaxAge, c.StatusAnyAge = maxAge, anyAge
+		c.StatusAge = age
 		return c
 	}
 	for name, tc := range map[string]struct {
 		cfg    Config
 		refuse string
 	}{
-		"bounded":               {receiving(false, time.Hour, false), ""},
-		"any age":               {receiving(false, 0, true), ""},
-		"neither":               {receiving(false, 0, false), "Config.StatusMaxAge is required outside Development"},
-		"both":                  {receiving(false, time.Hour, true), "not both"},
-		"negative":              {receiving(false, -time.Hour, false), "must be positive"},
-		"neither, Development":  {receiving(true, 0, false), ""},
-		"both, Development":     {receiving(true, time.Hour, true), "not both"},
-		"negative, Development": {receiving(true, -time.Hour, false), "must be positive"},
+		"bounded":               {receiving(false, MaxAge(time.Hour)), ""},
+		"any age":               {receiving(false, AnyAge()), ""},
+		"unset":                 {receiving(false, AgeLimit{}), "Config.StatusAge is required outside Development"},
+		"negative":              {receiving(false, MaxAge(-time.Hour)), "Config.StatusAge is -1h0m0s: it must be positive"},
+		"unset, Development":    {receiving(true, AgeLimit{}), ""},
+		"negative, Development": {receiving(true, MaxAge(-time.Hour)), "must be positive"},
 		"receiving nothing":     {Config{}, ""},
 	} {
 		_, err := New(tc.cfg, redirectDeps())

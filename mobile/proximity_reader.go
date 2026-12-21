@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/identifierlist"
@@ -45,10 +46,10 @@ type ProximityReader struct {
 	// statusMaxBytes and identifierListMaxBytes are the configuration's
 	// "status_max_bytes" and "identifier_list_max_bytes".
 	statusMaxBytes, identifierListMaxBytes int
-	// statusMaxAge is the configuration's "status_max_age_seconds": how
-	// long ago a list CheckStatus accepts may have been signed, zero for
-	// any age.
-	statusMaxAge   time.Duration
+	// statusAge is the configuration's "status_max_age_seconds" and
+	// "status_any_age": how long ago a list CheckStatus accepts may
+	// have been signed, or any age.
+	statusAge      oid4vci.AgeLimit
 	statusAudience string
 	// statusCache keeps the lists it checks, for the configuration's
 	// "status_cache_max_age_seconds".
@@ -337,7 +338,7 @@ func (r *ProximityReader) configureStatus(cfg proximityReaderConfig) error {
 	}
 	var err error
 	r.statusAudience = cfg.StatusAudience
-	r.statusMaxAge, err = statusMaxAge(cfg.StatusMaxAgeSeconds, cfg.StatusAnyAge, r.checksStatus() && !cfg.Development)
+	r.statusAge, err = statusMaxAge(cfg.StatusMaxAgeSeconds, cfg.StatusAnyAge, r.checksStatus() && !cfg.Development)
 	return err
 }
 
@@ -916,7 +917,7 @@ func (r *ProximityReader) checkStatus(ctx context.Context, v proximity.Verified)
 		checker := identifierlist.Checker{
 			Fetcher: r.statusFetcher(r.identifierListMaxBytes),
 			Roots:   anchor,
-			Options: identifierlist.VerifyOptions{Now: r.clock, Revocation: r.statusRevocation, MaxAge: r.statusMaxAge},
+			Options: identifierlist.VerifyOptions{Now: r.clock, Revocation: r.statusRevocation, Age: r.statusAge},
 			Cache:   r.statusCache,
 		}
 		switch err := checker.RequireNotRevoked(ctx, identifierlist.Ref(*ref), v.IssuerChain); {
@@ -947,7 +948,7 @@ func (r *ProximityReader) checkStatusList(ctx context.Context, ref *mdoc.StatusL
 		Fetcher: r.statusFetcher(r.statusMaxBytes),
 		Roots:   roots,
 		Options: statuslist.VerifyOptions{
-			Audience: r.statusAudience, Now: r.clock, UnboundSigner: signer, Revocation: r.statusRevocation, MaxAge: r.statusMaxAge,
+			Audience: r.statusAudience, Now: r.clock, UnboundSigner: signer, Revocation: r.statusRevocation, Age: r.statusAge,
 			RequireExp: true, X5ChainProtectedOnly: true,
 		},
 		Cache: r.statusCache,
@@ -963,23 +964,28 @@ const maxStatusCacheMaxAge = 24 * time.Hour
 // year is one whose age "status_any_age" accepts.
 const maxStatusMaxAge = 366 * 24 * time.Hour
 
-// statusMaxAge is a Wallet's or reader's "status_max_age_seconds", as a
-// duration (zero for any age): refused outside 0 to a year, with
-// "status_any_age", and, when required (outside development, for a
-// wallet receiving credentials or a reader checking status), unset
-// without "status_any_age".
-func statusMaxAge(seconds int64, anyAge, required bool) (time.Duration, error) {
+// statusMaxAge is a Wallet's or reader's "status_max_age_seconds" and
+// "status_any_age" as the one age limit both set
+// (walletflow.Config.StatusAge; statuslist.VerifyOptions.Age for a
+// reader): refused outside 0 to a year, set together, and, when
+// required (outside development, for a wallet receiving credentials or
+// a reader checking status), unset.
+// Unset where it isn't required, the limit is the zero value, which
+// accepts a list of any age in development.
+func statusMaxAge(seconds int64, anyAge, required bool) (oid4vci.AgeLimit, error) {
 	limit := int64(maxStatusMaxAge / time.Second)
 	switch {
 	case seconds < 0 || seconds > limit:
-		return 0, newError(CodeInvalidInput, fmt.Errorf("status_max_age_seconds is %d, not between 0 and %d: status_any_age accepts a list of any age", seconds, limit))
+		return oid4vci.AgeLimit{}, newError(CodeInvalidInput, fmt.Errorf("status_max_age_seconds is %d, not between 0 and %d: status_any_age accepts a list of any age", seconds, limit))
 	case seconds > 0 && anyAge:
-		return 0, newError(CodeInvalidInput, errors.New("set status_max_age_seconds or status_any_age, not both"))
+		return oid4vci.AgeLimit{}, newError(CodeInvalidInput, errors.New("set status_max_age_seconds or status_any_age, not both"))
 	case seconds == 0 && !anyAge && required:
-		return 0, newError(CodeInvalidInput, errors.New("status_max_age_seconds is unset: outside development, set how long ago a status or identifier list may have been signed, "+
+		return oid4vci.AgeLimit{}, newError(CodeInvalidInput, errors.New("status_max_age_seconds is unset: outside development, set how long ago a status or identifier list may have been signed, "+
 			"so a list from before a revocation isn't accepted until its exp (86400, a day, where issuers sign their lists daily); or status_any_age to accept a list of any age"))
+	case anyAge:
+		return oid4vci.AnyAge(), nil
 	}
-	return time.Duration(seconds) * time.Second, nil
+	return oid4vci.MaxAge(time.Duration(seconds) * time.Second), nil
 }
 
 // statusCaches keep the status and identifier lists every reader and

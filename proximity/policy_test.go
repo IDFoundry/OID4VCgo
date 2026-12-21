@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
@@ -19,7 +20,7 @@ import (
 // fetches: its documents in these tests name no status list.
 func noStatusList() *verifier.StatusPolicy {
 	return &verifier.StatusPolicy{Checker: statuslist.Checker{
-		Roots: x509.NewCertPool(), Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}, MaxAge: 24 * time.Hour},
+		Roots: x509.NewCertPool(), Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}, Age: oid4vci.MaxAge(24 * time.Hour)},
 		Cache: statuslist.NewCache(statuslist.CacheOptions{}),
 	}}
 }

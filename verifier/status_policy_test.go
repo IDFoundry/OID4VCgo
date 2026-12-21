@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/teststatuslist"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
@@ -24,7 +25,7 @@ import (
 func productionStatus() *verifier.StatusPolicy {
 	return &verifier.StatusPolicy{Checker: statuslist.Checker{
 		Roots:   x509.NewCertPool(),
-		Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}, MaxAge: 24 * time.Hour},
+		Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}, Age: oid4vci.MaxAge(24 * time.Hour)},
 		Cache:   statuslist.NewCache(statuslist.CacheOptions{}),
 	}}
 }
@@ -32,7 +33,8 @@ func productionStatus() *verifier.StatusPolicy {
 // The status decision is Status or NoStatusCheck, never both; under
 // AssuranceProduction one of them is required, and Status's Fetcher
 // must be hardened, have a Cache, its list signers' revocation decided
-// and a list's age bounded, or AnyListAge set, never both.
+// and a list's age limit decided (its Options.Age, oid4vci.MaxAge or
+// oid4vci.AnyAge); a negative bound is refused at every level.
 func TestCheckStatusDecision(t *testing.T) {
 	loopback := productionStatus()
 	loopback.Checker.Fetcher.AllowLoopback = true
@@ -45,14 +47,11 @@ func TestCheckStatusDecision(t *testing.T) {
 	noCache := productionStatus()
 	noCache.Checker.Cache = nil
 	anyAge := productionStatus()
-	anyAge.Checker.Options.MaxAge = 0
-	anyAge.AnyListAge = true
+	anyAge.Checker.Options.Age = oid4vci.AnyAge()
 	noMaxAge := productionStatus()
-	noMaxAge.Checker.Options.MaxAge = 0
+	noMaxAge.Checker.Options.Age = oid4vci.AgeLimit{}
 	negativeMaxAge := productionStatus()
-	negativeMaxAge.Checker.Options.MaxAge = -time.Hour
-	maxAgeAndAnyAge := productionStatus()
-	maxAgeAndAnyAge.AnyListAge = true
+	negativeMaxAge.Checker.Options.Age = oid4vci.MaxAge(-time.Hour)
 	for name, tc := range map[string]struct {
 		assurance     verifier.AssuranceLevel
 		status        *verifier.StatusPolicy
@@ -69,11 +68,10 @@ func TestCheckStatusDecision(t *testing.T) {
 		"predictable persistent cache key":   {verifier.AssuranceProduction, weakKey, false, "StoreKey"},
 		"production, no cache":               {verifier.AssuranceProduction, noCache, false, "Cache is required"},
 		"production, any list age":           {verifier.AssuranceProduction, anyAge, false, ""},
-		"production, no max age":             {verifier.AssuranceProduction, noMaxAge, false, "Status.Checker.Options.MaxAge is required"},
-		"production, negative max age":       {verifier.AssuranceProduction, negativeMaxAge, false, "must be positive"},
-		"production, max age and any age":    {verifier.AssuranceProduction, maxAgeAndAnyAge, false, "not both"},
+		"production, no max age":             {verifier.AssuranceProduction, noMaxAge, false, "Status.Checker.Options.Age is required"},
+		"production, negative max age":       {verifier.AssuranceProduction, negativeMaxAge, false, "Status.Checker.Options.Age is -1h0m0s: it must be positive"},
 		"development, no max age":            {verifier.AssuranceDevelopment, noMaxAge, false, ""},
-		"development, max age and any age":   {verifier.AssuranceDevelopment, maxAgeAndAnyAge, false, "not both"},
+		"development, negative max age":      {verifier.AssuranceDevelopment, negativeMaxAge, false, "must be positive"},
 		"development, no cache":              {verifier.AssuranceDevelopment, noCache, false, ""},
 		"development, neither":               {verifier.AssuranceDevelopment, nil, false, ""},
 		"development, loopback fetcher":      {verifier.AssuranceDevelopment, loopback, false, ""},

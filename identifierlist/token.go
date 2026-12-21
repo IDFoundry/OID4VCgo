@@ -231,13 +231,16 @@ type VerifyOptions struct {
 	// are checked at; it defaults to time.Now.
 	Now func() time.Time
 
-	// MaxAge, if set, refuses a token issued longer ago: a list signed
-	// before a revocation stays valid until its exp, so anyone serving
-	// bytes at the uri could replay it until then. It is the only bound
-	// on that replay this package sets: zero leaves freshness to exp,
-	// however far ahead the issuer put it, and a token's ttl only says
-	// how long it may be cached. Negative is an error, not "no limit".
-	MaxAge time.Duration
+	// Age bounds how long ago the token was issued: oid4vci.MaxAge(d)
+	// refuses a token issued longer ago than d. A list signed before a
+	// revocation stays valid until its exp, so anyone serving bytes at
+	// the uri could replay it until then. It is the only bound on that
+	// replay this package sets: unset, or oid4vci.AnyAge(), leaves
+	// freshness to exp, however far ahead the issuer put it, and a
+	// token's ttl only says how long it may be cached; the two differ
+	// only to the roles' production gates, which refuse an unset limit.
+	// A negative bound is an error, not "no limit".
+	Age oid4vci.AgeLimit
 
 	// MaxClockSkew is how far in the future iat and nbf may be; zero
 	// means a minute.
@@ -364,7 +367,7 @@ func signerTrustAt(roots *x509.CertPool, policy func(*x509.Certificate, [][]*x50
 // checkTimes checks p's times against opts at now; a list must have
 // exp (§12.3.6.3).
 func (p parsedClaims) checkTimes(opts VerifyOptions, now time.Time) error {
-	window := jwtdate.Window{MaxAge: opts.MaxAge, MaxClockSkew: opts.MaxClockSkew, RequireExp: true}
+	window := jwtdate.Window{MaxAge: opts.Age.Duration(), MaxClockSkew: opts.MaxClockSkew, RequireExp: true}
 	if err := window.Check(p.claims.Iat, p.claims.Exp, p.nbf, now); err != nil {
 		return fmt.Errorf("identifierlist: %w", err)
 	}

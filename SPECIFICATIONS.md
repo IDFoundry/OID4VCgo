@@ -426,7 +426,7 @@ guard against a third party say so.
   verifier and wallet too.
 - **A Status List Token without `exp`** issued more than a day ago
   (`statuslist.DefaultMaxAgeWithoutExp`) is refused unless
-  `VerifyOptions.MaxAge` says otherwise. `exp` is optional (Token
+  `VerifyOptions.Age` says otherwise. `exp` is optional (Token
   Status List draft-14 §5.1) and freshness is the Relying Party's
   policy (§8.3); a list signed before a revocation and replayed from a
   cache would otherwise be accepted for ever.

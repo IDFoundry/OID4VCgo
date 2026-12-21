@@ -816,7 +816,9 @@ domain) could replay it until then; with the bound, only for that long
 after the revocation. Set it above the longest interval the issuers
 sign their lists at: 86400, a day, for issuers that sign them at
 least daily. `status_any_age` accepts a list of any age instead,
-until its `exp`, and can't be set with `status_max_age_seconds`.
+until its `exp`, and can't be set with `status_max_age_seconds`: the
+two keys set the wallet's one age limit (`walletflow.Config.StatusAge`,
+an `oid4vci.AgeLimit`, as `oid4vci.MaxAge` or `oid4vci.AnyAge()`).
 Outside `development`, a wallet receiving credentials (`issuer_roots`,
 `issuer_roots_by_vct` or the mdoc ones) needs one of the two; without
 either, or with both, or a bound out of range, `NewWallet` is
@@ -874,7 +876,10 @@ holder signs in or enters a transaction code;
 `require_issuer_metadata_name` refuses signed metadata whose
 certificate doesn't name the issuer; and
 `max_issuer_metadata_age_seconds` refuses metadata signed longer ago. Production
-requires a positive value or `issuer_metadata_any_age` with metadata roots.
+requires a positive value or `issuer_metadata_any_age` with metadata roots;
+the two keys set the wallet's one age limit for signed metadata
+(`walletflow.Config.IssuerMetadataAge`, an `oid4vci.AgeLimit`, as
+`oid4vci.MaxAge` or `oid4vci.AnyAge()`), and setting both is `invalid_input`.
 The two requirements need `issuer_metadata_roots`. Added within ABI
 version 12.
 A transaction code the holder enters goes to the issuer an offer
@@ -1677,9 +1682,10 @@ The configuration is `{"issuer_roots", "issuer_roots_by_doctype",
   `CheckStatus` reads, as a Wallet's. Added within ABI 15.
 - `status_max_age_seconds` bounds how long ago a list `CheckStatus`
   accepts may have been signed, and `status_any_age` accepts one of any
-  age instead, as a Wallet's; outside `development`, `"status":
-  "check"` needs one of the two. Added within ABI 16, from OID4VCWallet
-  0.44.0.
+  age instead, as a Wallet's; the two keys set the reader's one age
+  limit (`statuslist.VerifyOptions.Age`, an `oid4vci.AgeLimit`).
+  Outside `development`, `"status": "check"` needs one of the two.
+  Added within ABI 16, from OID4VCWallet 0.44.0.
 - `status_cache_max_age_seconds` is how long `CheckStatus` uses a list
   it fetched, `status_cache_dir` where it keeps lists across launches,
   and `status_cache_key` what authenticates them there, as a Wallet's.

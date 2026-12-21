@@ -82,7 +82,7 @@ func ExampleNewDeviceSession() {
 		// nothing to fetch).
 		proximity.WithIssuerRevocation(revocation),
 		proximity.WithStatus(&verifier.StatusPolicy{Checker: statuslist.Checker{
-			Roots: iacaRoots, Options: statuslist.VerifyOptions{Revocation: revocation, MaxAge: 24 * time.Hour}, Cache: statusCache,
+			Roots: iacaRoots, Options: statuslist.VerifyOptions{Revocation: revocation, Age: oid4vci.MaxAge(24 * time.Hour)}, Cache: statusCache,
 		}}),
 		proximity.WithReaderAuth(readerKey, []*x509.Certificate{readerCert, readerCA}),
 		proximity.WithMaxClockSkew(5*time.Minute),

@@ -3,6 +3,7 @@ package verifierapp
 import (
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 	"go.idfoundry.dev/oid4vcgo/verifier"
 )
@@ -32,7 +33,7 @@ func (a *App) statusPolicy() *verifier.StatusPolicy {
 		// signed over a day ago is refused, so one served from before a
 		// revocation is accepted for a day at most (the demo issuer
 		// signs a new one every minute).
-		Options: statuslist.VerifyOptions{Now: a.now, Revocation: a.issuerCRLs, MaxAge: 24 * time.Hour},
+		Options: statuslist.VerifyOptions{Now: a.now, Revocation: a.issuerCRLs, Age: oid4vci.MaxAge(24 * time.Hour)},
 		Cache:   a.statusCache,
 	}}
 }

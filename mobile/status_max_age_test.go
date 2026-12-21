@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 	"go.idfoundry.dev/oid4vcgo/internal/teststatuslist"
@@ -70,12 +71,16 @@ func TestStatusMaxAge_Configuration(t *testing.T) {
 	if _, err := NewWallet(`{"locales": ["en"]}`, newGoKeyStore(), newGoCredentialStore(), nil); err != nil {
 		t.Errorf("a wallet receiving nothing: %v", err)
 	}
+	// Both keys set the one walletflow.Config.StatusAge.
 	wcfg, err := walletConfig(config{Development: true, StatusMaxAgeSeconds: 3600})
-	if err != nil || wcfg.StatusMaxAge != time.Hour || wcfg.StatusAnyAge {
-		t.Errorf("walletflow.Config.StatusMaxAge = %v, StatusAnyAge %v, %v", wcfg.StatusMaxAge, wcfg.StatusAnyAge, err)
+	if err != nil || wcfg.StatusAge != oid4vci.MaxAge(time.Hour) {
+		t.Errorf("status_max_age_seconds: walletflow.Config.StatusAge = %v, %v, want MaxAge(1h)", wcfg.StatusAge, err)
 	}
-	if wcfg, err = walletConfig(config{Development: true, StatusAnyAge: true, StatusAudience: "wallet-status"}); err != nil || wcfg.StatusMaxAge != 0 || !wcfg.StatusAnyAge || wcfg.StatusAudience != "wallet-status" {
-		t.Errorf("status_any_age: walletflow.Config.StatusMaxAge = %v, StatusAnyAge %v, %v", wcfg.StatusMaxAge, wcfg.StatusAnyAge, err)
+	if wcfg, err = walletConfig(config{Development: true, StatusAnyAge: true, StatusAudience: "wallet-status"}); err != nil || wcfg.StatusAge != oid4vci.AnyAge() || wcfg.StatusAudience != "wallet-status" {
+		t.Errorf("status_any_age: walletflow.Config.StatusAge = %v, %v, want AnyAge", wcfg.StatusAge, err)
+	}
+	if wcfg, err = walletConfig(config{Development: true}); err != nil || !wcfg.StatusAge.IsZero() {
+		t.Errorf("neither key: walletflow.Config.StatusAge = %v, %v, want unset", wcfg.StatusAge, err)
 	}
 }
 

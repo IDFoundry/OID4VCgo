@@ -17,17 +17,19 @@ func Unbound(field string, o statuslist.VerifyOptions) error {
 }
 
 // Validate checks the trust anchors, per-object binding, freshness decision
-// and production fetch, cache and certificate revocation settings. Callers
-// add requirements particular to the objects they check.
-func Validate(field string, c statuslist.Checker, anyAge, production bool) error {
+// (Options.Age, an oid4vci.AgeLimit: a negative bound is refused at
+// every assurance level, an unset one under production) and production
+// fetch, cache and certificate revocation settings. Callers add
+// requirements particular to the objects they check.
+func Validate(field string, c statuslist.Checker, production bool) error {
 	if c.Roots == nil {
 		return fmt.Errorf("%s.Roots is required: the trust anchors for status list signers", field)
 	}
 	if err := Unbound(field, c.Options); err != nil {
 		return err
 	}
-	if anyAge && c.Options.MaxAge != 0 {
-		return fmt.Errorf("choose %s.Options.MaxAge or AnyListAge, not both", field)
+	if c.Options.Age.Duration() < 0 {
+		return fmt.Errorf("%s.Options.Age is %s: it must be positive", field, c.Options.Age)
 	}
 	if !production {
 		return nil
@@ -37,10 +39,8 @@ func Validate(field string, c statuslist.Checker, anyAge, production bool) error
 		return fmt.Errorf("under production assurance, %s.Fetcher must be HardenedForProduction with address restrictions and verified TLS", field)
 	case c.Cache == nil:
 		return fmt.Errorf("under production assurance, %s.Cache is required: share a statuslist.Cache across requests", field)
-	case c.Options.MaxAge < 0:
-		return fmt.Errorf("%s.Options.MaxAge is %s: it must be positive", field, c.Options.MaxAge)
-	case c.Options.MaxAge == 0 && !anyAge:
-		return fmt.Errorf("under production assurance, %s.Options.MaxAge is required unless AnyListAge is set", field)
+	case c.Options.Age.IsZero():
+		return fmt.Errorf("under production assurance, %s.Options.Age is required: oid4vci.MaxAge bounds how long ago a list may have been signed, or oid4vci.AnyAge() accepts a list of any age", field)
 	case c.Options.Revocation == nil:
 		return fmt.Errorf("under production assurance, %s.Options.Revocation is required: configure a checker or explicitly select certrevocation.NoCheck{}", field)
 	}

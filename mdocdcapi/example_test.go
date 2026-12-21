@@ -108,7 +108,7 @@ func ExampleBuildRequest() {
 		// document carries no status reference, so there's nothing to
 		// fetch).
 		Status: &verifier.StatusPolicy{Checker: statuslist.Checker{
-			Roots: iacaRoots, Options: statuslist.VerifyOptions{Revocation: revocation, MaxAge: 24 * time.Hour}, Cache: statusCache,
+			Roots: iacaRoots, Options: statuslist.VerifyOptions{Revocation: revocation, Age: oid4vci.MaxAge(24 * time.Hour)}, Cache: statusCache,
 		}},
 		Origins: []string{origin},
 	}))

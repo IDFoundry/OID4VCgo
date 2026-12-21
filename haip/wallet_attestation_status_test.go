@@ -206,7 +206,7 @@ func TestWalletAttestationStatusList_Claims(t *testing.T) {
 
 func TestWalletAttestationStatusList_CheckConfiguration(t *testing.T) {
 	adequate := statuslist.Checker{
-		Roots: x509.NewCertPool(), Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}, MaxAge: time.Hour},
+		Roots: x509.NewCertPool(), Options: statuslist.VerifyOptions{Revocation: certrevocation.NoCheck{}, Age: oid4vci.MaxAge(time.Hour)},
 		Cache: statuslist.NewCache(statuslist.CacheOptions{}),
 	}
 	if err := (haip.WalletAttestationStatusList{Checker: adequate}).CheckConfiguration(server.AssuranceProduction); err != nil {
@@ -223,32 +223,33 @@ func TestWalletAttestationStatusList_CheckConfiguration(t *testing.T) {
 	}
 }
 
+// The three status policies read the list's age limit from their
+// Checker's Options.Age alike: unset passes in development and is
+// refused in production, naming the field; AnyAge and a bound pass
+// both; a negative bound is refused at every level.
 func TestAttestationStatusAgePolicy(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		maxAge time.Duration
-		anyAge bool
-		valid  bool
+		name              string
+		age               oid4vci.AgeLimit
+		valid, production bool
 	}{
-		{"existing default", 0, false, true}, {"explicit default", 0, true, true},
-		{"bounded", time.Minute, false, true}, {"negative", -time.Second, false, false},
-		{"conflicting", time.Minute, true, false},
+		{"unset", oid4vci.AgeLimit{}, true, false}, {"any age", oid4vci.AnyAge(), true, true},
+		{"bounded", oid4vci.MaxAge(time.Minute), true, true}, {"negative", oid4vci.MaxAge(-time.Second), false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := statuslist.Checker{Roots: x509.NewCertPool(), Cache: statuslist.NewCache(statuslist.CacheOptions{}),
-				Options: statuslist.VerifyOptions{MaxAge: tc.maxAge, Revocation: certrevocation.NoCheck{}}}
-			k := issuer.StatusListAttestationStatus{Checker: c, AnyListAge: tc.anyAge}
-			w := haip.WalletAttestationStatusList{Checker: c, AnyListAge: tc.anyAge}
+				Options: statuslist.VerifyOptions{Age: tc.age, Revocation: certrevocation.NoCheck{}}}
+			k := issuer.StatusListAttestationStatus{Checker: c}
+			w := haip.WalletAttestationStatusList{Checker: c}
 			for _, err := range []error{k.CheckConfiguration(issuer.AssuranceDevelopment), w.CheckConfiguration(server.AssuranceDevelopment)} {
 				if (err == nil) != tc.valid {
 					t.Errorf("development CheckConfiguration = %v, want accepted %t", err, tc.valid)
 				}
 			}
-			want := tc.valid && (tc.maxAge > 0 || tc.anyAge)
-			v := &verifier.StatusPolicy{Checker: c, AnyListAge: tc.anyAge}
+			v := &verifier.StatusPolicy{Checker: c}
 			for _, err := range []error{k.CheckConfiguration(issuer.AssuranceProduction), w.CheckConfiguration(server.AssuranceProduction), verifier.CheckStatusDecision(verifier.AssuranceProduction, v, false)} {
-				if (err == nil) != want {
-					t.Errorf("production CheckConfiguration = %v, want accepted %t", err, want)
+				if (err == nil) != tc.production || (err != nil && !strings.Contains(err.Error(), "Checker.Options.Age")) {
+					t.Errorf("production CheckConfiguration = %v, want accepted %t, naming Checker.Options.Age otherwise", err, tc.production)
 				}
 			}
 		})
@@ -269,7 +270,7 @@ func TestAttestationStatusChecksSignedAge(t *testing.T) {
 	}
 	for _, cache := range []*statuslist.Cache{nil, statuslist.NewCache(statuslist.CacheOptions{})} {
 		now := time.Now()
-		c := statuslist.Checker{Fetcher: list.Fetcher, Roots: roots, Cache: cache, Options: statuslist.VerifyOptions{Now: func() time.Time { return now }, MaxAge: time.Minute}}
+		c := statuslist.Checker{Fetcher: list.Fetcher, Roots: roots, Cache: cache, Options: statuslist.VerifyOptions{Now: func() time.Time { return now }, Age: oid4vci.MaxAge(time.Minute)}}
 		k := issuer.StatusListAttestationStatus{Checker: c, RequireStatus: true}
 		w := haip.WalletAttestationStatusList{Checker: c, RequireStatus: true}
 		ka := issuer.VerifiedKeyAttestation{SignerKey: leaf.PublicKey, Claims: attestation.VerifiedClaims{Status: claim}}
@@ -292,7 +293,7 @@ func TestAttestationStatusChecksSignedAge(t *testing.T) {
 func TestStatusFetchPolicyAcrossRoles(t *testing.T) {
 	for _, unsafe := range []bool{false, true} {
 		c := statuslist.Checker{Roots: x509.NewCertPool(), Cache: statuslist.NewCache(statuslist.CacheOptions{}),
-			Options: statuslist.VerifyOptions{MaxAge: time.Hour, Revocation: certrevocation.NoCheck{}}}
+			Options: statuslist.VerifyOptions{Age: oid4vci.MaxAge(time.Hour), Revocation: certrevocation.NoCheck{}}}
 		c.Fetcher.AllowPrivate = unsafe
 		for name, err := range map[string]error{
 			"issuer":               (issuer.StatusListAttestationStatus{Checker: c}).CheckConfiguration(issuer.AssuranceProduction),

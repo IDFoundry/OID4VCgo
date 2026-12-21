@@ -95,14 +95,18 @@ type VerifyOptions struct {
 	// once per check; it defaults to time.Now.
 	Now func() time.Time
 
-	// MaxAge, if set, refuses a token issued longer ago (its iat): a
+	// Age bounds how long ago the token was issued (its iat):
+	// oid4vci.MaxAge(d) refuses a token issued longer ago than d. A
 	// signed list from before a revocation stays valid until its exp,
 	// so anyone who can serve bytes at the status URI (a cache, a
-	// mirror) could replay it until then. Zero leaves freshness to exp
-	// for a token that has one, and refuses a token without exp issued
-	// more than DefaultMaxAgeWithoutExp ago. Negative is an error, not
-	// "no limit".
-	MaxAge time.Duration
+	// mirror) could replay it until then. Unset, or oid4vci.AnyAge(),
+	// leaves freshness to exp for a token that has one, and refuses a
+	// token without exp issued more than DefaultMaxAgeWithoutExp ago;
+	// the two differ only to the roles' production gates
+	// (verifier.StatusPolicy, issuer.StatusListAttestationStatus,
+	// haip.WalletAttestationStatusList), which refuse a Checker whose
+	// Age is unset. A negative bound is an error, not "no limit".
+	Age oid4vci.AgeLimit
 
 	// MaxClockSkew is how far in the future a token's iat and nbf may
 	// be; zero means a minute.
@@ -396,13 +400,13 @@ func (p parsedClaims) check(opts VerifyOptions) error {
 }
 
 // DefaultMaxAgeWithoutExp bounds how long ago a Status List Token with
-// no exp may have been issued, when VerifyOptions.MaxAge is unset.
+// no exp may have been issued, when VerifyOptions.Age sets no bound.
 const DefaultMaxAgeWithoutExp = jwtdate.DefaultMaxAgeWithoutExp
 
 // checkTokenTimes checks a Status List Token's iat, which draft-14
 // §5.1 requires, exp and nbf, against opts at Now (jwtdate.Window).
 func checkTokenTimes(iat int64, exp, nbf *int64, opts VerifyOptions) error {
-	window := jwtdate.Window{MaxAge: opts.MaxAge, MaxClockSkew: opts.MaxClockSkew, RequireExp: opts.RequireExp}
+	window := jwtdate.Window{MaxAge: opts.Age.Duration(), MaxClockSkew: opts.MaxClockSkew, RequireExp: opts.RequireExp}
 	if err := window.Check(iat, exp, nbf, opts.now()); err != nil {
 		return fmt.Errorf("statuslist: %w", err)
 	}

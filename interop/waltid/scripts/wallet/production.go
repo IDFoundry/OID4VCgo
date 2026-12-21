@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/prodwallet"
 	"go.idfoundry.dev/oid4vcgo/wallet"
@@ -41,7 +42,7 @@ func assurance(opts options, cfg *walletflow.Config, deps *walletflow.Dependenci
 // the durable stores in store (internal/prodwallet), which receiving
 // credentials requires; StatusRevocation, the status list signers'
 // revocation check, which production requires besides
-// IssuerRevocation; StatusMaxAge, a day, the bound on a status list's
+// IssuerRevocation; StatusAge, a day, the bound on a status list's
 // age production requires too (Issuer2 signs its lists during the
 // run); and leaf policies telling Issuer2's certificates
 // from Verifier2's, which production requires of two roles whose roots
@@ -60,7 +61,7 @@ func production(cfg *walletflow.Config, deps *walletflow.Dependencies, opts opti
 		return nil, fmt.Errorf("-store: %w", err)
 	}
 	cfg.Development, cfg.AllowedPrivateHosts = false, opts.allowedPrivateHosts
-	cfg.StatusRevocation, cfg.StatusMaxAge = revocation, 24*time.Hour
+	cfg.StatusRevocation, cfg.StatusAge = revocation, oid4vci.MaxAge(24*time.Hour)
 	cfg.IssuerLeafPolicy = commonNamePolicy(issuer2Name, true)
 	cfg.RoleSeparation.Issuer = true
 	roots, ok := cfg.VerifierTrust.(wallet.X5CVerifierRoots)

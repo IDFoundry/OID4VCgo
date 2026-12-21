@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
@@ -14,19 +15,40 @@ import (
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
+// With IssuerMetadataRoots, production requires IssuerMetadataAge
+// decided: MaxAge or AnyAge; an unset limit is refused naming the
+// field, and a negative bound at every assurance level.
 func TestProductionSignedMetadataAgeDecision(t *testing.T) {
 	cfg := validConfig()
 	cfg.Assurance, cfg.Fetch.AllowLoopbackHTTP = wallet.AssuranceProduction, false
 	cfg.IssuerMetadataRoots, cfg.IssuerMetadataRevocation = x509.NewCertPool(), certrevocation.NoCheck{}
 	for _, tc := range []struct {
-		age           time.Duration
-		anyAge, valid bool
-	}{{0, false, false}, {time.Hour, false, true}, {0, true, true}, {time.Hour, true, false}} {
-		cfg.MaxIssuerMetadataAge, cfg.IssuerMetadataAnyAge = tc.age, tc.anyAge
+		age    oid4vci.AgeLimit
+		refuse string
+	}{
+		{oid4vci.AgeLimit{}, "issuer_metadata_roots requires issuer_metadata_age under AssuranceProduction"},
+		{oid4vci.MaxAge(time.Hour), ""},
+		{oid4vci.AnyAge(), ""},
+		{oid4vci.MaxAge(-time.Second), "issuer_metadata_age is -1s: it must be positive"},
+	} {
+		cfg.IssuerMetadataAge = tc.age
 		_, err := wallet.New(cfg, productionDependencies())
-		if (err == nil) != tc.valid || (err != nil && !strings.Contains(err.Error(), "issuer_metadata_age")) {
-			t.Errorf("age %s anyAge %t: %v", tc.age, tc.anyAge, err)
+		switch {
+		case tc.refuse == "" && err != nil:
+			t.Errorf("age %s: %v, want it taken", tc.age, err)
+		case tc.refuse != "" && (err == nil || !strings.Contains(err.Error(), tc.refuse)):
+			t.Errorf("age %s: %v, want it refused naming %q", tc.age, err, tc.refuse)
 		}
+	}
+	development := cfg
+	development.Assurance, development.Fetch.AllowLoopbackHTTP = wallet.AssuranceDevelopment, true
+	development.IssuerMetadataAge = oid4vci.MaxAge(-time.Second)
+	if _, err := wallet.New(development, validDependencies()); err == nil || !strings.Contains(err.Error(), "must be positive") {
+		t.Errorf("development, negative age: %v, want it refused", err)
+	}
+	development.IssuerMetadataAge = oid4vci.AgeLimit{}
+	if _, err := wallet.New(development, validDependencies()); err != nil {
+		t.Errorf("development, unset age: %v, want it taken", err)
 	}
 }
 
