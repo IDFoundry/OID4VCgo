@@ -3,6 +3,14 @@ package sqlstore
 // sqliteQueries are the stores' statements for SQLite. A transaction
 // starts with BEGIN IMMEDIATE, taking the database's write lock up
 // front, so a SELECT in it needs no FOR UPDATE.
+//
+// Each parses on SQLite 3.35, the release Dialect SQLite documents:
+// RETURNING is 3.35's, the ON CONFLICT forms 3.24's, and a NULL-safe
+// equality (wpInstanceUpdate's credential_id IS ?, NULL for an
+// instance without a CredentialID) is IS, which compares NULLs equal
+// as the Postgres statement's IS NOT DISTINCT FROM does: SQLite parses
+// that spelling only from 3.39.
+// TestSQLiteStatementsStayWithinDocumentedVersion checks.
 var sqliteQueries = queries{ //nolint:gosec // G101: field names such as keyGet are statements, not credentials
 	sealBudgetReserve:        "INSERT INTO oid4vc_seal_budgets AS budget (id, reserved) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET reserved = budget.reserved + excluded.reserved WHERE budget.reserved <= ?",
 	sealBudgetGet:            "SELECT reserved FROM oid4vc_seal_budgets WHERE id = ?",
@@ -81,7 +89,7 @@ var sqliteQueries = queries{ //nolint:gosec // G101: field names such as keyGet 
 	wpInstanceKeyExists:      "SELECT EXISTS (SELECT 1 FROM oid4vc_walletprovider_instance_keys WHERE id = ?)",
 	wpInstanceInsert:         "INSERT INTO oid4vc_walletprovider_instances (id, owner, sweep_after, record, key_thumbprint, revision, credential_id) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
 	wpInstanceGet:            "SELECT record FROM oid4vc_walletprovider_instances WHERE id = ?",
-	wpInstanceUpdate:         "UPDATE oid4vc_walletprovider_instances SET sweep_after = ?, record = ?, revision = ? WHERE id = ? AND revision = ? AND key_thumbprint = ? AND credential_id IS NOT DISTINCT FROM ?",
+	wpInstanceUpdate:         "UPDATE oid4vc_walletprovider_instances SET sweep_after = ?, record = ?, revision = ? WHERE id = ? AND revision = ? AND key_thumbprint = ? AND credential_id IS ?",
 	wpInstanceRevision:       "SELECT revision, key_thumbprint FROM oid4vc_walletprovider_instances WHERE id = ?",
 	wpInstanceList:           "SELECT id, record FROM oid4vc_walletprovider_instances WHERE id > ? ORDER BY id LIMIT ?",
 	wpPeriodInsert:           "INSERT INTO oid4vc_walletprovider_status_periods (base_uri, period_seconds) VALUES (?, ?) ON CONFLICT (base_uri) DO NOTHING",

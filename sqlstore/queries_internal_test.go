@@ -63,8 +63,32 @@ func TestQueriesAreConsistent(t *testing.T) {
 			t.Errorf("%s: %d sqlite placeholders, %d postgres", name, n, len(params))
 		}
 		asSQLite := strings.TrimSuffix(postgresParamRegex.ReplaceAllString(p, "?"), " FOR UPDATE")
+		// A NULL-safe equality is IS NOT DISTINCT FROM in PostgreSQL
+		// and IS in SQLite, which parses the former only from 3.39.
+		asSQLite = strings.ReplaceAll(asSQLite, " IS NOT DISTINCT FROM ?", " IS ?")
 		if asSQLite != s {
 			t.Errorf("%s differs beyond placeholders and FOR UPDATE:\n sqlite   %s\n postgres %s", name, s, p)
+		}
+	}
+}
+
+// sqliteSyntaxPast335 matches syntax SQLite added after 3.35, the
+// release Dialect SQLite's documentation names as the floor: IS [NOT]
+// DISTINCT FROM and RIGHT/FULL JOIN (3.39), the -> and ->> operators
+// and unixepoch() (3.38), and STRICT tables (3.37).
+var sqliteSyntaxPast335 = regexp.MustCompile(`(?i)\bIS\s+(NOT\s+)?DISTINCT\s+FROM\b|\b(RIGHT|FULL)(\s+OUTER)?\s+JOIN\b|->|\bunixepoch\s*\(|\)\s*STRICT\b`)
+
+// Every SQLite statement and migration parses on SQLite 3.35, the
+// release Dialect SQLite's documentation promises.
+func TestSQLiteStatementsStayWithinDocumentedVersion(t *testing.T) {
+	for name, s := range statements(sqliteQueries) {
+		if found := sqliteSyntaxPast335.FindString(s); found != "" {
+			t.Errorf("%s needs a SQLite newer than 3.35, for %q: %s", name, found, s)
+		}
+	}
+	for _, m := range migrations {
+		if found := sqliteSyntaxPast335.FindString(m.sqlite); found != "" {
+			t.Errorf("sqlite migration %s needs a SQLite newer than 3.35, for %q", m.name, found)
 		}
 	}
 }
