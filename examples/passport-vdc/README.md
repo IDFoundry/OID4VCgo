@@ -929,7 +929,7 @@ needs only the PIN, given separately.
 |---|---|---|
 | Offer | `POST /demo/passport` | the transaction T is claimed at once; a pre-authorized code is stored with T as its subject and the six-digit PIN as its `tx_code` |
 | Token | `POST /token` | fapigo/server reads the request once (`TokenEndpointRequestFromHTTP`), and `grant_type` routes it. fapigo/server authenticates the wallet by its Wallet Attestation (its chain and its status) and PoP (`AuthenticateAttestedClient`, HAIP 1.0 §4.4.1), refuses a `client_id` naming another client, and verifies the DPoP proof with the same replay record and nonce policy as its own grants (`VerifyTokenRequestBinding`). Only then does `issuer.ExchangePreAuthorizedCode` (`issuer.VerifiedPreAuthorizedCode`) redeem the code and PIN (ten wrong PINs void it, counted per code, whichever wallets send them). The token is signed with the Authorization Server's keys, names T as its subject and the wallet as its client, and is DPoP-bound |
-| Credential | `POST /nonce`, `POST /credential` | as for the authorization code flow, the wallet presenting the token with `wallet.DPoPResourceClient` |
+| Credential | `POST /nonce`, `POST /credential` | as for the authorization code flow, the wallet presenting the token through fapigo/client's resource client (`ProtectedResource`) |
 
 The Authorization Server's metadata lists the grant in
 `grant_types_supported` (fapigo/server's `Config.AdditionalGrantTypes`).

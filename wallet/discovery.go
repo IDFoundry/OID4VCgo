@@ -162,8 +162,8 @@ func (m AuthorizationServerMetadata) SupportsAttestationAuth(alg string) bool {
 // acknowledging RFC 8414 §3.1's insert-before-path algorithm as a gap.
 // A Wallet targeting a plain-OAuth (non-OIDC) Authorization Server —
 // HAIP's own FAPIOpenIDConnect=plain_oauth profile, which this
-// package's own RequestPreAuthorizedCodeToken and
-// BuildAuthorizationRequest calls already assume — needs this instead.
+// package's BuildAuthorizationRequest, and fapigo/client's token
+// requests for the wallet, already assume — needs this instead.
 func (w *Wallet) FetchAuthorizationServerMetadata(ctx context.Context, issuerURL string) (AuthorizationServerMetadata, error) {
 	target, err := oid4vci.AuthorizationServerMetadataURL(issuerURL)
 	if err != nil {

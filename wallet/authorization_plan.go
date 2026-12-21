@@ -49,8 +49,8 @@ type AuthorizationPlan struct {
 //
 // Every offered configuration must be in metadata with a scope. An
 // offer with grants but no authorization_code grant (e.g. only
-// pre-authorized_code) is refused: see RequestPreAuthorizedCodeToken
-// for that flow.
+// pre-authorized_code) is refused: see PlanPreAuthorizedCode for that
+// flow.
 func PlanAuthorization(offer oid4vci.CredentialOffer, metadata oid4vci.Metadata) (AuthorizationPlan, error) {
 	// metadata must be the offering issuer's own, as
 	// FetchCredentialIssuerMetadata checks it names the issuer it was
@@ -142,7 +142,10 @@ func selectAuthorizationServer(credentialIssuer, named string, servers []fapi.UR
 type PreAuthorizedCodePlan struct {
 	// AuthorizationServer is the Authorization Server's issuer
 	// identifier — pass it to FetchAuthorizationServerMetadata, whose
-	// token_endpoint RequestPreAuthorizedCodeToken is sent to.
+	// token_endpoint the code goes to: fapigo/client's
+	// ExchangePreAuthorizedCode, on a client.Client or
+	// client.PublicClient built from that metadata
+	// (AuthorizationServerMetadata.TokenClientEndpoints).
 	AuthorizationServer string
 
 	// PreAuthorizedCode is the offer's pre-authorized code.

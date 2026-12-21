@@ -51,25 +51,30 @@
 // authenticating this way against a real fapigo/server-based
 // Authorization Server and issuer-based Credential Issuer.
 //
-// RequestPreAuthorizedCodeToken implements the Pre-Authorized Code
-// Flow's own Token Request/Response (§6.1/§6.2) directly, rather than
-// through fapigo/client: that grant type
-// (urn:ietf:params:oauth:grant-type:pre-authorized_code) is entirely
-// outside fapigo/client's own scope (it's OID4VCI-specific, not a FAPI
-// 2.0 or base OAuth 2.0 grant), and fapigo/client exposes no generic
-// DPoP-signed Token Request primitive for a grant type it doesn't
-// itself implement. GenerateDPoPProof and DPoPAccessTokenHash build the
-// RFC 9449 DPoP proof this needs, reusing the same internal/jose and
-// internal/jwk primitives GenerateProof already relies on for key
-// proofs. DPoPResourceClient then presents the token it returns, with
-// proofs from the same key, to the Credential, Deferred Credential and
-// Notification Endpoints. With PreAuthorizedCodeTokenRequest.ClientAttestation
-// set — fapigo/client's *client.Client — the Token Request also
-// authenticates the Wallet with its Wallet Attestation and a fresh PoP,
-// built by fapigo/client, as HAIP 1.0 §4.4.1 requires (§6.1 makes client
-// authentication OPTIONAL); the issuer side is
-// issuer.VerifiedPreAuthorizedCode. It sends no
-// authorization_details.
+// The Pre-Authorized Code Flow's own Token Request (§6.1/§6.2) is
+// fapigo/client's too: client.Client.ExchangePreAuthorizedCode for a
+// Wallet authenticating with its Wallet Attestation, as HAIP 1.0 §4.4.1
+// requires (§6.1 makes client authentication OPTIONAL; the issuer side
+// is issuer.VerifiedPreAuthorizedCode), and
+// client.PublicClient.ExchangePreAuthorizedCode for one that
+// authenticates no client, where the Authorization Server allows that
+// (§12.3; issuer.AnonymousPreAuthorizedCode). Either client's
+// RefreshTokens and RevokeToken keep and end the grant, and its
+// ProtectedResource presents the access token — a Bearer one, which a
+// PublicClient takes only under client.BearerTokensAccepted, with no
+// proof — to the Credential, Deferred Credential and Notification
+// Endpoints, as the ProtectedResourceClient RequestCredential,
+// RequestDeferredCredential and RequestNotification take; a Nonce
+// Response's DPoP nonce (NonceResult.DPoPNonce) goes to its
+// UseDPoPNonce. walletflow drives every grant that way. This package's
+// own RequestPreAuthorizedCodeToken, RequestRefreshToken, RevokeToken,
+// DPoPResourceClient, BearerResourceClient and DPoPNonceUser predate
+// FAPIgo v0.96.0's support for the grant, and are deprecated: the
+// legacy direct-use path, kept for callers still sending through it
+// until a later release removes it, not the supported one. They build
+// their DPoP proofs with GenerateDPoPProof and DPoPAccessTokenHash,
+// which stay for a caller building sender-constrained requests of its
+// own.
 //
 // GenerateAttestationProof builds the other key proof this package
 // supports: a Key Attestation JWT (Appendix D.1) for the attestation
@@ -131,10 +136,11 @@
 // ResolveCredentialOffer, RequestNonce, GenerateProof,
 // GenerateProofWithKeyID, GenerateProofWithX5C, GenerateAttestationProof,
 // GenerateProofWithKeyAttestation, RequestCredential, BuildAuthorizationRequest,
-// RequestDeferredCredential, RequestNotification, RequestPreAuthorizedCodeToken,
-// RequestRefreshToken, RevokeToken, RequestAttestationChallenge,
-// DPoPResourceClient, BearerResourceClient, GenerateDPoPProof
-// and DPoPAccessTokenHash exist so far. This package does not yet cover:
+// RequestDeferredCredential, RequestNotification,
+// RequestAttestationChallenge, GenerateDPoPProof and DPoPAccessTokenHash
+// exist so far, beside the deprecated RequestPreAuthorizedCodeToken,
+// RequestRefreshToken, RevokeToken, DPoPResourceClient and
+// BearerResourceClient. This package does not yet cover:
 //
 //   - di_vp proofs (needs W3C VCDM, which this repo doesn't implement,
 //     matching issuer's own scope).
@@ -171,9 +177,9 @@
 // TokenClientEndpoints does so for a client that never starts an
 // authorization, needing only the token endpoint.
 // PlanPreAuthorizedCode does the same for the pre-authorized code grant:
-// its server's token endpoint is where RequestPreAuthorizedCodeToken
-// sends the code and the holder's PIN, so an offer naming a server the
-// issuer doesn't list is refused.
+// its server's token endpoint is where the code and the holder's PIN go
+// (fapigo/client's ExchangePreAuthorizedCode), so an offer naming a
+// server the issuer doesn't list is refused.
 //
 // VerifyIssuedCredential (issued_credential.go) checks each credential a
 // Credential Response returns before the Wallet keeps it: the issuer

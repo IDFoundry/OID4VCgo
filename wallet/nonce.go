@@ -27,7 +27,10 @@ type NonceResult struct {
 	// DPoPNonce is the DPoP nonce the response's DPoP-Nonce header
 	// carried, if any: §7.2 has the Wallet use it "in the DPoP proof
 	// when presenting an access token at the Credential Endpoint". Hand
-	// it to a ProtectedResourceClient that implements DPoPNonceUser.
+	// it to the *client.ResourceClient that presents the token, through
+	// its UseDPoPNonce, with the Credential Endpoint's URL. A wrong or
+	// stale nonce costs only the challenge and retry that client already
+	// handles.
 	DPoPNonce string
 }
 
@@ -36,6 +39,11 @@ type NonceResult struct {
 // is one, and so is fapigo/client's ResourceClient. A wrong or stale
 // nonce costs only the challenge and retry such a client already
 // handles.
+//
+// Deprecated: every ProtectedResourceClient fapigo/client makes is a
+// *client.ResourceClient, whose UseDPoPNonce takes the nonce: call it
+// directly, as walletflow does. This interface stays, for a
+// DPoPResourceClient, until a later release removes both.
 type DPoPNonceUser interface {
 	UseDPoPNonce(ctx context.Context, resource *url.URL, nonce string)
 }
