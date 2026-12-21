@@ -204,7 +204,9 @@ binding its records to additional data of its own. Sweep each. See
   `SweepStatusLists` does, daily say). A Wallet Provider's challenges
   are swept after their `ExpiresAt`, and its instance keys after their
   `RetainUntil` (a key written before it existed, once it next moves);
-  its instances never are.
+  its instances never are. Record each run's count and error: the
+  [Observability](../DEPLOYING.md#observability) section of DEPLOYING.md
+  says what to watch, here and in the roles over the stores.
 - **Sealing**: with `Options.Sealer` every issuer, walletflow and
   Wallet Provider record is sealed, bound to its table and key. Keys, Owners, hashes and expiry
   times stay readable, for lookups and sweeping. A verifier transaction

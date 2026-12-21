@@ -122,7 +122,8 @@ older than the newest it has accepted from that CA, so an unreachable
 or tampered-with distribution point (CRLs are often served over plain
 http) can't evict or roll back a good list. Bind each URL to its CA with `URLIssuers`, and persist what
 `OnAccept` hands over to pass back as `Floors` on restart. A missing or
-stale CRL fails closed. A trust anchor that isn't self-signed, a
+stale CRL fails closed, so monitor `OnError` (DEPLOYING.md's
+[Observability](DEPLOYING.md#observability) section). A trust anchor that isn't self-signed, a
 pinned leaf or an intermediate CA among the roots, is checked against
 its CA's CRL too, so that CA's certificate must be in `CRLs.Issuers`
 (`r.Checker()` sets the Refresher's own `Issuers` there), or the
@@ -207,7 +208,9 @@ depends on the database returning every key for that instance and
 preserving the current, unsealed status-index rows. Restrict database
 writes and restore permissions to trusted services and operators. After
 restoring a backup, reconcile subsequent revocations before publishing
-status lists or resuming issuance.
+status lists or resuming issuance. What the provider logs, and the hooks
+to alert on, are in DEPLOYING.md's
+[Observability](DEPLOYING.md#observability) section.
 
 ## Known limitations
 

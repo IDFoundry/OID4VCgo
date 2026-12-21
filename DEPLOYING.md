@@ -1481,6 +1481,113 @@ issuance can issue a second credential. A deployment requiring atomic
 business-state and event delivery must implement a transactional outbox
 in its own persistence layer.
 
+## Observability
+
+The library emits no metrics and, apart from the Wallet Provider's
+request log and two delivery-failure fallbacks, no log lines of its
+own: everything below is silent until the deployment sets the hook or
+reads the value. These are the points to wire, and what to alert on.
+
+**Audit events** ([Operation history](#operation-history) above says
+what to keep out of them). The issuer records an `issuer.AuditEvent`
+per operation to `Dependencies.Audit`, the Credential, Deferred
+Credential and Notification Endpoints' early HTTP refusals included.
+Its `Type` and `Outcome` print by name (`request_credential`,
+`failure`), and the event logs as one `slog` group (`LogValue`): `type`,
+`time`, `outcome`, then `client_id`, `description` (the `ErrorCode` on
+failure, never an internal error's text), `correlation` and `actor` when
+set. The verifier's `TransactionsConfig.Audit` and the Wallet
+Provider's `Dependencies.Audit` are `audittrail.Recorder`s whose
+`Record` gets an `audittrail.Event` per operation, named `verifier.begin`,
+`verifier.presentation`, `verifier.redeem`, `verifier.close`,
+`verifier.forget`, `provider.register`, `provider.wallet_attestation`,
+`provider.key_attestation`, `provider.suspend`, `provider.resume`,
+`provider.revoke`, `provider.revoke_where`, `provider.revoke_page`,
+`provider.revoke_matched`, `provider.finish_transitions`,
+`provider.finish_page` and `provider.finish_transition`, with
+`Success` and, for bulk work, `Count`. Count events by operation and
+outcome for the success and refusal rates. Delivery is best-effort: a
+sink error reaches `Recorder.OnError`, or the issuer's
+`Dependencies.OnAuditError`, and without that hook is logged once at
+`slog` error level ("audit event delivery failed" with the operation;
+"issuer audit delivery failed" with the event type). Alert on either.
+
+**Errors the handlers can't return.** The verifier's
+`TransactionsConfig.OnError` receives transaction-store and Request
+Object signing failures after a `server_error` response, and store
+failures during a best-effort wallet-error lookup or `LastError` write;
+`OnRefused` receives each refused answer with its full error (log it
+as data: the sender chose parts of it), and `errors.As` to
+`*verifier.Error` gives a status refusal's `Reason`. The issuer's
+`CredentialHandlerConfig.OnError` and `ProtectedEndpointConfig.OnError`
+receive, once, the error each POST was answered with;
+`issuer.MetadataSigner.OnError`, `statuslist.Publisher.OnError` and
+`identifierlist.Publisher.OnError` receive each failed signing or
+background refresh, also when the cached token was served instead. Alert
+on every `OnError`: the HTTP status alone doesn't show a cached list
+being served because signing the next one fails.
+
+**Status list fetches.** `statuslist.Cache` has no hook. A check whose
+list can't be fetched fails with the fetch's error, and that failure is
+kept for `CacheOptions.MaxFailureAge` (30 seconds by default, never
+longer than `MaxAge`, 5 minutes by default), during which every check
+of that list fails the same way; a list rolled back past the newest one
+seen is refused with `statuslist.ErrRolledBack`. These surface as
+refusals where the check was made: the verifier's `OnRefused`, the
+wallet's `CheckStatus` error. Count them there by list URI, and alert
+on a list that keeps failing past its failure age: its publisher is
+down, or serving an old list.
+
+**CRL refreshes.** `certrevocation.Refresher.Run` reports each failed
+fetch to `RefresherConfig.OnError` with the URL and error, and each
+accepted list to `OnAccept`; it logs nothing itself. Alert on repeated
+failures for one URL and on an accepted list's `NextUpdate` approaching:
+a missing or stale CRL fails closed.
+
+**Wallet Provider.** `Handler` logs every request it refuses to
+`Dependencies.Logger` (`slog.Default()` when nil): "walletprovider:
+request refused" with `path`, `status`, `error_code` and the internal
+`error` the response leaves out, at info level for a refusal and error
+level for the provider's own failures (5xx); a 503 carries `Retry-After`.
+Count the log by `error_code` and `status`: rising `evidence_rejected`,
+429 `rate_limited` (`Config.InstanceLimit`'s refusals) or 429
+`too_many_instance_keys` (`Config.MaxInstanceKeysPerPeriod`) are worth
+a look; alert on 5xx. The same logger warns when a period's status lists
+are full or an index couldn't be handed back, and records an error when
+a status list can't be served or an instance's key statuses can't be set
+after a transition; `Config.OnRecheckRefused` hears of each stored
+evidence recheck that refused. Read `Provider.StatusListFill(ctx)` and
+`Provider.SignerNotAfter()` from a periodic job as the list-fill and
+signing-chain-expiry gauges.
+
+**Rate limits.** `Config.InstanceLimit` above is the only admission
+control in the library, and the deployment supplies its function. The
+issuer and verifier packages refuse nothing for volume: put request
+limits in front of their handlers, at the proxy or in `net/http`
+middleware, and count refusals there. What the library does bound is
+in the stores: `issuer.Limits.MaxTxCodeAttempts` per pre-authorized
+code, and `MaxInstanceKeysPerPeriod` per Wallet Provider instance.
+
+**The database.** `sqlstore` logs nothing. At startup, call
+`db.CheckSchema(ctx)` (every migration applied; SQLite in WAL mode) and
+`db.CheckDurability(ctx)`, and fail readiness on either; `db.Migrate`
+applies each pending migration in a transaction of its own and returns
+the first failure, so retrying it continues from the last one that
+committed. `db.Sweep` returns how
+many rows it deleted: record that count and its error per run, since a
+sweep that keeps failing, or a count that stays zero while traffic
+flows, means the tables grow with holders' data in them. Meter sealing
+with `ReservedSeals` against `MaxSealsPerKey` and alert on
+`ErrSealBudgetExhausted`
+([counting sealing operations](sqlstore/README.md#counting-sealing-operations)).
+
+**Readiness.** Compare `Assurance()` on the issuer, verifier, wallet
+and Wallet Provider with each one's production level; call
+`iss.CheckSigningCertificates(at)`, `metadata.CheckSigningCertificate(at)`
+and each list publisher's `CheckSigningCertificate(at)` with the renewal
+lead time, and read the Wallet Provider's `SignerNotAfter()`; and run
+`db.CheckSchema` as above.
+
 ## Signing incidents and dependency outages
 
 | Role or dependency | Effective time bound | Operator action |
