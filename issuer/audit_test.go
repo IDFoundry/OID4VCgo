@@ -1,8 +1,12 @@
 package issuer_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -209,5 +213,84 @@ func TestOfferAndNotificationAuditDelivery(t *testing.T) {
 	}
 	if events[0].Metadata != audittrail.FromContext(ctx) || len(events[1].Actor) != 32 {
 		t.Fatal("missing scoped metadata")
+	}
+}
+
+func TestAuditEventType_String(t *testing.T) {
+	names := map[issuer.AuditEventType]string{
+		issuer.AuditEventExchangePreAuthorizedCode: "exchange_pre_authorized_code",
+		issuer.AuditEventRequestCredential:         "request_credential",
+		issuer.AuditEventRequestDeferredCredential: "request_deferred_credential",
+		issuer.AuditEventIssueDeferredCredential:   "issue_deferred_credential",
+		issuer.AuditEventDenyDeferredCredential:    "deny_deferred_credential",
+		issuer.AuditEventRedeemPreAuthorizedCode:   "redeem_pre_authorized_code",
+		issuer.AuditEventCreateCredentialOffer:     "create_credential_offer",
+		issuer.AuditEventGetCredentialOffer:        "get_credential_offer",
+		issuer.AuditEventRevokeCredentialOffer:     "revoke_credential_offer",
+		issuer.AuditEventCreatePreAuthorizedOffer:  "create_pre_authorized_offer",
+		issuer.AuditEventIssuePreAuthorizedCode:    "issue_pre_authorized_code",
+		issuer.AuditEventRequestNotification:       "request_notification",
+	}
+	for eventType, want := range names {
+		if got := eventType.String(); got != want {
+			t.Errorf("AuditEventType(%d).String() = %q, want %q", uint8(eventType), got, want)
+		}
+	}
+	// Only a constant has a name: the reserved value between them, and
+	// any beyond the last, print as their number.
+	for v := issuer.AuditEventType(0); v <= issuer.AuditEventRequestNotification+1; v++ {
+		if _, named := names[v]; named {
+			continue
+		}
+		if got, want := v.String(), fmt.Sprintf("AuditEventType(%d)", uint8(v)); got != want {
+			t.Errorf("value %d prints %q, want %q", uint8(v), got, want)
+		}
+	}
+}
+
+func TestAuditOutcome_String(t *testing.T) {
+	for outcome, want := range map[issuer.AuditOutcome]string{
+		issuer.AuditOutcomeSuccess: "success",
+		issuer.AuditOutcomeFailure: "failure",
+		issuer.AuditOutcome(0):     "AuditOutcome(0)",
+		issuer.AuditOutcome(9):     "AuditOutcome(9)",
+	} {
+		if got := outcome.String(); got != want {
+			t.Errorf("AuditOutcome(%d).String() = %q, want %q", uint8(outcome), got, want)
+		}
+	}
+}
+
+// A sink that hands slog the event as one attribute logs its type and
+// outcome by name, with the fields that are set.
+func TestAuditEvent_LogValue(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{
+		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+			if len(groups) == 0 && a.Key == slog.TimeKey {
+				return slog.Attr{}
+			}
+			return a
+		},
+	}))
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	logger.Info("issuer audit", "event", issuer.AuditEvent{
+		Metadata: audittrail.Metadata{Correlation: "c0ffee", Actor: "a11ce"},
+		Type:     issuer.AuditEventCreateCredentialOffer, Time: at, ClientID: "wallet-1",
+		Outcome: issuer.AuditOutcomeFailure, Description: "invalid_request",
+	})
+	logger.Info("issuer audit", "event", issuer.AuditEvent{Type: issuer.AuditEventRequestCredential, Time: at, Outcome: issuer.AuditOutcomeSuccess})
+	want := []string{
+		`level=INFO msg="issuer audit" event.type=create_credential_offer event.time=2026-01-02T03:04:05.000Z event.outcome=failure event.client_id=wallet-1 event.description=invalid_request event.correlation=c0ffee event.actor=a11ce`,
+		`level=INFO msg="issuer audit" event.type=request_credential event.time=2026-01-02T03:04:05.000Z event.outcome=success`,
+	}
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) != len(want) {
+		t.Fatalf("got %d lines:\n%s", len(lines), buf.String())
+	}
+	for i := range want {
+		if lines[i] != want[i] {
+			t.Errorf("line %d:\n got %s\nwant %s", i, lines[i], want[i])
+		}
 	}
 }

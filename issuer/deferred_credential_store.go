@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"go.idfoundry.dev/oid4vcgo"
@@ -38,6 +39,21 @@ const (
 	// credential_request_denied guidance).
 	DeferredTransactionDenied
 )
+
+// String names the status for logs: "pending", "issued" or "denied". A
+// value this version doesn't know prints as DeferredTransactionStatus(n).
+func (s DeferredTransactionStatus) String() string {
+	switch s {
+	case DeferredTransactionPending:
+		return "pending"
+	case DeferredTransactionIssued:
+		return "issued"
+	case DeferredTransactionDenied:
+		return "denied"
+	default:
+		return fmt.Sprintf("DeferredTransactionStatus(%d)", int(s))
+	}
+}
 
 // DeferredTransactionRecord is one Deferred Issuance transaction
 // (§9). RequestCredential creates one when a request is deferred
