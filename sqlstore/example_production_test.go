@@ -23,6 +23,7 @@ import (
 	"go.idfoundry.dev/fapigo/server"
 	fapisqlstore "go.idfoundry.dev/fapigo/sqlstore"
 	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/audittrail"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
@@ -76,7 +77,7 @@ func ExampleDB_productionIssuer() {
 			Signer: credential.signer, IssuerCertificate: credential.leaf, Alg: oid4vci.ES256,
 		},
 		Random: rand.Reader,
-		Audit:  exampleIssuerAudit{},
+		Audit:  exampleAudit{},
 	}))
 	as := env.authorizationServer(id)
 	nonce := exampleMust(iss.RequestNonce(ctx))
@@ -105,6 +106,7 @@ func ExampleDB_productionVerifier() {
 	store := env.store.Transactions(verifier.TransactionCodec{Sealer: env.sealer})
 	txs := exampleMust(verifier.NewTransactions(v, store, verifier.TransactionsConfig{
 		RequestURIBase: "https://verifier.example.com/requests",
+		Audit:          exampleAudit{},
 		Verify: verifier.VerifyResponseRequest{
 			IssuerKeys: verifier.X5CIssuerKeyResolver{
 				Roots:      issuerAuthority.roots,
@@ -174,6 +176,7 @@ func ExampleDB_productionWalletProvider() {
 		}},
 	}, walletprovider.Dependencies{
 		Signer:           signer.signer,
+		Audit:            exampleAudit{},
 		Chain:            []*x509.Certificate{signer.leaf},
 		Instances:        env.store.WalletProviderInstances(),
 		InstanceKeys:     env.store.WalletProviderInstanceKeys(),
@@ -297,10 +300,12 @@ func (i exampleIdentity) statusChecker() statuslist.Checker {
 	}
 }
 
-type exampleIssuerAudit struct{}
+// exampleAudit is the one audittrail.Recorder the Credential Issuer, the
+// Verifier and the Wallet Provider share; production requires one.
+type exampleAudit struct{}
 
-func (exampleIssuerAudit) Record(ctx context.Context, event issuer.AuditEvent) error {
-	slog.InfoContext(ctx, "credential issuer", "event", event.Type, "outcome", event.Outcome)
+func (exampleAudit) Record(ctx context.Context, event audittrail.Event) error {
+	slog.InfoContext(ctx, "audit", "event", event)
 	return nil
 }
 
