@@ -87,8 +87,9 @@ full import path if two packages share a name.
   (CI's `examples` job).
 - `.github/scripts/lint.sh` runs CI's gofmt and golangci-lint checks in
   every module (root, `mobile`, `sqlstore`, `examples/passport-vdc`)
-  under the Go version in their `go.mod` and the golangci-lint version
-  `ci.yml` pins, building that linter once into a cache. Use it rather
+  under the Go version in their `go.mod` and the golangci-lint release
+  CI pins (`.gitlab-ci.yml`'s `GOLANGCI_LINT_VERSION`, which `ci.yml`'s
+  lint steps pin too), building that linter once into a cache. Use it rather
   than a locally installed golangci-lint or gofmt: one built for, or
   run under, another Go release can disagree with CI or fail to load
   packages at all.

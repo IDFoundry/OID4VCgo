@@ -9,7 +9,13 @@
 // server's own Config and Dependencies: it checks revocation against
 // the store the server revokes into, so a token the server revokes
 // stops working at the Credential Endpoint too, and matches its
-// access-token format.
+// access-token format. The resource.Verifier's assurance level follows
+// the Authorization Server's: serverresource.NewVerifier derives it from
+// the server's Config.Assurance, so an Issuer at
+// issuer.AssuranceProduction, which refuses a Verifier whose
+// resource.Verifier isn't at resource.AssuranceProduction
+// (CheckConfiguration), needs its Authorization Server built at
+// server.AssuranceProduction.
 //
 // Build one resource.Verifier per Credential Issuer, with
 // serverresource.Options.Resource set to that issuer's Config.Issuer,
@@ -51,13 +57,18 @@ func New(v *resource.Verifier) (*Verifier, error) {
 	return &Verifier{resource: v}, nil
 }
 
-// CheckConfiguration checks the underlying verifier's construction assurance.
+// CheckConfiguration implements issuer.ConfigurationCheck: under
+// issuer.AssuranceProduction, the resource.Verifier must have been built
+// at resource.AssuranceProduction. serverresource.NewVerifier derives
+// that level from the Authorization Server's own server.Config.Assurance,
+// so the refusal is fixed by building the Authorization Server at
+// server.AssuranceProduction.
 func (v *Verifier) CheckConfiguration(assurance issuer.AssuranceLevel) error {
 	if v == nil || v.resource == nil {
 		return errors.New("resource verifier is required")
 	}
 	if assurance == issuer.AssuranceProduction && v.resource.AssuranceLevel() != resource.AssuranceProduction {
-		return errors.New("resource verifier must use resource.AssuranceProduction")
+		return errors.New("resource verifier must use resource.AssuranceProduction: serverresource.NewVerifier takes its level from the Authorization Server's server.Config.Assurance, so build the Authorization Server at server.AssuranceProduction")
 	}
 	return nil
 }

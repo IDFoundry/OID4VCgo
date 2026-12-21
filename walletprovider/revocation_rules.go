@@ -53,7 +53,7 @@ func (p *Provider) configureRevocation(ctx context.Context) error {
 			value any
 		}{{"Instances", d.Instances}, {"InstanceKeys", d.InstanceKeys}, {"StatusIndices", d.StatusIndices}} {
 			if s, ok := store.value.(interface{ Durable() bool }); ok && !s.Durable() {
-				return fmt.Errorf("%s must be durable under AssuranceProduction", store.name)
+				return fmt.Errorf("%s must be durable under AssuranceProduction: go.idfoundry.dev/oid4vcgo/sqlstore provides such stores", store.name)
 			}
 		}
 		if d.StatusListPeriods == nil {

@@ -12,6 +12,22 @@ sections.
 
 ## Unreleased
 
+### Constructor refusals
+
+`verifier.NewTransactions` and `walletflow.New` now report every
+problem they find in one error (`errors.Join`), as `issuer.New` does,
+instead of the first alone, so a configuration with several production
+refusals is fixed in one iteration. Which configurations are refused is
+unchanged. The messages changed where they name the fix: a refusal of a
+store that must implement `issuer.StoreAssurance` or
+`verifier.StoreAssurance`, be `Durable`, or declare durable custody now
+names `go.idfoundry.dev/oid4vcgo/sqlstore` as providing such stores, and
+`fapiresource.Verifier.CheckConfiguration`'s refusal says the resource
+verifier's level comes from the Authorization Server's
+`server.Config.Assurance`. Code that matched these messages' exact text,
+or expected one line, matches with `strings.Contains` or walks the
+joined error's `Unwrap() []error`.
+
 ### Mobile calls without an error after a Go panic
 
 Every exported call of the `mobile` façade now contains a recoverable

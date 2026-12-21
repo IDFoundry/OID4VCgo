@@ -229,10 +229,13 @@ test:
     expire_in: 1 week
     paths: [coverage.out, report.json]
 
-# The wallet release workflows' policy checks and their package script
-# (the GitHub test job's "wallet release workflows" step), still testing
-# the .github workflows the mobile releases run. Its Ruby coverage report
-# is the second report sonar-project.properties reads.
+# The wallet release scripts' tests: the Ruby checks behind the .github
+# wallet release workflows' policy steps (those workflows are kept, as
+# every .github workflow is, though the mobile releases run here, in the
+# wallet-swift-release-* and wallet-kotlin-release-* jobs) and the
+# package script those jobs run (.github/scripts/wallet-release-package.sh).
+# Its Ruby coverage report is the second report sonar-project.properties
+# reads.
 wallet-release-scripts:
   stage: test
   extends: .mr

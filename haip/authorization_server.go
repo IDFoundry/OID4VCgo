@@ -44,7 +44,9 @@ const RecommendedClientAttestationAlgorithm = fapi.ES256
 //
 // For a production Credential Issuer, also set the Authorization Server to
 // server.AssuranceProduction and select its server.Deployment topology. Build
-// the credential endpoints' access-token verifier at resource.AssuranceProduction.
+// the credential endpoints' access-token verifier at resource.AssuranceProduction:
+// serverresource.NewVerifier derives its level from the server's
+// Config.Assurance, so a production server gives a production verifier.
 //
 // The caller sets the rest: Issuer, Endpoints and Assurance, under
 // server.AssuranceProduction Deployment (single instance or
