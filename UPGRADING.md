@@ -4,10 +4,15 @@ What to change when upgrading OID4VCgo, release by release. Each entry
 covers the breaking changes a caller has to act on; CHANGELOG.md lists
 everything else. A release that pins a new FAPIgo release passes on
 that release's own breaking changes: see FAPIgo's UPGRADING.md for
-them. Entries start at v0.55.0; for earlier releases see
-CHANGELOG.md's BREAKING CHANGES sections.
+them. Sections are grouped by release, newest first, a subsection per
+change; changes merged since the last release sit under "Unreleased"
+until release preparation names their release. Entries start at
+v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
+sections.
 
-## Age limits after v0.106.0
+## Unreleased
+
+### Age limits after v0.106.0
 
 How long ago a signed status list, mdoc identifier list or Credential
 Issuer Metadata document may have been signed is now one typed value,
@@ -82,7 +87,7 @@ duration the same way; there, unset and `AnyAge()` verify alike
 (freshness is the token's `exp`'s, and
 `statuslist.DefaultMaxAgeWithoutExp` bounds a token without one).
 
-## Deprecated API removed after v0.106.0
+### Deprecated API removed after v0.106.0
 
 Every exported identifier deprecated through v0.106.0 is gone, in one
 release, each in favour of the replacement its deprecation notice
@@ -166,7 +171,7 @@ Swift and Kotlin wrappers for ABI 20 and take OID4VCWallet 0.52.0,
 whose `IssuanceOptions` lose `proofKeyByIndex`; a configuration
 setting neither key is unchanged.
 
-## SD-JWT VC signing certificates after v0.106.0
+### SD-JWT VC signing certificates after v0.106.0
 
 HAIP 1.0 §6.1.1 has an SD-JWT VC carry its issuer's signing certificate
 and the chain below the trust anchor in `x5c`. `issuer.New` required
@@ -197,7 +202,7 @@ issuer.New(issuer.Config{Assurance: issuer.AssuranceProduction, AllowUnanchoredS
 	issuer.Dependencies{SDJWTSigner: &issuer.SDJWTSigner{Signer: key, Alg: oid4vci.ES256}, /* … */})
 ```
 
-## Credential Configuration proof types after v0.106.0
+### Credential Configuration proof types after v0.106.0
 
 `issuer.New` now refuses a `CredentialConfiguration` whose
 `ProofTypesSupported` names a proof type other than `oid4vci.ProofTypeJWT`
@@ -225,7 +230,9 @@ ProofTypesSupported: map[string]oid4vci.ProofTypeConfiguration{
 
 Nothing changes for a configuration listing only `jwt` and `attestation`.
 
-## Holder-key batches with a Wallet Provider after v0.105.0
+## v0.105.0 → v0.106.0
+
+### Holder-key batches with a Wallet Provider after v0.105.0
 
 A wallet built on `walletflow` (and the Swift and Kotlin packages through
 it) asked its Wallet Provider for one Key Attestation over every holder
@@ -245,7 +252,7 @@ attestations, so the wallet doesn't send one proof per key. The
 provider's refusal of a request over several keys keeps the
 `invalid_request` code and now carries a description naming the cause.
 
-## Credential logo rendering after v0.105.0
+### Credential logo rendering after v0.105.0
 
 `walletflow.LogoImage`, and the rendering of a `data:image/svg+xml`
 logo from an issuer's metadata into an Offer's or a credential's
@@ -264,7 +271,7 @@ dotted strokes included, are unaffected. An adopter whose own test
 logos place geometry far outside the viewBox moves it within four
 sides of it.
 
-## Unsupported Credential Formats after v0.105.0
+### Unsupported Credential Formats after v0.105.0
 
 A Credential Query whose `format` is neither `dc+sd-jwt` nor `mso_mdoc`
 (`wallet.SupportsCredentialFormat`) now fails `wallet.MatchDCQLQuery`,
@@ -278,7 +285,7 @@ the direct_post.jwt error response or the DC API's `{"error": ...}`
 object. An app that reads the DC API response's `error` for the
 holder's decline handles the new code; nothing else changes.
 
-## Unpresentable mdocs after v0.105.0
+### Unpresentable mdocs after v0.105.0
 
 An org-iso-mdoc request over the Digital Credentials API
 (`walletflow.Wallet.StartMdocPresentation`) and an in-person one
@@ -293,7 +300,7 @@ documents list the same. An app that filtered them itself has nothing
 left to filter; one that showed them greyed out lists the wallet's
 credentials with `Presentable` instead.
 
-## Resuming an issuance after v0.105.0
+### Resuming an issuance after v0.105.0
 
 `walletflow.Wallet.ResumeIssuance` that fails before the redirect is
 used — the Authorization Server's metadata or the Wallet Attestation
@@ -305,7 +312,7 @@ back, instead of starting the issuance over. An authorization is still
 forgotten when it expires, when the issuer's metadata no longer offers
 what the holder agreed to, and once the redirect has been consumed.
 
-## Status list fetch timeout after v0.105.0
+### Status list fetch timeout after v0.105.0
 
 A `statuslist.Fetcher` whose `HTTP` client is nil or sets no `Timeout`
 now gives up on a fetch after `statuslist.DefaultFetchTimeout`, 10
@@ -323,7 +330,7 @@ tokens and the failures each, and the Cache may hold up to twice that
 many items; `MaxBytes` still bounds both together, refused tokens
 dropped first.
 
-## Ed25519 algorithm identifiers after v0.105.0
+### Ed25519 algorithm identifiers after v0.105.0
 
 Ed25519 goes by two JOSE identifiers, `EdDSA` (RFC 8037) and the fully
 specified `Ed25519` (RFC 9864). The Credential Issuer now treats them
@@ -338,7 +345,7 @@ did an Issuer-signed JWT's. Nothing to change: a configuration listing
 either identifier accepts what it advertises, and one listing neither
 still refuses Ed25519.
 
-## Verifier transactions after v0.105.0
+### Verifier transactions after v0.105.0
 
 Two `verifier.Transactions` behaviours changed; neither needs a code
 change. A same-device request's error redirect now carries one
@@ -354,7 +361,9 @@ redirect flow's already were. Configure that entry on every replica
 that serves Digital Credentials API responses, not only on those
 serving redirect-flow requests.
 
-## FAPIgo v0.97.0 after v0.104.0
+## v0.104.0 → v0.105.0
+
+### FAPIgo v0.97.0 after v0.104.0
 
 OID4VCgo now requires FAPIgo v0.97.0. OID4VCgo's own API is unchanged;
 FAPIgo SQL stays at v0.16.0. FAPIgo v0.97.0's breaking changes that
@@ -400,7 +409,7 @@ mTLS-bound clients, none of which OID4VCgo uses. Code that uses them
 directly follows FAPIgo's UPGRADING.md (v0.97.0), which also covers
 each change above in full.
 
-## Token requests through fapigo/client after v0.104.0
+### Token requests through fapigo/client after v0.104.0
 
 `walletflow`'s pre-authorized code redemption, and an anonymous grant's
 refresh and revocation, now go through FAPIgo v0.96.0's
@@ -420,7 +429,7 @@ caller sees changes in two ways:
   `ErrProfileViolation` for that case. The code is spent, and the issuance
   ends.
 
-## Bearer access tokens after v0.104.0
+### Bearer access tokens after v0.104.0
 
 A wallet under the default issuance profile, `walletflow.ProfileOpenID4VCI`,
 no longer takes an access token the Authorization Server issues as a Bearer
@@ -439,7 +448,7 @@ wallets set `"allow_bearer_access_tokens": true`, or
 refusal as `bearer_access_token`. The setting can't be combined with
 `ProfileHAIP`, which already refuses Bearer tokens.
 
-## Credential Issuer encryption keys after v0.104.0
+### Credential Issuer encryption keys after v0.104.0
 
 `oid4vci.JWK` declares its public key fields directly. Replace literals using
 the embedded `oid4vci.JWK.JWK` field with `oid4vci.NewEncryptionJWK(pub, kid, alg)`
@@ -449,14 +458,14 @@ rejects private key members.
 Valid public encryption metadata retains its JSON representation.
 `PublicKey` and `Thumbprint` remain available.
 
-## Wallet Provider assurance after v0.104.0
+### Wallet Provider assurance after v0.104.0
 
 Set `walletprovider.Config.Assurance` before calling `New` or `NewContext`.
 Choose `walletprovider.AssuranceProduction` for a deployed provider and
 `walletprovider.AssuranceDevelopment` for tests and local demonstrations.
 Earlier versions warned and selected development when the field was omitted.
 
-## Certificates issued for generic mdoc signing
+### Certificates issued for generic mdoc signing
 
 The default reader, registrar and key-attestation certificate checks now
 recognize the generic document signer purpose (1.0.23220.4.1.2). Use a
@@ -466,7 +475,7 @@ issued with this purpose, configure `mdoc.GenericDocumentSignerPolicy` on
 the wallet, verifier or proximity reader. The default document signer
 policy continues to require the mDL signer purpose.
 
-## Android wallet and reader TLS after mobile ABI 18
+### Android wallet and reader TLS after mobile ABI 18
 
 Rebuild the native wrappers and bindings together for ABI 19. Kotlin wallets
 and readers now apply the application's Android Network Security Configuration
@@ -475,7 +484,7 @@ Direct gomobile production callers on Android must supply a PlatformTrust to
 NewWalletWithPlatformTrust or NewProximityReaderWithPlatformTrust. A host
 the app distrusts now fails its TLS handshake.
 
-## Audience-restricted credentials and tokens after v0.104.0
+### Audience-restricted credentials and tokens after v0.104.0
 
 Direct SD-JWT verifiers should set `VerifyOptions.CredentialAudience` to their
 recipient identifier. The high-level verifier supplies its presentation audience.
@@ -492,7 +501,7 @@ lists and metadata that omit `aud` work with the defaults. A key attestation
 with an audience must name the credential issuer. The issuer accepts a JWT proof on or after
 `nbf` and strictly before `exp` when those claims are present.
 
-## Wallet verifier trust after v0.104.0
+### Wallet verifier trust after v0.104.0
 
 For a custom production `wallet.VerifierTrust`, implement
 `wallet.VerifierTrustPolicy` with the anchors, leaf policy and revocation
@@ -509,7 +518,7 @@ The built-in strict mdoc document-signer and reader EKU checks already
 declare their roles. Mobile configurations using role-specific EKUs supply
 the declaration automatically.
 
-## Published status-list freshness after v0.104.0
+### Published status-list freshness after v0.104.0
 
 A zero `statuslist.Publisher.TTL` now advertises a signed cache lifetime of
 five minutes, capped by the token lifetime. Set a positive TTL that fits your
@@ -518,7 +527,7 @@ its cached list expires, even after the issuer invalidates its signing cache.
 Set a negative TTL to preserve the earlier behavior of omitting the signed
 `ttl` and HTTP `max-age`. Check relying parties' own cache policies as well.
 
-## Attestation status after v0.104.0
+### Attestation status after v0.104.0
 
 The production issuer's `StatusListAttestationStatus` and the authorization
 server's `WalletAttestationStatusList` now require an explicit freshness
@@ -530,7 +539,7 @@ For internal status services, pass exact DNS names to
 `Fetcher.AllowedPrivateHosts`. Link-local destinations are now refused
 with every address policy, including the development `AllowPrivate` setting.
 
-## Issuer status references and token handlers after v0.104.0
+### Issuer status references and token handlers after v0.104.0
 
 Issue SD-JWT credentials with an absolute HTTPS `status_list.uri` that has a
 hostname and contains no user information or fragment. Update claim builders
@@ -546,7 +555,7 @@ endpoints serving a multi-AS issuer must supply the trusted serving AS in
 `VerifiedTokenRequest.AuthorizationServer`. Drain outstanding offers before
 switching between a single-AS and a multi-AS configuration.
 
-## Wallet consent after v0.104.0
+### Wallet consent after v0.104.0
 
 Implicit presentations and their previews choose one credential per query.
 Use an explicit selection when the holder approves several. Route platform
@@ -554,7 +563,7 @@ requests through the DC API flow. Rebuild the Swift and Kotlin wrappers for
 ABI 19 and cancel the platform request when a refusal or decline has no
 response data. Inspect an offer link before asking to contact its host.
 
-## HAIP issuer key attestation after v0.104.0
+### HAIP issuer key attestation after v0.104.0
 
 A custom `AttestationVerifier` used with `haip.IssuerProfile` must
 verify the Appendix D certificate path and omit the trust anchor. Use
@@ -562,20 +571,7 @@ verify the Appendix D certificate path and omit the trust anchor. Use
 after enforcing the same chain rules. The profile checks that the leaf
 holds the actual signing key at issuance and during deferred revalidation.
 
-## Wallet trust after v0.103.0
-
-When a production wallet configures signed issuer metadata roots, set a positive
-`MaxIssuerMetadataAge` that covers the issuer's re-signing interval. To rely
-on the document's own expiry alone, set `IssuerMetadataAnyAge`. A document
-can omit expiry. Swift and Kotlin use `issuerMetadata.maxAgeSeconds` and
-`issuerMetadata.anyAge`. Rebuild the native libraries and wrappers together
-for mobile ABI 17.
-
-The default certificate policies for signed issuer metadata and authenticated
-mdoc readers check the certificate's signing purpose. Deployments with a
-dedicated certificate profile can continue to supply their own leaf policy.
-
-## Moving issuer decryption and nonce keys to a key service
+### Moving issuer decryption and nonce keys to a key service
 
 Use `issuer.NewRequestDecryptionKey(ctx, provider)` for each P-256 recipient.
 Publish old and new key IDs together through the request-decryption window.
@@ -592,7 +588,47 @@ same order. Each key is the 32-byte HMAC-SHA256 of the ASCII string
 nonce key. Confirm that outstanding offers can still be redeemed before
 removing the software keys.
 
-## SD-JWT VC type metadata after v0.103.0
+### Wallet Provider attestations after v0.104.0
+
+Request one holder key per attestation and use a fresh challenge for each
+request when platform evidence cannot identify their common storage component.
+This includes Android Key Attestation and Apple's app assertions. A custom
+evidence verifier can supply `AttestedKey.StorageComponent` when it proves
+that identity. A matching security level alone cannot identify a component.
+
+Android evidence exposes hardware-enforced authentication methods and their
+time window for optional `KeyStorageRule` matching. Key attestations with
+an explicitly null status must omit the optional member or supply its object.
+
+### Certificate revocation after v0.104.0
+
+Supply CRLs parsed from their signed DER. A hand-built CRL without its
+original encoding cannot establish revocation status. To adopt the stronger
+algorithm policy, check configured anchors with `certrevocation.CheckCAKeyStrength`
+and set `RequireStrongAlgorithms` on the CRL refresher or static checker.
+Replace legacy CA keys and CRL signatures before enabling that setting.
+Persist a current, strongly signed list for each rollback floor before
+restarting the refresher in this mode.
+When a role has a custom certificate or revocation policy, apply
+`CheckCAKeyStrength` to each verified path considered for authorization,
+including its anchor, alongside the existing role and revocation checks.
+
+## v0.103.0 → v0.104.0
+
+### Wallet trust after v0.103.0
+
+When a production wallet configures signed issuer metadata roots, set a positive
+`MaxIssuerMetadataAge` that covers the issuer's re-signing interval. To rely
+on the document's own expiry alone, set `IssuerMetadataAnyAge`. A document
+can omit expiry. Swift and Kotlin use `issuerMetadata.maxAgeSeconds` and
+`issuerMetadata.anyAge`. Rebuild the native libraries and wrappers together
+for mobile ABI 17.
+
+The default certificate policies for signed issuer metadata and authenticated
+mdoc readers check the certificate's signing purpose. Deployments with a
+dedicated certificate profile can continue to supply their own leaf policy.
+
+### SD-JWT VC type metadata after v0.103.0
 
 For multiple SVG templates, provide display properties on each template.
 Ensure claim paths traverse objects and arrays of the declared shape.
@@ -601,7 +637,7 @@ issuer or `sdjwtvc.Issue`. Merge those claims into a local copy and clear
 `Extends` and `ExtendsIntegrity` on that copy. The published metadata can
 continue to reference its base.
 
-## SD-JWT VC transaction verification after v0.103.0
+### SD-JWT VC transaction verification after v0.103.0
 
 When a verifier advertises `dc+sd-jwt` and configures `Verify.IssuerKeys`,
 set `TransactionsConfig.Verify.MaxKeyBindingAge` to a positive duration.
@@ -609,7 +645,9 @@ set `TransactionsConfig.Verify.MaxKeyBindingAge` to a positive duration.
 holder's key-binding proof that your deployment accepts. An mdoc-only
 verifier can keep the zero value.
 
-## FAPIgo v0.93.0 and FAPIgo SQL v0.16.0 after v0.102.0
+## v0.102.0 → v0.103.0
+
+### FAPIgo v0.93.0 and FAPIgo SQL v0.16.0 after v0.102.0
 
 OID4VCgo now requires FAPIgo v0.93.0, and its SQL module requires
 FAPIgo SQL v0.16.0. OID4VCgo's own API is unchanged.
@@ -626,7 +664,9 @@ signing algorithm, which FAPIgo v0.92.0 introduced, with the rest of
 its configuration. It adds no migration: clients stored by v0.15 read
 as before.
 
-## Go 1.27.5 and FAPIgo v0.92.0 after v0.100.0
+## v0.100.0 → v0.101.0
+
+### Go 1.27.5 and FAPIgo v0.92.0 after v0.100.0
 
 OID4VCgo and its SQL module now require FAPIgo v0.92.0, which requires
 Go 1.27.5, so both modules' `go` directive is 1.27.5. With an older
@@ -643,7 +683,9 @@ responses) follows FAPIgo's v0.92.0 notes: `AlgorithmPolicy.IDToken`,
 `JARM` and `UserInfo` are now `server.AlgorithmSet`s, so
 `IDToken: fapi.ES256` becomes `IDToken: server.AlgorithmSet{fapi.ES256}`.
 
-## sqlstore sealing key budgets after v0.99.0
+## v0.99.0 → v0.100.0
+
+### sqlstore sealing key budgets after v0.99.0
 
 Apply sqlstore migration 0018 before starting replicas on sqlstore
 v0.25.0 or later (released with v0.100.0). It adds the
@@ -655,14 +697,24 @@ before reserving a key's first block. The
 [sqlstore README](sqlstore/README.md#versions) lists the migrations
 each sqlstore release expects.
 
-## Wallets with retained deferred credentials
+### Wallets with retained deferred credentials
 
 Deferred records now count toward both storage limits until collected or
 explicitly abandoned. After upgrading, a wallet at either limit can poll
 existing records or abandon unwanted ones to make room. Concurrent credential
 requests reserve capacity before contacting the issuer.
 
-## New module paths: OID4VCgo and FAPIgo
+### Credential offers after v0.99.0
+
+`issuer.CreateCredentialOffer` now checks the size of `issuer_state` for
+both inline and referenced authorization-code offers. Its JSON encoding,
+including quotes and escapes, must fit in `oid4vci.MaxIssuerStateBytes`
+(2,048 bytes). If your issuer embedded a larger application record, store
+the record at the issuer and send a short opaque reference as the state.
+
+## v0.98.0 → v0.99.0
+
+### New module paths: OID4VCgo and FAPIgo
 
 OID4VCgo's module path is now `go.idfoundry.dev/oid4vcgo` (it was
 `github.com/idfoundry/oid4vcgo`), and its SQL module's
@@ -693,15 +745,9 @@ gofmt -w .   # the new paths sort differently among your imports
 [FAPIgo's own upgrade notes](https://gitlab.com/idfoundry/fapigo/-/blob/main/UPGRADING.md#v0910)
 cover its side of the move.
 
-## Credential offers after v0.99.0
+## v0.97.0 → v0.98.0
 
-`issuer.CreateCredentialOffer` now checks the size of `issuer_state` for
-both inline and referenced authorization-code offers. Its JSON encoding,
-including quotes and escapes, must fit in `oid4vci.MaxIssuerStateBytes`
-(2,048 bytes). If your issuer embedded a larger application record, store
-the record at the issuer and send a short opaque reference as the state.
-
-## Production credential endpoints and FAPIgo signers
+### Production credential endpoints and FAPIgo signers
 
 OID4VCgo now requires FAPIgo v0.90.0.
 
@@ -713,7 +759,9 @@ check the verifier's configured assurance. A custom token verifier must implemen
 When building a FAPIgo `keys.SignerSpec`, pass the software or hardware
 signer through `keys.HoldSigner`, for example `Signer: keys.HoldSigner(key)`.
 
-## SD-JWT VC verification after v0.96.0
+## v0.96.0 → v0.96.1
+
+### SD-JWT VC verification after v0.96.0
 
 Issuers using SHA-384 or SHA-512 must declare the digest in the signed
 `_sd_alg` claim. Verification uses SHA-256 when that claim is absent,
@@ -721,7 +769,9 @@ including for applications that previously set `VerifyOptions.HashAlg`.
 An SD-JWT without a holder proof ends with a tilde. Verifiers that need
 proof of possession must continue to require and verify the Key Binding JWT.
 
-## Authorization Servers and Wallets after v0.95.0
+## v0.95.0 → v0.96.0
+
+### Authorization Servers and Wallets after v0.95.0
 
 OID4VCgo now requires FAPIgo v0.89.0. Its SQL module and the passport
 example also require FAPIgo/sqlstore v0.14.0.
@@ -752,19 +802,7 @@ example also require FAPIgo/sqlstore v0.14.0.
   Verifiers that use this header to recognize a wallet must accept its
   absence.
 
-## Wallet Provider attestations after v0.104.0
-
-Request one holder key per attestation and use a fresh challenge for each
-request when platform evidence cannot identify their common storage component.
-This includes Android Key Attestation and Apple's app assertions. A custom
-evidence verifier can supply `AttestedKey.StorageComponent` when it proves
-that identity. A matching security level alone cannot identify a component.
-
-Android evidence exposes hardware-enforced authentication methods and their
-time window for optional `KeyStorageRule` matching. Key attestations with
-an explicitly null status must omit the optional member or supply its object.
-
-## Wallet Provider retirement after v0.95.0
+### Wallet Provider retirement after v0.95.0
 
 Apply SQL migration 0017 before rolling out the new Wallet Provider.
 Keep automatic retirement disabled and wait to start administrative
@@ -780,7 +818,7 @@ and `ExpiredInstanceKeyPruner`. Preserve `AttestationExpiryBound` and
 `KeyRetentionBound` on instance reads and updates. Older records use a
 conservative attestation lifetime until issuance records an expiry.
 
-## Credential Issuer after v0.95.0
+### Credential Issuer after v0.95.0
 
 When creating a pre-authorized offer under `issuer.AssuranceProduction`,
 choose how to deliver it to the intended holder. This applies to
@@ -795,7 +833,7 @@ Callers can make this change before upgrading. A new production offer
 with both fields empty fails at creation. Previously issued offers
 continue to redeem according to their original terms.
 
-## Credential Issuer grant identity after v0.95.0
+### Credential Issuer grant identity after v0.95.0
 
 Key holder lookups in `Prepare` by `grant.Authorized.AuthorizationServer`
 and `grant.Subject`. The FAPIgo adapter supplies the verified token issuer.
@@ -819,20 +857,7 @@ deployment. Upgrade every reader, writer and custom store before resuming
 traffic. Follow the same drain if changing the authorization-server set
 would make the origin of older records uncertain.
 
-## Certificate revocation after v0.104.0
-
-Supply CRLs parsed from their signed DER. A hand-built CRL without its
-original encoding cannot establish revocation status. To adopt the stronger
-algorithm policy, check configured anchors with `certrevocation.CheckCAKeyStrength`
-and set `RequireStrongAlgorithms` on the CRL refresher or static checker.
-Replace legacy CA keys and CRL signatures before enabling that setting.
-Persist a current, strongly signed list for each rollback floor before
-restarting the refresher in this mode.
-When a role has a custom certificate or revocation policy, apply
-`CheckCAKeyStrength` to each verified path considered for authorization,
-including its anchor, alongside the existing role and revocation checks.
-
-## HAIP certificate senders after v0.95.0
+### HAIP certificate senders after v0.95.0
 
 When constructing a JOSE `x5c` header, send the signing certificate and
 the intermediates needed to reach the receiver's trust anchor. Omit a CA
@@ -842,7 +867,7 @@ rollover, a cross-signed CA can serve as an intermediate on a verified
 path to a different configured anchor. Check the chains configured for
 signed requests, signed issuer metadata, credentials and status lists.
 
-## SQL store after v0.21.1
+### SQL store after v0.21.1
 
 Set `Options.ReadWithoutSealContext` on the administrator's handle during a
 verified tenant migration before calling `BindRecords`. The method now returns
@@ -851,7 +876,7 @@ bound. Use `CheckRecords` for a read-only integrity check after the migration.
 Use `CheckRecordIDs` to compare affected IDs against the tenant's restricted
 inventory. Existing sealed data and the tenant marker use the same format.
 
-## Production assurance after v0.95.0
+### Production assurance after v0.95.0
 
 Wallet Provider applications should set `Config.Assurance` explicitly.
 At the time, an omitted level still selected development and emitted a
@@ -866,7 +891,9 @@ allowlist before deployment. The production assurance table in
 [DEPLOYING.md](DEPLOYING.md#production-assurance-by-role) lists the
 settings for each role.
 
-## Credential Issuer after v0.93.0
+## v0.93.0 → v0.94.0
+
+### Credential Issuer after v0.93.0
 
 By-reference offers now use a digest as their store key. For pre-authorized
 grants, production deployments and deployments using `LegacyOfferStorage`
@@ -899,7 +926,24 @@ stores persist opaque lookup keys as supplied. A protected offer key uses
 validator limited to a 43-character bearer reference. Tools addressing records
 directly can use `issuer.CredentialOfferStoreKey(reference)`.
 
-## sqlstore after v0.19.1
+### Wallet Provider after v0.93.0
+
+Apply sqlstore migration 0016. Check the current status-list base URI and
+period against every existing replica and sweep job before startup. The
+first updated provider records the period. Subsequent providers check it
+at startup. Use `walletprovider.NewContext` to set a startup deadline.
+
+Production deployments must share durable stores for registered instances,
+instance keys, and status indices. The provider refuses known in-memory
+stores even with `UnsealedStores`. Existing custom stores can keep their
+current interfaces. Implement `walletprovider.StatusListPeriodStore` on
+the status index store, or provide `Dependencies.StatusListPeriods` backed by
+shared storage. sqlstore supplies the binding. Roll out the updated provider
+to all endpoints before relying on its shared revocation rules.
+
+## v0.91.2 → v0.92.0
+
+### sqlstore after v0.19.1
 
 The sqlstore module and passport-vdc example now use FAPIgo sqlstore v0.13.1.
 Set the FAPIgo store’s `Options.Schema` on every PostgreSQL Authorization
@@ -918,21 +962,6 @@ with that tenant’s `Sealer` and `SealContext` on a direct connection.
 after binding and reconcile unreadable rows before disabling
 `ReadWithoutSealContext`. When rotating keys, run `Migrate` with the new
 primary and previous keys to refresh the marker before retiring the old key.
-
-## Wallet Provider after v0.93.0
-
-Apply sqlstore migration 0016. Check the current status-list base URI and
-period against every existing replica and sweep job before startup. The
-first updated provider records the period. Subsequent providers check it
-at startup. Use `walletprovider.NewContext` to set a startup deadline.
-
-Production deployments must share durable stores for registered instances,
-instance keys, and status indices. The provider refuses known in-memory
-stores even with `UnsealedStores`. Existing custom stores can keep their
-current interfaces. Implement `walletprovider.StatusListPeriodStore` on
-the status index store, or provide `Dependencies.StatusListPeriods` backed by
-shared storage. sqlstore supplies the binding. Roll out the updated provider
-to all endpoints before relying on its shared revocation rules.
 
 ## OID4VCWallet 0.46.0 → 0.47.0
 
