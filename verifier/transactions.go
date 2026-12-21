@@ -524,6 +524,9 @@ type Transactions struct {
 }
 
 // NewTransactions builds Transactions for v, keeping state in store.
+//
+// It reports every problem it finds in cfg and store, joined
+// (errors.Join), not just the first.
 func NewTransactions(v *Verifier, store TransactionStore, cfg TransactionsConfig) (*Transactions, error) {
 	switch {
 	case v == nil:
@@ -531,47 +534,41 @@ func NewTransactions(v *Verifier, store TransactionStore, cfg TransactionsConfig
 	case store == nil:
 		return nil, errors.New("verifier: transactions: a TransactionStore is required")
 	}
+	var errs []error
 	if _, err := assurancecheck.Clock(cfg.Verify.Now, v.cfg.Assurance == AssuranceProduction, v.cfg.AllowClockOffset); err != nil {
-		return nil, fmt.Errorf("verifier: transactions: %w", err)
+		errs = append(errs, fmt.Errorf("verifier: transactions: %w", err))
 	}
 	if cfg.RequestURIBase != "" {
-		if err := checkAbsoluteURL("request_uri_base", cfg.RequestURIBase, v.cfg.Assurance, false); err != nil {
-			return nil, err
-		}
+		errs = append(errs, checkAbsoluteURL("request_uri_base", cfg.RequestURIBase, v.cfg.Assurance, false))
 	}
 	if cfg.RedirectURI != "" {
-		if err := checkAbsoluteURL("redirect_uri", cfg.RedirectURI, v.cfg.Assurance, true); err != nil {
-			return nil, err
-		}
+		errs = append(errs, checkAbsoluteURL("redirect_uri", cfg.RedirectURI, v.cfg.Assurance, true))
 	}
-	origins, err := weborigin.NormalizeAll(cfg.Origins, v.cfg.Assurance == AssuranceDevelopment)
-	if err != nil {
-		return nil, fmt.Errorf("verifier: transactions: origins: %w", err)
+	if origins, err := weborigin.NormalizeAll(cfg.Origins, v.cfg.Assurance == AssuranceDevelopment); err != nil {
+		errs = append(errs, fmt.Errorf("verifier: transactions: origins: %w", err))
+	} else {
+		cfg.Origins = origins
 	}
-	cfg.Origins = origins
 	if cfg.Lifetime < 0 {
-		return nil, errors.New("verifier: transactions: lifetime must not be negative")
+		errs = append(errs, errors.New("verifier: transactions: lifetime must not be negative"))
 	}
 	if cfg.Lifetime == 0 {
 		cfg.Lifetime = 10 * time.Minute
 	}
-	if err := checkTransactionsVerify(cfg.Verify, v.cfg.Assurance); err != nil {
-		return nil, err
-	}
+	errs = append(errs, checkTransactionsVerify(cfg.Verify, v.cfg.Assurance))
 	if err := CheckStatusDecision(v.cfg.Assurance, cfg.Status, cfg.NoStatusCheck); err != nil {
-		return nil, fmt.Errorf("verifier: transactions: %w", err)
+		errs = append(errs, fmt.Errorf("verifier: transactions: %w", err))
 	}
 	if v.cfg.Assurance == AssuranceProduction {
-		if err := checkProductionTransactions(store, cfg); err != nil {
-			return nil, err
-		}
+		errs = append(errs, checkProductionTransactions(store, cfg)...)
 	}
 	if _, advertised := v.cfg.VPFormatsSupported[sdjwtvc.CredentialFormat]; advertised && cfg.Verify.IssuerKeys != nil && cfg.Verify.MaxKeyBindingAge == 0 {
-		return nil, errors.New("verifier: transactions: set Verify.MaxKeyBindingAge for the configured SD-JWT VC issuer keys")
+		errs = append(errs, errors.New("verifier: transactions: set Verify.MaxKeyBindingAge for the configured SD-JWT VC issuer keys"))
 	}
 	t := &Transactions{v: v, store: store, cfg: cfg}
 	t.owner, t.derived = ownerScope(v, cfg)
-	if err := t.configurePreviousSigners(cfg.PreviousRequestSigners); err != nil {
+	errs = append(errs, t.configurePreviousSigners(cfg.PreviousRequestSigners))
+	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
 	return t, nil
@@ -772,41 +769,42 @@ func checkTransactionsVerify(verify VerifyResponseRequest, assurance AssuranceLe
 	return nil
 }
 
-// checkProductionTransactions refuses a store and config that aren't
-// fit for AssuranceProduction.
-func checkProductionTransactions(store TransactionStore, cfg TransactionsConfig) error {
+// checkProductionTransactions reports every way a store and config
+// aren't fit for AssuranceProduction.
+func checkProductionTransactions(store TransactionStore, cfg TransactionsConfig) []error {
+	var errs []error
 	asserter, ok := store.(StoreAssurance)
 	if !ok || !asserter.Capabilities().Durable || !asserter.Capabilities().AtomicUpdate {
-		return errors.New("verifier: transactions: the store must implement verifier.StoreAssurance with Durable and AtomicUpdate under AssuranceProduction")
+		errs = append(errs, errors.New("verifier: transactions: the store must implement verifier.StoreAssurance with Durable and AtomicUpdate under AssuranceProduction: go.idfoundry.dev/oid4vcgo/sqlstore provides such stores (DB.Transactions)"))
 	}
 	if !sealsTransactions(store) && !cfg.UnsealedStore {
-		return errors.New("verifier: transactions: under AssuranceProduction, the store must seal transactions (verifier.SealingStore: a TransactionCodec with a Sealer, such as sealing.AESGCMSealer), or set unsealed_store where it's as protected as the Verifier's keys")
+		errs = append(errs, errors.New("verifier: transactions: under AssuranceProduction, the store must seal transactions (verifier.SealingStore: a TransactionCodec with a Sealer, such as sealing.AESGCMSealer), or set unsealed_store where it's as protected as the Verifier's keys"))
 	}
 	if cfg.Lifetime > MaxProductionTransactionLifetime {
-		return fmt.Errorf("verifier: transactions: lifetime is %v; under AssuranceProduction it must be at most %v", cfg.Lifetime, MaxProductionTransactionLifetime)
+		errs = append(errs, fmt.Errorf("verifier: transactions: lifetime is %v; under AssuranceProduction it must be at most %v", cfg.Lifetime, MaxProductionTransactionLifetime))
 	}
 	if err := checkProductionSDJWTVCIssuerKeys(cfg.Verify); err != nil {
-		return fmt.Errorf("verifier: transactions: %w", err)
+		errs = append(errs, fmt.Errorf("verifier: transactions: %w", err))
 	}
 	if cfg.Verify.IssuerAuthorized == nil && !cfg.Verify.AnyIssuerForAnyType && !IssuerRootsConfinedToTypes(cfg.Verify.IssuerKeys, cfg.Verify.MdocIssuerKeys) {
-		return errors.New("verifier: transactions: under AssuranceProduction, set verify.issuer_authorized (which issuers may issue which types) or verify.any_issuer_for_any_type: required for issuer resolvers with fallback roots or without per-type roots")
+		errs = append(errs, errors.New("verifier: transactions: under AssuranceProduction, set verify.issuer_authorized (which issuers may issue which types) or verify.any_issuer_for_any_type: required for issuer resolvers with fallback roots or without per-type roots"))
 	}
 	switch {
 	case cfg.RequestURIBase == "" && len(cfg.Origins) == 0:
 		// Without RequestURIBase only BeginDCAPI can begin a request,
 		// and without Origins it refuses every one.
-		return errors.New("verifier: transactions: under AssuranceProduction, a Transactions without request_uri_base serves the Digital Credentials API alone: set origins, the origins of the pages that make its requests")
+		errs = append(errs, errors.New("verifier: transactions: under AssuranceProduction, a Transactions without request_uri_base serves the Digital Credentials API alone: set origins, the origins of the pages that make its requests"))
 	case cfg.RequestURIBase == "" && cfg.Scope == "":
 		// Its derived scope is the Verifier's alone, which every other
 		// such Transactions of the Verifier derives too.
-		return errors.New("verifier: transactions: under AssuranceProduction, a Transactions without request_uri_base derives the scope every such Transactions of its Verifier derives, so either could complete the other's requests under its own verify, status and accept: set scope, unique to each policy")
+		errs = append(errs, errors.New("verifier: transactions: under AssuranceProduction, a Transactions without request_uri_base derives the scope every such Transactions of its Verifier derives, so either could complete the other's requests under its own verify, status and accept: set scope, unique to each policy"))
 	case cfg.MdocDCAPI != nil && len(cfg.Origins) == 0:
 		// MdocDCAPI serves org-iso-mdoc requests alone, all of them over
 		// the Digital Credentials API, and without Origins
 		// BeginMdocDCAPI refuses every one.
-		return errors.New("verifier: transactions: under AssuranceProduction, mdoc_dcapi serves the Digital Credentials API: set origins, the origins of the pages that make its requests")
+		errs = append(errs, errors.New("verifier: transactions: under AssuranceProduction, mdoc_dcapi serves the Digital Credentials API: set origins, the origins of the pages that make its requests"))
 	}
-	return nil
+	return errs
 }
 
 // checkAbsoluteURL checks raw, the setting name, is a URL
