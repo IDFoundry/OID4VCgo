@@ -432,7 +432,9 @@ Only the issuer's own pages know. The offer page reads "Sample passport
 credentials. The sample isn't one consistent person either: DG11's names
 come with DG1's sex and nationality, and the document expired in 2012.
 
-`go run ./cmd/demo` offers it, and `cmd/issuer` does with
+`go run ./cmd/demo` offers it while every service URL is this machine's,
+and not once one is public (`-issuer-url` and the others); its
+`-allow-sample-document` decides either way. `cmd/issuer` offers it with
 `-allow-sample-document`. Never turn it on where anyone else relies on
 the issuer.
 
