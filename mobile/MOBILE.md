@@ -1018,8 +1018,12 @@ What a wallet's UI needs to show a credential, from the SDK:
     spell `127.0.0.1` or `printer.local`; an issuer writes an
     internationalized name in its A-labels (`xn--…`). A public name
     whose DNS answers a private address isn't caught; the app's image
-    loader is the place to refuse that. The app loads logos
-    itself; Go fetches none. Loading one tells whoever serves it that
+    loader is the place to refuse that. A static SVG `data:` logo is
+    rendered to a PNG `data:` URI in Go, within bounds on its geometry
+    relative to its viewBox and a one-second drawing budget (ABI.md's
+    `display`), since the rasterizer's work grows with the drawn
+    length, not the file's size; one outside them is dropped. The app
+    loads logos itself; Go fetches none. Loading one tells whoever serves it that
     the holder is looking, so fetch it once, when the holder accepts
     the credential rather than on the offer's preview, and keep it,
     rather than on every screen that shows it. The demo apps do this

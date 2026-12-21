@@ -7,6 +7,25 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Credential logo rendering after v0.105.0
+
+`walletflow.LogoImage`, and the rendering of a `data:image/svg+xml`
+logo from an issuer's metadata into an Offer's or a credential's
+`Display`, now bound a static SVG's geometry relative to its viewBox:
+no coordinate or length may exceed four times the viewBox's reach
+(how far it extends from the origin, `max(|x|+w, |y|+h)`), nothing may
+be drawn, after transforms, more than four logo sides outside the
+logo, and each `stroke-dasharray` entry must be zero or at least 1/256
+of that reach. Drawing has a budget of one second and about two
+million edges; the rasterizer's work grows with the drawn length, not
+the file's size, and a 141-byte SVG could keep it busy for hours. A
+logo outside these bounds is refused by `LogoImage` (and
+`mobile.LogoImage` returns nil) and dropped from `Display`, as an
+unsupported image is; logos as design tools write them, dashed and
+dotted strokes included, are unaffected. An adopter whose own test
+logos place geometry far outside the viewBox moves it within four
+sides of it.
+
 ## Unsupported Credential Formats after v0.105.0
 
 A Credential Query whose `format` is neither `dc+sd-jwt` nor `mso_mdoc`

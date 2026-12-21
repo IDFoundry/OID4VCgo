@@ -1174,7 +1174,15 @@ presentation's candidates `"shown_to_verifier"` and `"linkable_here"`.
   per side), passes through supported raster images, and returns nil for an
   unsupported image. The input limit is 512 KiB, or 64 KiB for SVG. The SVG
   subset supports basic shapes, paths and local gradients with presentation
-  attributes. The renderer uses no external resources.
+  attributes. The renderer uses no external resources. An SVG's geometry
+  must stay near its viewBox: no coordinate or length may exceed four
+  times the viewBox's reach (how far it extends from the origin,
+  `max(|x|+w, |y|+h)`), nothing may be drawn, after transforms, more than
+  four logo sides outside the logo, and each `stroke-dasharray` entry is
+  zero or at least 1/256 of that reach. Drawing has a budget of one
+  second and about two million edges. An SVG outside any of these
+  bounds is nil from `LogoImage`, and dropped from `display` as a
+  `data:` URI, as an unsupported image is.
 - `valid_until` is when the credential expires.
 - `copies` is how many copies the wallet holds, each bound to its own
   key, and `copies_left` how many no Verifier has seen. A presentation
