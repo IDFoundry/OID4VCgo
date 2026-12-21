@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.107.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.106.0...v0.107.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* **issuer:** issuer.New refuses a CredentialConfiguration whose ProofTypesSupported lists a proof type other than oid4vci.ProofTypeJWT and oid4vci.ProofTypeAttestation; remove the entry, which the Credential Endpoint never served. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.107.0/UPGRADING.md)
+* **issuer:** issuer.New with Config.Profile set to haip.IssuerProfile{} refuses an SD-JWT VC signer without a CA-issued IssuerCertificate under AssuranceDevelopment too; supply one, as production already required. Set Config.AllowUnanchoredSDJWTVC for a plain (profile-less) production issuer whose Verifiers trust its key by JWKS or DID. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.107.0/UPGRADING.md)
+* **mobile:** the gomobile ABI is 20: a ProximityReader's `require_mdl_signer_eku` and a Wallet's `proof_key_by_index` are refused as unknown keys, and `NFCCommandSelectDataNoFCI` is gone (its value retired). Rebuild the Swift and Kotlin wrappers for ABI 20 (OID4VCWallet 0.52.0). [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.107.0/UPGRADING.md)
+* the deprecated identifiers are removed; UPGRADING.md's "Deprecated API removed after v0.106.0" lists each one and its replacement, by package.
+* walletflow.Config.StatusMaxAge/StatusAnyAge become StatusAge, walletflow.Config.MaxIssuerMetadataAge/IssuerMetadataAnyAge and wallet.Config.MaxIssuerMetadataAge/IssuerMetadataAnyAge become IssuerMetadataAge, statuslist.VerifyOptions.MaxAge and identifierlist.VerifyOptions.MaxAge are renamed Age and typed oid4vci.AgeLimit rather than time.Duration, and verifier.StatusPolicy.AnyListAge, issuer.StatusListAttestationStatus.AnyListAge and haip.WalletAttestationStatusList.AnyListAge are removed; set the Checker's Options.Age to oid4vci.MaxAge(d) or oid4vci.AnyAge() instead. See UPGRADING.md's "Age limits after v0.106.0".
+
+
+### Features
+
+* **oid4vci:** add AgeLimit ([10d0538](https://gitlab.com/idfoundry/oid4vcgo/-/commit/10d0538611c9ef9335f83a3542ad2094707c9c07))
+* take one AgeLimit for every signed-age decision ([d9a2c17](https://gitlab.com/idfoundry/oid4vcgo/-/commit/d9a2c17407b3a66e03ca018316f0bee3bf3515c7))
+
+
+### Bug Fixes
+
+* **issuer:** refuse proof types the Credential Endpoint doesn't serve ([598fc29](https://gitlab.com/idfoundry/oid4vcgo/-/commit/598fc29b8bab596b14ccfe8b71311ad7759a6680))
+* **issuer:** require the SD-JWT VC signing certificate under the HAIP profile ([864a543](https://gitlab.com/idfoundry/oid4vcgo/-/commit/864a5430ef1f7fa3aca4acfd9e10062ebd1fda5d))
+* remove the API deprecated through v0.106.0 ([be1469b](https://gitlab.com/idfoundry/oid4vcgo/-/commit/be1469be590236f0d34bfb63311262af1b4d79cb))
+
 ## [0.106.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.105.0...v0.106.0) (2026-12-21)
 
 

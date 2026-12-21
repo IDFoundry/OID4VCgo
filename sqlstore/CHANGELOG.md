@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.30.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.29.1...sqlstore/v0.30.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sqlstore:** sqlstore now requires go.idfoundry.dev/oid4vcgo v0.106.1-0.20261221083750-d9a2c17407b3, which carries the age-limit API change (oid4vci.AgeLimit replaces the max-age/any-age field pairs; see UPGRADING.md's "Age limits after v0.106.0"). A consumer upgrading sqlstore takes that root with it. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.107.0/UPGRADING.md)
+* the deprecated identifiers are removed; UPGRADING.md's "Deprecated API removed after v0.106.0" lists each one and its replacement, by package.
+
+
+### Bug Fixes
+
+* **sqlstore:** require the root with the typed age limit ([8ef7026](https://gitlab.com/idfoundry/oid4vcgo/-/commit/8ef70261dc84785c6dfb69acd49fca7393754dd8))
+* remove the API deprecated through v0.106.0 ([be1469b](https://gitlab.com/idfoundry/oid4vcgo/-/commit/be1469be590236f0d34bfb63311262af1b4d79cb))
+
 ## [0.29.1](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.29.0...sqlstore/v0.29.1) (2026-12-21)
 
 
