@@ -89,8 +89,9 @@ type Claims struct {
 
 	// KeyStorage/UserAuthentication assert the attack-potential
 	// resistance of the key storage component and the user
-	// authentication methods gating it, respectively. Both OPTIONAL;
-	// non-empty if present.
+	// authentication methods gating it, respectively. Both OPTIONAL,
+	// and "a non-empty array" when present (Appendix D.1): Issue omits
+	// an empty one, and Parse refuses an empty one.
 	KeyStorage         []AttackPotentialResistance
 	UserAuthentication []AttackPotentialResistance
 
@@ -233,6 +234,15 @@ func Parse(compact string) (KeyAttestation, error) {
 	}
 	if len(wire.AttestedKeys) == 0 {
 		return KeyAttestation{}, fmt.Errorf("attestation: claims are missing the required, non-empty attested_keys")
+	}
+	// Each is "A non-empty array of case sensitive strings" when
+	// present (OID4VCI 1.0 Appendix D.1): absent (nil) claims no level,
+	// but [] is malformed.
+	if wire.KeyStorage != nil && len(wire.KeyStorage) == 0 {
+		return KeyAttestation{}, fmt.Errorf("attestation: key_storage is an empty array; it must be non-empty when present")
+	}
+	if wire.UserAuthentication != nil && len(wire.UserAuthentication) == 0 {
+		return KeyAttestation{}, fmt.Errorf("attestation: user_authentication is an empty array; it must be non-empty when present")
 	}
 	aud, err := jwtaud.Decode(in.Audience)
 	if err != nil {

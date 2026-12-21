@@ -573,6 +573,14 @@ guard against a third party say so.
   has the Verifier reject a Disclosure named `...`, but gives it no
   rule for such a member in the payload: kept, it would surface as a
   claim literally named `...`. `sdjwtvc.Issue` never produces one.
+- **A Key Attestation whose `key_storage` or `user_authentication` is
+  an empty array** is refused by `attestation.Parse`, so by the
+  issuer's proof checks: OpenID4VCI 1.0 Appendix D.1 defines each as "A
+  non-empty array of case sensitive strings" when present, so `[]` is
+  malformed rather than a way of claiming no level; an absent member
+  claims none and is accepted. `attestation.Issue` omits an empty one,
+  and the Wallet Provider never claims an empty level, so no
+  attestation this library issued is affected.
 
 ## HAIP's deviations from plain FAPI 2.0
 
