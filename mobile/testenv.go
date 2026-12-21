@@ -167,7 +167,9 @@ func (e *TestEnv) Approve(authorizationURL string) (string, error) {
 	return redirect, wrapTest(err)
 }
 
-// Decide approves or denies every deferred credential.
+// Decide approves or denies every deferred credential, and passes the
+// issuer's poll interval, so the wallet's next poll, however soon, gets
+// the decision (walletflowtest.Env.Decide).
 func (e *TestEnv) Decide(approve bool) { e.env.Decide(approve) }
 
 // Revoke revokes every credential the issuer has issued: its status

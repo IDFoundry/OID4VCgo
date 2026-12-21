@@ -40,6 +40,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -77,6 +78,14 @@ const (
 	MdocConfigurationID3 = "test_mdoc_3"
 	DocType3             = "org.example.test.3"
 	NameSpace3           = "org.example.test.3"
+
+	// DeferredPollInterval is how long the issuer asks the wallet to
+	// wait between polls of a deferred credential
+	// (issuer.Limits.DeferredIssuancePollInterval), and so the least
+	// time between two polls of one transaction that run its Resolve:
+	// a sooner poll is answered as still pending. Decide moves the
+	// issuer's Clock this far ahead.
+	DeferredPollInterval = time.Second
 )
 
 // mdocDocTypes are the mdoc configurations' document types, which are
@@ -217,6 +226,17 @@ type Options struct {
 	extraResources []string
 }
 
+// Clock is the issuer's clock in an Env: real time plus whatever
+// Advance added, so a test can pass an interval the issuer measures
+// without waiting it out.
+type Clock struct{ offset atomic.Int64 }
+
+// Now is the time, as the issuer sees it.
+func (c *Clock) Now() time.Time { return time.Now().Add(time.Duration(c.offset.Load())) }
+
+// Advance moves the issuer's clock d ahead of where it was.
+func (c *Clock) Advance(d time.Duration) { c.offset.Add(int64(d)) }
+
 // Env is a running issuer and Wallet Provider.
 type Env struct {
 	// IssuerURL is the Credential Issuer and Authorization Server.
@@ -239,6 +259,9 @@ type Env struct {
 	registrarKey   *ecdsa.PrivateKey
 	// Provider attests the wallet and its keys.
 	Provider *Provider
+	// Clock is the issuer's clock: real time, moved ahead by Decide,
+	// and by Advance, to pass an interval the issuer measures.
+	Clock *Clock
 
 	iss          *issuer.Issuer
 	srv          *server.Server
@@ -285,7 +308,7 @@ func New(opts Options) (env *Env, err error) {
 		return nil, errors.New("walletflowtest: BearerTokens and AnonymousRefresh need Anonymous")
 	}
 	ts := httptest.NewUnstartedServer(nil)
-	e := &Env{IssuerURL: "https://" + ts.Listener.Addr().String(), preAuthCodes: oid4vcgostorage.NewPreAuthorizedCodeStore(), plainClaims: opts.PlainClaims, sdjwtIss: opts.SDJWTIss, alterBatch: opts.AlterBatch}
+	e := &Env{IssuerURL: "https://" + ts.Listener.Addr().String(), Clock: &Clock{}, preAuthCodes: oid4vcgostorage.NewPreAuthorizedCodeStore(), plainClaims: opts.PlainClaims, sdjwtIss: opts.SDJWTIss, alterBatch: opts.AlterBatch}
 	e.vct = e.IssuerURL + "/vct/test"
 	e.deferAll = opts.Defer
 	e.Provider = newProvider()
@@ -426,7 +449,7 @@ func New(opts Options) (env *Env, err error) {
 		Issuer:    e.issuerURL(),
 		Endpoints: issuerEndpoints,
 		Limits: issuer.Limits{
-			NonceLifetime: 5 * time.Minute, DeferredIssuancePollInterval: time.Second, DeferredTransactionLifetime: time.Hour,
+			NonceLifetime: 5 * time.Minute, DeferredIssuancePollInterval: DeferredPollInterval, DeferredTransactionLifetime: time.Hour,
 			AccessTokenLifetime: asCfg.Limits.AccessTokenLifetime, MaxTxCodeAttempts: 3,
 			MaxProofAge: time.Minute,
 		},
@@ -462,7 +485,7 @@ func New(opts Options) (env *Env, err error) {
 		CredentialDPoPNonces: resourceVerifier,
 		PreAuthorizedCodes:   e.preAuthCodes, AccessTokens: accessTokenAdapter{inner: e.accessTokens},
 		Notifications: oid4vcgostorage.NewNotificationStore(), NotificationHandler: notificationRecorder{e},
-		Clock: issuer.ClockFunc(time.Now), Random: rand.Reader,
+		Clock: issuer.ClockFunc(e.Clock.Now), Random: rand.Reader,
 		// The Wallet Provider CA may vouch for the Wallet Provider's Key
 		// Attestations alone, as for its Wallet Attestations.
 		AttestationVerifier: issuer.X5CAttestationVerifier{
@@ -668,11 +691,16 @@ func (e *Env) deferring() bool {
 }
 
 // Decide approves or denies every deferred credential, issued or refused
-// on the wallet's next poll.
+// on the wallet's next poll, however soon: it also moves the issuer's
+// Clock DeferredPollInterval ahead, since the issuer carries out a
+// decision at most once per interval per transaction, and a poll
+// sooner than that after the one before it is answered as still
+// pending.
 func (e *Env) Decide(approve bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.decision = &approve
+	e.Clock.Advance(DeferredPollInterval)
 }
 
 // withStatus gives each credential of a batch the next entry of the
