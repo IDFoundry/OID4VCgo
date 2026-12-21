@@ -92,6 +92,17 @@ func resolveMap(m map[string]any, byDigest map[string]Disclosure, usedDigests, s
 		if k == "_sd" || k == "_sd_alg" {
 			continue
 		}
+		// "..." conveys an array element's digest, as the single key
+		// of an object that is an array element (RFC 9901 §4.2.4.2),
+		// which resolveArray takes before it gets here; the payload
+		// "MUST NOT contain the claims _sd or ... except for the
+		// purpose of conveying digests" (§4.1 item 7). So an object
+		// property named "..." — in the payload, in a disclosed value,
+		// or beside another key in an array element — is malformed, and
+		// refused rather than kept as a claim literally named "...".
+		if k == "..." {
+			return nil, fmt.Errorf(`sdjwtvc: "..." appears as an object property, not as an array element's digest`)
+		}
 		resolved, err := resolveValue(v, byDigest, usedDigests, seenDigests, depth+1, maxDepth)
 		if err != nil {
 			return nil, err
