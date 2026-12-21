@@ -138,6 +138,11 @@
 //
 //   - di_vp proofs (needs W3C VCDM, which this repo doesn't implement,
 //     matching issuer's own scope).
+//   - transaction_data (OpenID4VP 1.0 §8.4): ParseAuthorizationRequest
+//     and ParseDCAPIRequestData refuse a request carrying it with
+//     invalid_transaction_data (§8.5), as §8.4 has a Wallet that doesn't
+//     support the parameter do, rather than present without it; the
+//     verifier package doesn't build one either.
 //
 // A Wallet MUST treat a Credential Offer's contents as untrustworthy
 // (§13.5: unauthenticated, integrity-unprotected) — ResolveCredentialOffer

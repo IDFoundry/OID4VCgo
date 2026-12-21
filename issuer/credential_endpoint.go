@@ -219,7 +219,13 @@ func (iss *Issuer) acceptsAudience(audience []string) bool {
 // CredentialRequest is a Credential Request (§8.2).
 //
 // Only the jwt and attestation proof types are supported (di_vp needs W3C VCDM,
-// which this repo doesn't implement). A jwt proof's own binding key may
+// which this repo doesn't implement). A jwt proof's key_attestation
+// header is verified when Dependencies.AttestationVerifier is set,
+// which a proof type with key_attestations_required requires; an
+// issuer without one ignores the header and binds the proof's own key,
+// as without one (OpenID4VCI 1.0 Appendix D has an Issuer announce the
+// need to evaluate key attestations through its metadata;
+// SPECIFICATIONS.md's "Known leniencies" records this). A jwt proof's own binding key may
 // be conveyed as jwk (always available), or as kid/x5c when
 // Dependencies.ProofBindingKeys is configured — this package takes no
 // position on how kid/x5c actually resolve to a trusted key (DID
