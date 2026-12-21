@@ -7,6 +7,47 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Unsupported Credential Formats after v0.105.0
+
+A Credential Query whose `format` is neither `dc+sd-jwt` nor `mso_mdoc`
+(`wallet.SupportsCredentialFormat`) now fails `wallet.MatchDCQLQuery`,
+`DefaultSelection`, `PreviewPresentation` and `PresentCredentials` with
+an error wrapping the new `wallet.ErrUnsupportedCredentialFormat`,
+where it was an untyped error. When no query of a request is of a
+format the wallet presents, `walletflow.Presentation.Decline` — and
+the mobile libraries' `Decline` — answers the Verifier with OpenID4VP
+1.0 §8.5's `vp_formats_not_supported` instead of `access_denied`, in
+the direct_post.jwt error response or the DC API's `{"error": ...}`
+object. An app that reads the DC API response's `error` for the
+holder's decline handles the new code; nothing else changes.
+
+## Unpresentable mdocs after v0.105.0
+
+An org-iso-mdoc request over the Digital Credentials API
+(`walletflow.Wallet.StartMdocPresentation`) and an in-person one
+(`StartProximityPresentation` and the NFC variants) now list under
+`MdocRequest.Credentials` only the held mdocs a reader could accept:
+one every copy of which has expired, or that `CheckStatus` found
+revoked, suspended or signed under a refused issuer certificate
+(`StoredCredential.Presentable` false), isn't offered, and `Respond`
+with its ID fails with `ErrInvalidSelection`, as the OpenID4VP path's
+`DefaultSelection` never picked one. The mobile libraries' `Request()`
+documents list the same. An app that filtered them itself has nothing
+left to filter; one that showed them greyed out lists the wallet's
+credentials with `Presentable` instead.
+
+## Resuming an issuance after v0.105.0
+
+`walletflow.Wallet.ResumeIssuance` that fails before the redirect is
+used — the Authorization Server's metadata or the Wallet Attestation
+couldn't be fetched — now keeps the pending authorization and its
+instance and DPoP keys, where it deleted them and a retry got
+`ErrNoAuthorization`. An app that holds the redirect can call
+`ResumeIssuance` again with it once the network or Wallet Provider is
+back, instead of starting the issuance over. An authorization is still
+forgotten when it expires, when the issuer's metadata no longer offers
+what the holder agreed to, and once the redirect has been consumed.
+
 ## Status list fetch timeout after v0.105.0
 
 A `statuslist.Fetcher` whose `HTTP` client is nil or sets no `Timeout`

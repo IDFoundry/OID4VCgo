@@ -2,10 +2,14 @@ package walletflow_test
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -431,5 +435,65 @@ func TestDCAPIValueConsent(t *testing.T) {
 	_, err = w.StartDCAPIPresentation(t.Context(), r.Protocol, data, r.Origin)
 	if !errors.Is(err, wallet.ErrDCAPICancelled) {
 		t.Fatalf("constrained refusal: %v", err)
+	}
+}
+
+// unsignedDCAPIRequest is an unsigned OpenID4VP request for query over
+// the Digital Credentials API, as any page may send one, to be answered
+// dc_api.jwt to a fresh key.
+func unsignedDCAPIRequest(t *testing.T, query dcql.Query) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := json.Marshal(query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Appendf(nil, `{"response_type":"vp_token","response_mode":"dc_api.jwt","nonce":"n-0S6_WzA2Mj","client_metadata":{"jwks":{"keys":[{"kty":"EC","crv":"P-256","x":%q,"y":%q,"use":"enc","alg":"ECDH-ES","kid":"k"}]}},"dcql_query":%s}`,
+		base64.RawURLEncoding.EncodeToString(key.X.FillBytes(make([]byte, 32))), base64.RawURLEncoding.EncodeToString(key.Y.FillBytes(make([]byte, 32))), q)
+}
+
+// A request for Credential Formats the wallet doesn't present offers
+// nothing, and Decline tells the Verifier why: vp_formats_not_supported
+// (OpenID4VP 1.0 §8.5), where access_denied is kept for a request in a
+// format it presents — nothing held answers, or the holder declines.
+func TestDCAPIPresentation_UnsupportedFormatDeclinesWithVPFormatsNotSupported(t *testing.T) {
+	f, _, w := presentationFixture(t)
+	receive(t, f, w, walletflowtest.SDJWTConfigurationID)
+	ctx := context.Background()
+	w3c := dcql.CredentialQuery{
+		ID: "w3c", Format: "jwt_vc_json", Meta: json.RawMessage(`{"type_values":[["ExampleCredential"]]}`),
+		Claims: []dcql.ClaimsQuery{{Path: dcql.KeyPath("credentialSubject", "given_name")}},
+	}
+	for name, tc := range map[string]struct {
+		queries []dcql.CredentialQuery
+		code    string
+	}{
+		"no format the wallet presents": {[]dcql.CredentialQuery{w3c}, "vp_formats_not_supported"},
+		"one it presents too":           {[]dcql.CredentialQuery{w3c, f.env.SDJWTQuery(t, "pid", "given_name")}, "access_denied"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := unsignedDCAPIRequest(t, dcql.Query{Credentials: tc.queries})
+			p, err := w.StartDCAPIPresentation(ctx, wallet.DCAPIProtocolUnsigned, data, dcapiOrigin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if q := p.Queries(); len(q) != len(tc.queries) || len(q[0].Credentials) != 0 {
+				t.Errorf("Queries = %+v, want nothing offered for %q", q, w3c.ID)
+			}
+			if _, err := p.DefaultSelection(ctx); !errors.Is(err, walletflow.ErrNoMatchingCredential) || !errors.Is(err, wallet.ErrUnsupportedCredentialFormat) {
+				t.Errorf("DefaultSelection = %v, want ErrNoMatchingCredential wrapping ErrUnsupportedCredentialFormat", err)
+			}
+			declined, err := p.Decline(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got map[string]string
+			if err := json.Unmarshal(declined.DCAPIResponse, &got); err != nil || got["error"] != tc.code {
+				t.Errorf("Decline sent %s, want {\"error\": %q}", declined.DCAPIResponse, tc.code)
+			}
+		})
 	}
 }

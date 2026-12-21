@@ -309,7 +309,9 @@ var extKeyUsageNames = map[x509.ExtKeyUsage]string{
 // {"abi", "reader": {"status", "name", "chain", "error"}, "documents":
 // [{"doctype", "elements": [{"namespace", "identifier", "retain"}],
 // "credentials": [summary]}]}, the documents and elements in the
-// request's order. reader.status is "trusted" (its certificate chains
+// request's order, and each document's credentials the held mdocs of
+// its doctype a reader could accept now (presentable). reader.status
+// is "trusted" (its certificate chains
 // to mdoc_reader_roots), "untrusted" (signed, by a certificate that
 // doesn't), "unauthenticated" (not signed) or "invalid" (a signature
 // that doesn't verify for this session), with error why it isn't

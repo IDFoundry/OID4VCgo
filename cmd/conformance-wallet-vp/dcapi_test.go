@@ -3,9 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -124,5 +128,27 @@ func TestHandleDCAPI_Refusals(t *testing.T) {
 	var data struct{ Error string }
 	if answer.SentError != "access_denied" || json.Unmarshal(answer.Result.Data, &data) != nil || data.Error != "access_denied" {
 		t.Fatalf("no matching credential: %+v, want {\"error\": \"access_denied\"}", answer)
+	}
+}
+
+// A request for a Credential Format the wallet doesn't present is
+// answered with OpenID4VP 1.0 §8.5's vp_formats_not_supported: not
+// access_denied, which says nothing held answers a format it does
+// present, nor the generic invalid_request.
+func TestHandleDCAPI_UnsupportedFormat(t *testing.T) {
+	s, _ := setupWalletUnderTest(t)
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := base64.RawURLEncoding.EncodeToString(key.X.FillBytes(make([]byte, 32)))
+	y := base64.RawURLEncoding.EncodeToString(key.Y.FillBytes(make([]byte, 32)))
+	data := json.RawMessage(fmt.Sprintf(`{"response_type":"vp_token","response_mode":"dc_api.jwt","nonce":"n-0S6_WzA2Mj",`+
+		`"client_metadata":{"jwks":{"keys":[{"kty":"EC","crv":"P-256","x":%q,"y":%q,"use":"enc","alg":"ECDH-ES","kid":"k"}]}},`+
+		`"dcql_query":{"credentials":[{"id":"w3c","format":"jwt_vc_json","meta":{"type_values":[["ExampleCredential"]]},"claims":[{"path":["credentialSubject","given_name"]}]}]}}`, x, y))
+	answer := postDCAPI(t, s, wallet.DCAPIProtocolUnsigned, data)
+	var got struct{ Error string }
+	if answer.SentError != "vp_formats_not_supported" || json.Unmarshal(answer.Result.Data, &got) != nil || got.Error != "vp_formats_not_supported" {
+		t.Fatalf("unsupported format: %+v, want {\"error\": \"vp_formats_not_supported\"}", answer)
 	}
 }

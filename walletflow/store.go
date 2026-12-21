@@ -160,7 +160,9 @@ func (c StoredCredential) ShownTo(clientID string) bool {
 // checked isn't revoked or suspended. A presentation offers a credential that
 // isn't after those that are (Presentation.Queries), and never picks it
 // itself (DefaultSelection), since a Verifier would refuse it once the
-// holder had disclosed its claims.
+// holder had disclosed its claims; an mdoc request, over the Digital
+// Credentials API or in person, doesn't offer it at all
+// (MdocRequest.Credentials).
 func (c StoredCredential) Presentable(now time.Time) bool {
 	if c.Status.Value == StatusInvalid || c.Status.Value == StatusSuspended {
 		return false

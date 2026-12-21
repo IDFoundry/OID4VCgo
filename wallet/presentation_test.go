@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
@@ -460,5 +461,55 @@ func TestMatchDCQLQuerySharedCredentialSetsValidates(t *testing.T) {
 	}
 	if err := wallet.ValidateSelection(context.Background(), query, matches, nil); err != nil {
 		t.Errorf("ValidateSelection of the wallet's own match = %v", err)
+	}
+}
+
+// A Credential Query of a format this package doesn't present fails
+// matching with ErrUnsupportedCredentialFormat — through MatchDCQLQuery,
+// DefaultSelection and PresentCredentials, and for a credential set
+// whose only option is of that format — never with
+// ErrNoMatchingCredential, which would have the Verifier told
+// access_denied where OpenID4VP 1.0 §8.5 means vp_formats_not_supported.
+// MatchEachCredentialQuery leaves such a query out.
+func TestMatchDCQLQuery_UnsupportedFormat(t *testing.T) {
+	ctx := context.Background()
+	for _, format := range []string{sdjwtvc.CredentialFormat, mdoc.CredentialFormat} {
+		if !wallet.SupportsCredentialFormat(format) {
+			t.Errorf("SupportsCredentialFormat(%q) = false", format)
+		}
+	}
+	for _, format := range []string{"jwt_vc_json", "ldp_vc", ""} {
+		if wallet.SupportsCredentialFormat(format) {
+			t.Errorf("SupportsCredentialFormat(%q) = true", format)
+		}
+	}
+
+	candidates := []wallet.HeldCredential{newHeldSDJWTVC(t).held}
+	w3c := dcql.CredentialQuery{
+		ID: "w3c", Format: "jwt_vc_json", Meta: json.RawMessage(`{"type_values":[["ExampleCredential"]]}`),
+		Claims: []dcql.ClaimsQuery{{Path: dcql.KeyPath("credentialSubject", "given_name")}},
+	}
+	query := dcql.Query{Credentials: []dcql.CredentialQuery{w3c}}
+	unsupported := func(name string, err error) {
+		t.Helper()
+		if !errors.Is(err, wallet.ErrUnsupportedCredentialFormat) || errors.Is(err, wallet.ErrNoMatchingCredential) {
+			t.Errorf("%s = %v, want ErrUnsupportedCredentialFormat and not ErrNoMatchingCredential", name, err)
+		}
+	}
+	_, err := wallet.MatchDCQLQuery(ctx, query, candidates, nil)
+	unsupported("MatchDCQLQuery", err)
+	_, err = wallet.DefaultSelection(ctx, query, candidates, nil)
+	unsupported("DefaultSelection", err)
+	_, err = wallet.PresentCredentials(ctx, wallet.PresentationRequest{
+		Query: query, Credentials: candidates, Audience: "https://verifier.example", Nonce: "n-0S6_WzA2Mj",
+	})
+	unsupported("PresentCredentials", err)
+	sets := dcql.Query{Credentials: []dcql.CredentialQuery{w3c}, CredentialSets: []dcql.CredentialSetQuery{{Options: [][]string{{"w3c"}}}}}
+	_, err = wallet.MatchDCQLQuery(ctx, sets, candidates, nil)
+	unsupported("MatchDCQLQuery with a credential set", err)
+
+	matches, err := wallet.MatchEachCredentialQuery(ctx, query, candidates, nil)
+	if err != nil || len(matches) != 0 {
+		t.Errorf("MatchEachCredentialQuery = %v, %v; want no entry and no error", matches, err)
 	}
 }

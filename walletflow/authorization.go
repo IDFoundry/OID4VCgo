@@ -257,7 +257,10 @@ func (s *sessionStore) Capabilities() storage.Capabilities {
 // progress for the redirect, and an *AuthorizationDeniedError as
 // CompleteAuthorization does. An authorization whose issuer
 // Config.CredentialIssuers no longer lists is refused, wrapping
-// ErrUntrustedIssuer, and kept. Close the Issuance when done, as usual.
+// ErrUntrustedIssuer, and kept. So is one whose resume fails before the
+// redirect is used — the Authorization Server's metadata or the Wallet
+// Attestation couldn't be fetched: call ResumeIssuance again with the
+// same redirect. Close the Issuance when done, as usual.
 // Outside Config.Development it needs a native app's redirect URI (see
 // AuthorizationStore).
 func (w *Wallet) ResumeIssuance(ctx context.Context, redirect string) (*Issuance, error) {
@@ -363,10 +366,25 @@ func (w *Wallet) rebuild(ctx context.Context, a PendingAuthorization) (*Issuance
 	}
 	s.resumed = true
 	if err := s.newClient(ctx, a.AuthorizationServer, true); err != nil {
-		_ = s.Close(ctx)
+		// Nothing has been sent to the Authorization Server, nor the
+		// redirect used: the server's metadata unreachable, or the
+		// Wallet Provider down, the authorization and its keys are kept
+		// for another ResumeIssuance with the same redirect. Only the
+		// holds this rebuild took go; Close would forget them all.
+		s.abandonRebuild()
 		return nil, err
 	}
 	return s, nil
+}
+
+// abandonRebuild gives up an issuance rebuild loaded but couldn't
+// complete, keeping its authorization and keys for another resume: it
+// releases the holds rebuild took on the keys, and nothing else.
+func (s *Issuance) abandonRebuild() {
+	s.w.unholdKey(s.instanceKey.ID())
+	s.w.unholdKey(s.dpopKey.ID())
+	s.instanceKey, s.dpopKey = nil, nil
+	s.step = stepClosed
 }
 
 // forgetAuthorization deletes a, and its keys.

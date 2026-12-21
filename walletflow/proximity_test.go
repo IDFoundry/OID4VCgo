@@ -565,3 +565,38 @@ func TestProximityPresentation_UnreadableRequestInfo(t *testing.T) {
 		t.Errorf("RequestInfo %+v, %d requests; want none shown, both documents", p.RequestInfo(), len(p.Requests()))
 	}
 }
+
+// Nor is a credential every copy of which a reader would refuse offered
+// in person: the request lists only those with a copy a reader could
+// accept now (StoredCredential.Presentable).
+func TestProximityPresentation_SkipsUnpresentableCredentials(t *testing.T) {
+	f := newFixture(t, walletflowtest.Options{})
+	reader := newMdocReader(t)
+	w := mdocWallet(t, f, reader.roots, walletflow.CopyPerPresentation)
+	revoked := heldMdoc(t, receive(t, f, w, walletflowtest.MdocConfigurationID))
+	usable := heldMdoc(t, receive(t, f, w, walletflowtest.MdocConfigurationID))
+	revokeEveryCopy(t, f, revoked)
+	ctx := context.Background()
+
+	p, err := w.StartProximityPresentation()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, msg := proximityRequest(t, p, &reader)
+	if ev := p.HandleMessage(ctx, msg); !ev.Request || ev.Err != nil {
+		t.Fatalf("event %+v", ev)
+	}
+	if reqs := p.Requests(); len(reqs) != 1 || len(reqs[0].Credentials) != 1 || reqs[0].Credentials[0].ID != usable {
+		t.Fatalf("Requests offer %v, want only the presentable credential %s", offeredIDs(reqs), usable)
+	}
+	if _, err := p.Respond(ctx, 0, revoked, familyName()); !errors.Is(err, walletflow.ErrInvalidSelection) {
+		t.Errorf("Respond with the revoked credential = %v, want ErrInvalidSelection", err)
+	}
+	presented, err := p.Respond(ctx, 0, usable, familyName())
+	if err != nil {
+		t.Fatalf("Respond with the presentable credential: %v", err)
+	}
+	if _, err := r.Verify(context.Background(), presented.Send, f.env.IssuerRoots, time.Now()); err != nil {
+		t.Errorf("the reader refused the presentable credential: %v", err)
+	}
+}

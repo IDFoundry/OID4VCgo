@@ -129,6 +129,10 @@ type Presentation struct {
 	order   []string // byID's IDs, in the CredentialStore's order
 	// registration is the Verifier's, checked when it started.
 	registration Registration
+	// formatsUnsupported is whether no Credential Query is of a format
+	// the wallet presents (wallet.SupportsCredentialFormat): nothing
+	// can be offered, and Decline tells the Verifier why.
+	formatsUnsupported bool
 
 	mu       sync.Mutex
 	answered bool
@@ -269,6 +273,12 @@ func (w *Wallet) newPresentation(ctx context.Context, req wallet.AuthorizationRe
 		return 1
 	})
 	p := &Presentation{w: w, req: req, byID: make(map[string]StoredCredential, len(stored))}
+	// A request none of whose Credential Queries is of a format the
+	// wallet presents can't be answered at all, and Decline says so
+	// (vp_formats_not_supported) rather than that the holder declined.
+	p.formatsUnsupported = !slices.ContainsFunc(req.Query.Credentials, func(cq dcql.CredentialQuery) bool {
+		return wallet.SupportsCredentialFormat(cq.Format)
+	})
 	held := make([]wallet.HeldCredential, 0, len(stored))
 	byCredential := make(map[string]StoredCredential, len(stored))
 	for _, c := range stored {
@@ -348,7 +358,8 @@ func (w *Wallet) linkable(c StoredCredential, verifier string) bool {
 
 // Queries returns the request's Credential Queries, in its order, each
 // with the held credentials that can answer it. None answerable means
-// the wallet can't answer: Decline.
+// the wallet can't answer: Decline, which tells the Verifier why when
+// no query is of a format the wallet presents.
 func (p *Presentation) Queries() []Query { return p.queries }
 
 // CredentialSets returns the request's credential_sets; none means
@@ -508,7 +519,12 @@ func linkableOf(reserved []reservedCopy) []string {
 // Decline tells the Verifier the holder declined (access_denied, in an
 // encrypted direct_post.jwt error response; for a DC API request,
 // OpenID4VP Appendix A.4's {"error": "access_denied"} in
-// Presented.DCAPIResponse). The refusal stands from the
+// Presented.DCAPIResponse). When no Credential Query is of a format
+// the wallet presents (wallet.SupportsCredentialFormat), so Queries
+// offered nothing, it tells the Verifier that instead:
+// vp_formats_not_supported, OpenID4VP 1.0 §8.5's code for a Wallet
+// that "does not support any of the formats requested by the
+// Verifier". The refusal stands from the
 // first call: Respond is refused after it. If sending it failed in
 // transit, Decline can be called again to send the same refusal; an
 // error the Verifier answered with is returned, and the Presentation is
@@ -523,8 +539,9 @@ func (p *Presentation) Decline(ctx context.Context) (Presented, error) {
 		return p.declineDCAPI()
 	}
 	if p.declined == "" {
+		code, description := p.declineCode()
 		responseJWE, err := wallet.BuildDirectPostErrorResponse(wallet.BuildDirectPostErrorResponseParams{
-			Error: "access_denied", ErrorDescription: "the holder declined", State: p.req.State,
+			Error: code, ErrorDescription: description, State: p.req.State,
 			EncryptionKey: p.req.ResponseEncryptionKey, EncryptionKeyID: p.req.ResponseEncryptionKeyID,
 			EncryptionEnc: p.req.ResponseEncryptionEnc,
 		})
@@ -546,6 +563,18 @@ func (p *Presentation) Decline(ctx context.Context) (Presented, error) {
 		return Presented{}, fmt.Errorf("walletflow: decline: %w", err)
 	}
 	return Presented{RedirectURI: reply.RedirectURI}, nil
+}
+
+// declineCode is Decline's error code and description (OpenID4VP 1.0
+// §8.5): access_denied, the holder declined — or, when no Credential
+// Query is of a format the wallet presents, which is why nothing could
+// be offered, vp_formats_not_supported, the code for a Wallet that
+// "does not support any of the formats requested by the Verifier".
+func (p *Presentation) declineCode() (code, description string) {
+	if p.formatsUnsupported {
+		return "vp_formats_not_supported", "the wallet presents none of the requested credential formats"
+	}
+	return "access_denied", "the holder declined"
 }
 
 // checkSelectable is checkShape, and refuses a credential the Verifier

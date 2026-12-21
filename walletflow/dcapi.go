@@ -141,9 +141,10 @@ func (p *Presentation) answerDCAPI(ctx context.Context, held map[string][]wallet
 
 // declineDCAPI ends the presentation. Queries with a value or authority
 // constraint require platform cancellation (OpenID4VP §15.9.2). Other queries
-// can return the Appendix A.4 access_denied response.
+// can return the Appendix A.4 error response: access_denied, or
+// vp_formats_not_supported (declineCode).
 func (p *Presentation) declineDCAPI() (Presented, error) {
-	p.declined = "access_denied"
+	p.declined, _ = p.declineCode()
 	if p.req.Query.HasValueOrAuthorityConstraints() {
 		return Presented{}, nil
 	}

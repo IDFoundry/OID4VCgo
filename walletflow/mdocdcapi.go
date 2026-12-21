@@ -23,8 +23,13 @@ type MdocRequest struct {
 	// Elements are the requested data elements, by namespace then
 	// identifier.
 	Elements []MdocElement
-	// Credentials are the held mdocs of DocType; none when nothing held
-	// can answer.
+	// Credentials are the held mdocs of DocType a reader could accept
+	// now (StoredCredential.Presentable); none when nothing held can
+	// answer. One every copy of which has expired, or that CheckStatus
+	// found revoked, suspended or signed under a refused issuer
+	// certificate, isn't offered: the reader would refuse it once the
+	// holder had disclosed its elements, as DefaultSelection never
+	// picks one for an OpenID4VP request.
 	Credentials []StoredCredential
 	// RequestInfo is an in-person request's document request
 	// information (proximity.DocRequest.RequestInfo): the alternatives
@@ -133,7 +138,8 @@ type MdocPresentation struct {
 // StartMdocPresentation parses data, an org-iso-mdoc request, from the
 // page at origin — both as the platform reports them — checks who
 // signed it against Config.MdocReaderRoots and MdocReaderLeafPolicy,
-// and finds the held mdocs that can answer it, without answering. With
+// and finds the held mdocs that can answer it and a reader could
+// accept (MdocRequest.Credentials), without answering. With
 // Config.RequireTrustedMdocReader, a request no recognized reader
 // signed is refused with an error wrapping ErrUntrustedVerifier. Show the holder Origin,
 // Reader and Requests, then Respond; to decline, the app cancels the
@@ -155,14 +161,14 @@ func (w *Wallet) StartMdocPresentation(ctx context.Context, data []byte, origin 
 		// the origin instead.
 		p.reader = reader
 	}
-	stored, err := w.deps.Credentials.List(ctx)
+	stored, err := w.presentableMdocs(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("walletflow: list credentials: %w", err)
+		return nil, err
 	}
 	for _, d := range in.Documents {
 		r := MdocRequest{DocType: d.DocType, Elements: mdocElements(d)}
 		for _, c := range stored {
-			if c.Format == mdoc.CredentialFormat && c.DocType == d.DocType {
+			if c.DocType == d.DocType {
 				r.Credentials = append(r.Credentials, c)
 				p.byID[c.ID] = c
 			}
@@ -170,6 +176,27 @@ func (w *Wallet) StartMdocPresentation(ctx context.Context, data []byte, origin 
 		p.requests = append(p.requests, r)
 	}
 	return p, nil
+}
+
+// presentableMdocs are the held mdocs an mdoc request may offer
+// (MdocRequest.Credentials): those a reader could accept now
+// (StoredCredential.Presentable). One expired, revoked or suspended
+// isn't, as DefaultSelection never picks one for an OpenID4VP request:
+// the reader would refuse it once the holder had disclosed its
+// elements.
+func (w *Wallet) presentableMdocs(ctx context.Context) ([]StoredCredential, error) {
+	stored, err := w.deps.Credentials.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("walletflow: list credentials: %w", err)
+	}
+	now := w.deps.Clock()
+	var out []StoredCredential
+	for _, c := range stored {
+		if c.Format == mdoc.CredentialFormat && c.Presentable(now) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }
 
 // mdocElements lists d's elements, sorted.
