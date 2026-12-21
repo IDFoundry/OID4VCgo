@@ -63,36 +63,29 @@ func TestWallet_AcceptMDLSignerWithoutEKU(t *testing.T) {
 	}
 }
 
-// A proximity reader keeps proximity's default document signer check
-// unless asked otherwise: require_mdl_signer_eku, or
-// accept_mdl_signer_without_eku, but not both.
+// A proximity reader keeps proximity's default document signer check,
+// which requires the mDL document signer extended key usage and
+// refuses an OCSP signer's certificate carrying it, unless
+// accept_mdl_signer_without_eku asks otherwise.
 func TestProximityReader_AcceptMDLSignerWithoutEKU(t *testing.T) {
 	noEKU, mdl, _ := documentSignerCerts(t)
-	if policy, err := readerDocumentSignerPolicy(proximityReaderConfig{}); err != nil || policy != nil {
-		t.Errorf("default: policy set %v, %v; want proximity's default", policy != nil, err)
+	if policy := readerDocumentSignerPolicy(proximityReaderConfig{}); policy != nil {
+		t.Error("default: policy set; want proximity's default")
+	}
+	ocsp := ekuCert(t, []x509.ExtKeyUsage{x509.ExtKeyUsageOCSPSigning}, []asn1.ObjectIdentifier{mdoc.MDLDocumentSignerEKU})
+	if proximity.DefaultDocumentSignerPolicy(noEKU, nil) == nil || proximity.DefaultDocumentSignerPolicy(mdl, nil) != nil ||
+		proximity.DefaultDocumentSignerPolicy(ocsp, nil) == nil {
+		t.Error("the default accepted a document signer without the EKU or an OCSP signer's certificate, or refused an mDL document signer")
 	}
 	var cfg proximityReaderConfig
 	if err := decodeConfig(`{"accept_mdl_signer_without_eku":true}`, &cfg); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	policy, err := readerDocumentSignerPolicy(cfg)
-	if err != nil || policy == nil {
-		t.Fatalf("accept_mdl_signer_without_eku: %v", err)
+	policy := readerDocumentSignerPolicy(cfg)
+	if policy == nil {
+		t.Fatal("accept_mdl_signer_without_eku: proximity's default kept")
 	}
 	if err := policy(noEKU, nil); err != nil {
 		t.Errorf("accept_mdl_signer_without_eku, no EKU: %v", err)
-	}
-	strict, err := readerDocumentSignerPolicy(proximityReaderConfig{RequireMDLSignerEKU: true})
-	if err != nil || strict(noEKU, nil) == nil || strict(mdl, nil) != nil {
-		t.Errorf("require_mdl_signer_eku: %v", err)
-	}
-	// It refuses all the default does: an OCSP signer's certificate,
-	// though it carries the mDL document signer's extended key usage.
-	ocsp := ekuCert(t, []x509.ExtKeyUsage{x509.ExtKeyUsageOCSPSigning}, []asn1.ObjectIdentifier{mdoc.MDLDocumentSignerEKU})
-	if proximity.DefaultDocumentSignerPolicy(ocsp, nil) == nil || strict(ocsp, nil) == nil {
-		t.Error("require_mdl_signer_eku accepted an OCSP signer's certificate")
-	}
-	if _, err := readerDocumentSignerPolicy(proximityReaderConfig{RequireMDLSignerEKU: true, AcceptMDLSignerWithoutEKU: true}); err == nil {
-		t.Error("require_mdl_signer_eku with accept_mdl_signer_without_eku accepted")
 	}
 }

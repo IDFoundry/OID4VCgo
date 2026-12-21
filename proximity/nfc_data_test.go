@@ -68,7 +68,7 @@ func TestNFCDataPresentation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if h.VerifyReaderAuth(requests[0], ReaderTrust{Roots: roots, LeafPolicy: RequireReaderAuthenticationEKU}).Status != ReaderTrusted {
+			if h.VerifyReaderAuthContext(context.Background(), requests[0], ReaderTrust{Roots: roots, LeafPolicy: RequireReaderAuthenticationEKU}).Status != ReaderTrusted {
 				t.Fatal("reader authentication failed")
 			}
 			if !bytes.Equal(h.SessionTranscriptBytes(), r.SessionTranscriptBytes()) {

@@ -1,6 +1,7 @@
 package statuslist
 
 import (
+	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -17,7 +18,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/testjose"
 )
 
-// CheckX5C refuses a signer whose key it can't verify with, saying
+// CheckX5CContext refuses a signer whose key it can't verify with, saying
 // why, before trying the signature.
 func TestCheckX5C_UnsupportedSignerKey(t *testing.T) {
 	ca, caKey := testcert.CA(t, "status list test CA")
@@ -51,7 +52,7 @@ func TestCheckX5C_UnsupportedSignerKey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, _, err = CheckX5C(token, roots, StatusListRef{URI: x5cTestURI}, VerifyOptions{UnboundSigner: AnyListSigner})
+		_, _, err = CheckX5CContext(context.Background(), token, roots, StatusListRef{URI: x5cTestURI}, VerifyOptions{UnboundSigner: AnyListSigner})
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v, want an error containing %q", name, err, tc.want)
 		}
@@ -93,15 +94,15 @@ func TestCheckX5C_ES384ES512(t *testing.T) {
 			token := testjose.SignClaims(t, tc.alg, key, map[string]any{
 				"typ": TokenTyp, "x5c": []any{base64.StdEncoding.EncodeToString(leaf.Raw)},
 			}, payload)
-			status, _, err := CheckX5C(token, roots, StatusListRef{Idx: 0, URI: x5cTestURI}, VerifyOptions{UnboundSigner: AnyListSigner})
+			status, _, err := CheckX5CContext(context.Background(), token, roots, StatusListRef{Idx: 0, URI: x5cTestURI}, VerifyOptions{UnboundSigner: AnyListSigner})
 			if tc.want == "" {
 				if err != nil || status != StatusInvalid {
-					t.Fatalf("CheckX5C = %v, %v, want INVALID", status, err)
+					t.Fatalf("CheckX5CContext = %v, %v, want INVALID", status, err)
 				}
 				return
 			}
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("CheckX5C = %v, want an error containing %q", err, tc.want)
+				t.Errorf("CheckX5CContext = %v, want an error containing %q", err, tc.want)
 			}
 		})
 	}

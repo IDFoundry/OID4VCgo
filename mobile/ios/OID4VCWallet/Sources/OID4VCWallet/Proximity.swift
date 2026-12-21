@@ -936,12 +936,11 @@ public struct ProximityReaderConfiguration: Codable, Sendable {
     }
 
     // The flat JSON keys, one per option, as NewProximityReader reads
-    // them. require_mdl_signer_eku, which did nothing, is still read
-    // and ignored (refused with accept_mdl_signer_without_eku), and
-    // never written.
+    // them. require_mdl_signer_eku, which did nothing, went at ABI 20:
+    // it is refused as unknown, as the library refuses it.
     enum CodingKeys: String, CodingKey {
         case issuerRoots = "issuer_roots", readerKeyID = "reader_key_id", readerChain = "reader_chain"
-        case maxClockSkewSeconds = "max_clock_skew_seconds", requireMDLSignerEKU = "require_mdl_signer_eku"
+        case maxClockSkewSeconds = "max_clock_skew_seconds"
         case acceptMDLSignerWithoutEKU = "accept_mdl_signer_without_eku"
         case issuerRootsByDocType = "issuer_roots_by_doctype"
         case crls, revocation, crlIssuers = "crl_issuers"
@@ -960,9 +959,7 @@ public struct ProximityReaderConfiguration: Codable, Sendable {
     /// would otherwise be dropped here and silently left at its default.
     /// `reader_key_id` or `reader_chain` alone makes a
     /// `readerAuthentication` with the other empty, which the reader
-    /// refuses. `require_mdl_signer_eku`, which did nothing, is read and
-    /// ignored, but refused with `accept_mdl_signer_without_eku`, as the
-    /// library refused it.
+    /// refuses.
     public init(from decoder: any Decoder) throws {
         let all = try decoder.container(keyedBy: AnyCodingKey.self)
         if let unknown = all.allKeys.first(where: { CodingKeys(stringValue: $0.stringValue) == nil }) {
@@ -971,10 +968,6 @@ public struct ProximityReaderConfiguration: Codable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) throws -> T {
             try c.decodeIfPresent(T.self, forKey: key) ?? fallback
-        }
-        if try value(.requireMDLSignerEKU, false), try value(.acceptMDLSignerWithoutEKU, false) {
-            throw DecodingError.dataCorruptedError(forKey: .requireMDLSignerEKU, in: c,
-                                                   debugDescription: "require_mdl_signer_eku and accept_mdl_signer_without_eku can't both be set")
         }
         let keyID = try c.decodeIfPresent(String.self, forKey: .readerKeyID)
         let chain = try c.decodeIfPresent(String.self, forKey: .readerChain)

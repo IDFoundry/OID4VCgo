@@ -1,6 +1,7 @@
 package wallet_test
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -48,7 +49,7 @@ func TestParseAuthorizationRequest_RefusesSignerThatIsNotAVerifierLeaf(t *testin
 		}
 		clientID := x509Hash(cert)
 		object := f.sign(t, key, func(h map[string]any) { h["x5c"] = x5cOfCerts(cert) }, func(p map[string]any) { p["client_id"] = clientID })
-		_, err = wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{RequestObject: object, ClientID: clientID, VerifierTrust: f.trust})
+		_, err = wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{RequestObject: object, ClientID: clientID, VerifierTrust: f.trust})
 		switch {
 		case tc.want == "" && err != nil:
 			t.Errorf("%s: %v, want accepted", name, err)

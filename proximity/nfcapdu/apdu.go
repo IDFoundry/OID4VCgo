@@ -167,12 +167,9 @@ const (
 	// and no Le, as ISO/IEC 18013-5 (second edition) §11.2 Table 8 has
 	// it, or with P2 0.
 	CommandSelectData
-	// CommandSelectDataNoFCI is no longer reported: Classify reports
-	// either SELECT of the NFC data application as CommandSelectData.
-	//
-	// Deprecated: a reader's SELECT with P2 0x0C is the standard one,
-	// which NFC data retrieval accepts.
-	CommandSelectDataNoFCI
+	// Retired: the value of a kind Classify stopped reporting, kept so
+	// that no other kind takes it.
+	_
 	// CommandSelectOther selects some other application.
 	CommandSelectOther
 )

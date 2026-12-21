@@ -1,6 +1,7 @@
 package mdocdcapi
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -427,7 +428,7 @@ func TestVerifyReaderTrust_LeafPolicy(t *testing.T) {
 			if _, err := in.VerifyReader(roots, time.Time{}); (err == nil) != tc.defaultOK || (err != nil && !errors.Is(err, ErrUntrustedReader)) {
 				t.Fatalf("default reader policy: %v, want ok %v", err, tc.defaultOK)
 			}
-			_, err = in.VerifyReaderTrust(ReaderTrust{Roots: roots, LeafPolicy: RequireReaderAuthenticationEKU})
+			_, err = in.VerifyReaderTrustContext(context.Background(), ReaderTrust{Roots: roots, LeafPolicy: RequireReaderAuthenticationEKU})
 			if tc.ok != (err == nil) || (err != nil && !errors.Is(err, ErrUntrustedReader)) {
 				t.Errorf("with RequireReaderAuthenticationEKU: %v, want ok %v", err, tc.ok)
 			}
@@ -588,7 +589,7 @@ func TestVerifyReaderRefusesTamperedSignature(t *testing.T) {
 }
 
 // A first-edition request is signed by one reader on every DocRequest
-// (VerifyReaderTrust): one whose DocRequests two trusted readers
+// (VerifyReaderTrustContext): one whose DocRequests two trusted readers
 // signed, or one with a DocRequest unsigned, recognizes no reader.
 func TestVerifyReaderPerDocumentRefusesMixedSigners(t *testing.T) {
 	ca, caKey := testcert.CA(t, "mdocdcapi test reader CA")

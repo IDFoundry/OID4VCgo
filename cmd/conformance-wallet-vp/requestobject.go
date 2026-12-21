@@ -69,7 +69,7 @@ func walletMetadataForPost(acceptSANDNS bool) (json.RawMessage, error) {
 // wallet package's own: its Content-Type checked, its body bounded, no
 // redirect followed, over s.http, which verifies the Verifier's TLS
 // certificate against verifier_tls_trust_anchors_pem. The Request
-// Object is then verified by (*wallet.Wallet).ParseAuthorizationRequest
+// Object is then verified by (*wallet.Wallet).ParseAuthorizationRequestContext
 // against s.trust. It takes the x509_hash-prefixed, signed-JAR shape
 // verifier.BuildAuthorizationRequest itself builds, matching the one
 // HAIP wallet plan variant this binary targets (request_uri_signed,

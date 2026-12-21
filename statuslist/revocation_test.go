@@ -35,10 +35,10 @@ func TestX5C_Revocation(t *testing.T) {
 	ref := StatusListRef{Idx: 0, URI: x5cTestURI}
 	testcert.RunRevocationCases(t, ca, caKey, leaf, func(t *testing.T, revocation certrevocation.Checker) error {
 		opts := VerifyOptions{UnboundSigner: AnyListSigner, Revocation: revocation}
-		if _, _, err := CheckX5C(jwt, roots, ref, opts); err != nil {
+		if _, _, err := CheckX5CContext(context.Background(), jwt, roots, ref, opts); err != nil {
 			return err
 		}
-		_, _, err := CheckCWTX5Chain(cwt, roots, ref, opts)
+		_, _, err := CheckCWTX5ChainContext(context.Background(), cwt, roots, ref, opts)
 		return err
 	})
 }

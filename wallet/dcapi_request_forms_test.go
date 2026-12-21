@@ -173,7 +173,7 @@ func (f dcapiForms) answer(t *testing.T, req wallet.AuthorizationRequest) {
 func TestParseDCAPIRequestData_Unsigned(t *testing.T) {
 	f := newDCAPIForms(t)
 	data := f.unsigned(t, func(c map[string]any) { c["expected_origins"] = []string{"https://elsewhere.example"} })
-	req, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+	req, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 		Protocol: wallet.DCAPIProtocolUnsigned, Data: data, Origin: testDCAPIOrigin,
 	})
 	if err != nil {
@@ -197,7 +197,7 @@ func TestParseDCAPIRequestData_MultiSigned(t *testing.T) {
 		"trusted only":    {{key: f.key, cert: f.cert}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			req, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+			req, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 				Protocol: wallet.DCAPIProtocolMultiSigned, Data: f.multiSigned(t, nil, signers...), Origin: testDCAPIOrigin, VerifierTrust: f.trust,
 			})
 			if err != nil {
@@ -214,7 +214,7 @@ func TestParseDCAPIRequestData_MultiSigned(t *testing.T) {
 func TestParseDCAPIRequestData_Signed(t *testing.T) {
 	f := newDCAPIForms(t)
 	data, _ := json.Marshal(map[string]string{"request": f.built.RequestObject})
-	req, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+	req, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 		Protocol: wallet.DCAPIProtocolSigned, Data: data, Origin: testDCAPIOrigin, VerifierTrust: f.trust,
 	})
 	if err != nil {
@@ -255,7 +255,7 @@ func TestParseDCAPIRequestData_Refusals(t *testing.T) {
 			Data: json.RawMessage(`{"request":"eyJ"}`)}, "JWS JSON"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := wallet.ParseDCAPIRequestData(tc.params)
+			_, err := wallet.ParseDCAPIRequestDataContext(context.Background(), tc.params)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("err = %v, want one mentioning %q", err, tc.want)
 			}
@@ -276,7 +276,7 @@ func TestParseDCAPIRequestData_OriginForm(t *testing.T) {
 	certHash := sha256.Sum256([]byte("an app's signing certificate"))
 	appOrigin := "android:apk-key-hash:" + base64.RawURLEncoding.EncodeToString(certHash[:])
 	for _, origin := range []string{testDCAPIOrigin, "http://localhost:8080", "https://[::1]:8443", "https://xn--bcher-kva.example", appOrigin} {
-		req, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{Protocol: wallet.DCAPIProtocolUnsigned, Data: f.unsigned(t, nil), Origin: origin})
+		req, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{Protocol: wallet.DCAPIProtocolUnsigned, Data: f.unsigned(t, nil), Origin: origin})
 		if err != nil || req.Origin != origin {
 			t.Errorf("origin %q: %v (origin %q), want it accepted", origin, err, req.Origin)
 		}
@@ -301,7 +301,7 @@ func TestParseDCAPIRequestData_OriginForm(t *testing.T) {
 			wallet.DCAPIProtocolSigned:      signed,
 			wallet.DCAPIProtocolMultiSigned: f.multiSigned(t, named, signer{key: f.key, cert: f.cert}),
 		} {
-			_, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{Protocol: protocol, Data: data, Origin: origin, VerifierTrust: f.trust})
+			_, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{Protocol: protocol, Data: data, Origin: origin, VerifierTrust: f.trust})
 			if err == nil || !strings.Contains(err.Error(), "origin") || errors.As(err, new(*wallet.RequestRejectedError)) {
 				t.Errorf("%s from %q: %v, want a plain error about the origin", protocol, origin, err)
 			}
@@ -335,8 +335,8 @@ func TestParseDCAPIRequestData_AmbiguousJSON(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			params.Origin = testDCAPIOrigin
-			if _, err := wallet.ParseDCAPIRequestData(params); err == nil {
-				t.Error("ParseDCAPIRequestData accepted ambiguous JSON")
+			if _, err := wallet.ParseDCAPIRequestDataContext(context.Background(), params); err == nil {
+				t.Error("ParseDCAPIRequestDataContext accepted ambiguous JSON")
 			}
 		})
 	}
@@ -380,11 +380,11 @@ func TestParseDCAPIRequestData_AmbiguousNestedJSON(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+			_, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 				Protocol: wallet.DCAPIProtocolUnsigned, Origin: testDCAPIOrigin, Data: f.unsigned(t, mutate),
 			})
 			if err == nil {
-				t.Error("ParseDCAPIRequestData accepted ambiguous JSON")
+				t.Error("ParseDCAPIRequestDataContext accepted ambiguous JSON")
 			}
 		})
 	}
@@ -403,14 +403,14 @@ func mustJSON(t *testing.T, v any) json.RawMessage {
 func TestWallet_ParseDCAPIRequestData(t *testing.T) {
 	f := newDCAPIForms(t)
 	w := newTestWalletTrusting(t, nil, nil)
-	if _, err := w.ParseDCAPIRequestData(wallet.DCAPIProtocolUnsigned, f.unsigned(t, nil), testDCAPIOrigin); err != nil {
+	if _, err := w.ParseDCAPIRequestDataContext(context.Background(), wallet.DCAPIProtocolUnsigned, f.unsigned(t, nil), testDCAPIOrigin); err != nil {
 		t.Errorf("unsigned without VerifierTrust: %v", err)
 	}
-	if _, err := w.ParseDCAPIRequestData(wallet.DCAPIProtocolMultiSigned, f.multiSigned(t, nil, signer{key: f.key, cert: f.cert}), testDCAPIOrigin); err == nil ||
+	if _, err := w.ParseDCAPIRequestDataContext(context.Background(), wallet.DCAPIProtocolMultiSigned, f.multiSigned(t, nil, signer{key: f.key, cert: f.cert}), testDCAPIOrigin); err == nil ||
 		!strings.Contains(err.Error(), "VerifierTrust is required") {
 		t.Errorf("multi-signed without VerifierTrust: %v", err)
 	}
-	if _, err := newTestWalletTrusting(t, f.trust, nil).ParseDCAPIRequestData(wallet.DCAPIProtocolMultiSigned,
+	if _, err := newTestWalletTrusting(t, f.trust, nil).ParseDCAPIRequestDataContext(context.Background(), wallet.DCAPIProtocolMultiSigned,
 		f.multiSigned(t, nil, signer{key: f.key, cert: f.cert}), testDCAPIOrigin); err != nil {
 		t.Errorf("multi-signed with VerifierTrust: %v", err)
 	}
@@ -428,7 +428,7 @@ func TestParseDCAPIRequestData_MissingNonceIsAnErrorResponse(t *testing.T) {
 		wallet.DCAPIProtocolSigned:      signedData,
 		wallet.DCAPIProtocolMultiSigned: f.multiSigned(t, noNonce, signer{key: f.key, cert: f.cert}),
 	} {
-		_, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+		_, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 			Protocol: protocol, Data: data, Origin: testDCAPIOrigin, VerifierTrust: f.trust,
 		})
 		var rejected *wallet.RequestRejectedError
@@ -448,10 +448,10 @@ func TestWallet_RequireSignedDCAPIRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.ParseDCAPIRequestData(wallet.DCAPIProtocolUnsigned, f.unsigned(t, nil), testDCAPIOrigin); !errors.Is(err, wallet.ErrUntrustedVerifier) {
+	if _, err := w.ParseDCAPIRequestDataContext(context.Background(), wallet.DCAPIProtocolUnsigned, f.unsigned(t, nil), testDCAPIOrigin); !errors.Is(err, wallet.ErrUntrustedVerifier) {
 		t.Errorf("unsigned: %v, want ErrUntrustedVerifier", err)
 	}
-	if _, err := w.ParseDCAPIRequestData(wallet.DCAPIProtocolMultiSigned, f.multiSigned(t, nil, signer{key: f.key, cert: f.cert}), testDCAPIOrigin); err != nil {
+	if _, err := w.ParseDCAPIRequestDataContext(context.Background(), wallet.DCAPIProtocolMultiSigned, f.multiSigned(t, nil, signer{key: f.key, cert: f.cert}), testDCAPIOrigin); err != nil {
 		t.Errorf("multi-signed: %v", err)
 	}
 }
@@ -463,13 +463,13 @@ func TestParseDCAPIRequestData_Limits(t *testing.T) {
 	for i := range signers {
 		signers[i] = me
 	}
-	if _, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+	if _, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 		Protocol: wallet.DCAPIProtocolMultiSigned, Data: f.multiSigned(t, nil, signers...), Origin: testDCAPIOrigin, VerifierTrust: f.trust,
 	}); err == nil || !strings.Contains(err.Error(), "signatures, more than") {
 		t.Errorf("too many signatures: %v", err)
 	}
 	big := json.RawMessage(`{"padding":"` + strings.Repeat("a", wallet.MaxDCAPIRequestBytes) + `"}`)
-	if _, err := wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+	if _, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 		Protocol: wallet.DCAPIProtocolUnsigned, Data: big, Origin: testDCAPIOrigin,
 	}); err == nil || !strings.Contains(err.Error(), "bytes, more than") {
 		t.Errorf("too large: %v", err)

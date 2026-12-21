@@ -15,8 +15,8 @@ import (
 // must refuse sealed data altered in any way, or sealed with other
 // additionalData: that's what binds each record to its table and key,
 // and to the DB's Options.SealContext.
-// sealing.Sealer (verifier.TransactionSealer) is the same interface, so
-// one sealer can serve both a DB and the verifier's TransactionCodec.
+// sealing.Sealer is the same interface, so one sealer can serve both a
+// DB and the verifier's TransactionCodec.
 // A sealer that also implements sealing.SealerContext receives each
 // operation's context, including during migration and record checks.
 type Sealer interface {

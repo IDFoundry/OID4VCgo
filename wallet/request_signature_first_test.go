@@ -1,6 +1,7 @@
 package wallet_test
 
 import (
+	"context"
 	"crypto/x509"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ func TestParseAuthorizationRequest_SignatureBeforeChain(t *testing.T) {
 	dot := strings.LastIndexByte(built.RequestObject, '.')
 	tampered := built.RequestObject[:dot+1] + strings.Repeat("A", len(built.RequestObject)-dot-1)
 	var calls int
-	_, err = wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	_, err = wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: tampered, ClientID: clientID, VerifierTrust: countingTrust{trust, &calls},
 	})
 	if err == nil || !strings.Contains(err.Error(), "signature verification failed") {
@@ -42,7 +43,7 @@ func TestParseAuthorizationRequest_SignatureBeforeChain(t *testing.T) {
 	if calls != 0 {
 		t.Errorf("the chain was verified %d times for a request whose signature fails", calls)
 	}
-	if _, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	if _, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: built.RequestObject, ClientID: clientID, VerifierTrust: countingTrust{trust, &calls},
 	}); err != nil || calls != 1 {
 		t.Errorf("the genuine request: %v, %d chain verifications; want accepted after one", err, calls)

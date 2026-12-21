@@ -21,7 +21,7 @@ import (
 // a.Claims.Status is its "status" claim, nil when it has none; a Token
 // Status List reference in it parses with statuslist.ParseStatusClaim,
 // and the list fetched from its uri checks with statuslist.Checker (or
-// statuslist.CheckX5C). Whether an attestation without a status claim
+// statuslist.CheckX5CContext). Whether an attestation without a status claim
 // is acceptable is the implementation's decision.
 // StatusListAttestationStatus is a ready-made one, doing what follows.
 //

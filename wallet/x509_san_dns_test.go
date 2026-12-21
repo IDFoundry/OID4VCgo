@@ -1,6 +1,7 @@
 package wallet_test
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -54,7 +55,7 @@ func sanDNSRequest(t *testing.T, f requestFixture, key *ecdsa.PrivateKey, leaf *
 // parseSANDNS parses object, launched with clientID, as an opted-in
 // Wallet trusting trust would.
 func parseSANDNS(object, clientID string, trust wallet.VerifierTrust) (wallet.AuthorizationRequest, error) {
-	return wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	return wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: object, ClientID: clientID, VerifierTrust: trust, AcceptX509SANDNS: true,
 	})
 }
@@ -93,8 +94,8 @@ func TestParseAuthorizationRequest_X509SANDNSAccepted(t *testing.T) {
 	roots := x509.NewCertPool()
 	roots.AddCert(f.caCert)
 	w := newSANDNSWallet(t, wallet.X5CVerifierRoots{Roots: roots})
-	if _, err := w.ParseAuthorizationRequest(sanDNSRequest(t, f, key, leaf, sanDNSClientID, nil), sanDNSClientID, ""); err != nil {
-		t.Errorf("(*Wallet).ParseAuthorizationRequest: %v", err)
+	if _, err := w.ParseAuthorizationRequestContext(context.Background(), sanDNSRequest(t, f, key, leaf, sanDNSClientID, nil), sanDNSClientID, ""); err != nil {
+		t.Errorf("(*Wallet).ParseAuthorizationRequestContext: %v", err)
 	}
 
 	sdjwt := newHeldSDJWTVC(t)
@@ -207,11 +208,11 @@ func TestParseAuthorizationRequest_X509SANDNSRefused(t *testing.T) {
 			if trust == nil {
 				trust = f.trust
 			}
-			_, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+			_, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 				RequestObject: tc.object, ClientID: tc.clientID, VerifierTrust: trust, AcceptX509SANDNS: tc.opt,
 			})
 			if err == nil || err.Error() != tc.want {
-				t.Fatalf("ParseAuthorizationRequest = %v,\nwant %s", err, tc.want)
+				t.Fatalf("ParseAuthorizationRequestContext = %v,\nwant %s", err, tc.want)
 			}
 			if tc.wantIs != nil && !errors.Is(err, tc.wantIs) {
 				t.Errorf("error %v doesn't wrap %v", err, tc.wantIs)
@@ -312,7 +313,7 @@ func TestParseDCAPIRequestData_X509SANDNS(t *testing.T) {
 		return raw
 	}
 	parse := func(protocol string, data json.RawMessage, opt bool) (wallet.AuthorizationRequest, error) {
-		return wallet.ParseDCAPIRequestData(wallet.ParseDCAPIRequestDataParams{
+		return wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 			Protocol: protocol, Data: data, Origin: testDCAPIOrigin, VerifierTrust: trust, AcceptX509SANDNS: opt,
 		})
 	}
@@ -365,7 +366,7 @@ func TestParseDCAPIRequestData_X509SANDNS(t *testing.T) {
 
 	// The Wallet's own Config.AcceptX509SANDNS reaches the DC API too.
 	w := newSANDNSWallet(t, trust)
-	if _, err := w.ParseDCAPIRequestData(wallet.DCAPIProtocolSigned, signed(t, clientID), testDCAPIOrigin); err != nil {
-		t.Errorf("(*Wallet).ParseDCAPIRequestData: %v", err)
+	if _, err := w.ParseDCAPIRequestDataContext(context.Background(), wallet.DCAPIProtocolSigned, signed(t, clientID), testDCAPIOrigin); err != nil {
+		t.Errorf("(*Wallet).ParseDCAPIRequestDataContext: %v", err)
 	}
 }

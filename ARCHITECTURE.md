@@ -334,7 +334,7 @@ changes whether *every* bullet below is `(done)`.
   untagged and the normative text requires neither), HAIP 1.0 §6.1's
   certificate-chain form of both (`IssueTokenX5C`/`IssueTokenCWTX5Chain`
   put the signer's chain in `x5c`/protected `x5chain`, without the trust
-  anchor; `CheckX5C`/`CheckCWTX5Chain` verify that chain to a trust
+  anchor; `CheckX5CContext`/`CheckCWTX5ChainContext` verify that chain to a trust
   anchor pool, refuse a self-signed signer, and check the token with the
   leaf's key), the Referenced Token `status` claim for each
   (`StatusListRef`/`ParseStatusClaim` and
@@ -1314,7 +1314,7 @@ changes whether *every* bullet below is `(done)`.
   `CombinedDeviceSession` offers QR and NFC at once as independent
   sessions; native code keeps the one the reader connects with.
   Reader authentication (§9.1.4): `WithReaderAuth` signs each request,
-  and `VerifyReaderAuth` checks one document's against the holder's
+  and `VerifyReaderAuthContext` checks one document's against the holder's
   `ReaderTrust`, sharing `internal/readerauth` with `mdocdcapi`. The
   holder's request-level path, `DecodeDeviceRequest` and
   `VerifyDeviceRequest`, also reads the second-edition draft's
@@ -1698,9 +1698,9 @@ changes whether *every* bullet below is `(done)`.
   real Wallet would (`internal/jwe.Encrypt` against the Verifier's own
   advertised key), then parse/decrypt/verify it — the same "real round
   trip, not a simulation" discipline `TestWalletIssuerRoundTrip`
-  already holds OID4VCI to. `ParseDCAPIRequest` is the Wallet's side of
+  already holds OID4VCI to. `ParseDCAPIRequestContext` is the Wallet's side of
   receiving a DC API request: it verifies the signed Request Object as
-  `ParseAuthorizationRequest` does, requires `response_mode`
+  `ParseAuthorizationRequestContext` does, requires `response_mode`
   `dc_api.jwt`, and refuses unless the origin the platform reports is
   one of the request's `expected_origins` (Appendix A.2) — without that
   check, any site could replay a request another Verifier built. The
@@ -1711,7 +1711,7 @@ changes whether *every* bullet below is `(done)`.
   wallet trusts that Verifier. `expected_origins` read before the
   signature only picks that error; acceptance, and any answer for the
   page, wait for the verified payload, which is checked again.
-  `ParseDCAPIRequestData` takes the request as the platform delivers
+  `ParseDCAPIRequestDataContext` takes the request as the platform delivers
   it, by `protocol`, in all three forms HAIP §5.2 requires a Wallet to
   support: `openid4vp-v1-signed` (the above), `openid4vp-v1-multisigned`
   (JWS JSON Serialization: each signature is checked as a compact JWS
@@ -1735,7 +1735,7 @@ changes whether *every* bullet below is `(done)`.
   request is parsed, and `walletflow` matches all of a request's
   queries at once (`wallet.MatchEachCredentialQuery`), decoding each
   held credential once.
-  `ParseAuthorizationRequest` requires the Request Object's
+  `ParseAuthorizationRequestContext` requires the Request Object's
   `response_uri` to be an absolute https URL (loopback http only with
   `AllowLoopbackHTTP`), and `SubmitDirectPostResponse` never follows a
   redirect from it — the Verifier's reply is a 200 carrying JSON
@@ -1757,12 +1757,13 @@ changes whether *every* bullet below is `(done)`.
   `BuildDirectPostResponse`, `SubmitDirectPostResponse`), and
   `RespondSelection` does it for the credentials the holder chose.
   `FetchAuthorizationRequest`/`FetchAuthorizationRequestPost`,
-  `ParseAuthorizationRequest`, `ParseDCAPIRequest`,
-  `ParseDCAPIRequestData`, `SubmitDirectPostResponse`, `Respond` and
+  `ParseAuthorizationRequestContext`, `ParseDCAPIRequestContext`,
+  `ParseDCAPIRequestDataContext`, `SubmitDirectPostResponse`, `Respond` and
   `RespondSelection` are `*Wallet` methods that use the Wallet's own
   checked HTTP client (`Dependencies.HTTP`), `Config.VerifierTrust`,
-  `Config.Fetch` and clock; the package-level `ParseAuthorizationRequest`,
-  `ParseDCAPIRequest(Data)`, `SubmitDirectPostResponse`, `Respond` and
+  `Config.Fetch` and clock; the package-level `ParseAuthorizationRequestContext`,
+  `ParseDCAPIRequestContext`, `ParseDCAPIRequestDataContext`,
+  `SubmitDirectPostResponse`, `Respond` and
   `RespondSelection` take those explicitly. `EncryptionFromMetadata`
   picks credential request/response encryption
   from the Issuer's metadata.
@@ -1856,8 +1857,8 @@ changes whether *every* bullet below is `(done)`.
   store declares whether it seals what it holds: the issuer's, the
   Wallet Provider's and walletflow's, which production refuses
   unsealed unless their `UnsealedStores` is set. It moved out of
-  `verifier`, which keeps `AESGCMSealer` and `TransactionSealer` as
-  deprecated forwards, since it was always the sealer for every store.
+  `verifier` (whose `AESGCMSealer` and `TransactionSealer` forwards
+  are gone), since it was always the sealer for every store.
 - **`storage`** (done) — in-memory implementations of every store `issuer`
   defines (`NonceStore`, `CredentialOfferStore`, `DeferredTransactionStore`,
   `NotificationStore`, `PreAuthorizedCodeStore`) and `verifier` defines (`TransactionStore`, via

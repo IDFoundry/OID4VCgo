@@ -53,9 +53,9 @@ const (
 	MaxRequestedElements = 256
 )
 
-// ErrUntrustedReader is VerifyReader's and VerifyReaderTrust's error
+// ErrUntrustedReader is VerifyReader's and VerifyReaderTrustContext's error
 // when no reader signature on the request verifies under a trusted root
-// (and, for VerifyReaderTrust, passes its LeafPolicy).
+// (and, for VerifyReaderTrustContext, passes its LeafPolicy).
 var ErrUntrustedReader = errors.New("mdocdcapi: the request isn't signed by a trusted reader")
 
 // Incoming is an org-iso-mdoc request, as a wallet receives it.
@@ -296,13 +296,13 @@ func RequireReaderAuthenticationEKU(leaf *x509.Certificate, chains [][]*x509.Cer
 	return readerauth.RequireEKU(leaf, chains)
 }
 
-// VerifyReader is VerifyReaderTrust with Roots roots and Now now, and
-// no LeafPolicy.
+// VerifyReader is VerifyReaderTrustContext with Roots roots and Now
+// now, no LeafPolicy and no context.
 func (in Incoming) VerifyReader(roots *x509.CertPool, now time.Time) (*x509.Certificate, error) {
-	return in.VerifyReaderTrust(ReaderTrust{Roots: roots, Now: now})
+	return in.VerifyReaderTrustContext(context.Background(), ReaderTrust{Roots: roots, Now: now})
 }
 
-// VerifyReaderTrust checks who signed the request: a ReaderAuthAll over
+// VerifyReaderTrustContext checks who signed the request: a ReaderAuthAll over
 // the whole request, or else a ReaderAuth on every DocRequest, whose
 // certificate chains to t.Roots at t.Now and passes t.LeafPolicy. It
 // returns the reader's certificate, or an error wrapping
@@ -320,14 +320,8 @@ func (in Incoming) VerifyReader(roots *x509.CertPool, now time.Time) (*x509.Cert
 // C SessionTranscript, which binds the origin and the encryption key,
 // so it can't have taken another reader's signature for its own; and
 // no DeviceRequestInfo is shown here, so no unsigned information
-// passes as signed.
-//
-// Deprecated: Use [Incoming.VerifyReaderTrustContext] to pass the caller's context.
-func (in Incoming) VerifyReaderTrust(t ReaderTrust) (*x509.Certificate, error) {
-	return in.VerifyReaderTrustContext(context.Background(), t)
-}
-
-// VerifyReaderTrustContext passes ctx to certificate revocation checks.
+// passes as signed. ctx reaches the certificate revocation checks
+// (t.Revocation).
 func (in Incoming) VerifyReaderTrustContext(ctx context.Context, t ReaderTrust) (*x509.Certificate, error) {
 	items := make([][]byte, len(in.Documents))
 	for i, d := range in.Documents {

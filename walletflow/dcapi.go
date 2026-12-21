@@ -13,7 +13,7 @@ import (
 // StartDCAPIPresentation parses an OpenID4VP request delivered through
 // the Digital Credentials API (OpenID4VP 1.0 Appendix A) — protocol and
 // data as the platform hands them over, in any of the unsigned, signed
-// and multi-signed forms (wallet.ParseDCAPIRequestData), and origin the
+// and multi-signed forms (wallet.ParseDCAPIRequestDataContext), and origin the
 // calling page's or app's origin as the platform reports it, never
 // taken from the request: a serialized web origin, or an Android app's
 // ("android:apk-key-hash:" and its signing certificate's digest) — and
@@ -37,7 +37,7 @@ import (
 // signed one's expected_origins) and, when signed, from a Verifier
 // VerifierTrust accepts. Every other refusal is a plain error with
 // nothing for the page: a signed request from another origin, refused
-// first whatever else is wrong with it (wallet.ParseDCAPIRequest), one
+// first whatever else is wrong with it (wallet.ParseDCAPIRequestContext), one
 // from an untrusted Verifier (ErrUntrustedVerifier), and one that
 // can't be parsed or comes with an origin in neither form, "null"
 // included (ErrMalformedRequest). Fail the platform's call the

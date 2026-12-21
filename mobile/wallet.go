@@ -175,10 +175,6 @@ type config struct {
 	// (kid "0"), the default, which issuers following ETSI TS 119 472-3
 	// require (walletflow.Config.ProofKeyByJWK).
 	ProofKeyByJWK bool `json:"proof_key_by_jwk,omitempty"`
-	// ProofKeyByIndex named it by its index, now the default: it has no
-	// effect, and is kept so a configuration setting it still decodes.
-	// It's refused with ProofKeyByJWK.
-	ProofKeyByIndex bool `json:"proof_key_by_index,omitempty"`
 	// DevelopmentRoots are PEM certificates the wallet's HTTPS requests
 	// trust besides the system's: a development service's own CA, where
 	// the platform's trust store can't be given it (Go on Android reads
@@ -611,9 +607,6 @@ func walletConfig(cfg config) (walletflow.Config, error) {
 	}
 	if cfg.AcceptX509SANDNS && cfg.VerifierRoots == "" {
 		return walletflow.Config{}, newError(CodeInvalidInput, errors.New("accept_x509_san_dns needs verifier_roots: an x509_san_dns name is the Verifier's only through a chain to them"))
-	}
-	if cfg.ProofKeyByJWK && cfg.ProofKeyByIndex {
-		return walletflow.Config{}, newError(CodeInvalidInput, errors.New("proof_key_by_jwk and proof_key_by_index name a proof's key in two ways; set one"))
 	}
 	switch cfg.IssuanceProfile {
 	case "", "openid4vci":

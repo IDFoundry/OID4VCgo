@@ -55,12 +55,12 @@ func misusedDocumentSigners(t *testing.T, ca *x509.Certificate, caKey *ecdsa.Pri
 	return out
 }
 
-// RequireMDLDocumentSignerEKU accepts nothing the default refuses: a
+// DefaultDocumentSignerPolicy passed explicitly is the default: a
 // certificate carrying the mDL document signer's extended key usage is
 // still refused when it's an OCSP signer's, with the policy as without
 // it. (One whose key usage doesn't allow signing is refused before any
 // policy runs.)
-func TestRequireMDLDocumentSignerEKU_NoLooserThanDefault(t *testing.T) {
+func TestDefaultDocumentSignerPolicy_ExplicitIsDefault(t *testing.T) {
 	age := map[string][]string{mDLNS: {"age_over_18"}}
 	ageOnly := [][2]string{{mDLNS, "age_over_18"}}
 	ca, caKey := testIACA(t)
@@ -69,7 +69,7 @@ func TestRequireMDLDocumentSignerEKU_NoLooserThanDefault(t *testing.T) {
 	for name, ds := range misusedDocumentSigners(t, ca, caKey) {
 		for policy, opts := range map[string][]ReaderOption{
 			"default":                     nil,
-			"RequireMDLDocumentSignerEKU": {WithDocumentSignerPolicy(RequireMDLDocumentSignerEKU)},
+			"DefaultDocumentSignerPolicy": {WithDocumentSignerPolicy(DefaultDocumentSignerPolicy)},
 		} {
 			fx := issueWith(t, issueFixture(t, mDL), ds.key, ds.cert, nil)
 			fx.roots = roots

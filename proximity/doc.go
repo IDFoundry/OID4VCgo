@@ -93,7 +93,7 @@
 //   - Reader authentication (§9.1.4): WithReaderAuth signs each
 //     request's ItemsRequestBytes, with the SessionTranscript, by the
 //     reader's key, its certificate chain in x5chain; the holder's
-//     VerifyReaderAuth checks one DocRequest's signature and chain
+//     VerifyReaderAuthContext checks one DocRequest's signature and chain
 //     against its ReaderTrust. The ReaderAuthentication(All) bytes are
 //     built by internal/readerauth, shared with mdocdcapi's DC API
 //     org-iso-mdoc.

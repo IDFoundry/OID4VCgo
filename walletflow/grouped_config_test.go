@@ -98,7 +98,7 @@ func TestGroupedConfigMapping(t *testing.T) {
 	g.Issuance.Issuers = AnyIssuer()
 	cfg := g.config()
 	if !cfg.StatusAnyAge || cfg.StatusMaxAge != 0 || cfg.IssuerMetadataAnyAge || cfg.MaxIssuerMetadataAge != time.Hour ||
-		len(cfg.CredentialIssuers) != 0 || !cfg.AllowAnyCredentialIssuer || cfg.ProofKeyByIndex {
+		len(cfg.CredentialIssuers) != 0 || !cfg.AllowAnyCredentialIssuer {
 		t.Fatal("replacing a policy retained the prior choice")
 	}
 }

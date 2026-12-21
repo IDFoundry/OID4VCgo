@@ -204,10 +204,15 @@ func WithIssuerRootsByDocType(roots map[string]*x509.CertPool) ReaderOption {
 // DefaultDocumentSignerPolicy is the document signer check Verify makes
 // unless WithDocumentSignerPolicy replaces it: mdoc.DefaultDocumentSignerPolicy,
 // which refuses the end-entity certificates an IACA issues for other
-// jobs, and requires MDLDocumentSignerEKU.
+// jobs, and requires MDLDocumentSignerEKU. Passed to
+// WithDocumentSignerPolicy explicitly, it is the same check, and
+// counts as separating the document signer's role from another's
+// under a shared anchor, as the default does.
 func DefaultDocumentSignerPolicy(leaf *x509.Certificate, chains [][]*x509.Certificate) error {
 	return mdoc.DefaultDocumentSignerPolicy(leaf, chains)
 }
+
+func init() { certchain.RegisterSeparating(DefaultDocumentSignerPolicy) }
 
 // AnyDocumentSigner is a WithDocumentSignerPolicy policy accepting any
 // certificate chain validation accepts.
@@ -224,23 +229,6 @@ func init() { certchain.RegisterNonSeparating(AnyDocumentSigner) }
 // signer certificate (ISO/IEC 18013-5 Annex B: id-mdl-kp-mdlDS,
 // 1.0.18013.5.1.2): mdoc.MDLDocumentSignerEKU.
 var MDLDocumentSignerEKU = certchain.MDLDocumentSignerEKU()
-
-func init() { certchain.RegisterSeparating(RequireMDLDocumentSignerEKU) }
-
-// RequireMDLDocumentSignerEKU is a WithDocumentSignerPolicy policy
-// refusing a document signer certificate without MDLDocumentSignerEKU,
-// or whose every verified path has an intermediate CA whose own
-// extended key usage excludes it. It is DefaultDocumentSignerPolicy,
-// which requires the same: a policy named for requiring the extended
-// key usage mustn't accept what the default refuses, an OCSP signer's
-// certificate or one whose key usage doesn't allow digital signatures.
-//
-// Deprecated: DefaultDocumentSignerPolicy, which a reader without
-// WithDocumentSignerPolicy uses, already requires the mDL document
-// signer extended key usage; passing this changes nothing.
-func RequireMDLDocumentSignerEKU(leaf *x509.Certificate, chains [][]*x509.Certificate) error {
-	return DefaultDocumentSignerPolicy(leaf, chains)
-}
 
 // NewReaderSession decodes the mdoc's QR code (§8.2.2.3), checks its
 // DeviceEngagement offers cipher suite 1, generates the reader's

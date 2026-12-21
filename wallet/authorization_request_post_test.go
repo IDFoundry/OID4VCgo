@@ -137,7 +137,7 @@ func TestFetchAuthorizationRequestPost_RequiresRequestObjectMediaType(t *testing
 	}
 }
 
-// (*Wallet).ParseAuthorizationRequest verifies with the Wallet's own
+// (*Wallet).ParseAuthorizationRequestContext verifies with the Wallet's own
 // VerifierTrust, and checks the wallet_nonce it's given.
 func TestWalletParseAuthorizationRequest(t *testing.T) {
 	v, clientID, trust := newTestVerifier(t)
@@ -150,18 +150,18 @@ func TestWalletParseAuthorizationRequest(t *testing.T) {
 		return nil, nil
 	}
 	w := newTestWalletTrusting(t, trust, none)
-	if _, err := w.ParseAuthorizationRequest(built.RequestObject, clientID, "wn-1"); err != nil {
-		t.Errorf("ParseAuthorizationRequest: %v", err)
+	if _, err := w.ParseAuthorizationRequestContext(context.Background(), built.RequestObject, clientID, "wn-1"); err != nil {
+		t.Errorf("ParseAuthorizationRequestContext: %v", err)
 	}
-	if _, err := w.ParseAuthorizationRequest(built.RequestObject, clientID, "wn-other"); err == nil {
-		t.Error("ParseAuthorizationRequest accepted another wallet_nonce")
+	if _, err := w.ParseAuthorizationRequestContext(context.Background(), built.RequestObject, clientID, "wn-other"); err == nil {
+		t.Error("ParseAuthorizationRequestContext accepted another wallet_nonce")
 	}
 
 	_, _, otherTrust := newTestVerifier(t)
-	if _, err := newTestWalletTrusting(t, otherTrust, none).ParseAuthorizationRequest(built.RequestObject, clientID, ""); err == nil {
-		t.Error("ParseAuthorizationRequest accepted a Verifier its VerifierTrust doesn't")
+	if _, err := newTestWalletTrusting(t, otherTrust, none).ParseAuthorizationRequestContext(context.Background(), built.RequestObject, clientID, ""); err == nil {
+		t.Error("ParseAuthorizationRequestContext accepted a Verifier its VerifierTrust doesn't")
 	}
-	if _, err := newTestWallet(t, none).ParseAuthorizationRequest(built.RequestObject, clientID, ""); err == nil || !strings.Contains(err.Error(), "VerifierTrust is required") {
+	if _, err := newTestWallet(t, none).ParseAuthorizationRequestContext(context.Background(), built.RequestObject, clientID, ""); err == nil || !strings.Contains(err.Error(), "VerifierTrust is required") {
 		t.Errorf("without VerifierTrust: %v, want it required", err)
 	}
 }

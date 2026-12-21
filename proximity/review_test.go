@@ -133,7 +133,9 @@ func documentSigner(t *testing.T, ekus ...asn1.ObjectIdentifier) (*x509.Certific
 	return cert, key, roots
 }
 
-func TestRequireMDLDocumentSignerEKU(t *testing.T) {
+// DefaultDocumentSignerPolicy, passed explicitly, requires the mDL
+// document signer extended key usage.
+func TestDefaultDocumentSignerPolicy_RequiresMDLSignerEKU(t *testing.T) {
 	age := map[string][]string{mDLNS: {"age_over_18"}}
 	ageOnly := [][2]string{{mDLNS, "age_over_18"}}
 	for name, tc := range map[string]struct {
@@ -148,7 +150,7 @@ func TestRequireMDLDocumentSignerEKU(t *testing.T) {
 			ds, dsKey, roots := documentSigner(t, tc.ekus...)
 			fx := issueWith(t, issueFixture(t, mDL), dsKey, ds, nil)
 			fx.roots = roots
-			f := establishReader(t, mDL, age, WithDocumentSignerPolicy(RequireMDLDocumentSignerEKU))
+			f := establishReader(t, mDL, age, WithDocumentSignerPolicy(DefaultDocumentSignerPolicy))
 			_, err := f.reader.Verify(context.Background(), f.respond(t, fx, ageOnly), fx.roots, time.Now())
 			if tc.ok != (err == nil) {
 				t.Errorf("Verify = %v, want ok %v", err, tc.ok)

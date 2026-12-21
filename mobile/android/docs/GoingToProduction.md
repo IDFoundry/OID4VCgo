@@ -486,8 +486,6 @@ ecosystem, and record why:
   instead of by its index in the key attestation (`kid` `"0"`), the
   default, which issuers following ETSI TS 119 472-3 require and refuse
   `jwk` in place of. Set it only for an issuer that takes no index.
-  `issuance.proofKeyByIndex`, which named the key by its index before that was
-  the default, has no effect.
 - `verifiers.acceptX509SANDNS`: also answers Verifiers identified by the
   `x509_san_dns` client ID prefix, as some deployments' Verifiers are,
   besides the `x509_hash` HAIP has Verifiers use. The client ID's DNS

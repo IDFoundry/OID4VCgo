@@ -138,8 +138,8 @@
 //
 //   - di_vp proofs (needs W3C VCDM, which this repo doesn't implement,
 //     matching issuer's own scope).
-//   - transaction_data (OpenID4VP 1.0 §8.4): ParseAuthorizationRequest
-//     and ParseDCAPIRequestData refuse a request carrying it with
+//   - transaction_data (OpenID4VP 1.0 §8.4): ParseAuthorizationRequestContext
+//     and ParseDCAPIRequestDataContext refuse a request carrying it with
 //     invalid_transaction_data (§8.5), as §8.4 has a Wallet that doesn't
 //     support the parameter do, rather than present without it; the
 //     verifier package doesn't build one either.
@@ -189,7 +189,7 @@
 // own held credentials, and PreviewPresentation reports beforehand
 // exactly which credentials and claims that would present, for the
 // holder's consent;
-// ParseAuthorizationRequest and BuildDirectPostResponse
+// ParseAuthorizationRequestContext and BuildDirectPostResponse
 // (authorization_request.go, direct_post_response.go) verify an
 // incoming redirect-flow Authorization Request and build its encrypted
 // direct_post.jwt response — the exact mirror image of verifier's own
@@ -208,13 +208,13 @@
 // link's request_uri_method=post), both through this Wallet's own
 // hardened fapihttp.Client, since request_uri comes from a QR code or
 // deep link anyone can make, and verify the result with the Wallet's
-// VerifierTrust; (*Wallet).ParseAuthorizationRequest does that
+// VerifierTrust; (*Wallet).ParseAuthorizationRequestContext does that
 // verification alone for a Request Object obtained otherwise. The
 // "x509_hash" Client Identifier Prefix is supported (HAIP's own
 // mandate, and the only one verifier itself produces), and with
 // Config.AcceptX509SANDNS "x509_san_dns" too (OpenID4VP 1.0 §5.9.3),
 // which New allows only with a VerifierTrust that verifies chains. A DC API request arrives through the platform instead:
-// (*Wallet).ParseDCAPIRequestData takes it as delivered, in any of
+// (*Wallet).ParseDCAPIRequestDataContext takes it as delivered, in any of
 // the three forms HAIP §5.2 requires a Wallet to support — unsigned,
 // signed, or multi-signed (JWS JSON Serialization, authenticated by the
 // first signature VerifierTrust accepts) — verifies a signed one the

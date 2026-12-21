@@ -1,6 +1,7 @@
 package wallet_test
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -20,7 +21,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
-// FuzzParseAuthorizationRequest exercises ParseAuthorizationRequest
+// FuzzParseAuthorizationRequest exercises ParseAuthorizationRequestContext
 // against arbitrary strings — a Request Object is Verifier-supplied
 // (or, in the request_uri flow, fetched from wherever the Verifier
 // named), attacker-controlled wire data a Wallet must parse before it
@@ -41,13 +42,13 @@ func FuzzParseAuthorizationRequest(f *testing.F) {
 	f.Fuzz(func(t *testing.T, requestObject string) {
 		// NoVerifierTrust keeps inputs flowing past the trust check to
 		// the parsing it guards.
-		_, _ = wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+		_, _ = wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 			RequestObject: requestObject, ClientID: clientID, VerifierTrust: wallet.NoVerifierTrust{},
 		})
 	})
 }
 
-// FuzzParseAuthorizationRequestSigned exercises ParseAuthorizationRequest's
+// FuzzParseAuthorizationRequestSigned exercises ParseAuthorizationRequestContext's
 // post-signature path — the payload and client_metadata parsing,
 // selectResponseEncryptionKey and the redirect_uri/transaction_data
 // rejections — which FuzzParseAuthorizationRequest can't reach: a
@@ -105,14 +106,14 @@ func FuzzParseAuthorizationRequestSigned(f *testing.F) {
 		if err != nil {
 			t.Fatalf("sign request object: %v", err)
 		}
-		req, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+		req, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 			RequestObject: requestObject, ClientID: clientID, VerifierTrust: wallet.NoVerifierTrust{},
 		})
 		if err != nil {
 			return
 		}
 		if req.ResponseEncryptionKey == nil {
-			t.Fatal("ParseAuthorizationRequest succeeded without a response encryption key")
+			t.Fatal("ParseAuthorizationRequestContext succeeded without a response encryption key")
 		}
 	})
 }

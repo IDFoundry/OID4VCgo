@@ -102,21 +102,12 @@ type proximityReaderConfig struct {
 	StatusCacheMaxAgeSeconds int64  `json:"status_cache_max_age_seconds,omitempty"`
 	StatusCacheDir           string `json:"status_cache_dir,omitempty"`
 	StatusCacheKey           string `json:"status_cache_key,omitempty"`
-	// RequireMDLSignerEKU accepts only document signer certificates
-	// with the mDL document signer extended key usage. The default
-	// check (proximity.DefaultDocumentSignerPolicy) requires it too, and
-	// is the check this makes: it accepts nothing the default refuses.
-	// It still can't be set with AcceptMDLSignerWithoutEKU.
-	//
-	// Deprecated: the default check already requires the mDL document
-	// signer extended key usage; setting it changes nothing. The key is
-	// still accepted within ABI 15, and goes at the next ABI version.
-	RequireMDLSignerEKU bool `json:"require_mdl_signer_eku,omitempty"`
 	// AcceptMDLSignerWithoutEKU also accepts a document signer
 	// certificate with no extended key usage extension, which the
-	// default check refuses for lacking the mDL document signer's
+	// default check (proximity.DefaultDocumentSignerPolicy) refuses for
+	// lacking the mDL document signer's
 	// (mdoc.LenientDocumentSignerPolicy), for issuers whose document
-	// signers have none. It can't be set with RequireMDLSignerEKU.
+	// signers have none.
 	AcceptMDLSignerWithoutEKU bool `json:"accept_mdl_signer_without_eku,omitempty"`
 	// CRLs are PEM "X509 CRL" blocks, replaced later by SetCRLs, and
 	// Revocation the roles whose certificate chains must pass a CRL
@@ -171,17 +162,11 @@ type proximityReaderConfig struct {
 
 // readerDocumentSignerPolicy is the document signer check cfg asks
 // for, or nil for proximity's default.
-func readerDocumentSignerPolicy(cfg proximityReaderConfig) (func(*x509.Certificate, [][]*x509.Certificate) error, error) {
-	switch {
-	case cfg.RequireMDLSignerEKU && cfg.AcceptMDLSignerWithoutEKU:
-		return nil, newError(CodeInvalidInput, errors.New("require_mdl_signer_eku and accept_mdl_signer_without_eku can't both be set"))
-	case cfg.RequireMDLSignerEKU:
-		// What proximity.RequireMDLDocumentSignerEKU, deprecated, is.
-		return proximity.DefaultDocumentSignerPolicy, nil
-	case cfg.AcceptMDLSignerWithoutEKU:
-		return mdoc.LenientDocumentSignerPolicy, nil
+func readerDocumentSignerPolicy(cfg proximityReaderConfig) func(*x509.Certificate, [][]*x509.Certificate) error {
+	if cfg.AcceptMDLSignerWithoutEKU {
+		return mdoc.LenientDocumentSignerPolicy
 	}
-	return nil, nil
+	return nil
 }
 
 // configureIssuerTrust adds cfg's per-document-type IACAs, clock skew
@@ -201,11 +186,7 @@ func (r *ProximityReader) configureIssuerTrust(cfg proximityReaderConfig) error 
 	if cfg.MaxClockSkewSeconds != 0 {
 		r.opts = append(r.opts, proximity.WithMaxClockSkew(time.Duration(cfg.MaxClockSkewSeconds)*time.Second))
 	}
-	policy, err := readerDocumentSignerPolicy(cfg)
-	if err != nil {
-		return err
-	}
-	if policy != nil {
+	if policy := readerDocumentSignerPolicy(cfg); policy != nil {
 		r.opts = append(r.opts, proximity.WithDocumentSignerPolicy(policy))
 	}
 	return nil
@@ -216,8 +197,7 @@ func (r *ProximityReader) configureIssuerTrust(cfg proximityReaderConfig) error 
 // "reader_chain", "max_clock_skew_seconds", "status_max_bytes",
 // "identifier_list_max_bytes", "status_max_age_seconds",
 // "status_any_age", "status_cache_max_age_seconds",
-// "status_cache_dir", "require_mdl_signer_eku",
-// "accept_mdl_signer_without_eku", "crls", "crl_issuers",
+// "status_cache_dir", "accept_mdl_signer_without_eku", "crls", "crl_issuers",
 // "crl_distribution_points", "crl_distribution_points_from_roots",
 // "crl_require_https", "revocation",
 // "no_revocation_check", "any_issuer_for_any_type", "development"},

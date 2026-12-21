@@ -384,10 +384,10 @@ func TestChecker_FailsClosed(t *testing.T) {
 			return Checker{Fetcher: c.Fetcher, Roots: other, Options: VerifyOptions{UnboundSigner: AnyListSigner}}.Check(ctx, StatusListRef{URI: srv.URL + "/statuslists/1"}, true)
 		},
 		"x5c garbage": func() (StatusType, TokenClaims, error) {
-			return CheckX5C("not.a.token", roots, StatusListRef{URI: srv.URL}, VerifyOptions{UnboundSigner: AnyListSigner})
+			return CheckX5CContext(context.Background(), "not.a.token", roots, StatusListRef{URI: srv.URL}, VerifyOptions{UnboundSigner: AnyListSigner})
 		},
 		"cwt garbage": func() (StatusType, TokenClaims, error) {
-			return CheckCWTX5Chain([]byte{0xff}, roots, StatusListRef{URI: srv.URL}, VerifyOptions{UnboundSigner: AnyListSigner})
+			return CheckCWTX5ChainContext(context.Background(), []byte{0xff}, roots, StatusListRef{URI: srv.URL}, VerifyOptions{UnboundSigner: AnyListSigner})
 		},
 	} {
 		status, _, err := check()

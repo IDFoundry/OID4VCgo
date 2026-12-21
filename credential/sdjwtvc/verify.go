@@ -45,10 +45,6 @@ type VerifyOptions struct {
 	// holder's Key Binding JWT.
 	CredentialAudience string
 
-	// Deprecated: RFC 9901 §4.1.1 requires SHA-256 when _sd_alg is
-	// absent. Verify always uses the signed declaration or that default.
-	HashAlg HashAlg
-
 	// RequireKeyBinding is REQUIRED — see KeyBindingRequirement's own
 	// doc comment for why Verify rejects the Go zero value rather than
 	// defaulting to KeyBindingNotRequired.

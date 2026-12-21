@@ -108,7 +108,7 @@ func TestReaderAuth(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := establishReader(t, mDL, ageOver18, tc.opts...)
-			got := f.holder.VerifyReaderAuth(f.req, tc.trust)
+			got := f.holder.VerifyReaderAuthContext(context.Background(), f.req, tc.trust)
 			if got.Status != tc.want {
 				t.Fatalf("Status = %v (%v), want %v", got.Status, got.Err, tc.want)
 			}
@@ -136,7 +136,7 @@ func TestReaderAuthInvalid(t *testing.T) {
 	other := establishReader(t, mDL, ageOver18, WithReaderAuth(key, chain))
 
 	t.Run("another session", func(t *testing.T) {
-		if got := other.holder.VerifyReaderAuth(f.req, trust); got.Status != ReaderInvalid {
+		if got := other.holder.VerifyReaderAuthContext(context.Background(), f.req, trust); got.Status != ReaderInvalid {
 			t.Errorf("Status = %v, want invalid", got.Status)
 		}
 	})
@@ -155,19 +155,19 @@ func TestReaderAuthInvalid(t *testing.T) {
 		if req.ItemsRequestBytes, err = wrapTag24(altered); err != nil {
 			t.Fatal(err)
 		}
-		if got := f.holder.VerifyReaderAuth(req, trust); got.Status != ReaderInvalid {
+		if got := f.holder.VerifyReaderAuthContext(context.Background(), req, trust); got.Status != ReaderInvalid {
 			t.Errorf("Status = %v, want invalid", got.Status)
 		}
 	})
 	t.Run("malformed", func(t *testing.T) {
 		req := f.req
 		req.ReaderAuth = []byte{0x84, 0x40}
-		if got := f.holder.VerifyReaderAuth(req, trust); got.Status != ReaderInvalid || got.Chain != nil {
+		if got := f.holder.VerifyReaderAuthContext(context.Background(), req, trust); got.Status != ReaderInvalid || got.Chain != nil {
 			t.Errorf("Status = %v, Chain %d", got.Status, len(got.Chain))
 		}
 	})
 	t.Run("before establishment", func(t *testing.T) {
-		if got := VerifyReaderAuth(f.req, nil, trust); got.Status != ReaderInvalid {
+		if got := VerifyReaderAuthContext(context.Background(), f.req, nil, trust); got.Status != ReaderInvalid {
 			t.Errorf("Status = %v, want invalid", got.Status)
 		}
 	})
@@ -205,7 +205,7 @@ func TestAnnexDReaderAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	transcript := mustHex(t, annexDSessionTranscriptBytes)
-	untrusted := VerifyReaderAuth(reqs[0], transcript, ReaderTrust{})
+	untrusted := VerifyReaderAuthContext(context.Background(), reqs[0], transcript, ReaderTrust{})
 	if untrusted.Status != ReaderUntrusted {
 		t.Fatalf("Status = %v (%v), want untrusted: the signature should verify", untrusted.Status, untrusted.Err)
 	}
@@ -213,10 +213,10 @@ func TestAnnexDReaderAuth(t *testing.T) {
 	roots := x509.NewCertPool()
 	roots.AddCert(leaf)
 	now := leaf.NotBefore.Add(24 * time.Hour)
-	if got := VerifyReaderAuth(reqs[0], transcript, ReaderTrust{Roots: roots, Now: now}); got.Status != ReaderTrusted {
+	if got := VerifyReaderAuthContext(context.Background(), reqs[0], transcript, ReaderTrust{Roots: roots, Now: now}); got.Status != ReaderTrusted {
 		t.Errorf("Status = %v (%v), want trusted", got.Status, got.Err)
 	}
-	if got := VerifyReaderAuth(reqs[0], transcript[:len(transcript)-1], ReaderTrust{Roots: roots, Now: now}); got.Status != ReaderInvalid {
+	if got := VerifyReaderAuthContext(context.Background(), reqs[0], transcript[:len(transcript)-1], ReaderTrust{Roots: roots, Now: now}); got.Status != ReaderInvalid {
 		t.Errorf("truncated transcript: Status = %v, want invalid", got.Status)
 	}
 }

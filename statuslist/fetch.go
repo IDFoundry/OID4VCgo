@@ -276,7 +276,7 @@ func freshFor(header http.Header) *time.Duration {
 
 // Checker checks a Referenced Token's status end to end (draft-14
 // §8.3): it fetches the Status List Token its reference names, then
-// verifies it with CheckX5C or CheckCWTX5Chain — its signer's
+// verifies it with CheckX5CContext or CheckCWTX5ChainContext — its signer's
 // certificate chain to Roots, its sub against the reference, and the
 // status at the reference's index.
 //
@@ -320,7 +320,7 @@ type Checker struct {
 // The CWT form is checked as an mdoc's revocation list: Options's
 // RequireExp and X5ChainProtectedOnly are applied whatever they're set
 // to (ISO/IEC 18013-5 §12.3.6.3). For a CWT Status List Token outside
-// that profile, call CheckCWTX5Chain.
+// that profile, call CheckCWTX5ChainContext.
 func (c Checker) Check(ctx context.Context, ref StatusListRef, cwt bool) (StatusType, TokenClaims, error) {
 	return failClosed(c.check(ctx, ref, cwt))
 }

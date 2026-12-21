@@ -14,7 +14,7 @@ import (
 // VerifierTrust decides whether this Wallet trusts the certificate a
 // Verifier signed its Request Object with. OID4VP §5.9.3 (x509_hash):
 // "The Wallet MUST validate the signature and the trust chain of the
-// X.509 leaf certificate" — ParseAuthorizationRequest checks the
+// X.509 leaf certificate" — ParseAuthorizationRequestContext checks the
 // signature and the x509_hash itself, and delegates the trust chain to
 // this policy.
 //

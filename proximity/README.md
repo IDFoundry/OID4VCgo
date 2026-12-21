@@ -139,7 +139,7 @@ notifications.
    request (§9.1.4); a second-edition reader may sign it as a whole
    instead, or as well (see [Second-edition requests](#second-edition-requests)).
    The `Reader.Status` of `VerifyDeviceRequest`, as of the per-document
-   `VerifyReaderAuth`, is one of:
+   `VerifyReaderAuthContext`, is one of:
    - **`ReaderTrusted`:** the signature verifies, by a certificate that
      chains to the roots. `Chain[0]` names the reader.
    - **`ReaderUntrusted`:** the signature verifies, but the certificate
@@ -330,7 +330,7 @@ Neither proves that a purpose is true, or that the reader's
 certificate entitles it to ask for it; those decisions, and what
 `mandatory` and document sets oblige, are the application's.
 
-`ParseDeviceRequest` and `VerifyReaderAuth` stay as they were: a
+`ParseDeviceRequest` and `VerifyReaderAuthContext` stay as they were: a
 document-only parser that ignores the second-edition fields, so a
 request signed only as a whole looks unsigned to them. Code that needs
 whole-request trust or the information moves to the new pair;

@@ -96,7 +96,7 @@
 //
 // Check implements draft-14 §8.3 steps 3-7: verifying the Status List
 // Token's signature and claims, decompressing its Status List, and
-// reading the status at a given index. CheckX5C/CheckCWTX5Chain do the
+// reading the status at a given index. CheckX5CContext/CheckCWTX5ChainContext do the
 // same for a token carrying its signer's certificate chain, verifying
 // that chain to a set of trust anchors first.
 //

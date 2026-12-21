@@ -41,7 +41,7 @@ func FuzzVerifyReaderAuth(f *testing.F) {
 	f.Add([]byte{0x84, 0x40, 0xa0, 0xf6, 0x40}, reqs[0].ItemsRequestBytes)
 	f.Fuzz(func(t *testing.T, readerAuth, items []byte) {
 		req := DocRequest{ReaderAuth: readerAuth, ItemsRequestBytes: items}
-		if got := VerifyReaderAuth(req, transcript, ReaderTrust{}); got.Status == ReaderTrusted || got.Err == nil {
+		if got := VerifyReaderAuthContext(context.Background(), req, transcript, ReaderTrust{}); got.Status == ReaderTrusted || got.Err == nil {
 			t.Fatalf("trusted with no roots: %+v", got)
 		}
 		if _, err := ParseDeviceRequest(items); err != nil && !errors.Is(err, ErrCBORDecoding) && !errors.Is(err, ErrCBORValidation) {

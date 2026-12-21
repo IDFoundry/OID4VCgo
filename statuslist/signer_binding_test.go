@@ -1,6 +1,7 @@
 package statuslist
 
 import (
+	"context"
 	"crypto/x509"
 	"errors"
 	"math/rand/v2"
@@ -13,7 +14,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
 
-// CheckX5C and CheckCWTX5Chain refuse a check that binds the signer to
+// CheckX5CContext and CheckCWTX5ChainContext refuse a check that binds the signer to
 // no issuer: with neither Issuer nor IssuerKey, UnboundSigner decides
 // it, and nil refuses it.
 func TestCheck_UnboundSignerRefusedByDefault(t *testing.T) {
@@ -46,8 +47,12 @@ func TestCheck_UnboundSignerRefusedByDefault(t *testing.T) {
 		"IssuerKey binds it":    {VerifyOptions{IssuerKey: &leafKey.PublicKey}, ""},
 	} {
 		for form, check := range map[string]func() (StatusType, TokenClaims, error){
-			"jwt": func() (StatusType, TokenClaims, error) { return CheckX5C(jwt, roots, ref, tc.opts) },
-			"cwt": func() (StatusType, TokenClaims, error) { return CheckCWTX5Chain(cwt, roots, ref, tc.opts) },
+			"jwt": func() (StatusType, TokenClaims, error) {
+				return CheckX5CContext(context.Background(), jwt, roots, ref, tc.opts)
+			},
+			"cwt": func() (StatusType, TokenClaims, error) {
+				return CheckCWTX5ChainContext(context.Background(), cwt, roots, ref, tc.opts)
+			},
 		} {
 			status, _, err := check()
 			switch {
@@ -88,15 +93,15 @@ func TestCheckX5C_MaxTokenBytes(t *testing.T) {
 	}
 	ref := StatusListRef{Idx: 0, URI: x5cTestURI}
 	opts := VerifyOptions{UnboundSigner: AnyListSigner}
-	if _, _, err := CheckX5C(jwt, roots, ref, opts); err == nil || !strings.Contains(err.Error(), "limit") {
+	if _, _, err := CheckX5CContext(context.Background(), jwt, roots, ref, opts); err == nil || !strings.Contains(err.Error(), "limit") {
 		t.Errorf("default limit: %v, want the token refused as too large", err)
 	}
 	opts.MaxTokenBytes = 4 << 20
-	if status, _, err := CheckX5C(jwt, roots, ref, opts); err != nil || status != StatusType(statuses[0]) {
+	if status, _, err := CheckX5CContext(context.Background(), jwt, roots, ref, opts); err != nil || status != StatusType(statuses[0]) {
 		t.Errorf("MaxTokenBytes 4 MiB: %v, %v; want %v", status, err, StatusType(statuses[0]))
 	}
 	opts.MaxTokenBytes = MaxTokenBytesLimit + 1
-	if _, _, err := CheckX5C(jwt, roots, ref, opts); err == nil || !strings.Contains(err.Error(), "MaxTokenBytes") {
+	if _, _, err := CheckX5CContext(context.Background(), jwt, roots, ref, opts); err == nil || !strings.Contains(err.Error(), "MaxTokenBytes") {
 		t.Errorf("MaxTokenBytes over the limit: %v, want a refusal naming it", err)
 	}
 }

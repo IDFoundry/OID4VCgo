@@ -259,7 +259,7 @@ DC API requirements are conditional ("The following requirements
 apply to OpenID for Verifiable Presentations via the W3C Digital
 Credentials API"), but within them "The Wallet MUST support unsigned,
 signed, and multi-signed requests as defined in Appendices A": what
-the three lists check, and what `wallet.ParseDCAPIRequestData`
+the three lists check, and what `wallet.ParseDCAPIRequestDataContext`
 implements.
 
 ## dc_api.jwt
@@ -277,7 +277,7 @@ it reads each module's request from `GET /api/runner/{id}`
 own, the submit URL's — the suite derives the origin it expects from
 its base URL, `SetWebOrigin`), and POSTs the answer to the submit URL
 as the page would. `POST /dcapi` (`dcapi.go`) parses the request with
-`wallet.ParseDCAPIRequestData`, presents the fixture credential bound
+`wallet.ParseDCAPIRequestDataContext`, presents the fixture credential bound
 to the origin, and returns the encrypted `dc_api.jwt` response; a
 protocol error (`RequestRejectedError`, no matching credential) is
 returned as Appendix A.4's `{"error": code}`, and a request it can't trust

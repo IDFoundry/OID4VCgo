@@ -64,9 +64,6 @@ func TestDefaultRegistrarLeafPolicy(t *testing.T) {
 			} else if tc.refused && !strings.Contains(err.Error(), "leaf certificate policy") {
 				t.Errorf("Registrars.Verify = %v, want the leaf policy's refusal", err)
 			}
-			if _, err := registration.Verify(token, reg.roots, clientID, time.Now()); tc.refused != (err != nil) { //nolint:staticcheck // the deprecated wrapper applies the default too
-				t.Errorf("Verify = %v, want refused %v", err, tc.refused)
-			}
 			registrars.LeafPolicy = registration.AnyRegistrarLeaf
 			if _, err := registrars.Verify(context.Background(), token, clientID, time.Now()); err != nil {
 				t.Errorf("AnyRegistrarLeaf: %v", err)

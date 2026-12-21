@@ -157,7 +157,7 @@ func (f *mdocTxFixture) answer(begun verifier.BegunMdocDCAPI, origin string, ele
 	// The reader signed over the request's own origin: one the wallet is
 	// told is another doesn't verify.
 	if _, err := in.VerifyReaderTrustContext(f.t.Context(), mdocdcapi.ReaderTrust{Roots: f.readerRoots, Now: time.Now(), Revocation: certrevocation.NoCheck{}}); (err == nil) != (origin == dcapiOrigin) {
-		f.t.Fatalf("VerifyReaderTrust from %s: %v", origin, err)
+		f.t.Fatalf("VerifyReaderTrustContext from %s: %v", origin, err)
 	}
 	if len(elements) == 0 {
 		elements = [][2]string{{mdocNS, "given_name"}, {mdocNS, "age_over_18"}}

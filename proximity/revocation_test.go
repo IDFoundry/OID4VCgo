@@ -45,7 +45,7 @@ func TestVerifyReaderAuth_Revocation(t *testing.T) {
 	roots.AddCert(ca)
 	f := establishReader(t, mDL, ageOver18, WithReaderAuth(key, []*x509.Certificate{cert}))
 	testcert.RunRevocationCases(t, ca, caKey, cert, func(t *testing.T, revocation certrevocation.Checker) error {
-		got := f.holder.VerifyReaderAuth(f.req, ReaderTrust{Roots: roots, Revocation: revocation})
+		got := f.holder.VerifyReaderAuthContext(context.Background(), f.req, ReaderTrust{Roots: roots, Revocation: revocation})
 		if (got.Status == ReaderTrusted) != (got.Err == nil) {
 			t.Errorf("Status %v with Err %v", got.Status, got.Err)
 		}

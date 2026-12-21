@@ -1,6 +1,7 @@
 package wallet_test
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -243,7 +244,7 @@ func x509HashOf(cert *x509.Certificate) string {
 // unchanged, re-signed Request Object, the control, is accepted.
 func TestRequestObjectNegativeVectors(t *testing.T) {
 	control := newRequestFixture(t)
-	if _, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	if _, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: control.sign(t, control.key, nil, nil), ClientID: control.clientID, VerifierTrust: control.trust,
 	}); err != nil {
 		t.Fatalf("the control is refused, so no refusal below means anything: %v", err)
@@ -258,7 +259,7 @@ func TestRequestObjectNegativeVectors(t *testing.T) {
 			if vec.clientID != nil {
 				clientID = vec.clientID(f)
 			}
-			_, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{RequestObject: object, ClientID: clientID, VerifierTrust: f.trust})
+			_, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{RequestObject: object, ClientID: clientID, VerifierTrust: f.trust})
 			var rejected *wallet.RequestRejectedError
 			switch {
 			case err == nil:
@@ -297,7 +298,7 @@ func TestRequestObjectAudienceAndTimes(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newRequestFixture(t)
-			_, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+			_, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 				RequestObject: f.sign(t, f.key, nil, tc.set), ClientID: f.clientID, VerifierTrust: f.trust,
 			})
 			if (err == nil) != tc.ok {
@@ -321,7 +322,7 @@ func TestRequestObjectDCQLCheckedAtParse(t *testing.T) {
 	}
 	given := map[string]any{"path": []any{"given_name"}}
 	f := newRequestFixture(t)
-	req, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+	req, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 		RequestObject: f.sign(t, f.key, nil, func(p map[string]any) { p["dcql_query"] = query(1, given, given) }),
 		ClientID:      f.clientID, VerifierTrust: f.trust,
 	})
@@ -335,7 +336,7 @@ func TestRequestObjectDCQLCheckedAtParse(t *testing.T) {
 		// another integer than the one asked for.
 		"a values integer beyond 2^53 − 1": query(1, map[string]any{"path": []any{"n"}, "values": []any{json.Number("9007199254740993")}}),
 	} {
-		_, err := wallet.ParseAuthorizationRequest(wallet.ParseAuthorizationRequestParams{
+		_, err := wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
 			RequestObject: f.sign(t, f.key, nil, func(p map[string]any) { p["dcql_query"] = q }),
 			ClientID:      f.clientID, VerifierTrust: f.trust,
 		})

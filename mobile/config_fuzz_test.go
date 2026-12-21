@@ -79,7 +79,8 @@ func FuzzNewProximityReaderConfig(f *testing.F) {
 		`{"development":false,"issuer_roots":"x","any_issuer_for_any_type":true,"revocation":["issuer","reader"]}`,
 		`{"development":true,"issuer_roots_by_doctype":{"org.iso.18013.5.1.mDL":"x"},"reader_key_id":"k"}`,
 		`{"development":true,"reader_key_id":"k","reader_chain":"-----BEGIN CERTIFICATE-----\n"}`,
-		`{"development":true,"require_mdl_signer_eku":true,"accept_mdl_signer_without_eku":true}`,
+		`{"development":true,"accept_mdl_signer_without_eku":true}`,
+		`{"development":true,"require_mdl_signer_eku":true}`,
 	} {
 		f.Add(seed)
 	}
