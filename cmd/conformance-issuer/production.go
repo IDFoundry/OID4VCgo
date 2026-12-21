@@ -267,6 +267,6 @@ type issuerAuditLog struct{}
 
 // Record implements audittrail.Recorder.
 func (issuerAuditLog) Record(_ context.Context, e audittrail.Event) error {
-	log.Printf("audit: credential issuer %s, client %q, success %t: %s (event time %s)", e.Operation, e.ClientID, e.Success, e.Detail, e.Time.UTC().Format(time.RFC3339Nano))
+	log.Printf("audit: credential issuer event %s, client %q, success %t: %s (event time %s)", e.Operation, e.ClientID, e.Success, e.Detail, e.Time.UTC().Format(time.RFC3339Nano))
 	return nil
 }
