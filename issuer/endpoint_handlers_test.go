@@ -213,6 +213,10 @@ func TestProtectedEndpointHandlers_OnError(t *testing.T) {
 			{"application refusal", http.MethodPost, endpoint.body, http.StatusForbidden, nil, denied},
 		} {
 			t.Run(endpoint.name+"/"+tc.name, func(t *testing.T) {
+				// A fresh transaction per case: the handler runs Resolve
+				// at most once per DeferredIssuancePollInterval per
+				// transaction, and these cases poll within one.
+				transactions.put("record-1", issuer.DeferredTransactionRecord{ClientID: "client-a", Status: issuer.DeferredTransactionPending})
 				tokens := clientGrant("client-a")
 				tokens.err, resolveErr, events.err = tc.tokenErr, tc.appErr, tc.appErr
 				cfg := protectedEndpoint(t, tokens)
