@@ -89,7 +89,11 @@ type StatusPolicy struct {
 
 	// RequireReference refuses a credential with no status reference
 	// this package can check, as RequireStatusReference does: one an
-	// issuer couldn't revoke afterwards.
+	// issuer couldn't revoke afterwards. It guards against issuers that
+	// omit a reference, not against a stolen issuer key, which can
+	// reference the genuine list at an index that reads VALID: the
+	// control for that is the issuer key resolver's certificate
+	// revocation check.
 	RequireReference bool
 
 	// AnyListAge accepts, under AssuranceProduction, a Checker whose

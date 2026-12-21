@@ -701,6 +701,12 @@ For a credential type that requires revocation checking, set
 `StatusPolicy.RequireReference` and configure the status checker. For a type
 that requires an expiry, require `exp` in its DCQL query or acceptance policy.
 A missing claim gives the verifier no expiry or status reference to check.
+`RequireReference` guards against issuers that omit a status reference; it
+is no control against a stolen issuer or document signer key, which can
+reference the issuer's genuine list at an index that reads VALID. The
+control for that is certificate revocation: keep the issuer key resolvers'
+`Revocation` on current CRLs, so revoking the certificate ends every
+credential under it at once.
 
 For a planned request-signing certificate renewal, register the new
 certificate's client ID with any registrar that supplies `verifier_info`.

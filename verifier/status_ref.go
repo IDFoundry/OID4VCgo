@@ -136,10 +136,17 @@ func RequireValidStatus(checker statuslist.Checker) func(ctx context.Context, id
 // StatusPolicy.RequireReference does the same before Accept.
 //
 // RequireValidStatus alone lets such a credential through, which an
-// issuer can't revoke afterwards: a stolen document signer's or issuer's
-// key, say, could mint them until its certificate is revoked — and,
-// with an issuer key resolver whose Revocation is
-// certrevocation.NoCheck{}, until it expires. An mdoc identifier list
+// issuer can't revoke afterwards: requiring a reference guards against
+// issuers that omit one from credentials this Verifier means to see
+// revocable. It is no control against a stolen issuer or document
+// signer key: with the key, a thief mints credentials that reference
+// the issuer's genuine list at an index that reads VALID, which pass
+// here and which the issuer can't revoke without learning the
+// indices. The control for that is certificate revocation, the issuer
+// key resolver's Revocation (X5CIssuerKeyResolver,
+// X5ChainIssuerKeyResolver), which ends every credential under the
+// certificate at once; with certrevocation.NoCheck{} there, such
+// credentials pass until they expire. An mdoc identifier list
 // is a reference too; a status naming no mechanism this package knows,
 // or a malformed one, isn't: nothing here could check it.
 func RequireStatusReference(accept func(ctx context.Context, id string, result VerifyResponseResult) error) func(ctx context.Context, id string, result VerifyResponseResult) error {
