@@ -814,7 +814,7 @@ func TestStatusListTokensAcrossReplicas(t *testing.T) {
 			r.pub = &statuslist.Publisher{
 				URI: statusListA, Signer: key, Chain: chain, TTL: time.Minute, Tokens: db.StatusListTokens(),
 				Statuses: func(ctx context.Context) ([]uint8, error) { r.reads.Add(1); return statuses(ctx) },
-				Now:      func() time.Time { return now },
+				Clock:    oid4vci.ClockFunc(func() time.Time { return now }),
 			}
 			replicas[i] = r
 		}
@@ -868,7 +868,7 @@ func TestIdentifierListTokensAcrossReplicas(t *testing.T) {
 				URI: "https://issuer.example/identifierlists/1", Signer: key, Chain: chain, TTL: time.Minute,
 				Tokens:      open().StatusListTokens(),
 				Identifiers: func(context.Context) ([][]byte, error) { reads[i].Add(1); return [][]byte{{1, 2, 3}}, nil },
-				Now:         func() time.Time { return now },
+				Clock:       oid4vci.ClockFunc(func() time.Time { return now }),
 			}
 		}
 		serve := func(i int) string {
