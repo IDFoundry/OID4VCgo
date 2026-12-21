@@ -6,10 +6,11 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/readerauth"
 )
 
@@ -32,9 +33,9 @@ type ReaderTrust struct {
 	// pass their caller's context to this checker.
 	// nil checks no revocation; see certrevocation.
 	Revocation certrevocation.Checker
-	// Now is when the certificates must be valid; zero: the current
-	// time.
-	Now time.Time
+	// Clock is the clock the certificates must be valid at, read once;
+	// nil: the system clock (walletflow passes its Dependencies.Clock).
+	Clock oid4vci.Clock
 }
 
 // ReaderAuthenticationEKU is the extended key usage of an mdoc reader
@@ -136,7 +137,7 @@ func VerifyReaderAuthContext(ctx context.Context, req DocRequest, sessionTranscr
 
 // internal is t as internal/readerauth takes it.
 func (t ReaderTrust) internal() readerauth.Trust {
-	return readerauth.Trust{Roots: t.Roots, LeafPolicy: t.LeafPolicy, Revocation: t.Revocation, Now: t.Now}
+	return readerauth.Trust{Roots: t.Roots, LeafPolicy: t.LeafPolicy, Revocation: t.Revocation, Now: clocks.Now(t.Clock)}
 }
 
 // readerAuthenticationBytes is §9.1.4's ReaderAuthenticationBytes,

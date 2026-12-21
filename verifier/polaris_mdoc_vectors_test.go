@@ -17,6 +17,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
@@ -340,7 +341,7 @@ func polarisMdocJudge(t *testing.T, name string, v polarisMdocVector, in polaris
 		MdocIssuerKeys: X5ChainIssuerKeyResolver{Roots: roots, Revocation: certrevocation.NoCheck{}},
 		// The validity window and the certificates are checked at the
 		// vector's instant, with no clock skew.
-		Now:                   func() time.Time { return at },
+		Clock:                 oid4vci.ClockFunc(func() time.Time { return at }),
 		ResponseEncryptionKey: &ecdsa.PrivateKey{PublicKey: *encPub},
 		Origin:                origin,
 		ExpectedOrigins:       expectedOrigins,

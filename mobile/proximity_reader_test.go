@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 	"go.idfoundry.dev/oid4vcgo/internal/teststatuslist"
@@ -234,7 +235,7 @@ func TestVerifiedAgeAnswersJSON(t *testing.T) {
 }
 
 func TestProximityReader_CheckStatusWithoutList(t *testing.T) {
-	r := &ProximityReader{clock: time.Now}
+	r := &ProximityReader{clock: oid4vci.ClockFunc(time.Now)}
 	for name, tc := range map[string]struct {
 		status *mdoc.Status
 		want   string
@@ -290,7 +291,7 @@ func TestProximityReader_RequireStatusReference(t *testing.T) {
 		{"optional reference", statusCheck, []proximity.Verified{status, missing}, []string{"valid", "none"}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			reader := &ProximityReader{clock: time.Now, statusPolicy: tc.policy}
+			reader := &ProximityReader{clock: oid4vci.ClockFunc(time.Now), statusPolicy: tc.policy}
 			session := &ProximityReaderSession{r: reader, verified: tc.docs}
 			raw, err := session.CheckStatus(NewOperation(0))
 			if tc.wantRefusal != "" {
@@ -323,7 +324,7 @@ func TestProximityReader_CheckStatusListForm(t *testing.T) {
 	other := teststatuslist.NewSigner(t)
 	saved := testHTTP.Load()
 	defer testHTTP.Store(saved)
-	r := &ProximityReader{clock: time.Now}
+	r := &ProximityReader{clock: oid4vci.ClockFunc(time.Now)}
 	for name, tc := range map[string]struct {
 		variant    teststatuslist.Variant
 		statusList bool
@@ -370,7 +371,7 @@ func TestProximityReader_CheckStatusUnderIssuerCA(t *testing.T) {
 	ds, _ := testcert.Leaf(t, "Document signer", iaca, iacaKey)
 	saved := testHTTP.Load()
 	defer testHTTP.Store(saved)
-	r := &ProximityReader{clock: time.Now}
+	r := &ProximityReader{clock: oid4vci.ClockFunc(time.Now)}
 	for name, tc := range map[string]struct {
 		ca         *x509.Certificate
 		key        *ecdsa.PrivateKey

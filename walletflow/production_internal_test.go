@@ -99,7 +99,7 @@ func TestProductionAssurance(t *testing.T) {
 			d.StatusCache = statuslist.NewCache(statuslist.CacheOptions{StoreKey: []byte(strings.Repeat("demo", 8))})
 		},
 		"crypto/rand.Reader": func(d *Dependencies) { d.Random = strings.NewReader("not random") },
-		"system clock":       func(d *Dependencies) { d.Clock = time.Now },
+		"system clock":       func(d *Dependencies) { d.Clock = oid4vci.ClockFunc(time.Now) },
 	} {
 		deps := durable
 		change(&deps)

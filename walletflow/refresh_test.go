@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 	"go.idfoundry.dev/oid4vcgo/walletflow"
 	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
@@ -691,7 +692,7 @@ func TestRefreshCredentialRedemptionDeadline(t *testing.T) {
 				ClientID: walletflowtest.ClientID, RedirectURI: walletflowtest.RedirectURI, CredentialIssuers: []string{f.env.IssuerURL}, IssuerRoots: f.env.IssuerRoots,
 				Development: true, RequestRefresh: true,
 			}, walletflow.Dependencies{Keys: f.keys, Credentials: f.store, Provider: f.env.Provider, HTTP: &client, Grants: grants,
-				Clock: func() time.Time { return base.Add(time.Duration(offset.Load())) },
+				Clock: oid4vci.ClockFunc(func() time.Time { return base.Add(time.Duration(offset.Load())) }),
 			})
 			if err != nil {
 				t.Fatal(err)

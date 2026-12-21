@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/identifierlist"
@@ -40,7 +41,7 @@ func (s *swappableCRLs) checker() certrevocation.CRLs {
 
 // revocationWallet is a wallet over f's issuer checking its issuer
 // certificates against crls, with clock.
-func revocationWallet(t *testing.T, f fixture, crls *swappableCRLs, clock func() time.Time) *walletflow.Wallet {
+func revocationWallet(t *testing.T, f fixture, crls *swappableCRLs, clock oid4vci.Clock) *walletflow.Wallet {
 	t.Helper()
 	w, err := walletflow.New(walletflow.Config{
 		ClientID: walletflowtest.ClientID, RedirectURI: walletflowtest.RedirectURI, Development: true,
@@ -130,7 +131,7 @@ func TestCheckStatus_IssuerCertificateRevoked(t *testing.T) {
 	f.env.Revoke()
 	var mu sync.Mutex
 	now := time.Now().Add(statuslist.DefaultCacheMaxAge)
-	later := revocationWallet(t, f, crls, func() time.Time { mu.Lock(); defer mu.Unlock(); return now })
+	later := revocationWallet(t, f, crls, oid4vci.ClockFunc(func() time.Time { mu.Lock(); defer mu.Unlock(); return now }))
 	for _, c := range held {
 		if checked, err := later.CheckStatus(ctx, c.ID); err != nil || checked.Status.Value != walletflow.StatusInvalid || checked.Status.Reason != walletflow.ReasonStatusList {
 			t.Fatalf("%s: revoked on its list: %+v, %v", c.Format, checked.Status, err)

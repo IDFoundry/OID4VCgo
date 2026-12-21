@@ -163,7 +163,7 @@ func New(cfg Config) (*App, error) {
 	for _, anchor := range a.providerAnchors {
 		a.providerRoots.AddCert(anchor.Certificate)
 	}
-	a.attestationStatus = statuslist.NewCache(statuslist.CacheOptions{Now: func() time.Time { return a.now() }})
+	a.attestationStatus = statuslist.NewCache(statuslist.CacheOptions{Clock: oid4vci.ClockFunc(func() time.Time { return a.now() })})
 
 	if err := a.buildAuthorizationServer(); err != nil {
 		return nil, err
@@ -684,7 +684,7 @@ func (a *App) attestationStatusChecker() statuslist.Checker {
 		// refuses it.
 		Fetcher: statuslist.Fetcher{HTTP: a.cfg.HTTP, AllowLoopback: true},
 		Roots:   a.providerRoots,
-		Options: statuslist.VerifyOptions{Now: a.now, Revocation: certrevocation.NoCheck{}, Age: oid4vci.MaxAge(15 * time.Minute)},
+		Options: statuslist.VerifyOptions{Clock: oid4vci.ClockFunc(a.now), Revocation: certrevocation.NoCheck{}, Age: oid4vci.MaxAge(15 * time.Minute)},
 		Cache:   a.attestationStatus,
 	}
 }

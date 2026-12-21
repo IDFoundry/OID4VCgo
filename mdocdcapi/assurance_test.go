@@ -125,7 +125,7 @@ func TestVerifyResponse_ProductionDecisions(t *testing.T) {
 		"no assurance": {func(*mdocdcapi.VerifyParams) {}, "Assurance is required"},
 		"offset clock": {func(p *mdocdcapi.VerifyParams) {
 			p.Assurance, p.AnyIssuerForAnyType, p.NoStatusCheck = verifier.AssuranceProduction, true, true
-			p.Now = func() time.Time { return time.Now().Add(2 * time.Minute) }
+			p.Clock = oid4vci.ClockFunc(func() time.Time { return time.Now().Add(2 * time.Minute) })
 		}, "clock"},
 		"no issuer decision": {func(p *mdocdcapi.VerifyParams) {
 			p.Assurance, p.Accept = verifier.AssuranceProduction, accept

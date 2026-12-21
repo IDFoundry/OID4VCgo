@@ -42,7 +42,7 @@ func TestX5CIssuerKeyResolver_RefusesAnchorInChain(t *testing.T) {
 }
 
 // Certificates are checked at the verification's instant
-// (WithVerificationTime, which VerifyResponse sets from its Now), not
+// (WithVerificationTime, which VerifyResponse sets from its Clock), not
 // the wall clock's.
 func TestX5CIssuerKeyResolver_ChecksValidityAtVerificationTime(t *testing.T) {
 	root, rootKey := testcert.CA(t, "root")

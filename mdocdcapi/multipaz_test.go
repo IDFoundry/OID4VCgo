@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/testmdoc"
 	"go.idfoundry.dev/oid4vcgo/verifier"
@@ -61,7 +62,7 @@ func TestMultipazAnnexCResponse(t *testing.T) {
 		},
 		Response: f.Response, Assurance: verifier.AssuranceDevelopment,
 		IssuerKeys: verifier.X5ChainIssuerKeyResolver{Roots: roots, Revocation: certrevocation.NoCheck{}},
-		Now:        func() time.Time { return f.VerificationTime },
+		Clock:      oid4vci.ClockFunc(func() time.Time { return f.VerificationTime }),
 	}
 	transcript, plaintext, err := openResponse(params)
 	if err != nil {

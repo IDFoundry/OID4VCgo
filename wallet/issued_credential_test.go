@@ -261,7 +261,7 @@ func TestVerifyIssuedCredential_AllowsIssuerClockSkew(t *testing.T) {
 	f := caIssuedFixture(t)
 	verify := func(at time.Time) error {
 		_, err := wallet.VerifyIssuedCredential(context.Background(), wallet.VerifyIssuedCredentialParams{
-			Configuration: f.mdocConf, Credential: f.mdocB, HolderKey: &f.holder.PublicKey, IssuerRoots: f.roots, Now: at,
+			Configuration: f.mdocConf, Credential: f.mdocB, HolderKey: &f.holder.PublicKey, IssuerRoots: f.roots, Clock: fixedClock{now: at},
 		})
 		return err
 	}
@@ -299,7 +299,7 @@ func TestVerifyIssuedCredential_Rejects(t *testing.T) {
 			"untrusted issuer":            func(p *wallet.VerifyIssuedCredentialParams) { p.IssuerRoots = x509.NewCertPool() },
 			"another holder key":          func(p *wallet.VerifyIssuedCredentialParams) { p.HolderKey = &other.PublicKey },
 			"another type":                func(p *wallet.VerifyIssuedCredentialParams) { p.Configuration = wrongType },
-			"expired":                     func(p *wallet.VerifyIssuedCredentialParams) { p.Now = f.now.Add(2 * time.Hour) },
+			"expired":                     func(p *wallet.VerifyIssuedCredentialParams) { p.Clock = fixedClock{now: f.now.Add(2 * time.Hour)} },
 			"tampered":                    func(p *wallet.VerifyIssuedCredentialParams) { p.Credential = string(tampered) },
 			"no holder key, bound format": func(p *wallet.VerifyIssuedCredentialParams) { p.HolderKey = nil },
 			"no roots":                    func(p *wallet.VerifyIssuedCredentialParams) { p.IssuerRoots = nil },

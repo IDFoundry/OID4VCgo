@@ -88,7 +88,7 @@ func TestIssueVerifyRoundTripES256(t *testing.T) {
 	f := newFixture(t)
 
 	verified, err := Verify(f.signed, f.claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{
-		Now: func() time.Time { return f.claims.Signed.Add(time.Hour) },
+		Clock: oid4vci.ClockFunc(func() time.Time { return f.claims.Signed.Add(time.Hour) }),
 	})
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
@@ -142,7 +142,7 @@ func issueAndVerifyWithStatus(t *testing.T, f fixture, wireRoundTrip bool, mutat
 	}
 
 	verified, err := Verify(signed, claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{
-		Now: func() time.Time { return claims.Signed.Add(time.Hour) },
+		Clock: oid4vci.ClockFunc(func() time.Time { return claims.Signed.Add(time.Hour) }),
 	})
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
@@ -347,7 +347,7 @@ func TestIssueVerifyRoundTripEdDSA(t *testing.T) {
 		}
 		protected = encode(map[int]any{1: int(alg), 4: []byte("issuer")})
 		signed.IssuerAuth = encode([]any{protected, map[int]any{33: cert}, payload, ed25519.Sign(issuerPriv, signingInput(protected))})
-		opts := VerifyOptions{Now: func() time.Time { return claims.Signed.Add(time.Hour) }}
+		opts := VerifyOptions{Clock: oid4vci.ClockFunc(func() time.Time { return claims.Signed.Add(time.Hour) })}
 		verified, err := Verify(signed, claims.DocType, issuerPub, oid4vci.COSEEdDSA, opts)
 		if err != nil || !verified.DeviceKey.(ed25519.PublicKey).Equal(devicePub) {
 			t.Fatalf("verify independent alg %d: %v", alg, err)
@@ -389,7 +389,7 @@ func TestVerifyRejectsTamperedElementValue(t *testing.T) {
 	}
 
 	if _, err := Verify(f.signed, f.claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{
-		Now: func() time.Time { return f.claims.Signed.Add(time.Hour) },
+		Clock: oid4vci.ClockFunc(func() time.Time { return f.claims.Signed.Add(time.Hour) }),
 	}); err == nil {
 		t.Errorf("Verify accepted a tampered element value")
 	}
@@ -430,7 +430,7 @@ func TestVerifyRejectsTamperedElementValueOverWire(t *testing.T) {
 		t.Fatalf("UnmarshalIssuerSigned: %v", err)
 	}
 	if _, err := Verify(decoded, f.claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{
-		Now: func() time.Time { return f.claims.Signed.Add(time.Hour) },
+		Clock: oid4vci.ClockFunc(func() time.Time { return f.claims.Signed.Add(time.Hour) }),
 	}); err == nil {
 		t.Errorf("Verify accepted a tampered element value received over the wire")
 	}
@@ -440,7 +440,7 @@ func TestVerifyRejectsExpired(t *testing.T) {
 	f := newFixture(t)
 
 	if _, err := Verify(f.signed, f.claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{
-		Now: func() time.Time { return f.claims.ValidUntil.Add(time.Hour) },
+		Clock: oid4vci.ClockFunc(func() time.Time { return f.claims.ValidUntil.Add(time.Hour) }),
 	}); err == nil {
 		t.Errorf("Verify accepted an expired MSO")
 	}
@@ -450,7 +450,7 @@ func TestVerifyRejectsNotYetValid(t *testing.T) {
 	f := newFixture(t)
 
 	if _, err := Verify(f.signed, f.claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{
-		Now: func() time.Time { return f.claims.ValidFrom.Add(-time.Hour) },
+		Clock: oid4vci.ClockFunc(func() time.Time { return f.claims.ValidFrom.Add(-time.Hour) }),
 	}); err == nil {
 		t.Errorf("Verify accepted a not-yet-valid MSO")
 	}
@@ -463,7 +463,7 @@ func TestVerifyAllowsMaxClockSkew(t *testing.T) {
 	f := newFixture(t)
 	verify := func(at time.Time, skew time.Duration) error {
 		_, err := Verify(f.signed, f.claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{
-			Now: func() time.Time { return at }, MaxClockSkew: skew,
+			Clock: oid4vci.ClockFunc(func() time.Time { return at }), MaxClockSkew: skew,
 		})
 		return err
 	}
@@ -492,7 +492,7 @@ func TestVerifyRejectsWrongKey(t *testing.T) {
 	}
 
 	if _, err := Verify(f.signed, f.claims.DocType, &otherKey.PublicKey, cose.ES256, VerifyOptions{
-		Now: func() time.Time { return f.claims.Signed.Add(time.Hour) },
+		Clock: oid4vci.ClockFunc(func() time.Time { return f.claims.Signed.Add(time.Hour) }),
 	}); err == nil {
 		t.Errorf("Verify accepted a signature under the wrong key")
 	}
@@ -551,7 +551,7 @@ func TestIssuerSignedMarshalUnmarshalRoundTrip(t *testing.T) {
 	}
 
 	verified, err := Verify(decoded, f.claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{
-		Now: func() time.Time { return f.claims.Signed.Add(time.Hour) },
+		Clock: oid4vci.ClockFunc(func() time.Time { return f.claims.Signed.Add(time.Hour) }),
 	})
 	if err != nil {
 		t.Fatalf("Verify(decoded): %v", err)
@@ -622,7 +622,7 @@ func TestMapValuedElementValueVerifiesReliably(t *testing.T) {
 
 		// In-memory path (no wire round trip).
 		if _, err := Verify(signed, claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{
-			Now: func() time.Time { return claims.Signed.Add(time.Hour) },
+			Clock: oid4vci.ClockFunc(func() time.Time { return claims.Signed.Add(time.Hour) }),
 		}); err != nil {
 			t.Fatalf("iteration %d: Verify (in-memory): %v", i, err)
 		}
@@ -637,7 +637,7 @@ func TestMapValuedElementValueVerifiesReliably(t *testing.T) {
 			t.Fatalf("iteration %d: UnmarshalIssuerSigned: %v", i, err)
 		}
 		if _, err := Verify(decoded, claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{
-			Now: func() time.Time { return claims.Signed.Add(time.Hour) },
+			Clock: oid4vci.ClockFunc(func() time.Time { return claims.Signed.Add(time.Hour) }),
 		}); err != nil {
 			t.Fatalf("iteration %d: Verify (wire round trip): %v", i, err)
 		}
@@ -681,7 +681,7 @@ func TestIssueNormalizesValidityTimes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
 	}
-	verified, err := Verify(issued, claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{Now: func() time.Time { return signed.Add(time.Hour) }})
+	verified, err := Verify(issued, claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{Clock: oid4vci.ClockFunc(func() time.Time { return signed.Add(time.Hour) })})
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
@@ -788,7 +788,7 @@ func TestVerifyReturnsDigestedValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts := VerifyOptions{Now: func() time.Time { return f.claims.Signed.Add(time.Hour) }}
+	opts := VerifyOptions{Clock: oid4vci.ClockFunc(func() time.Time { return f.claims.Signed.Add(time.Hour) })}
 	edited, err := UnmarshalIssuerSigned(wire)
 	if err != nil {
 		t.Fatal(err)

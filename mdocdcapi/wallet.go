@@ -22,9 +22,11 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/readerauth"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
@@ -279,9 +281,9 @@ type ReaderTrust struct {
 	// pass their caller's context to this checker.
 	// nil checks no revocation; see certrevocation.
 	Revocation certrevocation.Checker
-	// Now is when the certificates must be valid; zero: the current
-	// time.
-	Now time.Time
+	// Clock is the clock the certificates must be valid at, read once;
+	// nil: the system clock (walletflow passes its Dependencies.Clock).
+	Clock oid4vci.Clock
 }
 
 // ReaderAuthenticationEKU is the extended key usage of an mdoc reader
@@ -296,15 +298,15 @@ func RequireReaderAuthenticationEKU(leaf *x509.Certificate, chains [][]*x509.Cer
 	return readerauth.RequireEKU(leaf, chains)
 }
 
-// VerifyReader is VerifyReaderTrustContext with Roots roots and Now
-// now, no LeafPolicy and no context.
+// VerifyReader is VerifyReaderTrustContext with Roots roots and a Clock
+// reading now, no LeafPolicy and no context.
 func (in Incoming) VerifyReader(roots *x509.CertPool, now time.Time) (*x509.Certificate, error) {
-	return in.VerifyReaderTrustContext(context.Background(), ReaderTrust{Roots: roots, Now: now})
+	return in.VerifyReaderTrustContext(context.Background(), ReaderTrust{Roots: roots, Clock: clocks.Fixed(now)})
 }
 
 // VerifyReaderTrustContext checks who signed the request: a ReaderAuthAll over
 // the whole request, or else a ReaderAuth on every DocRequest, whose
-// certificate chains to t.Roots at t.Now and passes t.LeafPolicy. It
+// certificate chains to t.Roots at t.Clock's time and passes t.LeafPolicy. It
 // returns the reader's certificate, or an error wrapping
 // ErrUntrustedReader for an unsigned request or one no reader t
 // recognizes signed.
@@ -395,7 +397,7 @@ func (in Incoming) verifyDocumentReaderAuth(ctx context.Context, t ReaderTrust) 
 // detached, the encoded ReaderAuthentication(All), by the certificate in
 // its x5chain, which must chain to t's roots and pass its LeafPolicy.
 func verifyReaderAuth(ctx context.Context, sig, detached []byte, t ReaderTrust) (*x509.Certificate, error) {
-	return readerauth.Verify(ctx, sig, detached, readerauth.Trust{Roots: t.Roots, LeafPolicy: t.LeafPolicy, Revocation: t.Revocation, Now: t.Now})
+	return readerauth.Verify(ctx, sig, detached, readerauth.Trust{Roots: t.Roots, LeafPolicy: t.LeafPolicy, Revocation: t.Revocation, Now: clocks.Now(t.Clock)})
 }
 
 // Respond answers document doc of the request with issuerSigned — the

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwtaud"
 	"go.idfoundry.dev/oid4vcgo/internal/jwtdate"
@@ -60,13 +61,14 @@ type VerifyOptions struct {
 	// rather than silently meaning "no freshness check at all."
 	MaxKeyBindingAge time.Duration
 
-	// Now is compared against the Issuer JWT's own exp/nbf claims
-	// (when present) and, if RequireKeyBinding is KeyBindingRequired,
-	// the Key Binding JWT's own iat via MaxKeyBindingAge. Defaults to
-	// time.Now.
-	Now func() time.Time
+	// Clock is the clock the Issuer JWT's own exp/nbf claims (when
+	// present) and, if RequireKeyBinding is KeyBindingRequired, the Key
+	// Binding JWT's own iat (via MaxKeyBindingAge) are compared against,
+	// read once. nil means the system clock, or the clock of the role
+	// running the verification (verifier.Dependencies.Clock).
+	Clock oid4vci.Clock
 
-	// MaxClockSkew is how far Now may be from the issuer's clock: the
+	// MaxClockSkew is how far Clock may be from the issuer's clock: the
 	// Issuer JWT is accepted up to MaxClockSkew before its nbf and after
 	// its exp. Zero applies them exactly. It becomes
 	// KeyBindingCheck.MaxClockSkew too, bounding how far in the future a
@@ -238,10 +240,7 @@ func verifyIssuerJWT(issuerJWT string, issuerPub crypto.PublicKey, issuerAlg oid
 		return nil, nil, "", fmt.Errorf("sdjwtvc: issuer JWT payload's vct is empty: it must name the credential's type")
 	}
 
-	now := time.Now
-	if opts.Now != nil {
-		now = opts.Now
-	}
+	now := clocks.Now(opts.Clock)
 	// exp/nbf (RFC 7519 §4.1.4/§4.1.5, both OPTIONAL) — checked here,
 	// not left to the caller: Verify's own name and signature (return
 	// a plain payload, no separate "is it still valid" step) make it
@@ -314,7 +313,7 @@ func checkNoRegisteredClaimDisclosed(decoded map[string]any, alg HashAlg, disclo
 	return nil
 }
 
-func checkIssuerJWTValidityWindow(decoded map[string]any, now func() time.Time, skew time.Duration) error {
+func checkIssuerJWTValidityWindow(decoded map[string]any, now time.Time, skew time.Duration) error {
 	return checkValidityWindow(decoded, now, skew, "", "credential")
 }
 
@@ -322,7 +321,7 @@ func checkIssuerJWTValidityWindow(decoded map[string]any, now func() time.Time, 
 // present, a NumericDate (RFC 7519 §2, §4.1.4, §4.1.5), and now within
 // them, give or take skew. prefix names the JWT in a claim error ("" or
 // "key binding JWT "); subject names it in a validity error.
-func checkValidityWindow(claims map[string]any, now func() time.Time, skew time.Duration, prefix, subject string) error {
+func checkValidityWindow(claims map[string]any, now time.Time, skew time.Duration, prefix, subject string) error {
 	if expRaw, ok := claims["exp"]; ok {
 		exp, ok := expRaw.(float64)
 		if !ok {
@@ -332,7 +331,7 @@ func checkValidityWindow(claims map[string]any, now func() time.Time, skew time.
 		if err != nil {
 			return fmt.Errorf("sdjwtvc: %sexp claim: %w", prefix, err)
 		}
-		if !now().Add(-skew).Before(expires) {
+		if !now.Add(-skew).Before(expires) {
 			return fmt.Errorf("sdjwtvc: %s has expired", subject)
 		}
 	}
@@ -345,7 +344,7 @@ func checkValidityWindow(claims map[string]any, now func() time.Time, skew time.
 		if err != nil {
 			return fmt.Errorf("sdjwtvc: %snbf claim: %w", prefix, err)
 		}
-		if now().Add(skew).Before(notBefore) {
+		if now.Add(skew).Before(notBefore) {
 			return fmt.Errorf("sdjwtvc: %s is not yet valid", subject)
 		}
 	}
@@ -372,7 +371,7 @@ func verifyKeyBindingIfRequired(pres Presentation, opts VerifyOptions, hashAlg H
 		ExpectedSDHash:   sdHash,
 		MaxAge:           opts.MaxKeyBindingAge,
 		MaxClockSkew:     opts.MaxClockSkew,
-		Now:              opts.Now,
+		Clock:            opts.Clock,
 	}); err != nil {
 		return fmt.Errorf("sdjwtvc: %w: %w", ErrKeyBinding, err)
 	}

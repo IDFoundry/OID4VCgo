@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
@@ -565,14 +564,14 @@ func PresentSDJWTVC(held HeldCredential, aud, nonce string) (string, error) {
 // rest of the path needs inside it, and nothing else in the array.
 //
 // The Key Binding JWT's iat is time.Now's, as PresentSDJWTVC's is;
-// PresentCredentials stamps it with PresentationRequest.Now.
+// PresentCredentials stamps it with PresentationRequest.Clock.
 func PresentSDJWTVCSelective(held HeldCredential, aud, nonce string, requiredPaths []dcql.Path) (string, error) {
 	return presentSDJWTVCSelective(held, aud, nonce, requiredPaths, nil)
 }
 
 // presentSDJWTVCSelective is PresentSDJWTVCSelective with the Key
-// Binding JWT issued at now's time; nil means time.Now.
-func presentSDJWTVCSelective(held HeldCredential, aud, nonce string, requiredPaths []dcql.Path, now func() time.Time) (string, error) {
+// Binding JWT issued at now's time; nil means the system clock.
+func presentSDJWTVCSelective(held HeldCredential, aud, nonce string, requiredPaths []dcql.Path, now oid4vci.Clock) (string, error) {
 	if held.Format != sdjwtvc.CredentialFormat {
 		return "", fmt.Errorf("wallet: present sd-jwt vc: held credential format is %q, want %q", held.Format, sdjwtvc.CredentialFormat)
 	}
@@ -600,8 +599,8 @@ func presentSDJWTVCSelective(held HeldCredential, aud, nonce string, requiredPat
 // (dcql.CredentialQuery.SelectedSDJWTVCClaimPaths) — the entry point
 // PresentCredentials uses so its own vp_token is §6.4.1-compliant by
 // construction, unlike calling PresentSDJWTVC directly. Its Key
-// Binding JWT is issued at now's time; nil means time.Now.
-func presentSDJWTVCSelectively(held HeldCredential, cq dcql.CredentialQuery, aud, nonce string, now func() time.Time) (string, error) {
+// Binding JWT is issued at now's time; nil means the system clock.
+func presentSDJWTVCSelectively(held HeldCredential, cq dcql.CredentialQuery, aud, nonce string, now oid4vci.Clock) (string, error) {
 	// A credential bound to a key (cnf) always carries a KB-JWT (HAIP
 	// 1.0 §6.1.1.1), so only an unbound one is presented without.
 	held.withoutKeyBinding = held.HolderKey == nil && !cq.RequiresCryptographicHolderBinding() && !sdjwtvcBound(held.Credential)
@@ -704,7 +703,7 @@ func sdjwtvcBound(credential string) bool {
 // tail PresentSDJWTVC and PresentSDJWTVCSelective both need once
 // pres.Disclosures already carries exactly what each of them decided
 // to disclose.
-func signAndCompactSDJWTVCPresentation(held HeldCredential, pres sdjwtvc.Presentation, hashAlg sdjwtvc.HashAlg, aud, nonce string, now func() time.Time) (string, error) {
+func signAndCompactSDJWTVCPresentation(held HeldCredential, pres sdjwtvc.Presentation, hashAlg sdjwtvc.HashAlg, aud, nonce string, now oid4vci.Clock) (string, error) {
 	if held.HolderKey == nil {
 		if !held.withoutKeyBinding {
 			return "", errors.New("wallet: present sd-jwt vc: the credential has no holder key to sign a Key Binding JWT with")
@@ -716,7 +715,7 @@ func signAndCompactSDJWTVCPresentation(held HeldCredential, pres sdjwtvc.Present
 		return compact, nil
 	}
 	kbJWT, err := sdjwtvc.NewKeyBindingJWT(held.HolderKey, held.HolderKeyAlg, pres, hashAlg, sdjwtvc.KeyBindingClaims{
-		Audience: aud, Nonce: nonce, Now: now,
+		Audience: aud, Nonce: nonce, Clock: now,
 	})
 	if err != nil {
 		return "", fmt.Errorf("wallet: present sd-jwt vc: %w", err)
@@ -995,15 +994,15 @@ type PresentationRequest struct {
 	// for the same split on the verification side.
 	Origin string
 
-	// Now is the time each "dc+sd-jwt" Presentation's Key Binding JWT
-	// is issued at, its iat (RFC 9901 §4.3), which a Verifier checks
-	// for freshness; nil means time.Now. (*Wallet).Respond and
+	// Clock supplies the time each "dc+sd-jwt" Presentation's Key
+	// Binding JWT is issued at, its iat (RFC 9901 §4.3), which a Verifier
+	// checks for freshness; nil means the system clock. (*Wallet).Respond and
 	// RespondSelection set it to the Wallet's checked Dependencies.Clock,
 	// as walletflow does for every presentation, so a Wallet running a
 	// deliberately corrected clock (Config.AllowClockOffset) signs at
 	// the time it tells everywhere else. An mdoc's device signature
 	// carries no time.
-	Now func() time.Time
+	Clock oid4vci.Clock
 }
 
 // PresentCredentials matches req.Query against req.Credentials
@@ -1056,7 +1055,7 @@ func PresentCredentials(ctx context.Context, req PresentationRequest) (map[strin
 			var p string
 			switch held.Format {
 			case sdjwtvc.CredentialFormat:
-				p, err = presentSDJWTVCSelectively(held, byID[id], aud, req.Nonce, req.Now)
+				p, err = presentSDJWTVCSelectively(held, byID[id], aud, req.Nonce, req.Clock)
 			case mdoc.CredentialFormat:
 				p, err = presentMdocSelectively(held, byID[id], PresentMdocParams{
 					Audience: req.Audience, Nonce: req.Nonce, Origin: req.Origin,

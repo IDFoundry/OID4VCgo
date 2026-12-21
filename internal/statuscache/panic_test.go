@@ -6,13 +6,15 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 // A fetch that panics fails its checks with an error, rather than end
 // the process from the flight's goroutine.
 func TestCheck_FetchPanicFails(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
-	c := New(Options{Now: func() time.Time { return now }})
+	c := New(Options{Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	fetch := func(context.Context) ([]byte, error) { panic("a wrapped transport") }
 	var n counter
 	err := c.Check(context.Background(), "u", "m", "", plain(fetch), n.verify(Verified{Iat: now.Unix()}, nil), n.rechecks(nil))
@@ -27,7 +29,7 @@ func TestCheck_FetchPanicFails(t *testing.T) {
 // token itself, rather than wait for a turn never given back.
 func TestCheck_VerifyPanicPassesTurn(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
-	c := New(Options{Now: func() time.Time { return now }})
+	c := New(Options{Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	gate := make(chan struct{})
 	fetch := func(context.Context) ([]byte, error) { <-gate; return []byte("token"), nil }
 	var panicked atomic.Bool
@@ -91,7 +93,7 @@ func (s *failingLoad) Load(name string) ([]byte, error) {
 func TestStoreFailureSettlesFlight(t *testing.T) {
 	s := &failingLoad{memStore: newMemStore(), started: make(chan struct{}), release: make(chan struct{})}
 	now := time.Now()
-	c := New(Options{Now: func() time.Time { return now }, Store: s})
+	c := New(Options{Clock: oid4vci.ClockFunc(func() time.Time { return now }), Store: s})
 	var n counter
 	check := func(ctx context.Context) error {
 		return c.Check(ctx, "u", "m", "", plain(func(context.Context) ([]byte, error) { return []byte("token"), nil }), n.verify(Verified{Iat: now.Unix()}, nil), n.rechecks(nil))

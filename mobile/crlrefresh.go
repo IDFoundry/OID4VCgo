@@ -19,6 +19,7 @@ import (
 
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/x509sig"
 )
 
@@ -216,7 +217,7 @@ func (p crlPoint) refresher(cfg crlRefreshConfig, client *http.Client, floors []
 		RequireHTTPS: cfg.requireHTTPS,
 		HTTPClient:   client,
 		Floors:       floors,
-		Clock:        now,
+		Clock:        oid4vci.ClockFunc(now),
 	})
 }
 

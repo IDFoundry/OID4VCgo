@@ -17,6 +17,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
@@ -102,7 +103,7 @@ func TestReaderAuth(t *testing.T) {
 		},
 		"expired": {
 			[]ReaderOption{WithReaderAuth(key, chain)},
-			ReaderTrust{Roots: roots, Now: time.Now().Add(48 * time.Hour)},
+			ReaderTrust{Roots: roots, Clock: clockAt(time.Now().Add(48 * time.Hour))},
 			ReaderUntrusted,
 		},
 	} {
@@ -213,10 +214,10 @@ func TestAnnexDReaderAuth(t *testing.T) {
 	roots := x509.NewCertPool()
 	roots.AddCert(leaf)
 	now := leaf.NotBefore.Add(24 * time.Hour)
-	if got := VerifyReaderAuthContext(context.Background(), reqs[0], transcript, ReaderTrust{Roots: roots, Now: now}); got.Status != ReaderTrusted {
+	if got := VerifyReaderAuthContext(context.Background(), reqs[0], transcript, ReaderTrust{Roots: roots, Clock: clockAt(now)}); got.Status != ReaderTrusted {
 		t.Errorf("Status = %v (%v), want trusted", got.Status, got.Err)
 	}
-	if got := VerifyReaderAuthContext(context.Background(), reqs[0], transcript[:len(transcript)-1], ReaderTrust{Roots: roots, Now: now}); got.Status != ReaderInvalid {
+	if got := VerifyReaderAuthContext(context.Background(), reqs[0], transcript[:len(transcript)-1], ReaderTrust{Roots: roots, Clock: clockAt(now)}); got.Status != ReaderInvalid {
 		t.Errorf("truncated transcript: Status = %v, want invalid", got.Status)
 	}
 }
@@ -535,4 +536,9 @@ func TestReaderAuthIACARollover(t *testing.T) {
 	if got := f.holder.VerifyReaderAuthContext(t.Context(), f.req, trust); !errors.Is(got.Err, certrevocation.ErrRevoked) {
 		t.Fatalf("revoked rollover link: %v", got.Err)
 	}
+}
+
+// clockAt is a ReaderTrust.Clock reading at.
+func clockAt(at time.Time) oid4vci.Clock {
+	return oid4vci.ClockFunc(func() time.Time { return at })
 }

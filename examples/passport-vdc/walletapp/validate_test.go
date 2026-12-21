@@ -64,7 +64,7 @@ func TestValidateReceived_Rejects(t *testing.T) {
 		conf := confs[format]
 		validate := func(conf oid4vci.CredentialConfigurationMetadata, cred string, holder *ecdsa.PrivateKey, roots *x509.CertPool) error {
 			_, err := wallet.VerifyIssuedCredential(context.Background(), wallet.VerifyIssuedCredentialParams{
-				Configuration: conf, Credential: cred, HolderKey: &holder.PublicKey, IssuerRoots: roots, Now: now,
+				Configuration: conf, Credential: cred, HolderKey: &holder.PublicKey, IssuerRoots: roots, Clock: oid4vci.ClockFunc(func() time.Time { return now }),
 			})
 			return err
 		}

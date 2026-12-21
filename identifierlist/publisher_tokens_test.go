@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/listhttp"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
@@ -75,7 +76,7 @@ func TestPublisher_TokensShared(t *testing.T) {
 		pubs[i] = &Publisher{
 			URI: testURI, Signer: pki.key, Chain: []*x509.Certificate{pki.leaf}, TTL: time.Minute, Tokens: store,
 			Identifiers: func(context.Context) ([][]byte, error) { reads[i].Add(1); return [][]byte{{0xcc}}, nil },
-			Now:         func() time.Time { return now },
+			Clock:       oid4vci.ClockFunc(func() time.Time { return now }),
 		}
 	}
 	serve := func(i int) string {
@@ -113,7 +114,7 @@ func TestPublisher_TokensRotatedSigner(t *testing.T) {
 		return &Publisher{
 			URI: testURI, Signer: key, Chain: []*x509.Certificate{leaf}, TTL: time.Minute, Tokens: store,
 			Identifiers: func(context.Context) ([][]byte, error) { reads.Add(1); return [][]byte{{0xcc}}, nil },
-			Now:         func() time.Time { return now },
+			Clock:       oid4vci.ClockFunc(func() time.Time { return now }),
 		}
 	}
 	serve := func(p *Publisher) string {
@@ -155,7 +156,7 @@ func TestPublisher_TokensFailingHolder(t *testing.T) {
 				}
 				return nil, nil
 			},
-			Now: func() time.Time { return now },
+			Clock: oid4vci.ClockFunc(func() time.Time { return now }),
 		}
 	}
 	var bBroken atomic.Bool

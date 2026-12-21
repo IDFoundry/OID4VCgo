@@ -10,11 +10,12 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
-// A token signer's certificates are checked at VerifyOptions.Now, as the
+// A token signer's certificates are checked at VerifyOptions.Clock, as the
 // token's own times are: a list signed by a certificate that has since
 // expired is valid at a time inside its validity, and isn't at the
 // current time.
@@ -48,7 +49,7 @@ func TestX5C_SignerCertificateCheckedAtNow(t *testing.T) {
 	}
 	claims := TokenClaims{Sub: x5cTestURI, Iat: then.Unix(), StatusList: sl}
 	ref := StatusListRef{Idx: 0, URI: x5cTestURI}
-	atThen := VerifyOptions{UnboundSigner: AnyListSigner, Now: func() time.Time { return then }}
+	atThen := VerifyOptions{UnboundSigner: AnyListSigner, Clock: oid4vci.ClockFunc(func() time.Time { return then })}
 
 	chain := []*x509.Certificate{leaf}
 	if _, err := IssueTokenX5C(key, jose.ES256, claims, chain); err == nil {

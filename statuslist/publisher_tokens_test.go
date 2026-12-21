@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 	"go.idfoundry.dev/oid4vcgo/statuslist/statuslisttest"
@@ -51,7 +52,7 @@ func newReplicas(t *testing.T, n int) *replicas {
 			URI: sharedListURI, Signer: key, Chain: []*x509.Certificate{cert},
 			TTL: time.Minute, Lifetime: 10 * time.Minute, Tokens: rs.store,
 			Statuses: func(context.Context) ([]uint8, error) { reads.Add(1); return []uint8{0, 1}, nil },
-			Now:      func() time.Time { return rs.now },
+			Clock:    oid4vci.ClockFunc(func() time.Time { return rs.now }),
 			OnError:  func(_ *http.Request, err error) { rs.errs[i] = err },
 		})
 	}
@@ -299,7 +300,7 @@ func TestPublisher_TokensFailingHolder(t *testing.T) {
 				}
 				return []uint8{0, 0}, nil
 			},
-			Now: func() time.Time { return now },
+			Clock: oid4vci.ClockFunc(func() time.Time { return now }),
 		}
 	}
 	var bBroken atomic.Bool

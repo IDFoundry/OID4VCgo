@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 	"go.idfoundry.dev/oid4vcgo/statuslist/statuslisttest"
 	"go.idfoundry.dev/oid4vcgo/walletprovider"
@@ -20,7 +21,7 @@ func (h *harness) replica(c *clock) *harness {
 	h.t.Helper()
 	peer := *h
 	peer.clock = c
-	peer.deps.Clock = c.now
+	peer.deps.Clock = oid4vci.ClockFunc(c.now)
 	p, err := walletprovider.NewContext(h.t.Context(), peer.cfg, peer.deps)
 	if err != nil {
 		h.t.Fatal(err)

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 )
 
@@ -107,7 +108,7 @@ func TestIssueVerifyNISTCurves(t *testing.T) {
 				if err != nil {
 					t.Fatalf("Issue: %v", err)
 				}
-				opts := VerifyOptions{Now: func() time.Time { return claims.Signed.Add(time.Hour) }}
+				opts := VerifyOptions{Clock: oid4vci.ClockFunc(func() time.Time { return claims.Signed.Add(time.Hour) })}
 				verified, err := Verify(signed, claims.DocType, &issuerKey.PublicKey, issuer.alg, opts)
 				if err != nil {
 					t.Fatalf("Verify: %v", err)

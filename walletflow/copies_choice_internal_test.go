@@ -3,6 +3,8 @@ package walletflow
 import (
 	"testing"
 	"time"
+
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 // A copy still valid is presented before an expired one, however the
@@ -73,7 +75,7 @@ func TestNextCopy_PrefersACopyOnlyThisVerifierSaw(t *testing.T) {
 	if _, cp := c.nextCopy(b, now); cp.HolderKeyID != "B's" {
 		t.Errorf("nextCopy to B = %q, want the copy only B saw", cp.HolderKeyID)
 	}
-	w := &Wallet{deps: Dependencies{Clock: func() time.Time { return now }}}
+	w := &Wallet{deps: Dependencies{Clock: oid4vci.ClockFunc(func() time.Time { return now })}}
 	if w.linkable(c, a) {
 		t.Error("presenting to A again is reported linkable")
 	}

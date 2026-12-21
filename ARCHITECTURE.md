@@ -1526,7 +1526,9 @@ changes whether *every* bullet below is `(done)`.
   responsibilities. A verified credential exposes the signed status
   reference in its SD-JWT VC claims or `MdocStatus`. `StatusListRef`
   extracts the reference and reports an unrecognized mechanism.
-  Verification uses `VerifyResponseRequest.Now` for time checks.
+  Verification uses `VerifyResponseRequest.Clock` for time checks, and
+  the Verifier's `Dependencies.Clock` when that is nil, as every other
+  per-call clock of the verifier does.
   Revocation is a decision of its own, separate from `Accept` (the
   Verifier's business checks, composed with `Chain`): a `StatusPolicy`,
   as `TransactionsConfig.Status`, `VerifyResponseRequest.Status` or
@@ -2116,8 +2118,20 @@ automatically to code they didn't originally govern:
   role package as a free function over these types, not a method here —
   Go methods can only be defined where a type is declared, and a
   role-specific rule doesn't belong in a package every role imports.
-  `AgeLimit` (`MaxAge`/`AnyAge`) is the one configuration value there:
-  how long ago a signed status list, identifier list or issuer metadata
-  document may have been signed is a decision every role makes in the
-  same words, and production requires it made, so each role's setting
-  takes the one type rather than a duration-and-boolean pair of its own.
+  `AgeLimit` (`MaxAge`/`AnyAge`) is one of two configuration values
+  there: how long ago a signed status list, identifier list or issuer
+  metadata document may have been signed is a decision every role makes
+  in the same words, and production requires it made, so each role's
+  setting takes the one type rather than a duration-and-boolean pair of
+  its own. `Clock` (with `ClockFunc`) is the other: every dependency
+  and option that takes time injected — a role's `Dependencies.Clock`,
+  a per-call `VerifyResponseRequest.Clock`, a checker's
+  `VerifyOptions.Clock` — is an `oid4vci.Clock`, nil meaning the system
+  clock for a dependency and the enclosing role's clock for an option,
+  so a test freezes a role's time in one place and an adopter learns one
+  shape. `issuer.Clock` and `wallet.Clock` are aliases of it. The one
+  package below the root, `certrevocation`, declares the same method set
+  inline on `RefresherConfig.Clock` rather than import the root. A
+  `time.Time` field named `Now` that remains (`certrevocation.Check`,
+  `attestation.VerifyOptions`, `issuer.AccessTokenParams`) is an instant
+  the caller read once and passes on, not a clock.

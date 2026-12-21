@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
@@ -108,7 +109,7 @@ func TestPublisher_Caches(t *testing.T) {
 			}
 			return nil, failWith
 		},
-		Now:     func() time.Time { return now },
+		Clock:   oid4vci.ClockFunc(func() time.Time { return now }),
 		OnError: func(_ *http.Request, err error) { reported = err },
 	}
 	get := func(wantMaxAge string) func() {

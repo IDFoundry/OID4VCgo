@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 )
 
@@ -62,7 +63,7 @@ func TestIssue_DecoyDigests(t *testing.T) {
 			}
 
 			now := func() time.Time { return claims.Signed.Add(time.Hour) }
-			verified, err := Verify(signed, claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{Now: now})
+			verified, err := Verify(signed, claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{Clock: oid4vci.ClockFunc(now)})
 			if err != nil {
 				t.Fatalf("Verify: %v", err)
 			}
@@ -70,7 +71,7 @@ func TestIssue_DecoyDigests(t *testing.T) {
 				t.Errorf("verified %d elements, want the 2 issued", got)
 			}
 			partial := signed.SelectNameSpaces([][2]string{{decoyTestNamespace, "given_name"}})
-			verified, err = Verify(partial, claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{Now: now})
+			verified, err = Verify(partial, claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{Clock: oid4vci.ClockFunc(now)})
 			if err != nil {
 				t.Fatalf("Verify of one element: %v", err)
 			}

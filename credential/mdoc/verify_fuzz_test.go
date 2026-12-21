@@ -6,6 +6,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 )
 
@@ -76,7 +77,7 @@ func FuzzVerifySignedMSO(f *testing.F) {
 		signed := IssuerSigned{NameSpaces: base.NameSpaces, IssuerAuth: issuerAuth}
 
 		verified, err := Verify(signed, docType, &issuerKey.PublicKey, cose.ES256, VerifyOptions{
-			Now: func() time.Time { return now },
+			Clock: oid4vci.ClockFunc(func() time.Time { return now }),
 		})
 		if err != nil {
 			return

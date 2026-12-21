@@ -119,7 +119,7 @@ func (p *Presentation) answerDCAPI(ctx context.Context, held map[string][]wallet
 	vpToken, err := wallet.PresentCredentials(ctx, wallet.PresentationRequest{
 		Query: p.req.Query, Selection: held, Origin: p.req.Origin, Nonce: p.req.Nonce,
 		ResponseEncryptionKey: p.req.ResponseEncryptionKey, TrustedAuthorities: trustedAuthorities,
-		Now: p.w.deps.Clock,
+		Clock: p.w.deps.Clock,
 	})
 	if err != nil {
 		return Presented{}, fmt.Errorf("walletflow: respond: %w", err)

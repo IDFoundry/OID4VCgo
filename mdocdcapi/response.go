@@ -10,10 +10,12 @@ import (
 	"slices"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
 	"go.idfoundry.dev/oid4vcgo/internal/b64url"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
 	"go.idfoundry.dev/oid4vcgo/internal/mdocauth"
@@ -43,12 +45,14 @@ type VerifyParams struct {
 	// IssuerAuth x5chain — verifier.X5ChainIssuerKeyResolver against
 	// the trusted issuers' roots. REQUIRED.
 	IssuerKeys verifier.MdocIssuerKeyResolver
-	// Now supplies the time used to check MSO validity. If nil, verification uses
-	// the instant supplied by verifier.WithVerificationTime, or the host clock.
+	// Clock supplies the time used to check MSO validity, read once per
+	// response. If nil, verification uses the instant supplied by
+	// verifier.WithVerificationTime, or the host clock; through
+	// verifier.Transactions it is the Verifier's own clock.
 	// AssuranceProduction requires a nonzero reading within one minute of host
 	// time unless AllowClockOffset permits a deliberately corrected clock.
-	Now func() time.Time
-	// MaxClockSkew is how far Now may be from the issuer's clock (see
+	Clock oid4vci.Clock
+	// MaxClockSkew is how far Clock may be from the issuer's clock (see
 	// mdoc.VerifyOptions.MaxClockSkew).
 	MaxClockSkew time.Duration
 	// Assurance is as verifier.Config.Assurance. REQUIRED. Under
@@ -309,11 +313,7 @@ func openResponse(p VerifyParams) (transcript, deviceResponse []byte, err error)
 	if p.Pending.RecipientKey == nil || p.Pending.EncryptionInfo == "" || p.Pending.ExpiresAt.IsZero() {
 		return nil, nil, errors.New("mdocdcapi: Pending is incomplete")
 	}
-	now := time.Now
-	if p.Now != nil {
-		now = p.Now
-	}
-	if !now().Before(p.Pending.ExpiresAt) {
+	if !clocks.Now(p.Clock).Before(p.Pending.ExpiresAt) {
 		return nil, nil, ErrRequestExpired
 	}
 	transcript, err = sessionTranscript(p.Pending.EncryptionInfo, p.Pending.Origin)
@@ -329,15 +329,15 @@ func openResponse(p VerifyParams) (transcript, deviceResponse []byte, err error)
 
 // captureClock establishes one verification time for every document in a response.
 func (p *VerifyParams) captureClock(ctx context.Context) error {
-	read := p.Now
+	read := p.Clock
 	if at := certchain.TimeFrom(ctx); read == nil && !at.IsZero() {
-		read = func() time.Time { return at }
+		read = clocks.Fixed(at)
 	}
 	now, err := assurancecheck.Clock(read, p.Assurance == verifier.AssuranceProduction, p.AllowClockOffset)
 	if err != nil {
 		return fmt.Errorf("mdocdcapi: %w", err)
 	}
-	p.Now = func() time.Time { return now }
+	p.Clock = clocks.Fixed(now)
 	return nil
 }
 
@@ -446,15 +446,15 @@ func decrypt(response string, key *ecdh.PrivateKey, transcript []byte) ([]byte, 
 // the chain is verified, and each distinct chain is verified once per
 // response.
 func verifyDocument(ctx context.Context, p VerifyParams, chains *verifier.ResponseIssuerChains, doc oid4vpmdoc.Document, req DocumentRequest, transcript []byte) (Verified, error) {
-	if p.Now != nil {
+	if p.Clock != nil {
 		// Certificates are valid, or not, at the verification's instant.
-		ctx = verifier.WithVerificationTime(ctx, p.Now())
+		ctx = verifier.WithVerificationTime(ctx, p.Clock.Now())
 	}
 	issuer, err := chains.ResolveMdocIssuer(ctx, p.IssuerKeys, doc.IssuerSigned.IssuerAuth, doc.DocType)
 	if err != nil {
 		return Verified{}, fmt.Errorf("mdocdcapi: resolve the issuer key: %w", err)
 	}
-	mso, err := mdoc.Verify(doc.IssuerSigned, doc.DocType, issuer.Key, issuer.Alg, mdoc.VerifyOptions{Now: p.Now, MaxClockSkew: p.MaxClockSkew})
+	mso, err := mdoc.Verify(doc.IssuerSigned, doc.DocType, issuer.Key, issuer.Alg, mdoc.VerifyOptions{Clock: p.Clock, MaxClockSkew: p.MaxClockSkew})
 	if err != nil {
 		return Verified{}, fmt.Errorf("mdocdcapi: %w", err)
 	}

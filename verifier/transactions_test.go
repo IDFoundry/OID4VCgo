@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/audittrail"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
@@ -88,7 +89,7 @@ func newTxFixtureWithStatus(t *testing.T, status map[string]any, tweak func(*ver
 			IssuerKeys: verifier.X5CIssuerKeyResolver{Roots: roots, Revocation: certrevocation.NoCheck{}}, MaxKeyBindingAge: time.Hour,
 			// f.now is fixed, so the wallet's Key Binding JWTs, signed
 			// later, may be dated after it.
-			Now: func() time.Time { return f.now }, MaxClockSkew: time.Minute,
+			Clock: oid4vci.ClockFunc(func() time.Time { return f.now }), MaxClockSkew: time.Minute,
 		},
 	}
 	if tweak != nil {
@@ -536,7 +537,7 @@ func TestNewTransactions_Validates(t *testing.T) {
 	// a request isn't answerable, nor its claims kept, for long.
 	sound := verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify, NoStatusCheck: true, Audit: discardAudit}
 	offset := sound
-	offset.Verify.Now = func() time.Time { return time.Now().Add(2 * time.Minute) }
+	offset.Verify.Clock = oid4vci.ClockFunc(func() time.Time { return time.Now().Add(2 * time.Minute) })
 	if _, err := verifier.NewTransactions(prod, assured, offset); err == nil || !strings.Contains(err.Error(), "clock") {
 		t.Errorf("offset verification clock at startup: %v", err)
 	}
@@ -669,8 +670,8 @@ func TestNewTransactions_CodecStoreSealer(t *testing.T) {
 }
 
 func TestTransactions_HandlerEdges(t *testing.T) {
-	f := newTxFixture(t, func(c *verifier.TransactionsConfig) { c.Verify.Now = nil }) // the real clock
-	reqObj := httptest.NewServer(f.txs.RequestObjectHandler())                        // no {id} pattern: last path segment
+	f := newTxFixture(t, func(c *verifier.TransactionsConfig) { c.Verify.Clock = nil }) // the real clock
+	reqObj := httptest.NewServer(f.txs.RequestObjectHandler())                          // no {id} pattern: last path segment
 	defer reqObj.Close()
 	resp := httptest.NewServer(f.txs.ResponseHandler())
 	defer resp.Close()

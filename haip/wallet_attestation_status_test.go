@@ -270,7 +270,7 @@ func TestAttestationStatusChecksSignedAge(t *testing.T) {
 	}
 	for _, cache := range []*statuslist.Cache{nil, statuslist.NewCache(statuslist.CacheOptions{})} {
 		now := time.Now()
-		c := statuslist.Checker{Fetcher: list.Fetcher, Roots: roots, Cache: cache, Options: statuslist.VerifyOptions{Now: func() time.Time { return now }, Age: oid4vci.MaxAge(time.Minute)}}
+		c := statuslist.Checker{Fetcher: list.Fetcher, Roots: roots, Cache: cache, Options: statuslist.VerifyOptions{Clock: oid4vci.ClockFunc(func() time.Time { return now }), Age: oid4vci.MaxAge(time.Minute)}}
 		k := issuer.StatusListAttestationStatus{Checker: c, RequireStatus: true}
 		w := haip.WalletAttestationStatusList{Checker: c, RequireStatus: true}
 		ka := issuer.VerifiedKeyAttestation{SignerKey: leaf.PublicKey, Claims: attestation.VerifiedClaims{Status: claim}}

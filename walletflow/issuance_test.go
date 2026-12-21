@@ -555,7 +555,7 @@ func TestStartIssuance_TakesOffersOnceDeferredSettle(t *testing.T) {
 
 // newWalletAuthorizing is a wallet keeping its authorizations in auth,
 // on clock.
-func (f fixture) newWalletAuthorizing(t *testing.T, auth walletflow.AuthorizationStore, clock func() time.Time) *walletflow.Wallet {
+func (f fixture) newWalletAuthorizing(t *testing.T, auth walletflow.AuthorizationStore, clock oid4vci.Clock) *walletflow.Wallet {
 	t.Helper()
 	w, err := walletflow.New(walletflow.Config{
 		ClientID: walletflowtest.ClientID, RedirectURI: walletflowtest.RedirectURI, CredentialIssuers: []string{f.env.IssuerURL}, IssuerRoots: f.env.IssuerRoots, Development: true,
@@ -633,7 +633,7 @@ func TestResumeIssuance_Expired(t *testing.T) {
 	ctx := context.Background()
 	auth := walletflow.NewMemoryAuthorizationStore()
 	redirect := beginThenQuit(t, f, auth)
-	later := func() time.Time { return time.Now().Add(time.Hour) }
+	later := oid4vci.ClockFunc(func() time.Time { return time.Now().Add(time.Hour) })
 	relaunched := f.newWalletAuthorizing(t, auth, later)
 	if _, err := relaunched.ResumeIssuance(ctx, redirect); !errors.Is(err, walletflow.ErrNoAuthorization) {
 		t.Fatalf("ResumeIssuance after expiry = %v, want ErrNoAuthorization", err)

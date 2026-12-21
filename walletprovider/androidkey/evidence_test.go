@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/walletprovider"
 	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
 )
@@ -261,7 +262,7 @@ func TestEvidenceVerifier_RealChains(t *testing.T) {
 			v := &androidkey.Verifier{
 				Revocation: statusFixture(t), Apps: realApps(t, chain), AllowUntrustedBoot: true,
 				Roots: []*x509.Certificate{mustParse(t, chain[len(chain)-1])},
-				Now:   func() time.Time { return vectorTime },
+				Clock: oid4vci.ClockFunc(func() time.Time { return vectorTime }),
 			}
 			leaf := mustParse(t, chain[0]).PublicKey
 			if _, err := v.Verify(context.Background(), chain, []byte("abc")); err != nil {

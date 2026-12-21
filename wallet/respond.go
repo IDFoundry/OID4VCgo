@@ -49,14 +49,14 @@ func Respond(ctx context.Context, client fapihttp.HTTPClient, req AuthorizationR
 // client (Dependencies.HTTP), which New has checked, refusing a
 // redirect_uri Config.VerifierRedirectSchemes doesn't allow, and with
 // its Key Binding JWTs issued at the Wallet's checked clock
-// (Dependencies.Clock, PresentationRequest.Now) rather than the
+// (Dependencies.Clock, PresentationRequest.Clock) rather than the
 // process's.
 func (w *Wallet) Respond(ctx context.Context, req AuthorizationRequest, credentials []HeldCredential, trustedAuthorities dcql.TrustedAuthoritiesChecker) (Responded, error) {
 	now, err := w.requestClock()
 	if err != nil {
 		return Responded{}, err
 	}
-	return respond(ctx, w.deps.HTTP, req, PresentationRequest{Credentials: credentials, Now: now}, trustedAuthorities, w.cfg.VerifierRedirectSchemes, w.cfg.VerifierEndpointPolicy)
+	return respond(ctx, w.deps.HTTP, req, PresentationRequest{Credentials: credentials, Clock: now}, trustedAuthorities, w.cfg.VerifierRedirectSchemes, w.cfg.VerifierEndpointPolicy)
 }
 
 // RespondSelection is the package-level RespondSelection sent with this
@@ -71,7 +71,7 @@ func (w *Wallet) RespondSelection(ctx context.Context, req AuthorizationRequest,
 	if err != nil {
 		return Responded{}, err
 	}
-	return respond(ctx, w.deps.HTTP, req, PresentationRequest{Selection: selection, Now: now}, trustedAuthorities, w.cfg.VerifierRedirectSchemes, w.cfg.VerifierEndpointPolicy)
+	return respond(ctx, w.deps.HTTP, req, PresentationRequest{Selection: selection, Clock: now}, trustedAuthorities, w.cfg.VerifierRedirectSchemes, w.cfg.VerifierEndpointPolicy)
 }
 
 // respond presents what pr chooses (Credentials to match, or a

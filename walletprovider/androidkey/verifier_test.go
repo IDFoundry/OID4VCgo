@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
 )
 
@@ -75,7 +76,7 @@ func TestVerify_RealTEEChain(t *testing.T) {
 	v := &androidkey.Verifier{
 		Revocation: statusFixture(t),
 		Apps:       realApps(t, chain),
-		Now:        func() time.Time { return vectorTime },
+		Clock:      oid4vci.ClockFunc(func() time.Time { return vectorTime }),
 	}
 	ctx := context.Background()
 	if _, err := v.Verify(ctx, chain, []byte("abc")); !errors.Is(err, androidkey.ErrBootState) {
@@ -112,7 +113,7 @@ func TestVerify_RealTEEChain(t *testing.T) {
 		"only android":     {mutate: func(v *androidkey.Verifier) { v.Apps = v.Apps[:1] }, want: androidkey.ErrAppNotAllowed},
 		"patch level":      {mutate: func(v *androidkey.Verifier) { v.MinOSPatchLevel = 202001 }, want: androidkey.ErrPatchLevel},
 		"intermediates expired": {mutate: func(v *androidkey.Verifier) {
-			v.Now = func() time.Time { return time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC) }
+			v.Clock = oid4vci.ClockFunc(func() time.Time { return time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC) })
 		}, want: androidkey.ErrCertificateValidity},
 		"version 4 wanted": {mutate: func(v *androidkey.Verifier) { v.MinAttestationVersion = 4 }, want: androidkey.ErrAttestationVersion},
 		"revoked intermediate": {mutate: func(v *androidkey.Verifier) {
@@ -145,7 +146,7 @@ func TestVerify_RealStrongBoxChain(t *testing.T) {
 	chain := readChain(t, "ec_strongbox_chain.pem")
 	v := &androidkey.Verifier{
 		Revocation: statusFixture(t), Apps: realApps(t, chain), AllowUntrustedBoot: true,
-		Now: func() time.Time { return vectorTime },
+		Clock: oid4vci.ClockFunc(func() time.Time { return vectorTime }),
 	}
 	if _, err := v.Verify(context.Background(), chain, []byte("abc")); !errors.Is(err, androidkey.ErrUntrustedRoot) {
 		t.Fatalf("against Google's roots: %v, want ErrUntrustedRoot", err)
@@ -333,8 +334,10 @@ func TestVerify_Synthetic(t *testing.T) {
 			opts: chainOpts{rootValidity: [2]time.Time{time.Now().Add(-48 * time.Hour), time.Now().Add(-24 * time.Hour)}},
 			want: androidkey.ErrCertificateValidity},
 		"root expired": {
-			policy: func(v *androidkey.Verifier) { v.Now = func() time.Time { return time.Now().Add(48 * time.Hour) } },
-			want:   androidkey.ErrCertificateValidity},
+			policy: func(v *androidkey.Verifier) {
+				v.Clock = oid4vci.ClockFunc(func() time.Time { return time.Now().Add(48 * time.Hour) })
+			},
+			want: androidkey.ErrCertificateValidity},
 		"untrusted root": {
 			policy: func(v *androidkey.Verifier) { v.Roots = androidkey.GoogleRoots() }, want: androidkey.ErrUntrustedRoot},
 		"default roots": {policy: func(v *androidkey.Verifier) { v.Roots = nil }, want: androidkey.ErrUntrustedRoot},

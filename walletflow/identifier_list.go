@@ -111,7 +111,7 @@ func (w *Wallet) checkIdentifierLists(ctx context.Context, c StoredCredential, e
 	checker := identifierlist.Checker{
 		Fetcher: w.statusFetcher(w.cfg.IdentifierListMaxBytes),
 		Roots:   roots,
-		Options: identifierlist.VerifyOptions{Now: w.deps.Clock, Revocation: w.cfg.StatusRevocation, Age: w.cfg.StatusAge},
+		Options: identifierlist.VerifyOptions{Clock: w.deps.Clock, Revocation: w.cfg.StatusRevocation, Age: w.cfg.StatusAge},
 		Cache:   w.statusCache,
 	}
 	var listed []identifierListEntry

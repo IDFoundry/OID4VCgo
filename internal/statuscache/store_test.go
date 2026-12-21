@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 // memStore is a Store in memory, standing for one that outlives a
@@ -85,7 +87,7 @@ func (s *cancelableStore) RemoveContext(ctx context.Context, name string) error 
 func TestRemoteStoreReleasesCanceledReadAndAcceptsRetry(t *testing.T) {
 	store := &cancelableStore{newMemStore(), make(chan struct{}), make(chan struct{})}
 	now := time.Unix(1_000_000, 0)
-	cache := New(Options{Now: func() time.Time { return now }, Store: store})
+	cache := New(Options{Clock: oid4vci.ClockFunc(func() time.Time { return now }), Store: store})
 	server := &server{token: "v1"}
 	var count counter
 	check := func(ctx context.Context) error {
@@ -140,7 +142,7 @@ func TestStore_RevalidatedAcrossProcesses(t *testing.T) {
 	ctx := context.Background()
 	v := Verified{Iat: now.Unix(), Exp: ptr(now.Unix() + 3600)}
 	var n counter
-	first := New(Options{Now: clock, Store: store})
+	first := New(Options{Clock: oid4vci.ClockFunc(clock), Store: store})
 	if err := first.Check(ctx, "u", "m", "", s.fetch, tokenVerify(&n, "v1", v), n.rechecks(nil)); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +150,7 @@ func TestStore_RevalidatedAcrossProcesses(t *testing.T) {
 		t.Fatalf("%d records kept, want the verified token", store.len())
 	}
 
-	second := New(Options{Now: clock, Store: store})
+	second := New(Options{Clock: oid4vci.ClockFunc(clock), Store: store})
 	if err := second.Check(ctx, "u", "m", "", s.fetch, tokenVerify(&n, "v1", v), n.rechecks(nil)); err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +165,7 @@ func TestStore_RevalidatedAcrossProcesses(t *testing.T) {
 
 	// A changed list is downloaded, and kept in its place.
 	s.token = "v2"
-	third := New(Options{Now: clock, Store: store})
+	third := New(Options{Clock: oid4vci.ClockFunc(clock), Store: store})
 	if err := third.Check(ctx, "u", "m", "", s.fetch, tokenVerify(&n, "v2", v), n.rechecks(nil)); err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +258,7 @@ func TestStore_WhatIsKept(t *testing.T) {
 func TestStore_NewValidatorsKept(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
 	store := newMemStore()
-	c := New(Options{MaxAge: time.Minute, Now: func() time.Time { return now }, Store: store})
+	c := New(Options{MaxAge: time.Minute, Clock: oid4vci.ClockFunc(func() time.Time { return now }), Store: store})
 	ctx := context.Background()
 	var n counter
 	v := Verified{Iat: now.Unix()}

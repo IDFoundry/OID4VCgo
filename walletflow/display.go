@@ -328,7 +328,7 @@ func (w *Wallet) CheckStatus(ctx context.Context, id string) (StoredCredential, 
 	if err != nil {
 		return StoredCredential{}, fmt.Errorf("walletflow: credential: %w", err)
 	}
-	now := w.deps.Clock()
+	now := w.deps.Clock.Now()
 	if revokedNow(c, now) {
 		return c, nil
 	}
@@ -526,7 +526,7 @@ func (w *Wallet) checkStatusLists(ctx context.Context, c StoredCredential, live 
 	checker := statuslist.Checker{
 		Fetcher: w.statusFetcher(w.cfg.StatusMaxBytes),
 		Roots:   roots,
-		Options: statuslist.VerifyOptions{Audience: cmp.Or(w.cfg.StatusAudience, w.cfg.ClientID), Now: w.deps.Clock, Revocation: w.cfg.StatusRevocation, Age: w.cfg.StatusAge},
+		Options: statuslist.VerifyOptions{Audience: cmp.Or(w.cfg.StatusAudience, w.cfg.ClientID), Clock: w.deps.Clock, Revocation: w.cfg.StatusRevocation, Age: w.cfg.StatusAge},
 		Cache:   w.statusCache,
 	}
 	// Its status is its issuer's to sign, or one of its Status Issuers',

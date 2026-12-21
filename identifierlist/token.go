@@ -16,6 +16,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwtdate"
@@ -227,9 +228,10 @@ func (c TokenClaims) validate() error {
 // VerifyOptions configures VerifyToken, Check and Checker. Its fields
 // mean what statuslist.VerifyOptions's of the same name do.
 type VerifyOptions struct {
-	// Now is the time the token's times and its signer's certificates
-	// are checked at; it defaults to time.Now.
-	Now func() time.Time
+	// Clock is the clock the token's times and its signer's certificates
+	// are checked at, read once per check; nil means the system clock,
+	// or the clock of the role running the Checker.
+	Clock oid4vci.Clock
 
 	// Age bounds how long ago the token was issued: oid4vci.MaxAge(d)
 	// refuses a token issued longer ago than d. A list signed before a
@@ -290,12 +292,7 @@ func init() { certchain.RegisterNonSeparating(AnyListSigner) }
 // to the mdoc's issuer for.
 var errUnboundSigner = errors.New("identifierlist: the list's signer can't be bound to the mdoc's issuer: pass the MSO's document signer path (its IssuerAuth x5chain as verified), or set VerifyOptions.UnboundSigner (AnyListSigner accepts every signer under the roots)")
 
-func (o VerifyOptions) now() time.Time {
-	if o.Now == nil {
-		return time.Now()
-	}
-	return o.Now()
-}
+func (o VerifyOptions) now() time.Time { return clocks.Now(o.Clock) }
 
 // VerifyToken verifies an identifier list carrying its signer's
 // x5chain in its protected header (ISO/IEC 18013-5 §12.3.6.3), tagged

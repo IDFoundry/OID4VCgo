@@ -33,7 +33,7 @@ func (p transactionsProtocol) BuildMdocDCAPIRequest(b verifier.MdocDCAPIBuild) (
 	// Transactions has checked the origin against its Origins, and keeps
 	// the request's expiry itself.
 	req, err := BuildRequest(RequestParams{
-		Origin: b.Origin, DocType: b.DocType, Elements: b.Elements, Readers: p.readers, Random: b.Random, Now: b.Now,
+		Origin: b.Origin, DocType: b.DocType, Elements: b.Elements, Readers: p.readers, Random: b.Random, Clock: b.Clock,
 	})
 	if err != nil {
 		return verifier.MdocDCAPIBuilt{}, err
@@ -50,7 +50,7 @@ func (p transactionsProtocol) VerifyMdocDCAPIResponse(ctx context.Context, v ver
 			Origin: v.Origin, DocType: v.DocType, Elements: v.Elements, EncryptionInfo: v.EncryptionInfo,
 			RecipientKey: v.RecipientKey, ExpiresAt: v.ExpiresAt,
 		},
-		Response: v.Response, IssuerKeys: v.IssuerKeys, Now: v.Now, MaxClockSkew: v.MaxClockSkew,
+		Response: v.Response, IssuerKeys: v.IssuerKeys, Clock: v.Clock, MaxClockSkew: v.MaxClockSkew,
 		Assurance: v.Assurance, AllowClockOffset: v.AllowClockOffset, Origins: v.Origins,
 		IssuerAuthorized: v.IssuerAuthorized, AnyIssuerForAnyType: v.AnyIssuerForAnyType,
 		credentialQueryID: v.CredentialQueryID,

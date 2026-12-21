@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/walletprovider"
 	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
 )
@@ -42,7 +43,7 @@ func TestRecheckExpiry(t *testing.T) {
 		t.Fatalf("Recheck before the intermediate expires = %v", err)
 	}
 
-	v.Now = func() time.Time { return now.Add(time.Hour) }
+	v.Clock = oid4vci.ClockFunc(func() time.Time { return now.Add(time.Hour) })
 	if _, err := v.Verify(ctx, c.der, testChallenge); !errors.Is(err, androidkey.ErrCertificateValidity) {
 		t.Fatalf("Verify an hour later = %v, want ErrCertificateValidity", err)
 	}
@@ -120,11 +121,11 @@ func TestRecheckRootKeyValidity(t *testing.T) {
 	if !f.Certificates[2].RootKey || !f.Expiry().Equal(c.inter.NotAfter) {
 		t.Fatalf("Facts = %+v, expiry %v; want the root's copy marked, the intermediate expiring first", f.Certificates, f.Expiry())
 	}
-	v.Now = func() time.Time { return now.Add(time.Hour) }
+	v.Clock = oid4vci.ClockFunc(func() time.Time { return now.Add(time.Hour) })
 	if err := v.Recheck(ctx, &f); err != nil {
 		t.Fatalf("Recheck once the chain's copy of the root expired = %v", err)
 	}
-	v.Now = func() time.Time { return now.Add(48 * time.Hour) }
+	v.Clock = oid4vci.ClockFunc(func() time.Time { return now.Add(48 * time.Hour) })
 	if err := v.Recheck(ctx, &f); !errors.Is(err, androidkey.ErrCertificateValidity) {
 		t.Fatalf("Recheck once the configured root expired = %v, want ErrCertificateValidity", err)
 	}

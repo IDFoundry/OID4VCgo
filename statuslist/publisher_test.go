@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
 
@@ -127,7 +128,7 @@ func TestPublisher_CachesTokens(t *testing.T) {
 	p := &Publisher{
 		URI: "https://issuer.example/statuslists/1", Signer: key, Chain: []*x509.Certificate{cert}, TTL: time.Minute,
 		Statuses: func(context.Context) ([]uint8, error) { calls++; return []uint8{0, 1}, nil },
-		Now:      func() time.Time { return now },
+		Clock:    oid4vci.ClockFunc(func() time.Time { return now }),
 	}
 	get := func(accept string) string {
 		t.Helper()
@@ -190,7 +191,7 @@ func TestPublisher_ServesStaleOnError(t *testing.T) {
 	p := &Publisher{
 		URI: "https://issuer.example/statuslists/1", Signer: key, Chain: []*x509.Certificate{cert}, TTL: time.Minute, Lifetime: 4 * time.Minute,
 		Statuses: func(context.Context) ([]uint8, error) { return []uint8{0, 1}, failWith },
-		Now:      func() time.Time { return now },
+		Clock:    oid4vci.ClockFunc(func() time.Time { return now }),
 		OnError:  func(_ *http.Request, err error) { reported = err },
 	}
 	get := func() *httptest.ResponseRecorder {

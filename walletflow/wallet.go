@@ -640,10 +640,13 @@ type Dependencies struct {
 	// kept, so a server that never answers can't hold a request until
 	// its context ends.
 	HTTP *http.Client
-	// Clock returns the current time. nil means time.Now, the only
-	// clock receiving credentials accepts outside Development: every
-	// expiry the issuance's OAuth client enforces rests on it.
-	Clock func() time.Time
+	// Clock supplies the current time. nil means the system clock, the
+	// only clock receiving credentials accepts outside Development: every
+	// expiry the issuance's OAuth client enforces rests on it. It is the
+	// clock of every check the Wallet makes: the core wallet's, the
+	// status and identifier list checks', the reader trust's and the
+	// Cache's it builds when StatusCache is nil.
+	Clock oid4vci.Clock
 	// Random is the source of identifiers and protocol randomness. nil
 	// means crypto/rand.
 	Random io.Reader
@@ -841,7 +844,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 			AllowLoopbackHosts: cfg.Development, AllowLoopbackHTTP: cfg.Development,
 			AllowedPrivateHosts: cfg.AllowedPrivateHosts,
 		},
-	}, wallet.Dependencies{HTTP: deps.HTTP, Clock: wallet.ClockFunc(deps.Clock), Random: deps.Random})
+	}, wallet.Dependencies{HTTP: deps.HTTP, Clock: deps.Clock, Random: deps.Random})
 	if err != nil {
 		errs = append(errs, fmt.Errorf("walletflow: %w", err))
 	}
@@ -856,7 +859,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		tokenNonces: client.NewInMemoryDPoPNonceCache(),
 	}
 	if w.statusCache == nil {
-		w.statusCache = statuslist.NewCache(statuslist.CacheOptions{Now: deps.Clock})
+		w.statusCache = statuslist.NewCache(statuslist.CacheOptions{Clock: deps.Clock})
 	}
 	if !cfg.Development {
 		if err := w.statusCache.ValidateForProduction(cfg.AllowClockOffset); err != nil {
@@ -896,7 +899,7 @@ func withDefaultDependencies(cfg Config, deps Dependencies) (Dependencies, error
 		deps.HTTP = &timed
 	}
 	if deps.Clock == nil {
-		deps.Clock = time.Now
+		deps.Clock = oid4vci.ClockFunc(time.Now)
 	}
 	deps.Random = assurancecheck.Random(deps.Random)
 	if deps.Deferred == nil {

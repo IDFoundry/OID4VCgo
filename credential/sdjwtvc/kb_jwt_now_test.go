@@ -5,10 +5,11 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
-// A Key Binding JWT's iat is the time KeyBindingClaims.Now tells, so a
+// A Key Binding JWT's iat is the time KeyBindingClaims.Clock tells, so a
 // holder with a checked or corrected clock signs at the time it tells
 // everywhere else, and a Verifier at that time finds it fresh; nil is
 // time.Now.
@@ -28,15 +29,15 @@ func TestNewKeyBindingJWT_Now(t *testing.T) {
 	}
 
 	at := time.Date(2031, 3, 4, 5, 6, 7, 0, time.UTC)
-	kb, err := NewKeyBindingJWT(holderKey, jose.ES256, pres, SHA256, KeyBindingClaims{Audience: "aud", Nonce: "n", Now: func() time.Time { return at }})
+	kb, err := NewKeyBindingJWT(holderKey, jose.ES256, pres, SHA256, KeyBindingClaims{Audience: "aud", Nonce: "n", Clock: oid4vci.ClockFunc(func() time.Time { return at })})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if iat := keyBindingIat(t, kb); iat != at.Unix() {
-		t.Errorf("iat = %d, want Now's %d", iat, at.Unix())
+		t.Errorf("iat = %d, want Clock's %d", iat, at.Unix())
 	}
 	if _, err := VerifyKeyBindingJWT(kb, &holderKey.PublicKey, jose.ES256, KeyBindingCheck{
-		ExpectedAudience: "aud", ExpectedNonce: "n", ExpectedSDHash: sdHash, MaxAge: time.Minute, Now: func() time.Time { return at },
+		ExpectedAudience: "aud", ExpectedNonce: "n", ExpectedSDHash: sdHash, MaxAge: time.Minute, Clock: oid4vci.ClockFunc(func() time.Time { return at }),
 	}); err != nil {
 		t.Errorf("a Verifier at the same time: %v, want accepted", err)
 	}
@@ -48,7 +49,7 @@ func TestNewKeyBindingJWT_Now(t *testing.T) {
 	}
 	after := time.Now().Unix()
 	if iat := keyBindingIat(t, kb); iat < before || iat > after {
-		t.Errorf("without Now, iat = %d, want time.Now's, in [%d, %d]", iat, before, after)
+		t.Errorf("without Clock, iat = %d, want time.Now's, in [%d, %d]", iat, before, after)
 	}
 }
 

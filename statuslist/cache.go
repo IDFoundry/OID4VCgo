@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/statuscache"
 )
 
@@ -53,9 +54,11 @@ type CacheOptions struct {
 	// DefaultCacheMaxFailureAge; it's never longer than MaxAge.
 	MaxFailureAge time.Duration
 
-	// Now is the clock entries expire by; nil means time.Now. Each check
-	// still verifies a token's times at its own VerifyOptions.Now.
-	Now func() time.Time
+	// Clock is the clock entries expire by; nil means the system clock,
+	// also when the Cache is a role's own: a Cache may be shared between
+	// roles and Wallets, so none of them sets it. Each check still
+	// verifies a token's times at its own VerifyOptions.Clock.
+	Clock oid4vci.Clock
 
 	// Store, when set, keeps the tokens the Cache verifies across
 	// processes — an app's launches, say — so that a later process
@@ -164,7 +167,7 @@ var ErrRolledBack = statuscache.ErrRolledBack
 // Every check of a cached token checks it again with its own Checker's
 // Roots and Options — the signer's chain to those Roots, its policy and
 // binding to the Referenced Token's issuer, its revocation, and the
-// token's aud, iss, sub, size and times at that check's Now — so a token one
+// token's aud, iss, sub, size and times at that check's Clock — so a token one
 // Checker accepted never satisfies another's trust by being cached.
 // Only what depends on the bytes alone isn't done again: a cached check
 // costs a chain verification, not a signature over the whole token, a
@@ -237,7 +240,7 @@ func (c *Cache) ValidateForProduction(allowClockOffset bool) error {
 func NewCache(opts CacheOptions) *Cache {
 	return &Cache{engine: statuscache.New(statuscache.Options{
 		MaxEntries: opts.MaxEntries, MaxBytes: opts.MaxBytes, MaxAge: opts.MaxAge,
-		MaxFailureAge: opts.MaxFailureAge, Now: opts.Now, Store: opts.Store,
+		MaxFailureAge: opts.MaxFailureAge, Clock: opts.Clock, Store: opts.Store,
 		StoreKey: opts.StoreKey,
 	})}
 }

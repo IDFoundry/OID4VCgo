@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demoaccess"
@@ -322,7 +323,7 @@ func (a *App) statusPublishers(key *ecdsa.PrivateKey, cert *x509.Certificate) (j
 			// Both URIs serve the one list the Allocator hands out.
 			Statuses:    a.statusList.statuses,
 			DefaultForm: form,
-			Lifetime:    statusTokenLifetime, TTL: statusTokenTTL * time.Second, Now: a.now,
+			Lifetime:    statusTokenLifetime, TTL: statusTokenTTL * time.Second, Clock: oid4vci.ClockFunc(a.now),
 			// With a database, the token is shared through it, as
 			// processes serving one list would share it; nil otherwise.
 			Tokens: a.stores.statusTokens,

@@ -152,7 +152,7 @@ func (w *Wallet) StartMdocPresentation(ctx context.Context, data []byte, origin 
 	p := &MdocPresentation{w: w, in: in, byID: map[string]StoredCredential{}}
 	if w.cfg.MdocReaderRoots != nil {
 		reader, err := in.VerifyReaderTrustContext(ctx, mdocdcapi.ReaderTrust{
-			Roots: w.cfg.MdocReaderRoots, LeafPolicy: w.cfg.MdocReaderLeafPolicy, Revocation: w.cfg.MdocReaderRevocation, Now: w.deps.Clock(),
+			Roots: w.cfg.MdocReaderRoots, LeafPolicy: w.cfg.MdocReaderLeafPolicy, Revocation: w.cfg.MdocReaderRevocation, Clock: w.deps.Clock,
 		})
 		if err != nil && w.cfg.RequireTrustedMdocReader {
 			return nil, fmt.Errorf("walletflow: %w: %w", ErrUntrustedVerifier, err)
@@ -189,7 +189,7 @@ func (w *Wallet) presentableMdocs(ctx context.Context) ([]StoredCredential, erro
 	if err != nil {
 		return nil, fmt.Errorf("walletflow: list credentials: %w", err)
 	}
-	now := w.deps.Clock()
+	now := w.deps.Clock.Now()
 	var out []StoredCredential
 	for _, c := range stored {
 		if c.Format == mdoc.CredentialFormat && c.Presentable(now) {

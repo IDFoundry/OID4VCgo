@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
@@ -284,7 +285,7 @@ func TestVerify_KeyBindingMaxAge(t *testing.T) {
 		ExpectedAudience:  "aud",
 		ExpectedNonce:     "n",
 		MaxKeyBindingAge:  time.Hour,
-		Now:               future,
+		Clock:             oid4vci.ClockFunc(future),
 	})
 	if err == nil {
 		t.Errorf("Verify accepted an expired key binding JWT")
@@ -314,7 +315,7 @@ func TestVerify_KeyBindingIatInFuture(t *testing.T) {
 		ExpectedAudience:  "aud",
 		ExpectedNonce:     "n",
 		MaxKeyBindingAge:  time.Hour,
-		Now:               past,
+		Clock:             oid4vci.ClockFunc(past),
 	})
 	if err == nil {
 		t.Errorf("Verify accepted a key binding JWT whose iat is in the future relative to verification time")

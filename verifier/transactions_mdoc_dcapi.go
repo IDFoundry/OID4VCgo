@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
@@ -133,8 +134,10 @@ type MdocDCAPIBuild struct {
 	// Random supplies the request nonce. Go uses crypto/rand for ephemeral
 	// key generation by default.
 	Random io.Reader
-	// Now is the time the request is built at.
-	Now func() time.Time
+	// Clock is the clock the request is built at: Transactions passes
+	// its own (TransactionsConfig.Verify.Clock, else
+	// Dependencies.Clock); nil means the system clock.
+	Clock oid4vci.Clock
 }
 
 // MdocDCAPIBuilt is MdocDCAPIProtocol.BuildMdocDCAPIRequest's result.
@@ -162,11 +165,12 @@ type MdocDCAPIVerify struct {
 	// EncryptedResponse (Annex C.3).
 	Response string
 
-	// IssuerKeys, Now, MaxClockSkew, IssuerAuthorized and
+	// IssuerKeys, Clock, MaxClockSkew, IssuerAuthorized and
 	// AnyIssuerForAnyType are TransactionsConfig.Verify's MdocIssuerKeys,
-	// Now, MaxClockSkew, IssuerAuthorized and AnyIssuerForAnyType.
+	// Clock (else the Verifier's Dependencies.Clock), MaxClockSkew,
+	// IssuerAuthorized and AnyIssuerForAnyType.
 	IssuerKeys          MdocIssuerKeyResolver
-	Now                 func() time.Time
+	Clock               oid4vci.Clock
 	MaxClockSkew        time.Duration
 	IssuerAuthorized    func(ctx context.Context, a IssuerAuthorization) error
 	AnyIssuerForAnyType bool
@@ -227,7 +231,7 @@ func (t *Transactions) BeginMdocDCAPI(ctx context.Context, request MdocDCAPIRequ
 		return BegunMdocDCAPI{}, err
 	}
 	built, err := t.cfg.MdocDCAPI.BuildMdocDCAPIRequest(MdocDCAPIBuild{
-		Origin: origin, DocType: request.DocType, Elements: request.Elements, Random: t.v.deps.Random, Now: t.now,
+		Origin: origin, DocType: request.DocType, Elements: request.Elements, Random: t.v.deps.Random, Clock: t.clock(),
 	})
 	if err != nil {
 		return BegunMdocDCAPI{}, fmt.Errorf("verifier: transactions: %w", err)
@@ -350,7 +354,7 @@ func (t *Transactions) verifyMdocDCAPI(ctx context.Context, tx Transaction, data
 	vc, err := t.cfg.MdocDCAPI.VerifyMdocDCAPIResponse(ctx, MdocDCAPIVerify{
 		Origin: tx.Origin, DocType: docType, Elements: elements, EncryptionInfo: tx.MdocEncryptionInfo,
 		RecipientKey: recipient, ExpiresAt: tx.ExpiresAt, Response: answer.Response,
-		IssuerKeys: verify.MdocIssuerKeys, Now: t.now, MaxClockSkew: verify.MaxClockSkew,
+		IssuerKeys: verify.MdocIssuerKeys, Clock: t.clock(), MaxClockSkew: verify.MaxClockSkew,
 		IssuerAuthorized: verify.IssuerAuthorized, AnyIssuerForAnyType: verify.AnyIssuerForAnyType,
 		CredentialQueryID: cq,
 		Assurance:         t.v.cfg.Assurance, AllowClockOffset: t.v.cfg.AllowClockOffset, Origins: t.cfg.Origins,

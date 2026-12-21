@@ -13,7 +13,7 @@ import (
 // failed by another's refusal, kept for MaxFailureAge, of the same uri.
 func TestCache_FailureKeyedByFetchPolicy(t *testing.T) {
 	s := newCacheServer(t)
-	cache := NewCache(CacheOptions{Now: s.clock.Now})
+	cache := NewCache(CacheOptions{Clock: s.clock})
 	ctx := context.Background()
 	ref := StatusListRef{URI: s.uri("/l")}
 	public := s.checker(cache)

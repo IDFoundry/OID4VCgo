@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/walletmetadata"
@@ -253,7 +254,7 @@ func TestTransactions_RequestObjectsCarryIatAndExp(t *testing.T) {
 	parseAt := func(at time.Time) error {
 		_, err := wallet.ParseAuthorizationRequestContext(t.Context(), wallet.ParseAuthorizationRequestParams{
 			RequestObject: getObject, ClientID: link.Query().Get("client_id"), VerifierTrust: wallet.NoVerifierTrust{},
-			Now: func() time.Time { return at },
+			Clock: oid4vci.ClockFunc(func() time.Time { return at }),
 		})
 		return err
 	}
@@ -326,7 +327,7 @@ func TestTransactions_RequestURIPostProductionEncryptionMetadata(t *testing.T) {
 	}
 	f := newTxFixture(t, nil)
 	verify := f.verify
-	verify.Now = nil
+	verify.Clock = nil
 	verify.AnyIssuerForAnyType = true
 	txs, err := verifier.NewTransactions(v, assuredTransactionStore{f.store}, verifier.TransactionsConfig{
 		RequestURIBase: txBase, RequestURIMethodPost: true, Verify: verify, NoStatusCheck: true, Audit: discardAudit,

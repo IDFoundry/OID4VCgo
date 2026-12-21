@@ -10,6 +10,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/readerauth"
 )
 
@@ -241,9 +242,9 @@ func TestVerifyDeviceRequest_Repeatable(t *testing.T) {
 		{ReaderTrust{Roots: signer.roots}, ReaderTrusted},
 		{ReaderTrust{Roots: other.roots}, ReaderUntrusted},
 		{ReaderTrust{Roots: signer.roots}, ReaderTrusted},
-		{ReaderTrust{Roots: signer.roots, Now: time.Now().Add(48 * time.Hour)}, ReaderUntrusted},
+		{ReaderTrust{Roots: signer.roots, Clock: clockAt(time.Now().Add(48 * time.Hour))}, ReaderUntrusted},
 		{ReaderTrust{}, ReaderUntrusted},
-		{ReaderTrust{Roots: signer.roots, Now: time.Now()}, ReaderTrusted},
+		{ReaderTrust{Roots: signer.roots, Clock: oid4vci.ClockFunc(time.Now)}, ReaderTrusted},
 	} {
 		got := VerifyDeviceRequest(req, transcript, tc.trust)
 		if got.Reader.Status != tc.want || !got.RequestInfoSigned || got.RequestInfoTrusted != (tc.want == ReaderTrusted) {

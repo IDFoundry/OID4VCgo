@@ -34,7 +34,7 @@ type ProximityReader struct {
 	platformHTTP *http.Client
 	roots        *x509.CertPool
 	opts         []proximity.ReaderOption
-	clock        func() time.Time
+	clock        oid4vci.Clock
 	readerCN     string
 	// crls are the lists the "revocation" roles check against, and
 	// statusRevocation, when "status" is named, the check on a status
@@ -229,7 +229,7 @@ func NewProximityReaderWithPlatformTrust(configJSON string, keys KeyStore, trust
 			return nil, newError(CodeInvalidInput, fmt.Errorf("issuer_roots: %w", err))
 		}
 	}
-	r := &ProximityReader{roots: roots, clock: time.Now}
+	r := &ProximityReader{roots: roots, clock: oid4vci.ClockFunc(time.Now)}
 	trust, err := platformTrustFor(trust, cfg.Development)
 	if err != nil {
 		return nil, err
@@ -771,9 +771,9 @@ func (p *ProximityReaderSession) handleMessage(message []byte, rejectable bool) 
 	var vs []proximity.Verified
 	var err error
 	if rejectable {
-		vs, err = p.s.TryVerifyDocuments(context.Background(), message, p.r.roots, p.r.clock())
+		vs, err = p.s.TryVerifyDocuments(context.Background(), message, p.r.roots, p.r.clock.Now())
 	} else {
-		vs, err = p.s.VerifyDocuments(context.Background(), message, p.r.roots, p.r.clock())
+		vs, err = p.s.VerifyDocuments(context.Background(), message, p.r.roots, p.r.clock.Now())
 	}
 	if errors.Is(err, proximity.ErrResponseRejected) {
 		out.Event, out.Reason = "rejected", "error"
@@ -930,7 +930,7 @@ func (r *ProximityReader) checkStatus(ctx context.Context, v proximity.Verified)
 		checker := identifierlist.Checker{
 			Fetcher: r.statusFetcher(r.identifierListMaxBytes),
 			Roots:   anchor,
-			Options: identifierlist.VerifyOptions{Now: r.clock, Revocation: r.statusRevocation, Age: r.statusAge},
+			Options: identifierlist.VerifyOptions{Clock: r.clock, Revocation: r.statusRevocation, Age: r.statusAge},
 			Cache:   r.statusCache,
 		}
 		switch err := checker.RequireNotRevoked(ctx, identifierlist.Ref(*ref), v.IssuerChain); {
@@ -961,7 +961,7 @@ func (r *ProximityReader) checkStatusList(ctx context.Context, ref *mdoc.StatusL
 		Fetcher: r.statusFetcher(r.statusMaxBytes),
 		Roots:   roots,
 		Options: statuslist.VerifyOptions{
-			Audience: r.statusAudience, Now: r.clock, UnboundSigner: signer, Revocation: r.statusRevocation, Age: r.statusAge,
+			Audience: r.statusAudience, Clock: r.clock, UnboundSigner: signer, Revocation: r.statusRevocation, Age: r.statusAge,
 			RequireExp: true, X5ChainProtectedOnly: true,
 		},
 		Cache: r.statusCache,

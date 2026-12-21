@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
@@ -96,7 +97,7 @@ func TestVerifyKeyBindingJWT_RefusesEachBadClaim(t *testing.T) {
 	valid := func() map[string]any {
 		return map[string]any{"iat": now.Unix(), "aud": "aud", "nonce": "n", "sd_hash": "hash"}
 	}
-	check := KeyBindingCheck{ExpectedAudience: "aud", ExpectedNonce: "n", ExpectedSDHash: "hash", MaxAge: time.Minute, Now: func() time.Time { return now }}
+	check := KeyBindingCheck{ExpectedAudience: "aud", ExpectedNonce: "n", ExpectedSDHash: "hash", MaxAge: time.Minute, Clock: oid4vci.ClockFunc(func() time.Time { return now })}
 
 	for name, tc := range map[string]struct {
 		header map[string]any

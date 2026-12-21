@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
@@ -122,7 +123,7 @@ func FuzzVerifySigned(f *testing.F) {
 			sdjwt += s + "~"
 		}
 
-		opts := VerifyOptions{RequireKeyBinding: KeyBindingNotRequired, Now: func() time.Time { return now }}
+		opts := VerifyOptions{RequireKeyBinding: KeyBindingNotRequired, Clock: oid4vci.ClockFunc(func() time.Time { return now })}
 		presentation := sdjwt
 		if len(kbPayload) > 0 {
 			kbJWT, err := jose.Sign(jose.ES256, holderKey, map[string]any{"typ": KeyBindingTyp}, withSDHash(kbPayload, sdjwt))

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"reflect"
 	"time"
 
 	"go.idfoundry.dev/fapigo/client"
@@ -17,6 +16,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
@@ -257,11 +257,11 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 	if deps.Clock == nil {
 		deps.Clock = ClockFunc(time.Now)
 	}
-	if c := reflect.ValueOf(deps.Clock); (c.Kind() == reflect.Func || c.Kind() == reflect.Pointer) && c.IsNil() {
+	if clocks.IsNil(deps.Clock) {
 		return nil, errors.New("wallet: dependencies: Clock holds a nil implementation")
 	}
 	if cfg.Assurance == AssuranceProduction {
-		if _, err := assurancecheck.Clock(deps.Clock.Now, true, cfg.AllowClockOffset); err != nil {
+		if _, err := assurancecheck.Clock(deps.Clock, true, cfg.AllowClockOffset); err != nil {
 			return nil, fmt.Errorf("wallet: dependencies: %w", err)
 		}
 		deps.Random = assurancecheck.Random(deps.Random)
@@ -286,16 +286,17 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 }
 
 func (w *Wallet) readClock() (time.Time, error) {
-	return assurancecheck.Clock(w.deps.Clock.Now, w.cfg.Assurance == AssuranceProduction, w.cfg.AllowClockOffset)
+	return assurancecheck.Clock(w.deps.Clock, w.cfg.Assurance == AssuranceProduction, w.cfg.AllowClockOffset)
 }
 
-// requestClock supplies a single checked instant to the request parsers.
-func (w *Wallet) requestClock() (func() time.Time, error) {
+// requestClock supplies a single checked instant to the request parsers,
+// as a Clock reading it.
+func (w *Wallet) requestClock() (oid4vci.Clock, error) {
 	now, err := w.readClock()
 	if err != nil {
 		return nil, err
 	}
-	return func() time.Time { return now }, nil
+	return clocks.Fixed(now), nil
 }
 
 // checkAssuranceConfig refuses an invalid assurance level, and the

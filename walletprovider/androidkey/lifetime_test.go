@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/walletprovider"
 	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
 )
@@ -62,7 +63,7 @@ func (w *rkpWallet) onlyRefused(t *testing.T, kind error) {
 
 // later sets the Verifier's clock d ahead.
 func (w *rkpWallet) later(d time.Duration) {
-	w.v.Now = func() time.Time { return time.Now().Add(d) }
+	w.v.Clock = oid4vci.ClockFunc(func() time.Time { return time.Now().Add(d) })
 }
 
 // TestRecheckExpiredChain: Recheck judges the saved certificates'

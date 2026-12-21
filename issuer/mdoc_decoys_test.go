@@ -41,7 +41,7 @@ func requestMdocDigests(t *testing.T, f credentialEndpointFixture, claims *mdoc.
 		t.Fatal(err)
 	}
 	if _, err := mdoc.Verify(signed, claims.DocType, &f.mdocSigner.Signer.(*ecdsa.PrivateKey).PublicKey, cose.ES256, mdoc.VerifyOptions{
-		Now: func() time.Time { return claims.ValidFrom.Add(30 * time.Minute) },
+		Clock: oid4vci.ClockFunc(func() time.Time { return claims.ValidFrom.Add(30 * time.Minute) }),
 	}); err != nil {
 		t.Fatalf("mdoc.Verify: %v", err)
 	}

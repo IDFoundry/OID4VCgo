@@ -24,7 +24,7 @@
 //     CBOR map key;
 //   - the certificates: the credential certificate chains to one of
 //     Verifier.Roots (the Apple App Attestation Root CA by default,
-//     AppleRoots), each valid at Verifier.Now;
+//     AppleRoots), each valid at Verifier.Clock;
 //   - the nonce in the credential certificate (NonceExtensionOID):
 //     SHA-256 of the authenticator data and the client data hash;
 //   - the key ID: SHA-256 of the attested key is the credential ID;

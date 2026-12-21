@@ -75,7 +75,7 @@ func ExampleBuildRequest() {
 	reader := must(in.VerifyReaderTrustContext(context.Background(), mdocdcapi.ReaderTrust{
 		Roots:      readerRoots,
 		LeafPolicy: mdocdcapi.RequireReaderAuthenticationEKU,
-		Now:        time.Now(),
+		Clock:      oid4vci.ClockFunc(time.Now),
 	}))
 	fmt.Println("reader:", reader.Subject.CommonName)
 

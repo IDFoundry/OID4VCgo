@@ -11,6 +11,7 @@ import (
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwtaud"
 	"go.idfoundry.dev/oid4vcgo/internal/jwtdate"
@@ -90,10 +91,13 @@ type VerifyOptions struct {
 	// A JWT aud or CWT claim 3 must name it. Public lists normally omit aud.
 	Audience string
 
-	// Now is the time the token's iat, nbf and exp, and its signer's
-	// certificates (CheckX5CContext, CheckCWTX5ChainContext), are checked at, read
-	// once per check; it defaults to time.Now.
-	Now func() time.Time
+	// Clock is the clock the token's iat, nbf and exp, and its signer's
+	// certificates (CheckX5CContext, CheckCWTX5ChainContext) are checked
+	// at, read once per check. nil means the system clock, or, for a
+	// Checker a role runs (verifier.StatusPolicy,
+	// issuer.StatusListAttestationStatus, walletflow), that role's own
+	// Dependencies.Clock.
+	Clock oid4vci.Clock
 
 	// Age bounds how long ago the token was issued (its iat):
 	// oid4vci.MaxAge(d) refuses a token issued longer ago than d. A
@@ -413,18 +417,13 @@ func checkTokenTimes(iat int64, exp, nbf *int64, opts VerifyOptions) error {
 	return nil
 }
 
-func (o VerifyOptions) now() time.Time {
-	if o.Now == nil {
-		return time.Now()
-	}
-	return o.Now()
-}
+func (o VerifyOptions) now() time.Time { return clocks.Now(o.Clock) }
 
-// atOneInstant is opts with Now read once, so a token's times and its
+// atOneInstant is opts with Clock read once, so a token's times and its
 // signer's certificates are checked at the same instant.
 func (o VerifyOptions) atOneInstant() VerifyOptions {
 	now := o.now()
-	o.Now = func() time.Time { return now }
+	o.Clock = clocks.Fixed(now)
 	return o
 }
 

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 )
 
@@ -78,7 +79,7 @@ func TestVerifyKeyBindingJWT_RequiresExpectedSDHash(t *testing.T) {
 // A Key Binding JWT's iat may be in the future by MaxClockSkew at most,
 // and never by more than MaxAge, however large the skew: the holder
 // signs at the current time, so a later iat is its clock running ahead.
-// Each KB-JWT is signed now; Now is set back to put its iat ahead.
+// Each KB-JWT is signed now; Clock is set back to put its iat ahead.
 func TestVerifyKeyBindingJWT_FutureIatBoundedBySkew(t *testing.T) {
 	issuerKey, holderKey := testKey(t), testKey(t)
 	presentation := newKeyBoundSDJWTVCPresentation(t, issuerKey, holderKey, "aud", "n")
@@ -96,7 +97,7 @@ func TestVerifyKeyBindingJWT_FutureIatBoundedBySkew(t *testing.T) {
 		_, _, err := Verify(presentation, &issuerKey.PublicKey, jose.ES256, VerifyOptions{
 			RequireKeyBinding: KeyBindingRequired, HolderPublicKey: &holderKey.PublicKey, KeyBindingAlg: jose.ES256,
 			ExpectedAudience: "aud", ExpectedNonce: "n", MaxKeyBindingAge: tc.maxAge, MaxClockSkew: tc.skew,
-			Now: func() time.Time { return time.Now().Add(-tc.ahead) },
+			Clock: oid4vci.ClockFunc(func() time.Time { return time.Now().Add(-tc.ahead) }),
 		})
 		switch {
 		case tc.want == "" && err != nil:
