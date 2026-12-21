@@ -332,6 +332,35 @@ be decided again, under production assurance:
   127.0.0.1, where the local demo serves them; production assurance
   refuses a fetcher that can, since a token could otherwise point the
   checker at its own machine.
+- **Legacy Android evidence accepted.** With `-android-app`, the
+  stand-in Wallet Provider's Android Key Attestation verifier sets
+  `AllowUncheckedLegacyEvidence` (`walletprovider/service.go`), so the
+  instances and instance keys its instances file recorded before their
+  facts were kept in full stay accepted, each logged as it passes. A
+  production provider leaves it unset outside an upgrade window.
+- **Authorization pages without FAPIgo's page headers, and no HSTS.**
+  Every demo server forbids framing by another origin
+  (`demotls.FrameGuard`: `frame-ancestors 'self'`, `X-Frame-Options:
+  SAMEORIGIN`), but the authorization and approval pages
+  (`issuerapp/oauth.go`) aren't wrapped in FAPIgo's
+  `server.AuthorizationPageHeaders` (`frame-ancestors 'none'`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`), and no demo
+  server sends `Strict-Transport-Security`. `DEPLOYING.md`'s HAIP
+  issuance notes ask for both, with preloaded HSTS at the HTTPS origin.
+- **No rate limiting on the issuer's OAuth endpoints.** `/par`,
+  `/authorize` and `/token` are served as they come; `DEPLOYING.md` has
+  a deployment rate-limit them, and its other unauthenticated
+  endpoints, in front of the service. Only the stand-in Wallet
+  Provider's endpoints are rate-limited, per address
+  (`walletprovider/limit.go`).
+- **The sample passport is offered on a local demo.** `cmd/demo` runs
+  the issuer with `issuerapp.Config.AllowSampleDocument` on while every
+  service URL is this machine's (its `-allow-sample-document` decides
+  either way), so whoever reaches the upload page can have it issue
+  credentials no country signed (the trust-path demonstration under
+  [Running the demo](#running-the-demo)); `cmd/issuer` leaves it off
+  unless given `-allow-sample-document`. Never turn it on where anyone
+  else relies on the issuer.
 
 ## Running the demo
 
