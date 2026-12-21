@@ -440,16 +440,23 @@ Use each detail's `Type` to select its profile before reading its fields.
   1.0: it takes a key-bound configuration without a Nonce Endpoint
   (each jwt proof is then good for any number of Credentials within
   `Limits.MaxProofAge`), a configuration without a `scope`, a proof
-  type that doesn't accept ES256, and pre-authorized codes redeemed
+  type that doesn't accept ES256, pre-authorized codes redeemed
   with `issuer.AnonymousPreAuthorizedCode{}`, which authenticates no
-  client. With the profile, `New` also runs `haip.ValidateIssuerConfig`,
-  at either assurance level, and refuses each of those (HAIP 1.0 §4.1,
-  §7, §4.4.1), and a scope that configurations of different Credential
-  Types, or with different key attestation requirements, share (§4.3,
-  §4.5.1). A HAIP deployment sets it. Its errors start
-  `issuer: profile: haip:` and name what to change: `endpoints.nonce`,
-  a configuration's `scope` or `proof_signing_alg_values_supported`, or
-  `pre_authorized_code_client_authentication`. Take the proof types
+  client, and, with `Config.AllowUnanchoredSDJWTVC`, an SD-JWT VC
+  signer without a certificate, for Verifiers that trust the key by
+  JWKS or DID. With the profile, `New` also runs
+  `haip.ValidateIssuerConfig`, at either assurance level, and refuses
+  each of those (HAIP 1.0 §4.1, §7, §4.4.1, §6.1.1: the signer's
+  CA-issued certificate, with the chain below the trust anchor, in
+  `SDJWTSigner.IssuerCertificate` and `IssuerIntermediates`, whatever
+  `AllowUnanchoredSDJWTVC` says), and a scope that configurations of
+  different Credential Types, or with different key attestation
+  requirements, share (§4.3, §4.5.1). A HAIP deployment sets it. Its
+  errors start `issuer: profile: haip:` and name what to change:
+  `endpoints.nonce`, a configuration's `scope` or
+  `proof_signing_alg_values_supported`,
+  `pre_authorized_code_client_authentication`, or
+  `sdjwt_signer.issuer_certificate`. Take the proof types
   from `haip.RecommendedIssuerConfig` (jwt proofs carrying a key
   attestation) and the Authorization Server's settings from
   `haip.RecommendedAuthorizationServerConfig`.

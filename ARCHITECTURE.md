@@ -1796,7 +1796,8 @@ changes whether *every* bullet below is `(done)`.
   mapping to one Credential Type; `Endpoints.Nonce` configured whenever
   any Credential Configuration requires cryptographic key binding;
   ES256 accepted by every proof type; client authentication for
-  pre-authorized codes). They're HAIP-specific profiling, not something
+  pre-authorized codes; a CA-issued signing certificate on the SD-JWT
+  VC signer, for `x5c`). They're HAIP-specific profiling, not something
   the protocol-generic `issuer` package can assume every deployment
   wants, so `issuer.New` runs them only when `issuer.Config.Profile` is
   `haip.IssuerProfile{}`: `issuer.Profile` is an interface `issuer`

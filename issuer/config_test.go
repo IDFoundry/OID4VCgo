@@ -84,7 +84,8 @@ func validConfig(t testing.TB) issuer.Config {
 }
 
 // testSDJWTSigner is an SD-JWT VC signer with a certificate a test CA
-// issued, as AssuranceProduction requires (HAIP 1.0 §6.1.1).
+// issued, as AssuranceProduction (without AllowUnanchoredSDJWTVC) and
+// haip.IssuerProfile require (HAIP 1.0 §6.1.1).
 func testSDJWTSigner(t testing.TB) *issuer.SDJWTSigner {
 	t.Helper()
 	ca, caKey := testcert.CA(t, "test issuer CA")

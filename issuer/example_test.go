@@ -53,9 +53,10 @@ func exampleURL(parse func(string, ...fapi.URLOption) (fapi.URL, error), raw str
 // and the stores it keeps, making a Credential Offer for the
 // authorization code flow, its c_nonces stateless (NonceKeys). In
 // production, set Assurance to AssuranceProduction, which also requires
-// durable stores (sqlstore's), a signer certificate issued by a CA, an
-// Audit sink, and a status check on key attestations; DEPLOYING.md has
-// the checklist for several replicas.
+// durable stores (sqlstore's), a signer certificate issued by a CA
+// (unless Config.AllowUnanchoredSDJWTVC), an Audit sink, and a status
+// check on key attestations; DEPLOYING.md has the checklist for several
+// replicas.
 // See sqlstore.ExampleDB_productionIssuer for executable production wiring.
 func ExampleNew() {
 	signer, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

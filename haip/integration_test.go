@@ -96,10 +96,9 @@ func recommendedIssuer(t *testing.T) (issuer.Config, issuer.Dependencies) {
 	if err != nil {
 		t.Fatalf("ParseEndpointURL: %v", err)
 	}
-	signer, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatalf("generate key: %v", err)
-	}
+	// A CA-issued signing certificate, as HAIP 1.0 §6.1.1's x5c needs.
+	ca, caKey := testcert.CA(t, "issuer CA")
+	signerCert, signer := testcert.Leaf(t, "issuer", ca, caKey)
 
 	rec := haip.RecommendedIssuerConfig()
 	cfg := issuer.Config{
@@ -125,7 +124,7 @@ func recommendedIssuer(t *testing.T) (issuer.Config, issuer.Dependencies) {
 	deps := issuer.Dependencies{
 		Nonces:              storage.NewNonceStore(),
 		Random:              rand.Reader,
-		SDJWTSigner:         &issuer.SDJWTSigner{Signer: signer, Alg: haip.RecommendedJOSEAlgorithm},
+		SDJWTSigner:         &issuer.SDJWTSigner{Signer: signer, Alg: haip.RecommendedJOSEAlgorithm, IssuerCertificate: signerCert},
 		AttestationVerifier: issuer.X5CAttestationVerifier{Roots: x509.NewCertPool()},
 	}
 	return cfg, deps

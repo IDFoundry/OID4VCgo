@@ -25,6 +25,12 @@
 // Running several replicas in production: DEPLOYING.md in the
 // repository is the checklist — sqlstore, Dependencies.NonceKeys,
 // statuslist.Allocator and Publisher.Tokens, sweeping, sizing.
+// Config.Assurance gates what every deployment needs
+// (AssuranceProduction refuses what production must not run with);
+// Config.Profile adds a profile's own requirements, haip.IssuerProfile{}
+// for HAIP 1.0, under either assurance level — such as the SD-JWT VC
+// signing certificate HAIP 1.0 §6.1.1 puts in x5c, which production
+// requires too unless Config.AllowUnanchoredSDJWTVC.
 //
 // # Status
 //

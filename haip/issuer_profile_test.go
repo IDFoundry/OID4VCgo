@@ -7,7 +7,9 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 
 	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/haip"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 	"go.idfoundry.dev/oid4vcgo/issuer"
 	"go.idfoundry.dev/oid4vcgo/storage"
 )
@@ -65,6 +67,47 @@ func TestValidateIssuerConfig_RefusesUnauthenticatedPreAuthorizedCodes(t *testin
 	}
 }
 
+// TestValidateIssuerConfig_RequiresSDJWTVCIssuerCertificate: HAIP 1.0
+// §6.1.1 has an SD-JWT VC carry its issuer's signing certificate and
+// the chain below the trust anchor in x5c, so a dc+sd-jwt configuration
+// needs a signer certificate that isn't self-signed, under production
+// as under development; an issuer of mdocs alone needs none, and a
+// missing signer is issuer.New's own to report.
+func TestValidateIssuerConfig_RequiresSDJWTVCIssuerCertificate(t *testing.T) {
+	cfg, deps := recommendedIssuer(t)
+	deps.SDJWTSigner.IssuerCertificate = nil
+	if err := haip.ValidateIssuerConfig(cfg, deps); err == nil || !strings.Contains(err.Error(), "sdjwt_signer.issuer_certificate is required") || !strings.Contains(err.Error(), "§6.1.1") {
+		t.Errorf("no signer certificate: %v, want it refused under HAIP 1.0 §6.1.1", err)
+	}
+	cfg.Assurance, cfg.Profile = issuer.AssuranceProduction, haip.IssuerProfile{}
+	if _, err := issuer.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "issuer: profile: haip: sdjwt_signer.issuer_certificate is required") {
+		t.Errorf("production under the profile with no signer certificate: %v, want HAIP's refusal among production's", err)
+	}
+
+	cfg, deps = recommendedIssuer(t)
+	cert, key := testcert.SelfSignedLeaf(t, "issuer")
+	deps.SDJWTSigner = &issuer.SDJWTSigner{Signer: key, Alg: haip.RecommendedJOSEAlgorithm, IssuerCertificate: cert}
+	if err := haip.ValidateIssuerConfig(cfg, deps); err == nil || !strings.Contains(err.Error(), "self-signed") {
+		t.Errorf("self-signed signer certificate: %v, want it refused", err)
+	}
+
+	cfg, deps = recommendedIssuer(t)
+	deps.SDJWTSigner = nil
+	if err := haip.ValidateIssuerConfig(cfg, deps); err != nil {
+		t.Errorf("no signer at all: %v, want issuer.New alone to report it", err)
+	}
+
+	cfg, deps = recommendedIssuer(t)
+	cfg = withConfiguration(cfg, func(c *issuer.CredentialConfiguration) {
+		c.Format, c.VCT, c.DocType = mdoc.CredentialFormat, "", "org.iso.18013.5.1.mDL"
+		c.CryptographicBindingMethodsSupported, c.CredentialSigningAlgValuesSupported = []string{"cose_key"}, nil
+	})
+	deps.SDJWTSigner.IssuerCertificate = nil
+	if err := haip.ValidateIssuerConfig(cfg, deps); err != nil {
+		t.Errorf("an issuer of mdocs alone, its SD-JWT VC signer without a certificate: %v", err)
+	}
+}
+
 // TestValidateIssuerConfig_ReportsEveryProblem: a configuration missing
 // several HAIP requirements is told about all of them at once.
 func TestValidateIssuerConfig_ReportsEveryProblem(t *testing.T) {
@@ -107,6 +150,13 @@ func TestIssuerProfileRunsInNew(t *testing.T) {
 				ptc.ProofSigningAlgValuesSupported = []string{"EdDSA"}
 				cc.ProofTypesSupported = map[string]oid4vci.ProofTypeConfiguration{oid4vci.ProofTypeJWT: ptc}
 			})
+		},
+		"no SD-JWT VC signer certificate": func(_ *issuer.Config, d *issuer.Dependencies) {
+			d.SDJWTSigner.IssuerCertificate = nil
+		},
+		"self-signed SD-JWT VC signer certificate": func(_ *issuer.Config, d *issuer.Dependencies) {
+			cert, key := testcert.SelfSignedLeaf(t, "issuer")
+			d.SDJWTSigner = &issuer.SDJWTSigner{Signer: key, Alg: haip.RecommendedJOSEAlgorithm, IssuerCertificate: cert}
 		},
 	} {
 		cfg, deps := recommendedIssuer(t)

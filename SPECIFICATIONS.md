@@ -360,7 +360,11 @@ guard against a third party say so.
   interaction. Use FAPIgo's `interactioncookie.Options.Lookup` or server-side
   interaction storage when the complete request exceeds the cookie budget.
 - **JOSE certificate paths.** For a HAIP `x5c`, the signing certificate is
-  required. A non-self-signed signing certificate pinned by the relying party
+  required: `issuer.New` requires an SD-JWT VC signer's certificate under
+  `haip.IssuerProfile{}` at either assurance level and, unless
+  `Config.AllowUnanchoredSDJWTVC` says every Verifier trusts the key by JWKS
+  or DID, under `AssuranceProduction`.
+  A non-self-signed signing certificate pinned by the relying party
   still undergoes the configured leaf and revocation checks. Beyond the signer,
   omit the trust anchor (§§4.1, 5 and 6.1.1). An intermediate may be sent when a
   verified path continues to an omitted anchor. A cross-certificate or reissued
