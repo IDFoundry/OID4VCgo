@@ -7,6 +7,65 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## SD-JWT VC signing certificates after v0.106.0
+
+HAIP 1.0 §6.1.1 has an SD-JWT VC carry its issuer's signing certificate
+and the chain below the trust anchor in `x5c`. `issuer.New` required
+`Dependencies.SDJWTSigner.IssuerCertificate` only under
+`AssuranceProduction`, HAIP profile or not, so a HAIP-profiled issuer
+under development signed without one and HAIP Wallets refused its
+credentials. Now `haip.IssuerProfile{}` (`haip.ValidateIssuerConfig`)
+requires the certificate, and refuses a self-signed one, under either
+assurance level whenever a Credential Configuration has format
+`dc+sd-jwt`; such an issuer fails at `New` with `issuer: profile: haip:
+sdjwt_signer.issuer_certificate is required …` and supplies a CA-issued
+certificate (`IssuerCertificate`, with `IssuerIntermediates` below the
+anchor), as it would have to for production. A plain OpenID4VCI issuer
+(`Profile` nil) under `AssuranceProduction` still needs the certificate
+by default, but the refusal no longer cites HAIP and the new
+`Config.AllowUnanchoredSDJWTVC` lifts it for an issuer whose Verifiers
+trust its key by JWKS or DID rather than a certificate chain (the
+counterpart of `verifier.Config.AllowUnanchoredSDJWTVCIssuers`); a
+profile that requires the certificate doesn't read it. Development
+issuers without a profile are unaffected.
+
+```go
+// Before: refused under AssuranceProduction, with no way around it
+issuer.New(issuer.Config{Assurance: issuer.AssuranceProduction, /* … */},
+	issuer.Dependencies{SDJWTSigner: &issuer.SDJWTSigner{Signer: key, Alg: oid4vci.ES256}, /* … */})
+// After: taken, where every Verifier trusts the key by JWKS or DID
+issuer.New(issuer.Config{Assurance: issuer.AssuranceProduction, AllowUnanchoredSDJWTVC: true, /* … */},
+	issuer.Dependencies{SDJWTSigner: &issuer.SDJWTSigner{Signer: key, Alg: oid4vci.ES256}, /* … */})
+```
+
+## Credential Configuration proof types after v0.106.0
+
+`issuer.New` now refuses a `CredentialConfiguration` whose
+`ProofTypesSupported` names a proof type other than `oid4vci.ProofTypeJWT`
+(`jwt`) and `oid4vci.ProofTypeAttestation` (`attestation`), the two the
+Credential Endpoint verifies. It used to take any identifier, publish it
+in the Credential Issuer Metadata's `proof_types_supported` (OpenID4VCI
+1.0 §12.2.4) and then refuse every Credential Request that used it with
+`invalid_proof`. Appendix F lets further proof types be defined, `di_vp`
+(Appendix F.2, W3C Data Integrity proofs) among them, but this issuer
+implements none, so a Wallet choosing one could never obtain the
+Credential. An adopter whose configuration carries such an entry removes
+it; the error names the offending identifier and the two served ones.
+
+```go
+// Before: accepted, advertised, and refused at the Credential Endpoint
+ProofTypesSupported: map[string]oid4vci.ProofTypeConfiguration{
+	oid4vci.ProofTypeJWT: {ProofSigningAlgValuesSupported: []string{"ES256"}},
+	"di_vp":              {ProofSigningAlgValuesSupported: []string{"eddsa-2022"}},
+},
+// After: only the proof types the endpoint serves
+ProofTypesSupported: map[string]oid4vci.ProofTypeConfiguration{
+	oid4vci.ProofTypeJWT: {ProofSigningAlgValuesSupported: []string{"ES256"}},
+},
+```
+
+Nothing changes for a configuration listing only `jwt` and `attestation`.
+
 ## Holder-key batches with a Wallet Provider after v0.105.0
 
 A wallet built on `walletflow` (and the Swift and Kotlin packages through

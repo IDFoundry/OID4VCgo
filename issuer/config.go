@@ -165,7 +165,11 @@ type Config struct {
 	// Production assurance enforces what binds every deployment; a
 	// profile adds what binds only the deployments that adopt it (HAIP's
 	// Nonce Endpoint, scopes, client authentication at the Token
-	// Endpoint and ES256 proofs, say), under either assurance level.
+	// Endpoint, ES256 proofs and SD-JWT VC signing certificate, say),
+	// under either assurance level. Where the two overlap, production's
+	// requirement is the one with an opt-out: it requires the SD-JWT VC
+	// signing certificate too, unless AllowUnanchoredSDJWTVC, which a
+	// profile that requires the certificate doesn't read.
 	Profile Profile
 
 	// PreAuthorizedCodeClientAuthentication is how ExchangePreAuthorizedCode
@@ -206,6 +210,22 @@ type Config struct {
 	// key_attestation header where one is required
 	// (haip.RecommendedJWTKeyAttestationProofType), rules that out.
 	AllowAttestationProofType bool
+
+	// AllowUnanchoredSDJWTVC lets this issuer sign SD-JWT VCs without a
+	// certificate (Dependencies.SDJWTSigner.IssuerCertificate unset, so
+	// no x5c header) under AssuranceProduction, which otherwise requires
+	// one: a Verifier that trusts issuers by a certificate chain to its
+	// roots (verifier.X5CIssuerKeyResolver) has nothing to verify such
+	// a credential against. Set it only where every Verifier of these
+	// credentials trusts this issuer's key another way — by keys from
+	// its metadata (a JWKS) or a DID, say — the counterpart of
+	// verifier.Config.AllowUnanchoredSDJWTVCIssuers. It lifts
+	// production's own requirement alone: a profile that requires the
+	// certificate, as haip.IssuerProfile{} does under either assurance
+	// level (HAIP 1.0 §6.1.1), doesn't read it. Under
+	// AssuranceDevelopment nothing requires the certificate, so it
+	// changes nothing there.
+	AllowUnanchoredSDJWTVC bool
 
 	// UnsealedStores accepts, under AssuranceProduction, stores holding
 	// holders' data that don't declare they seal it (sealing.Store):
@@ -396,13 +416,13 @@ type SDJWTSigner struct {
 	// comment for why HAIP's SD-JWT VC trust model needs this (a CA-
 	// signed leaf, not a self-signed one — confirmed live against the
 	// OpenID Foundation conformance suite's own two checks on this
-	// exact requirement). Optional: MdocSigner's own X5Chain has always
-	// been required-in-practice for "mso_mdoc"; this field brings
-	// "dc+sd-jwt" issuance to the same standing, added once a real
-	// need (this conformance suite check) confirmed it, matching this
-	// package's own "extend only when a real need arises" discipline.
-	// New checks its key is Signer's, and under AssuranceProduction
-	// that it isn't self-signed (HAIP 1.0 §6.1.1).
+	// exact requirement). Required under AssuranceProduction unless
+	// Config.AllowUnanchoredSDJWTVC, and by haip.IssuerProfile{} under
+	// either assurance level (HAIP 1.0 §6.1.1), which also refuses a
+	// self-signed one; optional under plain development, as
+	// MdocSigner's own X5Chain never was for "mso_mdoc". New checks its
+	// key is Signer's, and under AssuranceProduction that it isn't
+	// self-signed.
 	IssuerCertificate *x509.Certificate
 
 	// IssuerIntermediates are the CA certificates between
@@ -466,7 +486,10 @@ func (d *DecoyRange) count(random io.Reader) (int, error) {
 	return d.Min + int(n.Int64()), nil
 }
 
-func (s *SDJWTSigner) validate(assurance AssuranceLevel) error {
+// validate checks s for an issuer at assurance; allowUnanchored
+// (Config.AllowUnanchoredSDJWTVC) lets production take it without a
+// certificate.
+func (s *SDJWTSigner) validate(assurance AssuranceLevel, allowUnanchored bool) error {
 	if s == nil {
 		return fmt.Errorf("sdjwt_signer is required when a credential_configurations_supported entry uses format %q", sdjwtvc.CredentialFormat)
 	}
@@ -497,11 +520,14 @@ func (s *SDJWTSigner) validate(assurance AssuranceLevel) error {
 		if len(s.IssuerIntermediates) > 0 {
 			return fmt.Errorf("sdjwt_signer.issuer_intermediates needs issuer_certificate")
 		}
-		if assurance == AssuranceProduction {
-			// HAIP 1.0 §6.1.1: "The SD-JWT VC MUST contain the credential
-			// issuer's signing certificate along with a trust chain in the
-			// x5c JOSE header".
-			return fmt.Errorf("sdjwt_signer.issuer_certificate is required under AssuranceProduction (HAIP 1.0 §6.1.1)")
+		if assurance == AssuranceProduction && !allowUnanchored {
+			// Without x5c, a Verifier that trusts issuers by certificate
+			// chain can't verify the credential; one that trusts the key
+			// by JWKS or DID can, and Config.AllowUnanchoredSDJWTVC says
+			// every Verifier does. HAIP's own requirement of the
+			// certificate (§6.1.1) is haip.IssuerProfile's to make, at
+			// either assurance level.
+			return fmt.Errorf("sdjwt_signer.issuer_certificate is required under AssuranceProduction: a Verifier that trusts issuers by certificate chain reads it from x5c; set config.allow_unanchored_sdjwt_vc where every Verifier trusts this issuer's key by JWKS or DID instead")
 		}
 		return nil
 	}
@@ -515,9 +541,9 @@ func (s *SDJWTSigner) validate(assurance AssuranceLevel) error {
 // credential is issued with it: its key is signer's, the chain after it
 // is in order without the trust anchor and repeats no subject name or
 // key (certchain.CheckPresentedChain), and, under AssuranceProduction,
-// it isn't self-signed (HAIP 1.0 §6.1.1, ISO/IEC 18013-5 §9.3.1: issued
-// by a CA). A mismatch would otherwise surface as a failed Credential
-// Request.
+// it isn't self-signed (a Verifier builds a path from it to a CA it
+// trusts; HAIP 1.0 §6.1.1 and ISO/IEC 18013-5 §9.3.1 have it CA-issued).
+// A mismatch would otherwise surface as a failed Credential Request.
 func checkSignerCertificate(field string, signer crypto.Signer, leaf *x509.Certificate, intermediates []*x509.Certificate, assurance AssuranceLevel) error {
 	comparableKey, ok := signer.Public().(interface{ Equal(crypto.PublicKey) bool })
 	if !ok {
@@ -1148,7 +1174,7 @@ func validateSignerDependencies(cfg Config, deps Dependencies) error {
 	for id, c := range cfg.CredentialConfigurationsSupported {
 		switch c.Format {
 		case sdjwtvc.CredentialFormat:
-			if err := deps.SDJWTSigner.validate(cfg.Assurance); err != nil {
+			if err := deps.SDJWTSigner.validate(cfg.Assurance, cfg.AllowUnanchoredSDJWTVC); err != nil {
 				return fmt.Errorf("credential_configurations_supported[%q]: %w", id, err)
 			}
 			if cfg.RequireCertificateBoundExpiry && deps.SDJWTSigner.IssuerCertificate == nil {

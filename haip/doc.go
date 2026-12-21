@@ -31,5 +31,11 @@
 // (§4.4.1) under ES256, and the issuer_state extension;
 // RecommendedWalletClient registers a Wallet that authenticates that
 // way, and WalletAttestationStatusList checks its Wallet Attestation's
-// Token Status List status.
+// Token Status List status. IssuerProfile (ValidateIssuerConfig) is
+// HAIP as an issuer.Profile: what §§4.1, 4.3, 4.4.1, 6.1.1 and 7
+// require of an issuer's own configuration and dependencies — scopes,
+// the Nonce Endpoint, client authentication for pre-authorized codes,
+// the SD-JWT VC signing certificate in x5c, ES256 proofs — checked by
+// issuer.New under either assurance level once issuer.Config.Profile
+// names it.
 package haip

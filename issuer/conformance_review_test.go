@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -56,13 +57,23 @@ func TestX5CAttestationVerifier_AnchorAndTime(t *testing.T) {
 }
 
 // Under AssuranceProduction the SD-JWT VC signer must have a certificate
-// (HAIP 1.0 §6.1.1); the issuer can't advertise a jwt proof algorithm it
-// can't verify.
+// unless Config.AllowUnanchoredSDJWTVC, which the refusal names in
+// place of HAIP, whose own requirement is the profile's; the issuer
+// can't advertise a jwt proof algorithm it can't verify.
 func TestNew_RefusesWhatTheIssuerCantDo(t *testing.T) {
 	cfg, deps := productionAssuredConfigAndDeps(t)
 	deps.SDJWTSigner.IssuerCertificate = nil
-	if _, err := issuer.New(cfg, deps); err == nil || !strings.Contains(err.Error(), "issuer_certificate") {
-		t.Errorf("production without a signer certificate: %v", err)
+	_, err := issuer.New(cfg, deps)
+	if err == nil {
+		t.Fatal("production without a signer certificate: New = nil error")
+	}
+	line := slices.IndexFunc(strings.Split(err.Error(), "\n"), func(l string) bool {
+		return strings.Contains(l, "sdjwt_signer.issuer_certificate is required under AssuranceProduction")
+	})
+	if line < 0 {
+		t.Errorf("production without a signer certificate: %v, want the certificate required", err)
+	} else if l := strings.Split(err.Error(), "\n")[line]; !strings.Contains(l, "allow_unanchored_sdjwt_vc") || strings.Contains(l, "HAIP") {
+		t.Errorf("the refusal %q should name config.allow_unanchored_sdjwt_vc, not HAIP", l)
 	}
 	cfg, deps = validConfig(t), validDependencies(t)
 	cc := cfg.CredentialConfigurationsSupported["IdentityCredential"]

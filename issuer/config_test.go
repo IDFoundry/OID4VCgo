@@ -84,7 +84,8 @@ func validConfig(t testing.TB) issuer.Config {
 }
 
 // testSDJWTSigner is an SD-JWT VC signer with a certificate a test CA
-// issued, as AssuranceProduction requires (HAIP 1.0 §6.1.1).
+// issued, as AssuranceProduction (without AllowUnanchoredSDJWTVC) and
+// haip.IssuerProfile require (HAIP 1.0 §6.1.1).
 func testSDJWTSigner(t testing.TB) *issuer.SDJWTSigner {
 	t.Helper()
 	ca, caKey := testcert.CA(t, "test issuer CA")
@@ -302,6 +303,41 @@ func TestNewRejectsInvalidCredentialConfiguration(t *testing.T) {
 				t.Fatalf("New(%s) = nil error, want error", name)
 			}
 		})
+	}
+}
+
+// TestNewRefusesUnservedProofType: a Credential Configuration
+// advertising a proof type the Credential Endpoint doesn't serve (di_vp,
+// OpenID4VCI 1.0 Appendix F.2) is refused by New, naming the two it
+// does, rather than published in proof_types_supported and refused
+// with invalid_proof on every Credential Request. The two it serves,
+// together, pass.
+func TestNewRefusesUnservedProofType(t *testing.T) {
+	cfg, deps := validConfig(t), validDependencies(t)
+	cc := cfg.CredentialConfigurationsSupported["IdentityCredential"]
+	cc.ProofTypesSupported = map[string]oid4vci.ProofTypeConfiguration{
+		oid4vci.ProofTypeJWT: {ProofSigningAlgValuesSupported: []string{"ES256"}},
+		"di_vp":              {ProofSigningAlgValuesSupported: []string{"eddsa-2022"}},
+	}
+	cfg.CredentialConfigurationsSupported["IdentityCredential"] = cc
+	_, err := issuer.New(cfg, deps)
+	if err == nil {
+		t.Fatal("New accepted a configuration advertising the di_vp proof type")
+	}
+	for _, want := range []string{`proof_types_supported["di_vp"]`, `"jwt"`, `"attestation"`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("New = %v, want it to name %s", err, want)
+		}
+	}
+
+	cc.ProofTypesSupported = map[string]oid4vci.ProofTypeConfiguration{
+		oid4vci.ProofTypeJWT:         {ProofSigningAlgValuesSupported: []string{"ES256"}},
+		oid4vci.ProofTypeAttestation: {ProofSigningAlgValuesSupported: []string{"ES256"}},
+	}
+	cfg.CredentialConfigurationsSupported["IdentityCredential"] = cc
+	deps.AttestationVerifier = fixedAttestationVerifier{pub: testP256Key(t).Public(), alg: jose.ES256}
+	if _, err := issuer.New(cfg, deps); err != nil {
+		t.Fatalf("New with the jwt and attestation proof types: %v", err)
 	}
 }
 

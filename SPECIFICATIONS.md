@@ -324,6 +324,14 @@ guard against a third party say so.
 - **Batch proof nonces.** The issuer requires every JWT proof in one Credential
   Request to carry the same `c_nonce`. It consumes the nonce once for the
   request, including when several keys are proved.
+- **Proof types the issuer advertises.** `issuer.New` refuses a Credential
+  Configuration whose `proof_types_supported` names a proof type other than
+  `jwt` and `attestation` (OpenID4VCI 1.0 Appendix F.1 and F.3), the two its
+  Credential Endpoint verifies. Appendix F lets additional proof types be
+  defined, and `di_vp` (Appendix F.2, W3C Data Integrity proofs) is one this
+  library doesn't implement; §12.2.4's `proof_types_supported` describes what
+  the Credential Issuer supports, so an advertised type the endpoint can only
+  refuse with `invalid_proof` is a configuration error, not a choice.
 - **JSON member names and key sets.** OpenID4VCI metadata, offers and token,
   nonce and credential responses, and OpenID4VP Request Objects, client and
   wallet metadata and DCQL queries match known JSON member names exactly.
@@ -352,7 +360,11 @@ guard against a third party say so.
   interaction. Use FAPIgo's `interactioncookie.Options.Lookup` or server-side
   interaction storage when the complete request exceeds the cookie budget.
 - **JOSE certificate paths.** For a HAIP `x5c`, the signing certificate is
-  required. A non-self-signed signing certificate pinned by the relying party
+  required: `issuer.New` requires an SD-JWT VC signer's certificate under
+  `haip.IssuerProfile{}` at either assurance level and, unless
+  `Config.AllowUnanchoredSDJWTVC` says every Verifier trusts the key by JWKS
+  or DID, under `AssuranceProduction`.
+  A non-self-signed signing certificate pinned by the relying party
   still undergoes the configured leaf and revocation checks. Beyond the signer,
   omit the trust anchor (§§4.1, 5 and 6.1.1). An intermediate may be sent when a
   verified path continues to an omitted anchor. A cross-certificate or reissued

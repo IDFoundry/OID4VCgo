@@ -1062,39 +1062,20 @@ func TestRequestCredential_RejectsAttestationProofTypeWhenUnconfigured(t *testin
 	assertIssuerError(t, err, issuer.ErrorInvalidCredentialRequest)
 }
 
+// TestRequestCredential_RejectsProofTypeThisPackageDoesNotImplement: a
+// Credential Request under a proof type this package doesn't implement
+// (di_vp, OpenID4VCI 1.0 Appendix F.2) is refused as an unsupported
+// parameter value (§8.3.1.2), since no configuration New accepts
+// advertises one (TestNewRefusesUnservedProofType); resolveProofKeys'
+// own refusal behind that is TestResolveProofKeys_RefusesUnknownType.
 func TestRequestCredential_RejectsProofTypeThisPackageDoesNotImplement(t *testing.T) {
 	f := newCredentialEndpointFixture(t)
-	cfg := issuer.Config{
-		Assurance: issuer.AssuranceDevelopment,
-		Issuer:    mustIssuerURL(t, testIssuer),
-		Endpoints: issuer.Endpoints{
-			Credential: mustEndpointURL(t, testCredentialEndpoint),
-			Nonce:      mustEndpointURL(t, testNonceEndpoint),
-		},
-		Limits: issuer.Limits{NonceLifetime: time.Minute},
-		CredentialConfigurationsSupported: map[string]issuer.CredentialConfiguration{
-			"DIVPCredential": {
-				Format: sdjwtvc.CredentialFormat, VCT: "https://credentials.example.com/identity_credential",
-				CryptographicBindingMethodsSupported: []string{"jwk"},
-				ProofTypesSupported: map[string]oid4vci.ProofTypeConfiguration{
-					"di_vp": {ProofSigningAlgValuesSupported: []string{"eddsa-2022"}},
-				},
-			},
-		},
-	}
-	deps := issuer.Dependencies{
-		Nonces: f.nonces, Clock: fixedClock{now: f.now}, Random: rand.Reader, SDJWTSigner: f.sdjwtSigner,
-	}
-	iss, err := issuer.New(cfg, deps)
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	_, err = iss.RequestCredential(context.Background(), grantingConfiguration("DIVPCredential"), issuer.CredentialRequest{
-		CredentialConfigurationID: "DIVPCredential",
+	_, err := f.iss.RequestCredential(context.Background(), grantingConfiguration(testSDJWTConfigID), issuer.CredentialRequest{
+		CredentialConfigurationID: testSDJWTConfigID,
 		Proofs:                    map[string][]string{"di_vp": {"whatever"}},
 		SDJWTClaims:               testSDJWTClaims(),
 	})
-	assertIssuerError(t, err, issuer.ErrorInvalidProof)
+	assertIssuerError(t, err, issuer.ErrorInvalidCredentialRequest)
 }
 
 func TestRequestCredential_RejectsMissingClaimsForFormat(t *testing.T) {

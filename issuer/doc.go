@@ -25,6 +25,12 @@
 // Running several replicas in production: DEPLOYING.md in the
 // repository is the checklist — sqlstore, Dependencies.NonceKeys,
 // statuslist.Allocator and Publisher.Tokens, sweeping, sizing.
+// Config.Assurance gates what every deployment needs
+// (AssuranceProduction refuses what production must not run with);
+// Config.Profile adds a profile's own requirements, haip.IssuerProfile{}
+// for HAIP 1.0, under either assurance level — such as the SD-JWT VC
+// signing certificate HAIP 1.0 §6.1.1 puts in x5c, which production
+// requires too unless Config.AllowUnanchoredSDJWTVC.
 //
 // # Status
 //
@@ -36,7 +42,9 @@
 // protocol (§9), and the Notification Endpoint (§11) all exist now.
 // See CredentialRequest's own doc comment for exactly what the
 // Credential Endpoint doesn't implement yet (di_vp, unbound
-// credentials — and note it never defers issuance itself), and its
+// credentials — and note it never defers issuance itself; New refuses
+// a Credential Configuration advertising a proof type other than jwt
+// and attestation, since the endpoint could only refuse it), and its
 // PerCredential and PerBatch hooks for what must differ between a
 // batch's Credentials, such as a Token Status List reference; both
 // credential_configuration_id- and credential_identifier-based

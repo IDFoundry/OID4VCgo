@@ -1,6 +1,8 @@
 package haip
 
 import (
+	"bytes"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"maps"
@@ -9,6 +11,7 @@ import (
 	"strings"
 
 	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
@@ -100,7 +103,15 @@ func RecommendedIssuerConfig() IssuerRecommendations {
 // IssuerProfile is HAIP 1.0 as an issuer.Profile: with
 // issuer.Config.Profile set to it, issuer.New runs ValidateIssuerConfig
 // along with its own checks, under either assurance level, and reports
-// what it finds with them.
+// what it finds with them. What HAIP requires of a deployment's own
+// configuration — a scope on every Credential Configuration, the Nonce
+// Endpoint, ES256 proofs, client authentication for pre-authorized
+// codes, the SD-JWT VC signing certificate in x5c — is checked here at
+// either level, so a HAIP configuration is validated under development
+// too; issuer.AssuranceProduction checks what every deployment needs,
+// HAIP or not, and lifts none of these (its own
+// issuer.Config.AllowUnanchoredSDJWTVC lifts only its own certificate
+// requirement, not this profile's).
 type IssuerProfile struct {
 	// CheckProofTypeLevels requires every supported proof type to meet the same
 	// key storage and user authentication levels when any levels are specified.
@@ -159,12 +170,24 @@ type X5CKeyAttestationVerifier interface {
 //     having authenticated the client and verified the DPoP proof.
 //     issuer.AnonymousPreAuthorizedCode{} redeems without it, and so
 //     does nil under development assurance.
+//   - deps.SDJWTSigner must carry an IssuerCertificate that isn't
+//     self-signed when any Credential Configuration has format
+//     dc+sd-jwt (§6.1.1: "The SD-JWT VC MUST contain the credential
+//     issuer's signing certificate along with a trust chain in the x5c
+//     JOSE header parameter", and "The X.509 certificate of the trust
+//     anchor MUST NOT be included", which a self-signed certificate, its
+//     own anchor, would be). A missing signer is issuer.New's own to
+//     report. issuer.New requires the certificate under
+//     AssuranceProduction too, unless issuer.Config.AllowUnanchoredSDJWTVC
+//     lifts that for Verifiers that trust the key by JWKS or DID; this
+//     profile requires it under development as well and reads no such
+//     opt-out.
 //
 // They are HAIP-specific profiling on top of plain OID4VCI (base OID4VCI
-// leaves scope, the Nonce Endpoint and client authentication at the
-// Token Endpoint optional), so issuer.New runs them only when
-// issuer.Config.Profile is IssuerProfile{}. Called directly, it takes
-// the Config and Dependencies passed to issuer.New.
+// leaves scope, the Nonce Endpoint, client authentication at the Token
+// Endpoint and the x5c header optional), so issuer.New runs them only
+// when issuer.Config.Profile is IssuerProfile{}. Called directly, it
+// takes the Config and Dependencies passed to issuer.New.
 func ValidateIssuerConfig(cfg issuer.Config, deps issuer.Dependencies) error {
 	var errs []error
 	if deps.AttestationVerifier != nil {
@@ -174,6 +197,9 @@ func ValidateIssuerConfig(cfg issuer.Config, deps issuer.Dependencies) error {
 		}
 	}
 	if err := checkPreAuthorizedCodeClientAuthentication(cfg, deps); err != nil {
+		errs = append(errs, err)
+	}
+	if err := checkSDJWTVCSigner(cfg, deps); err != nil {
 		errs = append(errs, err)
 	}
 	// HAIP 1.0 §4.3: "The scope value MUST map to a specific Credential
@@ -213,6 +239,46 @@ func checkPreAuthorizedCodeClientAuthentication(cfg issuer.Config, deps issuer.D
 		}
 	}
 	return nil
+}
+
+// checkSDJWTVCSigner requires the SD-JWT VC signer's certificate, not
+// self-signed, when any Credential Configuration has format dc+sd-jwt
+// (HAIP 1.0 §6.1.1: the signing certificate and its chain in x5c, the
+// trust anchor left out). A missing signer is issuer.New's own to
+// report, and an issuer of mdocs alone needs none.
+func checkSDJWTVCSigner(cfg issuer.Config, deps issuer.Dependencies) error {
+	if deps.SDJWTSigner == nil {
+		return nil
+	}
+	issuesSDJWTVC := false
+	for _, c := range cfg.CredentialConfigurationsSupported {
+		if c.Format == sdjwtvc.CredentialFormat {
+			issuesSDJWTVC = true
+			break
+		}
+	}
+	if !issuesSDJWTVC {
+		return nil
+	}
+	leaf := deps.SDJWTSigner.IssuerCertificate
+	if leaf == nil {
+		return errors.New("haip: sdjwt_signer.issuer_certificate is required: an SD-JWT VC carries its issuer's signing certificate, with the chain below the trust anchor, in x5c (HAIP 1.0 §6.1.1)")
+	}
+	if isSelfSigned(leaf) {
+		return errors.New("haip: sdjwt_signer.issuer_certificate is self-signed: an SD-JWT VC's x5c carries the signing certificate and the chain below the trust anchor, never the anchor itself, which a self-signed certificate is (HAIP 1.0 §6.1.1); have a CA issue it")
+	}
+	return nil
+}
+
+// isSelfSigned reports whether cert names itself as issuer and verifies
+// under its own key — what a verifier of the x5c finds in it. (This
+// package uses only the module's public API, so this stands in for the
+// internal chain checker's; a certificate the standard library won't
+// verify at all, under an insecure signature algorithm, is left for
+// issuance to refuse.)
+func isSelfSigned(cert *x509.Certificate) bool {
+	return bytes.Equal(cert.RawIssuer, cert.RawSubject) &&
+		cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature) == nil
 }
 
 // checkCredentialConfiguration checks one Credential Configuration's
