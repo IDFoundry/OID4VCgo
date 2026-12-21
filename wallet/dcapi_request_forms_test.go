@@ -266,16 +266,18 @@ func TestParseDCAPIRequestData_Refusals(t *testing.T) {
 // TestParseDCAPIRequestData_OriginForm: the presentations are bound to
 // the calling origin, and a copy is recorded as shown to it, so it must
 // have the form a platform reports one in: a serialized web origin, as
-// a browser gives a page's, or an Android app's origin,
+// a browser gives a page's, https or loopback http (the secure contexts
+// browsers offer the API to), or an Android app's origin,
 // "android:apk-key-hash:" and the unpadded base64url SHA-256 of its
 // signing certificate. Any other origin — "null", one with a path, user
-// info, a space or another spelling — is refused with a plain error,
-// in every request form, whatever the request's expected_origins name.
+// info, a space or another spelling, or plain http elsewhere than a
+// loopback host — is refused with a plain error, in every request
+// form, whatever the request's expected_origins name.
 func TestParseDCAPIRequestData_OriginForm(t *testing.T) {
 	f := newDCAPIForms(t)
 	certHash := sha256.Sum256([]byte("an app's signing certificate"))
 	appOrigin := "android:apk-key-hash:" + base64.RawURLEncoding.EncodeToString(certHash[:])
-	for _, origin := range []string{testDCAPIOrigin, "http://localhost:8080", "https://[::1]:8443", "https://xn--bcher-kva.example", appOrigin} {
+	for _, origin := range []string{testDCAPIOrigin, "http://localhost:8080", "http://127.0.0.1:8080", "https://[::1]:8443", "https://xn--bcher-kva.example", appOrigin} {
 		req, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{Protocol: wallet.DCAPIProtocolUnsigned, Data: f.unsigned(t, nil), Origin: origin})
 		if err != nil || req.Origin != origin {
 			t.Errorf("origin %q: %v (origin %q), want it accepted", origin, err, req.Origin)
@@ -288,6 +290,8 @@ func TestParseDCAPIRequestData_OriginForm(t *testing.T) {
 		"https://user@rp.example",
 		"https://RP.example",
 		"https://rp.example:443",
+		"http://rp.example",
+		"http://rp.example:8080",
 		"rp.example",
 		"android:apk-key-hash:",
 		"android:apk-key-hash:" + base64.URLEncoding.EncodeToString(certHash[:]),

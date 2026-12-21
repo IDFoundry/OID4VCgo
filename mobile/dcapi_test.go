@@ -102,7 +102,8 @@ func TestDCAPIPresentation(t *testing.T) {
 }
 
 // A request that isn't one, or comes with no origin or one no platform
-// reports, is refused as invalid_input: what the platform handed over,
+// reports (an opaque one, or plain http elsewhere than a loopback
+// host), is refused as invalid_input: what the platform handed over,
 // not a service's refusal.
 func TestDCAPIPresentation_Garbled(t *testing.T) {
 	h := newHarness(t, false)
@@ -110,7 +111,7 @@ func TestDCAPIPresentation_Garbled(t *testing.T) {
 		t.Errorf("a garbled request: %v, want %s", err, CodeInvalidInput)
 	}
 	r := decode[dcapiRequest](t, mustText(t)(h.env.DCAPIRequest("dc+sd-jwt", dcapiOrigin, false)))
-	for _, origin := range []string{"", "null", dcapiOrigin + "/"} {
+	for _, origin := range []string{"", "null", dcapiOrigin + "/", "http://verifier.mobile.example"} {
 		if _, err := h.w.StartDCAPIPresentation(NewOperation(0), r.Protocol, []byte(r.Data), origin); code(err) != CodeInvalidInput {
 			t.Errorf("origin %q: %v, want %s", origin, err, CodeInvalidInput)
 		}

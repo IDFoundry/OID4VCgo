@@ -132,6 +132,8 @@ func CheckPage(origin string, allowLoopbackHTTP bool) error {
 		return nil
 	case u.Scheme == "http" && allowLoopbackHTTP && IsLoopback(u.Hostname()):
 		return nil
+	case allowLoopbackHTTP:
+		return fmt.Errorf("origin %q must be https, or http on a loopback host", origin)
 	}
 	return fmt.Errorf("origin %q must be https", origin)
 }

@@ -1385,10 +1385,12 @@ returns a `Presentation`, answered with the same steps, except:
   counts as another Verifier's: it's `linkable_here`, not
   `shown_to_verifier`.
 - A request that can't be parsed, or comes with no origin or one that
-  is neither a serialized web origin nor an Android app's
+  is neither a serialized web origin a page can use the API from
+  (https, or http on a loopback host) nor an Android app's
   (`android:apk-key-hash:` and the unpadded base64url SHA-256 of its
-  signing certificate) — `null` included — is `invalid_input`: what
-  the platform handed over, not a service's refusal.
+  signing certificate) — `null` and plain http elsewhere included —
+  is `invalid_input`: what the platform handed over, not a service's
+  refusal.
   `StartMdocPresentation`'s is too. (Before OID4VCWallet 0.9.0 both
   were `protocol`.)
 

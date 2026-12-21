@@ -12,6 +12,23 @@ sections.
 
 ## Unreleased
 
+### Digital Credentials API origins
+
+The origin a Wallet is given with a Digital Credentials API request —
+`wallet.ParseDCAPIRequestDataParams.Origin`,
+`walletflow.StartDCAPIPresentation`'s and
+`walletflow.StartMdocPresentation`'s `origin`, `mdocdcapi.ParseRequest`'s
+`origin`, and the mobile façade's — must now be an https origin, or an
+http one on a loopback host (`http://localhost:8080`,
+`http://127.0.0.1`), the secure contexts browsers offer the API to; a
+plain-http origin elsewhere (`http://verifier.example`) is refused the
+way an origin with a path or `"null"` already was (a plain error from
+`wallet`, `walletflow.ErrMalformedRequest`, the mobile `invalid_input`
+code). Android app origins (`android:apk-key-hash:…`) are unchanged.
+No platform reports such an origin, so an app passing the one its
+platform gives it has nothing to do; a test harness that drove a
+Wallet with a plain-http origin moves it to https or a loopback host.
+
 ### Constructor refusals
 
 `verifier.NewTransactions` and `walletflow.New` now report every

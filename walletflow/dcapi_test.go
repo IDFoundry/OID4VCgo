@@ -228,10 +228,14 @@ func TestDCAPIPresentation_Unsigned(t *testing.T) {
 	if _, err := v.VerifyDCAPIResponse(ctx, r, misbound.DCAPIResponse); err == nil {
 		t.Error("the page accepted a presentation bound to another origin")
 	}
-	// An origin no platform reports, such as an opaque one, is what the
-	// platform handed over gone wrong: the request is malformed.
-	if _, err := w.StartDCAPIPresentation(ctx, unsigned.Protocol, unsigned.Data, "null"); !errors.Is(err, walletflow.ErrMalformedRequest) {
-		t.Errorf("the origin \"null\": %v, want ErrMalformedRequest", err)
+	// An origin no platform reports — an opaque one, or a plain-http
+	// one elsewhere than a loopback host, which browsers offer the API
+	// to secure contexts only — is what the platform handed over gone
+	// wrong: the request is malformed.
+	for _, origin := range []string{"null", "http://verifier.walletflowtest.example"} {
+		if _, err := w.StartDCAPIPresentation(ctx, unsigned.Protocol, unsigned.Data, origin); !errors.Is(err, walletflow.ErrMalformedRequest) {
+			t.Errorf("the origin %q: %v, want ErrMalformedRequest", origin, err)
+		}
 	}
 }
 

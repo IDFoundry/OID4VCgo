@@ -64,8 +64,9 @@
 // ISO18013MobileDocumentRequestContext — calls ParseRequest with the
 // request data and the requesting page's origin, which the platform
 // reports: a web origin, scheme://host[:port] with no path or trailing
-// slash (an iOS URL's absoluteString ends in "/": strip it), which
-// ParseRequest refuses otherwise. VerifyReaderTrustContext checks who signed the request against the
+// slash (an iOS URL's absoluteString ends in "/": strip it), https or
+// http on a loopback host (the secure contexts browsers offer the API
+// to), which ParseRequest refuses otherwise. VerifyReaderTrustContext checks who signed the request against the
 // reader roots the wallet trusts — and, with a LeafPolicy such as
 // RequireReaderAuthenticationEKU, that the certificate is one issued
 // for reader authentication — and returns the reader's certificate to
