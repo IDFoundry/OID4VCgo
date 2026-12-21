@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.1](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.29.0...sqlstore/v0.29.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **sqlstore:** keep the SQLite instance update within the documented 3.35 floor ([1b488b0](https://gitlab.com/idfoundry/oid4vcgo/-/commit/1b488b0ffa460e386a6a9ef17a69fd82f285b601))
+
 ## [0.29.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.28.0...sqlstore/v0.29.0) (2026-12-20)
 
 
