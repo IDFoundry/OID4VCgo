@@ -58,6 +58,8 @@ func TestDeferred_ReviewDecides(t *testing.T) {
 		t.Error("a review was decided twice")
 	}
 
+	// Polled again within the interval, each would still be pending.
+	env.PassPollInterval()
 	r, err := approved.Poll(ctx)
 	if err != nil || r == nil || r.Format != approved.Format || r.Credential == "" {
 		t.Fatalf("poll after approval = %+v, %v; want the credential", r, err)
