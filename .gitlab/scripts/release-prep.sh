@@ -3,6 +3,8 @@
 # commits since its last tag (see cliff.toml), works out the next version,
 # adds its section to the top of its CHANGELOG.md, and records the version
 # in .release-manifest.json, then commits that on a new release/ branch.
+# UPGRADING.md's "## Unreleased" group, if present, is renamed to the
+# library's released range ("## vA → vB") in the same commit.
 # Merging the merge request releases: the release job on main tags each
 # version .release-manifest.json names that isn't released yet, and
 # creates its GitLab release from the CHANGELOG.md section.
@@ -120,6 +122,9 @@ for entry in "${components[@]}"; do
 	changelogs+=("$changelog")
 	echo "$name: $prefix$current -> $prefix$next"
 	released+=("$name $next")
+	if [[ "$name" == oid4vcgo ]]; then
+		upgrading_range="$prefix$current → $prefix$next"
+	fi
 done
 
 if [[ ${#released[@]} -eq 0 ]]; then
@@ -142,6 +147,12 @@ for i in "${!released[@]}"; do
 done
 cp "$prepared/manifest" .release-manifest.json
 git add .release-manifest.json CHANGELOG.md sqlstore/CHANGELOG.md
+# Changes documented under "## Unreleased" in UPGRADING.md ship in this
+# library release: the group takes the released range as its heading.
+if [[ -n "${upgrading_range:-}" ]] && grep -q '^## Unreleased$' UPGRADING.md; then
+	sed -i.bak "s/^## Unreleased\$/## $upgrading_range/" UPGRADING.md && rm -f UPGRADING.md.bak
+	git add UPGRADING.md
+fi
 git commit --quiet -m "$title"
 echo
 echo "Committed \"$title\" on $branch. Review the changelogs and $description."
