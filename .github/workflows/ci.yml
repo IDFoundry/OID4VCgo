@@ -158,7 +158,7 @@ jobs:
       # cold run takes about a minute.
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.15
+          version: v2.15.0
           skip-cache: true
 
       # fuzz.yml never runs on a PR, so a fuzz target added without a
@@ -206,7 +206,7 @@ jobs:
       # every run until deleted.
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.15
+          version: v2.15.0
           working-directory: examples/passport-vdc
           skip-cache: true
 
@@ -258,7 +258,7 @@ jobs:
 
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.15
+          version: v2.15.0
           working-directory: sqlstore
 
   # cmd/conformance-issuer's production setup (production.go) keeps its
@@ -296,7 +296,7 @@ jobs:
 
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.15
+          version: v2.15.0
           # Without its cache, as the lint job: it would share that
           # job's cache key while built with other tags and a go.work.
           skip-cache: true
@@ -328,7 +328,7 @@ jobs:
 
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.15
+          version: v2.15.0
           working-directory: mobile
           args: --build-tags mobiletest
 

@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# Runs CI's gofmt and golangci-lint checks locally, as ci.yml runs them:
-# under the Go version each module's go.mod names, with the golangci-lint
-# version ci.yml pins. A newer local Go formats and type-checks against
-# another standard library, so gofmt can disagree with CI, and a
-# golangci-lint built for one Go release can fail to read another's
-# ("export data version ... is greater than maximum supported").
+# Runs CI's gofmt and golangci-lint checks locally, as the lint jobs of
+# .gitlab-ci.yml (and .github/workflows/ci.yml) run them: under the Go
+# version each module's go.mod names, with the golangci-lint release CI
+# pins. A newer local Go formats and type-checks against another
+# standard library, so gofmt can disagree with CI, and a golangci-lint
+# built for one Go release can fail to read another's ("export data
+# version ... is greater than maximum supported").
 #
 # golangci-lint is built once, with that Go, into
-# ${XDG_CACHE_HOME:-~/.cache}/oid4vcgo-lint. ci.yml names a minor version
-# (v2.12), which golangci-lint-action resolves to its latest patch; so
-# does this script, which needs the module proxy for that. Set
-# GOLANGCI_LINT_VERSION (v2.12.2, say) to skip it.
+# ${XDG_CACHE_HOME:-~/.cache}/oid4vcgo-lint. Its release is the exact
+# version .gitlab-ci.yml pins as GOLANGCI_LINT_VERSION, which every
+# golangci-lint step of .github/workflows/ci.yml pins too: the script
+# stops when the two differ, so neither can drift from the other. Set
+# GOLANGCI_LINT_VERSION (v2.15.1, say) to lint with another release.
 #
 # Usage: lint.sh [module-dir...]   (default: every module CI lints)
 set -euo pipefail
@@ -29,27 +31,21 @@ go_version() {
   awk '$1 == "go" { print $2; exit }' "$dir/go.mod"
 }
 
-# The golangci-lint version every ci.yml lint step pins: one, or stop.
-pinned=$(grep -E '^\s+version: v[0-9]+\.[0-9]+' .github/workflows/ci.yml | awk '{ print $2 }' | sort -u)
-if [[ $(wc -l <<< "$pinned") -ne 1 ]]; then
-  echo "lint.sh: ci.yml pins more than one golangci-lint version: $pinned" >&2
+# The golangci-lint release CI pins: .gitlab-ci.yml's GOLANGCI_LINT_VERSION,
+# an exact version, which every golangci-lint step of ci.yml pins too.
+pinned=$(awk '$1 == "GOLANGCI_LINT_VERSION:" { print $2; exit }' .gitlab-ci.yml)
+if [[ ! "$pinned" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "lint.sh: .gitlab-ci.yml's GOLANGCI_LINT_VERSION isn't an exact golangci-lint release: '$pinned'" >&2
+  exit 2
+fi
+github=$(grep -E '^\s+version: v[0-9]+' .github/workflows/ci.yml | awk '{ print $2 }' | sort -u | tr '\n' ' ')
+if [[ "$github" != "$pinned " ]]; then
+  echo "lint.sh: .github/workflows/ci.yml pins golangci-lint ${github}while .gitlab-ci.yml pins $pinned: pin the same release in both" >&2
   exit 2
 fi
 
 root_go=$(go_version .)
-lint_version=${GOLANGCI_LINT_VERSION:-}
-if [[ -z "$lint_version" ]]; then
-  if [[ "$pinned" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    lint_version=$pinned
-  else
-    lint_version=$(GOTOOLCHAIN="go$root_go" go list -m -versions github.com/golangci/golangci-lint/v2 |
-      tr ' ' '\n' | grep -E "^${pinned//./\\.}\.[0-9]+$" | sort -t. -k3 -n | tail -1)
-  fi
-fi
-if [[ -z "$lint_version" ]]; then
-  echo "lint.sh: no golangci-lint release matches $pinned" >&2
-  exit 2
-fi
+lint_version=${GOLANGCI_LINT_VERSION:-$pinned}
 
 fail=0
 for dir in "${modules[@]}"; do
