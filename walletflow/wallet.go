@@ -791,60 +791,38 @@ func (x *Wallet) Assurance() wallet.AssuranceLevel { return x.cfg.assurance() }
 // present the same copy twice, linking the presentations, or redeem the
 // same refresh token twice, which an authorization server rotating
 // refresh tokens answers by revoking the grant.
+//
+// It reports every problem it finds in cfg and deps, joined
+// (errors.Join), not just the first.
 func New(cfg Config, deps Dependencies) (*Wallet, error) {
 	if deps.Keys == nil || deps.Credentials == nil {
 		return nil, errors.New("walletflow: Dependencies.Keys and Credentials are required")
 	}
 	cfg = cfg.snapshot()
+	var errs []error
 	if cfg.RequireTrustedMdocReader && cfg.MdocReaderRoots == nil {
-		return nil, errors.New("walletflow: Config.RequireTrustedMdocReader needs MdocReaderRoots")
+		errs = append(errs, errors.New("walletflow: Config.RequireTrustedMdocReader needs MdocReaderRoots"))
 	}
-	if err := cfg.validateChoices(); err != nil {
-		return nil, err
-	}
-	if err := cfg.checkRedirectURIForm(); err != nil {
-		return nil, err
-	}
-	if err := cfg.checkVerifierRedirectSchemes(); err != nil {
-		return nil, err
-	}
-	if err := cfg.validateRevocation(); err != nil {
-		return nil, err
-	}
-	if err := cfg.validateStatusMaxBytes(); err != nil {
-		return nil, err
-	}
-	if err := cfg.validateStatusAge(); err != nil {
-		return nil, err
-	}
+	errs = append(errs, cfg.validateChoices(), cfg.checkRedirectURIForm(), cfg.checkVerifierRedirectSchemes(),
+		cfg.validateRevocation(), cfg.validateStatusMaxBytes(), cfg.validateStatusAge())
 	if !cfg.Development {
 		verifier, err := wallet.ProductionVerifierTrust(cfg.VerifierTrust)
 		if err != nil {
-			return nil, fmt.Errorf("walletflow: %w", err)
+			errs = append(errs, fmt.Errorf("walletflow: %w", err))
 		}
-		if err := cfg.checkRevocationChosen(); err != nil {
-			return nil, err
-		}
-		if err := cfg.checkStatusAgeChosen(); err != nil {
-			return nil, err
-		}
-		if err := checkRoleSeparation(cfg, verifier); err != nil {
-			return nil, err
-		}
+		errs = append(errs, cfg.checkRevocationChosen()...)
+		// A nil verifier, for a trust that isn't X5CVerifierRoots or
+		// one refused above, leaves the other roles checked among
+		// themselves.
+		errs = append(errs, cfg.checkStatusAgeChosen(), checkRoleSeparation(cfg, verifier))
 	}
-	if err := cfg.TLSPins.Validate(); err != nil {
-		return nil, err
-	}
-	if err := cfg.validateAllowedPrivateHosts(); err != nil {
-		return nil, err
-	}
-	if err := checkCallersPrivateHosts(cfg, deps.HTTP); err != nil {
-		return nil, err
-	}
+	errs = append(errs, cfg.TLSPins.Validate(), cfg.validateAllowedPrivateHosts(), checkCallersPrivateHosts(cfg, deps.HTTP))
 	systemClock := deps.Clock == nil
 	deps, err := withDefaultDependencies(cfg, deps)
 	if err != nil {
-		return nil, err
+		// Without the wallet's own HTTP client and default stores,
+		// nothing below can be checked.
+		return nil, errors.Join(append(errs, err)...)
 	}
 	core, err := wallet.New(wallet.Config{
 		Assurance: cfg.assurance(), AllowClockOffset: cfg.AllowClockOffset, ProofSigningAlg: oid4vci.ES256, VerifierTrust: cfg.VerifierTrust, VerifierEndpointPolicy: cfg.VerifierEndpointPolicy,
@@ -865,8 +843,11 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		},
 	}, wallet.Dependencies{HTTP: deps.HTTP, Clock: wallet.ClockFunc(deps.Clock), Random: deps.Random})
 	if err != nil {
-		return nil, fmt.Errorf("walletflow: %w", err)
+		errs = append(errs, fmt.Errorf("walletflow: %w", err))
 	}
+	// The checks below read the Config and Dependencies alone, so a
+	// core the wallet package refused doesn't stop them; the Wallet is
+	// returned only when everything passed.
 	w := &Wallet{
 		deferredRequests: make(map[*Issuance]string),
 		cfg:              cfg, deps: deps, core: core, deferred: map[string]*Deferred{}, settled: map[string]bool{}, liveKeys: map[string]int{}, resuming: map[string]bool{},
@@ -879,13 +860,12 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 	}
 	if !cfg.Development {
 		if err := w.statusCache.ValidateForProduction(cfg.AllowClockOffset); err != nil {
-			return nil, fmt.Errorf("walletflow: StatusCache: %w", err)
+			errs = append(errs, fmt.Errorf("walletflow: StatusCache: %w", err))
 		}
 	}
-	if err := w.checkReceivingAtNew(); err != nil {
-		return nil, err
-	}
-	if err := w.checkSealedStores(); err != nil {
+	errs = append(errs, w.checkReceivingAtNew()...)
+	errs = append(errs, w.checkSealedStores()...)
+	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
 	return w, nil
@@ -931,25 +911,27 @@ func withDefaultDependencies(cfg Config, deps Dependencies) (Dependencies, error
 	return deps, nil
 }
 
-// checkReceivingAtNew checks what receiving credentials needs in
-// production now rather than when a holder first tries to receive one:
+// checkReceivingAtNew reports what receiving credentials needs in
+// production, now rather than when a holder first tries to receive one:
 // checkProductionReceiving's checks, and a Durable Authorizations store
 // when issuance redirects.
-func (w *Wallet) checkReceivingAtNew() error {
+func (w *Wallet) checkReceivingAtNew() []error {
 	if w.cfg.Development || !w.cfg.receivesCredentials() {
 		return nil
 	}
-	if err := w.checkProductionReceiving(); err != nil {
-		return err
-	}
+	errs := []error{w.checkProductionReceiving()}
 	if w.cfg.RedirectURI != "" && !w.deps.Authorizations.Durable() {
-		return errors.New("walletflow: receiving credentials in production needs a Durable Dependencies.Authorizations, so an authorization survives the app being suspended")
+		errs = append(errs, errDurableAuthorizations)
 	}
 	if w.cfg.RedirectURI != "" && !nativeRedirectURI(w.cfg.RedirectURI) {
-		return errors.New("walletflow: in production, Config.RedirectURI must be a private-use URI scheme, such as com.example.wallet:/callback, or loopback http to 127.0.0.1 or [::1] (RFC 8252 §7.1, §7.3): ResumeIssuance can't complete an authorization that redirects anywhere else once the app is relaunched")
+		errs = append(errs, errors.New("walletflow: in production, Config.RedirectURI must be a private-use URI scheme, such as com.example.wallet:/callback, or loopback http to 127.0.0.1 or [::1] (RFC 8252 §7.1, §7.3): ResumeIssuance can't complete an authorization that redirects anywhere else once the app is relaunched"))
 	}
-	return nil
+	return errs
 }
+
+// errDurableAuthorizations refuses, in production, the authorization
+// code grant over an Authorizations store a restart loses.
+var errDurableAuthorizations = errors.New("walletflow: receiving credentials in production needs a Durable Dependencies.Authorizations, so an authorization survives the app being suspended: go.idfoundry.dev/oid4vcgo/sqlstore provides such stores (DB.Authorizations)")
 
 // checkSealedStores refuses, outside Development, a store holding the
 // holder's credentials or tokens that doesn't declare it seals its
@@ -959,10 +941,11 @@ func (w *Wallet) checkReceivingAtNew() error {
 // read them all the same. Keys isn't one: what a KeyStore holds is its
 // custody's to protect (keys.KeyCustodyAssurance), and a hardware one
 // holds nothing it could seal.
-func (w *Wallet) checkSealedStores() error {
+func (w *Wallet) checkSealedStores() []error {
 	if w.cfg.Development || w.cfg.UnsealedStores {
 		return nil
 	}
+	var errs []error
 	for _, s := range []struct {
 		name, holds string
 		store       any
@@ -973,10 +956,10 @@ func (w *Wallet) checkSealedStores() error {
 		{"Authorizations", "the Credential Offers and PKCE verifiers of authorizations in progress", w.deps.Authorizations},
 	} {
 		if !sealsRecords(s.store) {
-			return fmt.Errorf("walletflow: Dependencies.%s holds %s: outside Development it must seal its records (implement sealing.Store and declare SealsRecords: sqlstore's stores do when their DB has Options.Sealer, such as sealing.AESGCMSealer), or set Config.UnsealedStores where something else protects them at rest, as a phone's data protection does", s.name, s.holds)
+			errs = append(errs, fmt.Errorf("walletflow: Dependencies.%s holds %s: outside Development it must seal its records (implement sealing.Store and declare SealsRecords: sqlstore's stores do when their DB has Options.Sealer, such as sealing.AESGCMSealer), or set Config.UnsealedStores where something else protects them at rest, as a phone's data protection does", s.name, s.holds))
 		}
 	}
-	return nil
+	return errs
 }
 
 // sealsRecords reports whether store declares it seals its records
@@ -1167,15 +1150,16 @@ func (c Config) checkStatusAgeChosen() error {
 	return nil
 }
 
-// checkRevocationChosen refuses, in production, a trust role that's in
-// use without a revocation Checker, so a role's certificates go
+// checkRevocationChosen reports each trust role that's in use, in
+// production, without a revocation Checker, so a role's certificates go
 // unchecked only where the configuration says so with
 // certrevocation.NoCheck{}, as verifier's and issuer's production
 // configurations must: each role whose roots are set needs its own
 // Checker. Receiving credentials needs StatusRevocation as well as
 // IssuerRevocation, since any credential received may name a status
 // list, signed under the same roots, that CheckStatus fetches.
-func (c Config) checkRevocationChosen() error {
+func (c Config) checkRevocationChosen() []error {
+	var errs []error
 	const issuerRoots = "IssuerRoots, IssuerRootsByVCT, MdocIssuerRoots or MdocIssuerRootsByDocType"
 	receives := c.receivesCredentials()
 	for _, r := range []struct {
@@ -1191,10 +1175,10 @@ func (c Config) checkRevocationChosen() error {
 		{c.MdocReaderRoots != nil, "MdocReaderRevocation", "MdocReaderRoots", c.MdocReaderRevocation},
 	} {
 		if r.inUse && r.checker == nil {
-			return fmt.Errorf("walletflow: Config.%s is required outside Development when Config.%s is set: %s", r.field, r.roots, certchain.RevocationChoices)
+			errs = append(errs, fmt.Errorf("walletflow: Config.%s is required outside Development when Config.%s is set: %s", r.field, r.roots, certchain.RevocationChoices))
 		}
 	}
-	return nil
+	return errs
 }
 
 // checkRoleSeparation refuses, in production, two roles whose
@@ -1428,19 +1412,23 @@ func (w *Wallet) checkIssuance() error {
 
 // checkProductionReceiving is what receiving credentials needs in
 // production: fapigo/client's production assurance, checked here first
-// to say what to change.
+// to say what to change. It reports everything missing, joined
+// (errors.Join).
 func (w *Wallet) checkProductionReceiving() error {
-	switch {
-	case w.cfg.RequestRefresh && !w.deps.Grants.Durable():
-		return errors.New("walletflow: refreshing credentials in production needs a Durable Dependencies.Grants, so a refresh token survives a restart")
-	case !durableKeys(w.deps.Keys):
-		return errors.New("walletflow: receiving credentials in production needs Dependencies.Keys to declare durable custody (keys.KeyCustodyAssurance)")
-	case w.deps.Random != rand.Reader:
-		return errors.New("walletflow: receiving credentials in production needs Dependencies.Random to be nil or crypto/rand.Reader")
-	case !w.systemClock:
-		return errors.New("walletflow: receiving credentials in production needs Dependencies.Clock to be nil, the system clock")
+	var errs []error
+	if w.cfg.RequestRefresh && !w.deps.Grants.Durable() {
+		errs = append(errs, errors.New("walletflow: refreshing credentials in production needs a Durable Dependencies.Grants, so a refresh token survives a restart: go.idfoundry.dev/oid4vcgo/sqlstore provides such stores (DB.Grants)"))
 	}
-	return nil
+	if !durableKeys(w.deps.Keys) {
+		errs = append(errs, errors.New("walletflow: receiving credentials in production needs Dependencies.Keys to declare durable custody (keys.KeyCustodyAssurance): go.idfoundry.dev/oid4vcgo/sqlstore provides such stores (DB.Keys)"))
+	}
+	if w.deps.Random != rand.Reader {
+		errs = append(errs, errors.New("walletflow: receiving credentials in production needs Dependencies.Random to be nil or crypto/rand.Reader"))
+	}
+	if !w.systemClock {
+		errs = append(errs, errors.New("walletflow: receiving credentials in production needs Dependencies.Clock to be nil, the system clock"))
+	}
+	return errors.Join(errs...)
 }
 
 // checkAuthorizationCode reports what the authorization code grant needs
@@ -1452,7 +1440,7 @@ func (w *Wallet) checkAuthorizationCode() error {
 	case w.cfg.RedirectURI == "":
 		return fmt.Errorf("walletflow: Config.RedirectURI is required to receive credentials with the authorization code grant: %w", ErrNotConfigured)
 	case !w.cfg.Development && !w.deps.Authorizations.Durable():
-		return errors.New("walletflow: receiving credentials in production needs a Durable Dependencies.Authorizations, so an authorization survives the app being suspended")
+		return errDurableAuthorizations
 	}
 	return nil
 }
