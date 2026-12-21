@@ -58,6 +58,26 @@ const (
 	TransactionExpired
 )
 
+// String names the status for logs: its constant's name in snake_case,
+// so TransactionAwaitingRedirect is "awaiting_redirect". A value this
+// version doesn't know prints as TransactionStatus(n).
+func (s TransactionStatus) String() string {
+	switch s {
+	case TransactionPending:
+		return "pending"
+	case TransactionAwaitingRedirect:
+		return "awaiting_redirect"
+	case TransactionDone:
+		return "done"
+	case TransactionClosed:
+		return "closed"
+	case TransactionExpired:
+		return "expired"
+	default:
+		return fmt.Sprintf("TransactionStatus(%d)", uint8(s))
+	}
+}
+
 // Transaction is one presentation request's state: its secrets (the
 // response decryption key, nonce and state) and its progress. A
 // TransactionStore persists it; only Transactions interprets it.

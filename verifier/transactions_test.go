@@ -971,3 +971,19 @@ func (f *txFixture) stateOf(begun verifier.Begun) string {
 	}
 	return req.State
 }
+
+func TestTransactionStatus_String(t *testing.T) {
+	for status, want := range map[verifier.TransactionStatus]string{
+		verifier.TransactionPending:          "pending",
+		verifier.TransactionAwaitingRedirect: "awaiting_redirect",
+		verifier.TransactionDone:             "done",
+		verifier.TransactionClosed:           "closed",
+		verifier.TransactionExpired:          "expired",
+		verifier.TransactionStatus(0):        "TransactionStatus(0)",
+		verifier.TransactionStatus(6):        "TransactionStatus(6)",
+	} {
+		if got := status.String(); got != want {
+			t.Errorf("TransactionStatus(%d).String() = %q, want %q", uint8(status), got, want)
+		}
+	}
+}
