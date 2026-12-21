@@ -200,7 +200,7 @@ func (f *txFixture) begin(binding string, sameDevice bool) verifier.Begun {
 func TestPresentationAuditAfterCommit(t *testing.T) {
 	var events []audittrail.Event
 	f := newTxFixture(t, func(cfg *verifier.TransactionsConfig) {
-		cfg.Audit.Record = func(_ context.Context, e audittrail.Event) error { events = append(events, e); return nil }
+		cfg.Audit = audittrail.RecorderFuncs{RecordFunc: func(_ context.Context, e audittrail.Event) error { events = append(events, e); return nil }}
 	})
 	begun := f.begin("browser-binding-A", false)
 	ctx := audittrail.WithMetadata(t.Context(), [16]byte{1}, [16]byte{})

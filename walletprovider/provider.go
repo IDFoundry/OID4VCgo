@@ -366,8 +366,14 @@ type Config struct {
 
 // Dependencies are a Provider's collaborators.
 type Dependencies struct {
-	// Audit observes completed operations and refusals outside store locks.
-	// It is optional. Use its Reference callback for role-scoped pseudonyms.
+	// Audit records each completed operation and refusal — registration,
+	// both attestation calls, operator transitions and bulk cleanup, as
+	// "provider.register", "provider.wallet_attestation" and the other
+	// operations audittrail.Event names — outside store locks, through
+	// the same audittrail.Recorder the Credential Issuer and the Verifier
+	// take. Under AssuranceProduction it is required. A Recorder
+	// implementing audittrail.Referencer gives each event the instance's
+	// pseudonym as its Resource.
 	Audit audittrail.Recorder
 
 	// Signer signs every attestation and the status list. Its key is
@@ -760,6 +766,13 @@ func (p *Provider) now() time.Time {
 		return time.Now()
 	}
 	return p.deps.Clock()
+}
+
+// audit records operation on the instance id, or on count instances of
+// bulk work, through deps.Audit, the instance's pseudonym standing for
+// id (audittrail.Emit).
+func (p *Provider) audit(ctx context.Context, operation, id string, count int, success bool) {
+	audittrail.Emit(ctx, p.deps.Audit, audittrail.Event{Time: p.now(), Operation: operation, Resource: id, Count: count, Success: success})
 }
 
 // keyAlg is the JWS algorithm for pub: ES256 for P-256, EdDSA for

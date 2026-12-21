@@ -10,6 +10,51 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
+## Unreleased
+
+### One audit recorder
+
+`audittrail.Recorder` is now an interface, `Record(ctx context.Context,
+e Event) error`, that the Credential Issuer (`issuer.Dependencies.Audit`),
+the Verifier (`verifier.TransactionsConfig.Audit`) and the Wallet
+Provider (`walletprovider.Dependencies.Audit`) all take, so one sink
+serves every role; it was a struct of functions (`Record`, `Reference`,
+`OnError`) that the verifier and the Wallet Provider alone took. That
+struct is now `audittrail.RecorderFuncs`, with the fields `RecordFunc`,
+`ReferenceFunc` and `OnErrorFunc`, and it implements the interface. A
+recorder derives the pseudonym `Event.Resource` carries by implementing
+`audittrail.Referencer` (`Reference`), and hears of its own delivery
+failures by implementing `audittrail.ErrorHandler` (`OnError`, now given
+the `audittrail.Event` as well as the error); without them `Resource`
+stays empty and a failure is logged once ("audit event delivery failed",
+with the operation). The struct's `audittrail.Recorder.Emit` method is
+the package function `audittrail.Emit(ctx, recorder, event)`.
+`audittrail.Event` gains `ClientID` and `Detail` (the issuer's client_id
+and error code) beside `Operation`, `Resource`, `Success`, `Count` and
+`Metadata`, and logs as one `slog` group (`LogValue`): `operation`,
+`time`, `outcome`, then `count`, `resource`, `client_id`, `detail`,
+`correlation` and `actor` when set.
+
+Before:
+
+```go
+cfg.Audit = audittrail.Recorder{
+	Record:    func(ctx context.Context, e audittrail.Event) error { return sink.Write(ctx, e) },
+	Reference: func(ctx context.Context, id string) [16]byte { return pseudonym(id) },
+	OnError:   func(ctx context.Context, err error) { failures.Add(1) },
+}
+```
+
+After:
+
+```go
+cfg.Audit = audittrail.RecorderFuncs{
+	RecordFunc:    func(ctx context.Context, e audittrail.Event) error { return sink.Write(ctx, e) },
+	ReferenceFunc: func(ctx context.Context, id string) [16]byte { return pseudonym(id) },
+	OnErrorFunc:   func(ctx context.Context, e audittrail.Event, err error) { failures.Add(1) },
+}
+```
+
 ## v0.107.0 → v0.107.1
 
 ### Transaction codecs under production

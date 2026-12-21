@@ -14,7 +14,16 @@ func TestProviderAuditAcrossLifecycle(t *testing.T) {
 	unavailable := errors.New("sink offline")
 	failures := 0
 	h := newHarness(t, func(_ *walletprovider.Config, d *walletprovider.Dependencies) {
-		d.Audit = audittrail.Recorder{Record: func(_ context.Context, e audittrail.Event) error { events = append(events, e); return unavailable }, Reference: func(context.Context, string) [16]byte { return [16]byte{3} }, OnError: func(context.Context, error) { failures++ }}
+		d.Audit = audittrail.RecorderFuncs{
+			RecordFunc:    func(_ context.Context, e audittrail.Event) error { events = append(events, e); return unavailable },
+			ReferenceFunc: func(context.Context, string) [16]byte { return [16]byte{3} },
+			OnErrorFunc: func(_ context.Context, e audittrail.Event, err error) {
+				if !errors.Is(err, unavailable) || e.Operation == "" {
+					t.Errorf("OnError got %+v, %v", e, err)
+				}
+				failures++
+			},
+		}
 	})
 	in, _ := h.register(kindStrongBox)
 	ik := h.newInstanceKey(in.ID, kindStrongBox)

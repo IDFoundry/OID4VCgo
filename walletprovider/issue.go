@@ -96,7 +96,7 @@ type WalletAttestationRequest struct {
 // registration key, is refused with ErrInstanceKeyRegistered.
 func (p *Provider) WalletAttestation(ctx context.Context, req WalletAttestationRequest) (out string, outcomeErr error) {
 	defer func() {
-		p.deps.Audit.Emit(ctx, "provider.wallet_attestation", req.InstanceID, p.now(), 0, outcomeErr == nil)
+		p.audit(ctx, "provider.wallet_attestation", req.InstanceID, 0, outcomeErr == nil)
 	}()
 	if !slices.Contains(p.cfg.ClientIDs, req.ClientID) {
 		return "", fmt.Errorf("%w: %q", ErrUnknownClient, req.ClientID)
@@ -412,7 +412,7 @@ type KeyAttestationResult struct {
 // Config.KeyAttestationTTL from issuance and the signing chain's expiry.
 func (p *Provider) KeyAttestation(ctx context.Context, req KeyAttestationRequest) (out KeyAttestationResult, outcomeErr error) {
 	defer func() {
-		p.deps.Audit.Emit(ctx, "provider.key_attestation", req.InstanceID, p.now(), 0, outcomeErr == nil)
+		p.audit(ctx, "provider.key_attestation", req.InstanceID, 0, outcomeErr == nil)
 	}()
 	if err := p.checkKeys(req.Keys); err != nil {
 		return KeyAttestationResult{}, err

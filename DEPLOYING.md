@@ -1482,12 +1482,15 @@ with a tenant-scoped HMAC key, taking 16 bytes. Leave it zero for an unknown
 actor. Assign background jobs their own service identity. Accept trace
 context from another service only across an authenticated boundary.
 
-The issuer writes `issuer.AuditEvent` to `Dependencies.Audit`. The Wallet
-Provider's `Dependencies.Audit` and verifier's `TransactionsConfig.Audit`
-take an `audittrail.Recorder`. Set `Record` to write to a restricted log.
-Set `Reference` to a role-scoped HMAC of the instance or transaction ID
-when operators need to follow one resource between operations. Rotate
-this key at the retention boundary. Set and enforce a retention period
+The issuer's `Dependencies.Audit`, the verifier's
+`TransactionsConfig.Audit` and the Wallet Provider's `Dependencies.Audit`
+take one `audittrail.Recorder`, so one sink serves all three roles, and
+`AssuranceProduction` requires it in each. Its `Record` writes each
+`audittrail.Event` to a restricted log. Implement `audittrail.Referencer`
+(`Reference`) as a role-scoped HMAC of the instance or transaction ID
+when operators need to follow one resource between operations, with a
+key of each role's own. Rotate this key at the retention boundary. Set
+and enforce a retention period
 for incident response, with restricted read access and deletion of expired
 logs and backups. Keep consent claims, raw identifiers, free-text reasons,
 protocol messages, tokens and signing material out of the log.
@@ -1501,8 +1504,8 @@ bound browser. A refusal leaves a pending transaction available for a
 valid answer. Observe its configured expiry from the transaction store
 when counting abandoned interactions.
 
-Delivery is best-effort. Alert on `OnError` on each recorder and
-`OnAuditError` on the issuer. Bound synchronous sink latency. Recover
+Delivery is best-effort. Implement `audittrail.ErrorHandler` (`OnError`)
+on the recorder and alert on it. Bound synchronous sink latency. Recover
 a failed destination by replaying a durable logging queue. Repeating
 issuance can issue a second credential. A deployment requiring atomic
 business-state and event delivery must implement a transactional outbox
@@ -1511,33 +1514,37 @@ in its own persistence layer.
 ## Observability
 
 The library emits no metrics and, apart from the Wallet Provider's
-request log and two delivery-failure fallbacks, no log lines of its
+request log and one delivery-failure fallback, no log lines of its
 own: everything below is silent until the deployment sets the hook or
 reads the value. These are the points to wire, and what to alert on.
 
 **Audit events** ([Operation history](#operation-history) above says
-what to keep out of them). The issuer records an `issuer.AuditEvent`
-per operation to `Dependencies.Audit`, the Credential, Deferred
-Credential and Notification Endpoints' early HTTP refusals included.
-Its `Type` and `Outcome` print by name (`request_credential`,
-`failure`), and the event logs as one `slog` group (`LogValue`): `type`,
-`time`, `outcome`, then `client_id`, `description` (the `ErrorCode` on
-failure, never an internal error's text), `correlation` and `actor` when
-set. The verifier's `TransactionsConfig.Audit` and the Wallet
-Provider's `Dependencies.Audit` are `audittrail.Recorder`s whose
-`Record` gets an `audittrail.Event` per operation, named `verifier.begin`,
-`verifier.presentation`, `verifier.redeem`, `verifier.close`,
-`verifier.forget`, `provider.register`, `provider.wallet_attestation`,
-`provider.key_attestation`, `provider.suspend`, `provider.resume`,
-`provider.revoke`, `provider.revoke_where`, `provider.revoke_page`,
+what to keep out of them). All three roles record `audittrail.Event`s
+through one `audittrail.Recorder`, each event named by its role: the
+issuer's `Dependencies.Audit` gets one per operation, the Credential,
+Deferred Credential and Notification Endpoints' early HTTP refusals
+included, named by its `issuer.AuditEventType`'s `Operation()`
+(`issuer.request_credential`, `issuer.create_credential_offer`, …) with
+`ClientID` and, on failure, the `ErrorCode` as `Detail` (never an
+internal error's text); the verifier's `TransactionsConfig.Audit` gets
+`verifier.begin`, `verifier.presentation`, `verifier.redeem`,
+`verifier.close` and `verifier.forget`; the Wallet Provider's
+`Dependencies.Audit` gets `provider.register`,
+`provider.wallet_attestation`, `provider.key_attestation`,
+`provider.suspend`, `provider.resume`, `provider.revoke`,
+`provider.revoke_where`, `provider.revoke_page`,
 `provider.revoke_matched`, `provider.finish_transitions`,
-`provider.finish_page` and `provider.finish_transition`, with
-`Success` and, for bulk work, `Count`. Count events by operation and
-outcome for the success and refusal rates. Delivery is best-effort: a
-sink error reaches `Recorder.OnError`, or the issuer's
-`Dependencies.OnAuditError`, and without that hook is logged once at
-`slog` error level ("audit event delivery failed" with the operation;
-"issuer audit delivery failed" with the event type). Alert on either.
+`provider.finish_page` and `provider.finish_transition`, with `Count`
+for bulk work. Every event carries `Success`, the resource's pseudonym
+when the recorder implements `audittrail.Referencer`, and the context's
+correlation and actor, and logs as one `slog` group (`LogValue`):
+`operation`, `time`, `outcome` (`success` or `failure`), then `count`,
+`resource`, `client_id`, `detail`, `correlation` and `actor` when set.
+Count events by operation and outcome for the success and refusal
+rates. Delivery is best-effort: a sink error reaches the recorder's own
+`OnError` (`audittrail.ErrorHandler`) with the event, and without that
+is logged once at `slog` error level ("audit event delivery failed" with
+the operation). Alert on either.
 
 **Errors the handlers can't return.** The verifier's
 `TransactionsConfig.OnError` receives transaction-store and Request

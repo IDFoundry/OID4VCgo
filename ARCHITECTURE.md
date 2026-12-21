@@ -1854,6 +1854,23 @@ changes whether *every* bullet below is `(done)`.
   for a refusal. Its `CheckConfiguration` implements
   `server.ClientAttestationStatusAssurance`, which `server.New` calls
   with the server's assurance level.
+- **`audittrail`** (done) — the audit trail every role records to: one
+  `Recorder` interface (`Record(ctx, Event) error`) that
+  `issuer.Dependencies.Audit`, `verifier.TransactionsConfig.Audit` and
+  `walletprovider.Dependencies.Audit` all take, so one sink serves all
+  three roles, and that each role's production assurance requires; one
+  `Event` — `Operation`, prefixed by its role (the issuer's an
+  `issuer.AuditEventType`'s `Operation()`, `issuer.request_credential`;
+  `verifier.begin`; `provider.register`), `Time`, the `Resource`
+  pseudonym, `ClientID`, `Success`, the `Detail` code, `Count`, and the
+  `Metadata` `WithMetadata` attaches to a context — logging as one
+  `slog` group (`LogValue`); `RecorderFuncs`, a recorder made of
+  functions; and the optional `Referencer` (resource pseudonyms) and
+  `ErrorHandler` (delivery failures) a recorder may implement. The
+  roles record through `Emit`, which attaches the metadata, replaces
+  the resource's identifier with its pseudonym and routes a delivery
+  failure to the recorder or the log, so a failing sink never changes
+  an operation's outcome and no raw identifier reaches the trail.
 - **`sealing`** (done) — sealing records at rest, for every role: the
   `Sealer` interface (`sqlstore.Options.Sealer`,
   `verifier.TransactionCodec.Sealer`), `AESGCMSealer` (AES-256-GCM,
