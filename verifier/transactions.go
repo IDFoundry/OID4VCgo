@@ -241,9 +241,26 @@ type StoreAssurance interface {
 // AssuranceProduction, NewTransactions requires a store that seals
 // them, unless TransactionsConfig.UnsealedStore says the store is as
 // protected as the Verifier's own keys. A store may declare it with
-// sealing.Store's SealsRecords instead, as the issuer's stores do.
+// sealing.Store's SealsRecords instead, as the issuer's stores do. A
+// store that keeps transactions as a TransactionCodec encodes them
+// also reports that codec (CodecStore), so that what it declares is
+// checked against it.
 type SealingStore interface {
 	SealsTransactions() bool
+}
+
+// CodecStore is implemented by a TransactionStore that keeps each
+// transaction as a TransactionCodec encodes it, and reports that codec,
+// as sqlstore's does. Under AssuranceProduction, NewTransactions then
+// checks the codec itself rather than take the store's word
+// (SealingStore): a codec without a Sealer writes the response
+// decryption key and the holder's claims in clear, so the store is
+// refused, whatever it declares, unless it seals its records whole
+// itself (sealing.Store's SealsRecords) or
+// TransactionsConfig.UnsealedStore says the store is as protected as
+// the Verifier's own keys.
+type CodecStore interface {
+	TransactionCodec() TransactionCodec
 }
 
 // sealsTransactions is whether store declares it seals transactions,
@@ -256,6 +273,19 @@ func sealsTransactions(store TransactionStore) bool {
 		return s.SealsRecords()
 	}
 	return false
+}
+
+// codecWithoutSealer reports whether store keeps transactions as a
+// TransactionCodec without a Sealer encodes them (CodecStore), and
+// doesn't seal its records whole itself (sealing.Store): then they're
+// stored in clear, whatever the store declares.
+func codecWithoutSealer(store TransactionStore) bool {
+	cs, ok := store.(CodecStore)
+	if !ok || cs.TransactionCodec().Sealer != nil {
+		return false
+	}
+	s, ok := store.(sealing.Store)
+	return !ok || !s.SealsRecords()
 }
 
 // MaxProductionTransactionLifetime is the longest
@@ -779,6 +809,9 @@ func checkProductionTransactions(store TransactionStore, cfg TransactionsConfig)
 	}
 	if !sealsTransactions(store) && !cfg.UnsealedStore {
 		errs = append(errs, errors.New("verifier: transactions: under AssuranceProduction, the store must seal transactions (verifier.SealingStore: a TransactionCodec with a Sealer, such as sealing.AESGCMSealer), or set unsealed_store where it's as protected as the Verifier's keys"))
+	}
+	if codecWithoutSealer(store) && !cfg.UnsealedStore {
+		errs = append(errs, errors.New("verifier: transactions: under AssuranceProduction, the store's TransactionCodec has no Sealer, so it writes each transaction's response decryption key and the holder's claims in clear, whatever the store declares (verifier.CodecStore): give the codec a Sealer, such as sealing.AESGCMSealer, or set unsealed_store where the store is as protected as the Verifier's keys"))
 	}
 	if cfg.Lifetime > MaxProductionTransactionLifetime {
 		errs = append(errs, fmt.Errorf("verifier: transactions: lifetime is %v; under AssuranceProduction it must be at most %v", cfg.Lifetime, MaxProductionTransactionLifetime))

@@ -12,6 +12,23 @@ sections.
 
 ## Unreleased
 
+### Transaction codecs under production
+
+Under `AssuranceProduction`, `verifier.NewTransactions` now checks the
+`TransactionCodec` a store keeps transactions with, not only the store's
+`SealsTransactions()` declaration: a store implementing the new
+`verifier.CodecStore` (`TransactionCodec() TransactionCodec`), as
+`sqlstore`'s now does, is refused when that codec has no `Sealer` —
+such a codec writes each transaction's response decryption key and the
+holder's claims in clear — unless the store seals its records whole
+(`sealing.Store`'s `SealsRecords`) or `TransactionsConfig.UnsealedStore`
+is set. Development is unchanged. A `sqlstore` store built with
+`db.Transactions(verifier.TransactionCodec{})` on a DB without
+`Options.Sealer` was already refused under production; the check now
+also catches a custom store that declares sealing around a zero codec.
+Give the codec a `Sealer` (`sealing.AESGCMSealer`), or set
+`UnsealedStore` where the store is as protected as the Verifier's keys.
+
 ### Refresh grants and unknown instance keys
 
 A refresh whose Wallet Provider answers `unknown_instance_key` (HTTP

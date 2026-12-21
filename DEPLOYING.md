@@ -769,7 +769,11 @@ it from every replica immediately and have holders restart affected requests.
   the issuer and device COSE algorithms for an mdoc.
 - [ ] **Transactions:** `verifier.NewTransactions(v,
   db.Transactions(verifier.TransactionCodec{Sealer: sealer}), cfg)`, so
-  a wallet's response can reach any replica.
+  a wallet's response can reach any replica. Under production the
+  codec's Sealer (or the DB's `Options.Sealer`, which a codec without
+  one takes) is checked, not just the store's `SealsTransactions()`
+  declaration: a store that reports a codec without a Sealer
+  (`verifier.CodecStore`) is refused unless `UnsealedStore` is set.
 - [ ] **An explicit `TransactionsConfig.Scope` for each policy** where
   several `Transactions` share one store: each reads only the
   transactions of its own scope. The scope derived when `Scope` is

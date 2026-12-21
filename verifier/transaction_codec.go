@@ -101,7 +101,11 @@ const transactionCodecV2 = 2
 // it, since whoever can write such a store can change every field it
 // would be signed from anyway.
 //
-// The zero TransactionCodec seals nothing.
+// The zero TransactionCodec seals nothing: it writes the response
+// decryption key and the holder's claims in clear. Under
+// AssuranceProduction, NewTransactions refuses a store that reports
+// keeping transactions with such a codec (CodecStore) unless the store
+// seals its records itself or TransactionsConfig.UnsealedStore is set.
 type TransactionCodec struct {
 	// Sealer, if set, seals the response decryption key and Result.
 	// Unmarshal then refuses a record whose fields aren't sealed, a
