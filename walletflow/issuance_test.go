@@ -382,7 +382,8 @@ func TestDeferred_BearerTokenRefusedAfterARestart(t *testing.T) {
 	if err != nil || len(kept) != 1 {
 		t.Fatalf("stored = %+v, %v", kept, err)
 	}
-	// As a wallet taking Bearer tokens keeps one.
+	// As a wallet taking Bearer tokens kept one before the DPoP key was
+	// kept with it too.
 	kept[0].TokenType, kept[0].DPoPKeyID = wallet.TokenTypeBearer, ""
 	if err := store.PutDeferred(ctx, kept[0]); err != nil {
 		t.Fatal(err)

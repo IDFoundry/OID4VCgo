@@ -82,7 +82,8 @@
 //     where the server allows that (pre-authorized_grant_anonymous_access_supported,
 //     §12.3) — none, too, where both would do, so the server learns
 //     nothing of the wallet; the authorization code grant always needs
-//     a Wallet Attestation, as fapigo/client has no public client;
+//     a Wallet Attestation, as fapigo/client's public client redeems
+//     only a pre-authorized code;
 //   - the proof: a jwt proof (Appendix F.1), carrying a key attestation
 //     in its key_attestation header (Appendix D.1) where the issuer
 //     requires one (key_attestations_required), or under ProfileHAIP

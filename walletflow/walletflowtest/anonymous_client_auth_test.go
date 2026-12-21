@@ -13,6 +13,7 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
 	"go.idfoundry.dev/fapigo/fapihttp"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
@@ -97,13 +98,8 @@ func TestAnonymousRefusesClientAuthentication(t *testing.T) {
 		}
 	}
 
-	tokenEndpoint, err := fapi.ParseEndpointURL(asMeta.TokenEndpoint, fapi.AllowLoopbackHTTP())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.RequestPreAuthorizedCodeToken(ctx, tokenEndpoint, wallet.PreAuthorizedCodeTokenRequest{
-		PreAuthorizedCode: plan.PreAuthorizedCode, DPoPKey: dpopKey,
-	}); err != nil {
+	public := newPublicClient(t, env, asMeta, dpopKey)
+	if _, err := public.ExchangePreAuthorizedCode(ctx, client.PreAuthorizedCodeRequest{PreAuthorizedCode: fapi.NewSecret(plan.PreAuthorizedCode)}); err != nil {
 		t.Fatalf("the refused requests spent the code: %v", err)
 	}
 }

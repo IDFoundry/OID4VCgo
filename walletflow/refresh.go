@@ -50,7 +50,9 @@ type RefreshGrant struct {
 	// DPoPKeyID names the DPoP key a GrantAuthNone grant's refresh token
 	// may be bound to — the key of the token request that obtained it,
 	// whatever the access tokens' TokenType — kept in the KeyStore while
-	// the grant is.
+	// the grant is. Every refresh presents a proof from it (RFC 9449
+	// §5): a grant stored without one is given a fresh key at its next
+	// refresh, and keeps it.
 	DPoPKeyID string
 	// TokenType is the access tokens' type: "" for DPoP (and every grant
 	// stored before it was kept), or "Bearer" (wallet.TokenTypeBearer).
@@ -419,11 +421,13 @@ func (w *Wallet) sharesGrant(ctx context.Context, c StoredCredential) (bool, err
 
 // loadGrant is the refresh grant of credential c, with the key its
 // refreshes need — its instance key, or for a GrantAuthNone grant its
-// DPoP key, nil for a Bearer one: ErrReissueRequired when either is
-// gone, or the grant is another issuer's, and ErrProfileViolation for
-// one ProfileHAIP doesn't allow. It returns the grant claimed for this
-// refresh (claimGrant), to release once done (releaseGrant). Called with
-// the grant's lock held.
+// DPoP key, whatever its access tokens' type: ErrReissueRequired when
+// either is gone, or the grant is another issuer's, and
+// ErrProfileViolation for one ProfileHAIP doesn't allow. It returns the
+// grant claimed for this refresh (claimGrant), to release once done
+// (releaseGrant), as stored once checked: a GrantAuthNone grant stored
+// without its DPoP key now records a fresh one (grantDPoPKey). Called
+// with the grant's lock held.
 func (w *Wallet) loadGrant(ctx context.Context, c StoredCredential) (RefreshGrant, Key, error) {
 	g, err := w.claimGrant(ctx, c.GrantID)
 	if errors.Is(err, ErrNotFound) {
@@ -432,7 +436,7 @@ func (w *Wallet) loadGrant(ctx context.Context, c StoredCredential) (RefreshGran
 	if err != nil {
 		return RefreshGrant{}, nil, fmt.Errorf("walletflow: refresh credential: %w", err)
 	}
-	key, err := w.checkGrant(ctx, c, g)
+	g, key, err := w.checkGrant(ctx, c, g)
 	if err != nil {
 		w.releaseGrant(context.WithoutCancel(ctx), g)
 		return RefreshGrant{}, nil, err
@@ -441,32 +445,59 @@ func (w *Wallet) loadGrant(ctx context.Context, c StoredCredential) (RefreshGran
 }
 
 // checkGrant checks g, credential c's refresh grant, as loadGrant
-// does, and returns the key its refreshes need.
-func (w *Wallet) checkGrant(ctx context.Context, c StoredCredential, g RefreshGrant) (Key, error) {
+// does, and returns it with the key its refreshes need.
+func (w *Wallet) checkGrant(ctx context.Context, c StoredCredential, g RefreshGrant) (RefreshGrant, Key, error) {
 	if g.CredentialIssuer != c.CredentialIssuer {
-		return nil, fmt.Errorf("walletflow: refresh credential: its refresh grant is another issuer's: %w", ErrReissueRequired)
+		return g, nil, fmt.Errorf("walletflow: refresh credential: its refresh grant is another issuer's: %w", ErrReissueRequired)
 	}
 	if w.cfg.IssuanceProfile == ProfileHAIP && (g.ClientAuth == GrantAuthNone || g.TokenType == wallet.TokenTypeBearer) {
-		return nil, fmt.Errorf("walletflow: refresh credential: %w: its grant authenticates no client, or isn't DPoP-bound", ErrProfileViolation)
+		return g, nil, fmt.Errorf("walletflow: refresh credential: %w: its grant authenticates no client, or isn't DPoP-bound", ErrProfileViolation)
 	}
 	if g.TokenType == wallet.TokenTypeBearer {
 		if err := w.acceptBearer(); err != nil {
-			return nil, fmt.Errorf("walletflow: refresh credential: its grant was kept with a Bearer access token: %w", err)
+			return g, nil, fmt.Errorf("walletflow: refresh credential: its grant was kept with a Bearer access token: %w", err)
 		}
 	}
 	keyID := g.keyIDs()[0]
 	if keyID == "" {
-		return nil, nil
+		if g.ClientAuth != GrantAuthNone {
+			return g, nil, nil
+		}
+		return w.grantDPoPKey(ctx, g)
 	}
 	key, err := w.deps.Keys.Key(ctx, keyID)
 	if errors.Is(err, ErrNotFound) {
 		w.forgetGrant(context.WithoutCancel(ctx), g)
-		return nil, fmt.Errorf("walletflow: refresh credential: its key is gone: %w", ErrReissueRequired)
+		return g, nil, fmt.Errorf("walletflow: refresh credential: its key is gone: %w", ErrReissueRequired)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("walletflow: refresh credential: %w", err)
+		return g, nil, fmt.Errorf("walletflow: refresh credential: %w", err)
 	}
-	return key, nil
+	return g, key, nil
+}
+
+// grantDPoPKey gives g, a GrantAuthNone grant stored without its DPoP
+// key, a fresh one, recorded in the GrantStore for this refresh and
+// every later one: fapigo/client's PublicClient presents a DPoP proof
+// with every token request. The Authorization Server bound g's refresh
+// token to no key, so it takes the proof as the binding of the tokens
+// it issues now, or ignores it (RFC 9449 §5). g is claimed for this
+// refresh, so no other changes it meanwhile.
+func (w *Wallet) grantDPoPKey(ctx context.Context, g RefreshGrant) (RefreshGrant, Key, error) {
+	key, err := newKey(ctx, w.deps.Keys, KeyPurposeDPoP)
+	if err != nil {
+		return g, nil, fmt.Errorf("walletflow: refresh credential: %w", err)
+	}
+	err = w.deps.Grants.UpdateGrant(ctx, g.ID, func(stored *RefreshGrant) error {
+		stored.DPoPKeyID = key.ID()
+		return nil
+	})
+	if err != nil {
+		_ = w.deps.Keys.DeleteKey(context.WithoutCancel(ctx), key.ID())
+		return g, nil, fmt.Errorf("walletflow: store refresh grant: %w", err)
+	}
+	g.DPoPKeyID = key.ID()
+	return g, key, nil
 }
 
 // redemptionLease is how long a refresh's claim on its grant lasts
@@ -554,13 +585,14 @@ func (w *Wallet) planGrant(ctx context.Context, g RefreshGrant, configID string)
 }
 
 // redeemGrant redeems g's refresh token for an access token, keeping a
-// rotated refresh token: with a Wallet Attestation through
-// fapigo/client, or for a GrantAuthNone grant as a public client. The
-// grant is refused, ErrReissueRequired, where its Authorization Server
-// no longer takes how it authenticates, or the wallet can no longer
-// give a Wallet Attestation; and where the server refuses the refresh
-// token, when it's forgotten too. g is claimed for the refresh
-// (claimGrant), and its claim ends once the token response is in.
+// rotated refresh token: through fapigo/client, with a Wallet
+// Attestation, or for a GrantAuthNone grant as a public client, which
+// then presents the token too (s.resource). The grant is refused,
+// ErrReissueRequired, where its Authorization Server no longer takes
+// how it authenticates, or the wallet can no longer give a Wallet
+// Attestation; and where the server refuses the refresh token, when
+// it's forgotten too. g is claimed for the refresh (claimGrant), and
+// its claim ends once the token response is in.
 func (s *Issuance) redeemGrant(ctx context.Context, g RefreshGrant) error {
 	res, err := s.redeem(ctx, g)
 	if err != nil {
@@ -573,13 +605,6 @@ func (s *Issuance) redeemGrant(ctx context.Context, g RefreshGrant) error {
 	}
 	if s.tokenType, err = s.w.tokenType(tokenType); err != nil {
 		return err
-	}
-	if g.ClientAuth == GrantAuthNone && s.tokenType == wallet.TokenTypeDPoP && s.dpopKey == nil {
-		// A Bearer grant's refresh sent no DPoP proof to bind it to.
-		return fmt.Errorf("walletflow: refresh credential: a DPoP access token for a refresh with no DPoP key: %w", ErrReissueRequired)
-	}
-	if g.ClientAuth == GrantAuthNone {
-		s.resource = s.w.resourceClient(accessToken, s.tokenType, s.dpopKey)
 	}
 	s.accessToken = accessToken
 	if s.identifiers, err = credentialIdentifiers(details); err != nil {
@@ -645,14 +670,12 @@ type refreshResult struct {
 // refreshAsPublicClient redeems a GrantAuthNone grant's refresh token
 // at asMeta's token endpoint through fapigo/client's PublicClient, with
 // a DPoP proof from the grant's DPoP key, to which the server bound the
-// refresh token (RFC 9449 §5). The grant's own authorization server,
-// so the client refuses to send its refresh token to any other, and its
+// refresh token (RFC 9449 §5), and keeps the client's resource client
+// for the new tokens. The grant's own authorization server, so the
+// client refuses to send its refresh token to any other, and its
 // Credential Issuer as the resource (RFC 8707), as the redemption
 // named.
 func (s *Issuance) refreshAsPublicClient(ctx context.Context, g RefreshGrant, asMeta wallet.AuthorizationServerMetadata) (refreshResult, error) {
-	if s.dpopKey == nil {
-		return s.refreshKeylessGrant(ctx, g, asMeta)
-	}
 	public, err := s.w.publicClient(asMeta, s.dpopKey)
 	if err != nil {
 		return refreshResult{}, err
@@ -664,35 +687,11 @@ func (s *Issuance) refreshAsPublicClient(ctx context.Context, g RefreshGrant, as
 	if err != nil {
 		return refreshResult{}, s.refreshFailed(ctx, g, err)
 	}
+	s.resource = public.ProtectedResource(tokens)
 	return refreshResult{
 		refreshToken: tokens.RefreshToken, hasRefreshToken: tokens.HasRefreshToken,
 		tokenType: tokens.TokenType, accessToken: tokens.AccessToken, details: tokens.AuthorizationDetails,
 		expiresIn: tokens.ExpiresIn, hasExpiresIn: tokens.HasExpiresIn,
-	}, nil
-}
-
-// refreshKeylessGrant redeems the refresh token of a GrantAuthNone grant
-// stored before its DPoP key was kept (a Bearer grant's), with no DPoP
-// proof, through the wallet package: fapigo/client's PublicClient signs
-// every request with a DPoP key.
-func (s *Issuance) refreshKeylessGrant(ctx context.Context, g RefreshGrant, asMeta wallet.AuthorizationServerMetadata) (refreshResult, error) {
-	tokenEndpoint, err := fapi.ParseEndpointURL(asMeta.TokenEndpoint, s.w.urlOptions()...)
-	if err != nil {
-		return refreshResult{}, fmt.Errorf("walletflow: token endpoint: %w", err)
-	}
-	req := wallet.RefreshTokenRequest{RefreshToken: g.RefreshToken, Resource: []string{g.CredentialIssuer}}
-	res, err := s.w.core.RequestRefreshToken(ctx, tokenEndpoint, req)
-	if err != nil {
-		return refreshResult{}, s.refreshFailed(ctx, g, err)
-	}
-	details, err := json.Marshal(res.AuthorizationDetails)
-	if err != nil {
-		return refreshResult{}, fmt.Errorf("walletflow: token response: %w", err)
-	}
-	return refreshResult{
-		refreshToken: res.RefreshToken, hasRefreshToken: res.RefreshToken.Reveal() != "",
-		tokenType: res.TokenType, accessToken: res.AccessToken, details: details,
-		expiresIn: res.ExpiresIn, hasExpiresIn: res.HasExpiresIn,
 	}, nil
 }
 
@@ -851,14 +850,10 @@ func (s *Issuance) endRefresh(ctx context.Context) {
 }
 
 // invalidGrant reports whether err is the Authorization Server refusing
-// the refresh token itself: expired, revoked or unknown.
+// the refresh token itself — expired, revoked or unknown — or a
+// pre-authorized code or PIN: fapigo/client's *client.Error carrying
+// the server's invalid_grant.
 func invalidGrant(err error) bool {
-	// A public client's refresh fails with a *wallet.Error, fapigo/client's
-	// with a *client.Error.
-	var we *wallet.Error
-	if errors.As(err, &we) {
-		return we.Code == "invalid_grant"
-	}
 	var ce *client.Error
 	if !errors.As(err, &ce) {
 		return false
@@ -1014,9 +1009,10 @@ func (w *Wallet) revokeGrant(ctx context.Context, g RefreshGrant, configID strin
 
 // revokePublicGrant revokes a GrantAuthNone grant's refresh token as a
 // public client (RFC 7009 §5), best effort, as revokeGrant does: through
-// fapigo/client's PublicClient, built with the grant's DPoP key (the
-// revocation itself carries no proof), or, for a grant stored before
-// its DPoP key was kept, through the wallet package.
+// fapigo/client's PublicClient, built with the grant's DPoP key, though
+// the revocation itself carries no proof. A grant stored without its
+// DPoP key (one never refreshed since, see grantDPoPKey) builds the
+// client with a fresh key, which goes with the request.
 func (w *Wallet) revokePublicGrant(ctx context.Context, g RefreshGrant, configID string) {
 	if _, err := w.planGrant(ctx, g, configID); err != nil {
 		return
@@ -1025,22 +1021,21 @@ func (w *Wallet) revokePublicGrant(ctx context.Context, g RefreshGrant, configID
 	if err != nil || asMeta.RevocationEndpoint == "" {
 		return
 	}
+	var dpopKey Key
 	if g.DPoPKeyID != "" {
-		dpopKey, err := w.deps.Keys.Key(ctx, g.DPoPKeyID)
-		if err != nil {
+		if dpopKey, err = w.deps.Keys.Key(ctx, g.DPoPKeyID); err != nil {
 			return
 		}
-		public, err := w.publicClient(asMeta, dpopKey)
-		if err != nil {
+	} else {
+		if dpopKey, err = newKey(ctx, w.deps.Keys, KeyPurposeDPoP); err != nil {
 			return
 		}
-		// The grant's own authorization server, as for a refresh.
-		_ = public.RevokeToken(ctx, client.TokenSet{RefreshToken: g.RefreshToken, HasRefreshToken: true, Issuer: g.AuthorizationServer})
-		return
+		defer func() { _ = w.deps.Keys.DeleteKey(context.WithoutCancel(ctx), dpopKey.ID()) }()
 	}
-	endpoint, err := fapi.ParseEndpointURL(asMeta.RevocationEndpoint, w.urlOptions()...)
+	public, err := w.publicClient(asMeta, dpopKey)
 	if err != nil {
 		return
 	}
-	_ = w.core.RevokeToken(ctx, endpoint, g.RefreshToken, "refresh_token")
+	// The grant's own authorization server, as for a refresh.
+	_ = public.RevokeToken(ctx, client.TokenSet{RefreshToken: g.RefreshToken, HasRefreshToken: true, Issuer: g.AuthorizationServer})
 }

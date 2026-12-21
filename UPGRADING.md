@@ -12,6 +12,72 @@ sections.
 
 ## Unreleased
 
+### Keyless grants through fapigo/client
+
+`walletflow` now runs every grant, and every request to a Credential
+Issuer's protected endpoints, through `fapigo/client`, where v0.105.0
+moved only the attested and DPoP-bound ones: a grant whose access
+tokens are Bearer, a refresh grant stored without its DPoP key, and a
+deferred credential polled after a restart go through
+`client.PublicClient` too (`RefreshTokens`, `RevokeToken`,
+`ProtectedResource`), and the `wallet` package's own token stack is no
+longer used. walletflow's exported surface is unchanged, and nothing it
+exports ever named that stack's types, so an adopter changes no code.
+What changes: a `PendingDeferred` for a Bearer access token now keeps
+the DPoP key of the token request that obtained it (`DPoPKeyID`, empty
+for a Bearer record before), and one stored without it is given a fresh
+key at its first poll after a restart, recorded with it, which goes when
+the deferred credential settles; a `RefreshGrant` with `GrantAuthNone`
+stored without its `DPoPKeyID` (walletflow always kept one, so only a
+record other code wrote) is given a fresh key at its next refresh, which
+presents a proof from it, and keeps the key, and a DPoP-bound access
+token such a refresh returns is taken, where it was refused with
+`ErrReissueRequired`; a refresh or revocation never returns a
+`*wallet.Error` any more, the Authorization Server's refusal being a
+`*client.Error` as for every other token request since v0.105.0; and the
+DPoP nonces a Credential Issuer's endpoints hand out are kept per
+resource origin across issuances, in the wallet's own `fapigo/client`
+cache, rather than per resource client.
+
+The `wallet` package's own token stack is deprecated, and stays for
+direct callers until a later release removes it:
+`Wallet.RequestPreAuthorizedCodeToken` (with
+`PreAuthorizedCodeTokenRequest`, `PreAuthorizedCodeTokenResult`,
+`ClientAttestationSource` and `AttestationChallengeObserver`),
+`RequestRefreshToken` (with `RefreshTokenRequest`), `RevokeToken`,
+`DPoPResourceClient`, `BearerResourceClient` and `DPoPNonceUser`. Use
+`client.Client.ExchangePreAuthorizedCode` for a wallet authenticating
+with a Wallet Attestation and `client.PublicClient` for one that doesn't
+(`ExchangePreAuthorizedCode`, `RefreshTokens`, `RevokeToken`), either's
+`ProtectedResource` for the requests presenting the token (a Bearer one
+only under `client.BearerTokensAccepted`), and
+`(*client.ResourceClient).UseDPoPNonce` for a Nonce Response's DPoP
+nonce. `ProtectedResourceClient`, the parameter type of
+`RequestCredential`, `RequestDeferredCredential` and
+`RequestNotification`, stays: a `*client.ResourceClient` satisfies it.
+`TokenTypeDPoP`, `TokenTypeBearer`, `CanonicalTokenType`,
+`GenerateDPoPProof` and `DPoPAccessTokenHash` stay too.
+
+```go
+// Before
+token, err := w.RequestPreAuthorizedCodeToken(ctx, tokenEndpoint, wallet.PreAuthorizedCodeTokenRequest{
+	PreAuthorizedCode: plan.PreAuthorizedCode, DPoPKey: dpopKey,
+})
+resource := w.DPoPResourceClient(token.AccessToken, dpopKey)
+
+// After
+issuer, endpoints, err := asMeta.TokenClientEndpoints()
+public, err := client.NewPublicClient(client.PublicClientConfig{
+	Issuer: issuer, TokenEndpoint: endpoints.Token, RevocationEndpoint: endpoints.Revocation,
+	DPoPAlgorithm: fapi.ES256, BearerTokens: client.BearerTokensRefused,
+	Limits: client.RecommendedLimits(), Assurance: client.AssuranceProduction,
+}, client.PublicClientDependencies{Keys: km, HTTP: httpClient, Clock: client.SystemClock{}, Random: rand.Reader})
+tokens, err := public.ExchangePreAuthorizedCode(ctx, client.PreAuthorizedCodeRequest{
+	PreAuthorizedCode: fapi.NewSecret(plan.PreAuthorizedCode),
+})
+resource := public.ProtectedResource(tokens)
+```
+
 ### Clocks
 
 Every clock the library takes is now an `oid4vci.Clock` (`Now()

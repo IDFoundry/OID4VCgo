@@ -10,6 +10,7 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/wallet"
@@ -64,8 +65,13 @@ type PendingDeferred struct {
 	// or zero for an unspecified lifetime. The record still counts
 	// toward the wallet's limits until collected or abandoned.
 	AccessTokenExpiresAt time.Time
-	// DPoPKeyID names the DPoP key the access token is bound to, and
-	// HolderKeyIDs the keys the credential's copies will be bound to.
+	// DPoPKeyID names the DPoP key the access token is bound to — or, for
+	// a Bearer one (TokenType), the key the token request presented,
+	// which the client that presents the token after a restart is built
+	// with, though no proof accompanies it; "" in a Bearer one stored
+	// before that key was kept, which is given a fresh key at its first
+	// poll after a restart. HolderKeyIDs are the keys the credential's
+	// copies will be bound to.
 	DPoPKeyID    string
 	HolderKeyIDs []string
 	// Interval is how long the issuer asked the wallet to wait between
@@ -78,8 +84,7 @@ type PendingDeferred struct {
 	GrantID  string
 	Replaces string
 	// TokenType is the access token's type: "" or "DPoP"
-	// (wallet.TokenTypeDPoP), or "Bearer" (wallet.TokenTypeBearer), with
-	// no DPoPKeyID.
+	// (wallet.TokenTypeDPoP), or "Bearer" (wallet.TokenTypeBearer).
 	TokenType string
 }
 
@@ -150,7 +155,7 @@ type Deferred struct {
 	mu            sync.Mutex
 	p             PendingDeferred
 	metadata      *oid4vci.Metadata // fetched on the first poll after a restart
-	resource      wallet.ProtectedResourceClient
+	resource      *client.ResourceClient
 	requestEnc    *wallet.RequestEncryption
 	responseEnc   *wallet.ResponseEncryption
 	done          bool
@@ -297,7 +302,8 @@ func (d *Deferred) Poll(ctx context.Context) (*StoredCredential, error) {
 }
 
 // prepare readies a Deferred resumed after a restart: the issuer's
-// metadata, its DPoP key and access token, and fresh encryption.
+// metadata, a fapigo/client resource client for its access token and
+// DPoP key (Wallet.resourceClient), and fresh encryption.
 func (d *Deferred) prepare(ctx context.Context) error {
 	if d.metadata != nil {
 		return nil
@@ -323,16 +329,48 @@ func (d *Deferred) prepare(ctx context.Context) error {
 		if err := d.w.acceptBearer(); err != nil {
 			return fmt.Errorf("walletflow: deferred credential %q: %w", d.p.ConfigurationID, err)
 		}
-		d.resource = d.w.core.BearerResourceClient(d.p.AccessToken)
-	} else {
-		dpop, err := d.w.deps.Keys.Key(ctx, d.p.DPoPKeyID)
-		if err != nil {
-			return fmt.Errorf("walletflow: deferred credential %q's DPoP key: %w", d.p.ConfigurationID, err)
-		}
-		d.resource = d.w.core.DPoPResourceClient(d.p.AccessToken, dpop)
+	}
+	dpop, err := d.dpopKey(ctx)
+	if err != nil {
+		return err
+	}
+	// fapigo/client presents a Bearer token with no proof, and any
+	// other, "" from a record stored before the type was kept included,
+	// with DPoP proofs from the key.
+	tokens := client.TokenSet{AccessToken: d.p.AccessToken, TokenType: d.p.TokenType}
+	if d.resource, err = d.w.resourceClient(metadata, dpop, tokens); err != nil {
+		return err
 	}
 	d.metadata = &metadata
 	return nil
+}
+
+// dpopKey is the DPoP key the deferred credential's token request
+// presented (PendingDeferred.DPoPKeyID), or, for a Bearer one stored
+// before that key was kept, a fresh key, recorded with it now: the
+// client that presents the token is built with one, though it signs
+// nothing for a Bearer token. The key goes when the Deferred settles,
+// as the kept one does.
+func (d *Deferred) dpopKey(ctx context.Context) (Key, error) {
+	if d.p.DPoPKeyID != "" {
+		key, err := d.w.deps.Keys.Key(ctx, d.p.DPoPKeyID)
+		if err != nil {
+			return nil, fmt.Errorf("walletflow: deferred credential %q's DPoP key: %w", d.p.ConfigurationID, err)
+		}
+		return key, nil
+	}
+	key, err := newKey(ctx, d.w.deps.Keys, KeyPurposeDPoP)
+	if err != nil {
+		return nil, err
+	}
+	d.p.DPoPKeyID = key.ID()
+	if err := d.w.deps.Deferred.PutDeferred(ctx, d.p); err != nil {
+		// Not recorded, so not kept: the next Poll makes another.
+		d.p.DPoPKeyID = ""
+		_ = d.w.deps.Keys.DeleteKey(context.WithoutCancel(ctx), key.ID())
+		return nil, fmt.Errorf("walletflow: store deferred credential %q: %w", d.p.ConfigurationID, err)
+	}
+	return key, nil
 }
 
 // Abandon gives up on the Deferred: it's deleted from the DeferredStore
@@ -502,7 +540,7 @@ func (w *Wallet) releaseDeferredRequest(request *Issuance) {
 
 // keepDeferred stores p as pending, already prepared to poll with its
 // issuance's metadata and resource client, and returns its Deferred.
-func (s *Issuance) keepDeferred(ctx context.Context, p PendingDeferred, metadata oid4vci.Metadata, resource wallet.ProtectedResourceClient,
+func (s *Issuance) keepDeferred(ctx context.Context, p PendingDeferred, metadata oid4vci.Metadata, resource *client.ResourceClient,
 	requestEnc *wallet.RequestEncryption, responseEnc *wallet.ResponseEncryption) (*Deferred, error) {
 	w := s.w
 	// Deferred lists the durable store. Install its handle before the new

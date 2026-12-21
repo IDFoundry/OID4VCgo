@@ -590,8 +590,10 @@ type deferredRecord struct {
 	DeferredAt      time.Time `json:"deferred_at"`
 	GrantID         string    `json:"grant_id,omitempty"`
 	Replaces        string    `json:"replaces,omitempty"`
-	// TokenType is "Bearer" for a Bearer access token, with no
-	// dpop_key_id; absent for a DPoP-bound one.
+	// TokenType is "Bearer" for a Bearer access token; absent for a
+	// DPoP-bound one. A Bearer record keeps its dpop_key_id too, the
+	// key of the token request that obtained the token; one written
+	// before that key was kept with it has none.
 	TokenType string `json:"token_type,omitempty"`
 	// CredentialIdentifier: absent from a record written before it was
 	// kept, or for a credential requested by its configuration.

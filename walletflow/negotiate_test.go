@@ -3,6 +3,7 @@ package walletflow_test
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"io"
@@ -355,8 +356,11 @@ func TestIssuance_InvalidNonceRetried(t *testing.T) {
 				}
 				mu.Unlock()
 				if refuse {
+					// As the issuer's own response arrives: over TLS, which
+					// fapigo/client's resource client requires of an https
+					// response.
 					return &http.Response{StatusCode: http.StatusBadRequest, Header: http.Header{"Content-Type": {"application/json"}},
-						Body: io.NopCloser(strings.NewReader(`{"error":"invalid_nonce"}`)), Request: r}, nil
+						Body: io.NopCloser(strings.NewReader(`{"error":"invalid_nonce"}`)), Request: r, TLS: &tls.ConnectionState{}}, nil
 				}
 			}
 			return f.env.HTTP.Transport.RoundTrip(r)
