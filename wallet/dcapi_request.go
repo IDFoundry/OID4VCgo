@@ -38,10 +38,12 @@ type ParseDCAPIRequestParams struct {
 	// itself, or from anything the caller supplies: it's what keeps a
 	// request one Verifier built from being replayed by another site.
 	// It must be a serialized web origin, as a browser gives a page's
-	// (scheme, host and optional port: "https://verifier.example"), or
-	// an Android app's ("android:apk-key-hash:" and the unpadded
-	// base64url SHA-256 of the app's signing certificate). Anything else,
-	// "null" included, is refused.
+	// (scheme, host and optional port: "https://verifier.example"),
+	// with the https scheme, or http on a loopback host only — the
+	// secure contexts browsers offer the API to — or an Android app's
+	// ("android:apk-key-hash:" and the unpadded base64url SHA-256 of
+	// the app's signing certificate). Anything else, "null" and a
+	// plain-http origin included, is refused.
 	Origin string
 
 	// VerifierTrust decides whether to trust the certificate chain the
@@ -151,12 +153,14 @@ const androidAppOriginPrefix = "android:apk-key-hash:"
 
 // checkDCAPIOrigin refuses origin, a Digital Credentials API request's
 // calling origin, unless it has the form a platform reports one in: a
-// serialized web origin, spelled as a browser gives a page's
-// (weborigin.Check), or an Android app's origin. The presentations are
-// bound to it ("origin:" + origin, OpenID4VP 1.0 Appendix A.4) and a
-// copy is recorded as shown to it, so one that isn't — "null", an
-// opaque origin's, or one with a path, user info or a space — is
-// refused rather than bound to as given.
+// serialized web origin, spelled as a browser gives a page's, that a
+// page can use the API from — https, or http on a loopback host, the
+// secure contexts browsers offer it to (weborigin.CheckPage) — or an
+// Android app's origin. The presentations are bound to it ("origin:" +
+// origin, OpenID4VP 1.0 Appendix A.4) and a copy is recorded as shown
+// to it, so one that isn't — "null", an opaque origin's, one with a
+// path, user info or a space, or a plain-http one no browser reports —
+// is refused rather than bound to as given.
 func checkDCAPIOrigin(origin string) error {
 	if origin == "" {
 		return errors.New("wallet: parse dc api request: Origin is required")
@@ -170,7 +174,7 @@ func checkDCAPIOrigin(origin string) error {
 	if origin == "null" {
 		return errors.New(`wallet: parse dc api request: origin "null" is an opaque origin, which a presentation can't be bound to`)
 	}
-	if err := weborigin.Check(origin); err != nil {
+	if err := weborigin.CheckPage(origin, true); err != nil {
 		return fmt.Errorf("wallet: parse dc api request: %w", err)
 	}
 	return nil

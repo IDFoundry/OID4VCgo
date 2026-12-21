@@ -47,18 +47,31 @@ func Respond(ctx context.Context, client fapihttp.HTTPClient, req AuthorizationR
 
 // Respond is the package-level Respond sent with this Wallet's own HTTP
 // client (Dependencies.HTTP), which New has checked, refusing a
-// redirect_uri Config.VerifierRedirectSchemes doesn't allow.
+// redirect_uri Config.VerifierRedirectSchemes doesn't allow, and with
+// its Key Binding JWTs issued at the Wallet's checked clock
+// (Dependencies.Clock, PresentationRequest.Now) rather than the
+// process's.
 func (w *Wallet) Respond(ctx context.Context, req AuthorizationRequest, credentials []HeldCredential, trustedAuthorities dcql.TrustedAuthoritiesChecker) (Responded, error) {
-	return respond(ctx, w.deps.HTTP, req, PresentationRequest{Credentials: credentials}, trustedAuthorities, w.cfg.VerifierRedirectSchemes, w.cfg.VerifierEndpointPolicy)
+	now, err := w.requestClock()
+	if err != nil {
+		return Responded{}, err
+	}
+	return respond(ctx, w.deps.HTTP, req, PresentationRequest{Credentials: credentials, Now: now}, trustedAuthorities, w.cfg.VerifierRedirectSchemes, w.cfg.VerifierEndpointPolicy)
 }
 
 // RespondSelection is the package-level RespondSelection sent with this
 // Wallet's own HTTP client (Dependencies.HTTP), which New has checked,
-// refusing a redirect_uri Config.VerifierRedirectSchemes doesn't allow:
-// in production, the package-level form's client must be one
-// fapihttp.NewClient built, as SubmitDirectPostResponse says.
+// refusing a redirect_uri Config.VerifierRedirectSchemes doesn't allow,
+// and with its Key Binding JWTs issued at the Wallet's checked clock
+// (Dependencies.Clock), as (*Wallet).Respond: in production, the
+// package-level form's client must be one fapihttp.NewClient built, as
+// SubmitDirectPostResponse says.
 func (w *Wallet) RespondSelection(ctx context.Context, req AuthorizationRequest, selection map[string][]HeldCredential, trustedAuthorities dcql.TrustedAuthoritiesChecker) (Responded, error) {
-	return respond(ctx, w.deps.HTTP, req, PresentationRequest{Selection: selection}, trustedAuthorities, w.cfg.VerifierRedirectSchemes, w.cfg.VerifierEndpointPolicy)
+	now, err := w.requestClock()
+	if err != nil {
+		return Responded{}, err
+	}
+	return respond(ctx, w.deps.HTTP, req, PresentationRequest{Selection: selection, Now: now}, trustedAuthorities, w.cfg.VerifierRedirectSchemes, w.cfg.VerifierEndpointPolicy)
 }
 
 // respond presents what pr chooses (Credentials to match, or a

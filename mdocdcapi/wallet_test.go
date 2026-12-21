@@ -350,6 +350,7 @@ func TestParseRequestRefuses(t *testing.T) {
 		"no encryptionInfo":     {with(func(d *RequestData) { d.EncryptionInfo = "" }), testOrigin},
 		"origin with a path":    {h.data, testOrigin + "/"},
 		"origin without scheme": {h.data, "verifier.example"},
+		"origin plain http":     {h.data, "http://verifier.example"},
 		"too large":             {make([]byte, MaxRequestBytes+1), testOrigin},
 		"deviceRequest not b64": {with(func(d *RequestData) { d.DeviceRequest = "!" }), testOrigin},
 		"other protocol":        {with(func(d *RequestData) { d.EncryptionInfo = otherProtocol }), testOrigin},

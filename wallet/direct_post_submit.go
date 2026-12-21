@@ -192,13 +192,22 @@ func readDirectPostReply(resp *http.Response, redirectSchemes []string) (DirectP
 // §8.2: "an absolute URI", which HAIP 1.0 §5.1 has the Wallet follow:
 // an https page, or the Verifier's own app's scheme. Not one that runs
 // code or reads local data in what opens it, invokes a Wallet or opens
-// a system handler (unsafeRedirectSchemes); and with redirectSchemes
-// set (Config.VerifierRedirectSchemes, in lower case), only https or
-// one of them.
+// a system handler (unsafeRedirectSchemes); not one with user info in
+// its authority ("https://verifier.example@evil.example/"), which
+// reads as one host and opens another, and which no Verifier's return
+// page needs (fapi.ParseEndpointURL refuses it in a response_uri the
+// same way); and with redirectSchemes set
+// (Config.VerifierRedirectSchemes, in lower case), only https or one
+// of them.
 func followable(redirectURI string, redirectSchemes []string) error {
 	u, err := url.Parse(redirectURI)
 	if err != nil || !u.IsAbs() || unsafeRedirectSchemes[strings.ToLower(u.Scheme)] {
 		return fmt.Errorf("redirect_uri %q isn't an absolute URI the Wallet can follow", redirectURI)
+	}
+	if u.User != nil {
+		// Redacted: a password there is the Verifier's to leak, not
+		// this log's.
+		return fmt.Errorf("redirect_uri %q has user info in its authority, which the Wallet doesn't follow: it reads as one host and opens another", u.Redacted())
 	}
 	if scheme := strings.ToLower(u.Scheme); len(redirectSchemes) > 0 && scheme != "https" && !slices.Contains(redirectSchemes, scheme) {
 		return fmt.Errorf("redirect_uri %q has a scheme the Wallet doesn't allow (Config.VerifierRedirectSchemes)", redirectURI)

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
@@ -545,7 +546,7 @@ func PresentSDJWTVC(held HeldCredential, aud, nonce string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("wallet: present sd-jwt vc: %w", err)
 	}
-	return signAndCompactSDJWTVCPresentation(held, pres, hashAlg, aud, nonce)
+	return signAndCompactSDJWTVCPresentation(held, pres, hashAlg, aud, nonce, nil)
 }
 
 // PresentSDJWTVCSelective is PresentSDJWTVC's own minimal-disclosure
@@ -562,7 +563,16 @@ func PresentSDJWTVC(held HeldCredential, aud, nonce string) (string, error) {
 // (credential/sdjwtvc.SelectDisclosuresAt): an array index or a
 // wildcard discloses that element, or every element, with what the
 // rest of the path needs inside it, and nothing else in the array.
+//
+// The Key Binding JWT's iat is time.Now's, as PresentSDJWTVC's is;
+// PresentCredentials stamps it with PresentationRequest.Now.
 func PresentSDJWTVCSelective(held HeldCredential, aud, nonce string, requiredPaths []dcql.Path) (string, error) {
+	return presentSDJWTVCSelective(held, aud, nonce, requiredPaths, nil)
+}
+
+// presentSDJWTVCSelective is PresentSDJWTVCSelective with the Key
+// Binding JWT issued at now's time; nil means time.Now.
+func presentSDJWTVCSelective(held HeldCredential, aud, nonce string, requiredPaths []dcql.Path, now func() time.Time) (string, error) {
 	if held.Format != sdjwtvc.CredentialFormat {
 		return "", fmt.Errorf("wallet: present sd-jwt vc: held credential format is %q, want %q", held.Format, sdjwtvc.CredentialFormat)
 	}
@@ -582,15 +592,16 @@ func PresentSDJWTVCSelective(held HeldCredential, aud, nonce string, requiredPat
 	}
 	pres.Disclosures = selected
 
-	return signAndCompactSDJWTVCPresentation(held, pres, hashAlg, aud, nonce)
+	return signAndCompactSDJWTVCPresentation(held, pres, hashAlg, aud, nonce, now)
 }
 
 // presentSDJWTVCSelectively builds held's own "dc+sd-jwt" Presentation
 // trimmed to exactly what cq's own Claims/ClaimSets say are needed
 // (dcql.CredentialQuery.SelectedSDJWTVCClaimPaths) — the entry point
 // PresentCredentials uses so its own vp_token is §6.4.1-compliant by
-// construction, unlike calling PresentSDJWTVC directly.
-func presentSDJWTVCSelectively(held HeldCredential, cq dcql.CredentialQuery, aud, nonce string) (string, error) {
+// construction, unlike calling PresentSDJWTVC directly. Its Key
+// Binding JWT is issued at now's time; nil means time.Now.
+func presentSDJWTVCSelectively(held HeldCredential, cq dcql.CredentialQuery, aud, nonce string, now func() time.Time) (string, error) {
 	// A credential bound to a key (cnf) always carries a KB-JWT (HAIP
 	// 1.0 §6.1.1.1), so only an unbound one is presented without.
 	held.withoutKeyBinding = held.HolderKey == nil && !cq.RequiresCryptographicHolderBinding() && !sdjwtvcBound(held.Credential)
@@ -598,7 +609,7 @@ func presentSDJWTVCSelectively(held HeldCredential, cq dcql.CredentialQuery, aud
 	if err != nil {
 		return "", fmt.Errorf("wallet: present sd-jwt vc: %w", err)
 	}
-	return PresentSDJWTVCSelective(held, aud, nonce, paths)
+	return presentSDJWTVCSelective(held, aud, nonce, paths, now)
 }
 
 // selectedClaimPaths is which of held's claims cq selects (OID4VP
@@ -688,11 +699,12 @@ func sdjwtvcBound(credential string) bool {
 }
 
 // signAndCompactSDJWTVCPresentation builds a fresh Key Binding JWT
-// over pres/hashAlg bound to aud/nonce and returns the compact
-// SD-JWT+KB string — the shared tail PresentSDJWTVC and
-// PresentSDJWTVCSelective both need once pres.Disclosures already
-// carries exactly what each of them decided to disclose.
-func signAndCompactSDJWTVCPresentation(held HeldCredential, pres sdjwtvc.Presentation, hashAlg sdjwtvc.HashAlg, aud, nonce string) (string, error) {
+// over pres/hashAlg bound to aud/nonce, issued at now's time (nil:
+// time.Now), and returns the compact SD-JWT+KB string — the shared
+// tail PresentSDJWTVC and PresentSDJWTVCSelective both need once
+// pres.Disclosures already carries exactly what each of them decided
+// to disclose.
+func signAndCompactSDJWTVCPresentation(held HeldCredential, pres sdjwtvc.Presentation, hashAlg sdjwtvc.HashAlg, aud, nonce string, now func() time.Time) (string, error) {
 	if held.HolderKey == nil {
 		if !held.withoutKeyBinding {
 			return "", errors.New("wallet: present sd-jwt vc: the credential has no holder key to sign a Key Binding JWT with")
@@ -704,7 +716,7 @@ func signAndCompactSDJWTVCPresentation(held HeldCredential, pres sdjwtvc.Present
 		return compact, nil
 	}
 	kbJWT, err := sdjwtvc.NewKeyBindingJWT(held.HolderKey, held.HolderKeyAlg, pres, hashAlg, sdjwtvc.KeyBindingClaims{
-		Audience: aud, Nonce: nonce,
+		Audience: aud, Nonce: nonce, Now: now,
 	})
 	if err != nil {
 		return "", fmt.Errorf("wallet: present sd-jwt vc: %w", err)
@@ -982,6 +994,16 @@ type PresentationRequest struct {
 	// — see verifier.VerifyResponseRequest.Origin's own doc comment
 	// for the same split on the verification side.
 	Origin string
+
+	// Now is the time each "dc+sd-jwt" Presentation's Key Binding JWT
+	// is issued at, its iat (RFC 9901 §4.3), which a Verifier checks
+	// for freshness; nil means time.Now. (*Wallet).Respond and
+	// RespondSelection set it to the Wallet's checked Dependencies.Clock,
+	// as walletflow does for every presentation, so a Wallet running a
+	// deliberately corrected clock (Config.AllowClockOffset) signs at
+	// the time it tells everywhere else. An mdoc's device signature
+	// carries no time.
+	Now func() time.Time
 }
 
 // PresentCredentials matches req.Query against req.Credentials
@@ -1034,7 +1056,7 @@ func PresentCredentials(ctx context.Context, req PresentationRequest) (map[strin
 			var p string
 			switch held.Format {
 			case sdjwtvc.CredentialFormat:
-				p, err = presentSDJWTVCSelectively(held, byID[id], aud, req.Nonce)
+				p, err = presentSDJWTVCSelectively(held, byID[id], aud, req.Nonce, req.Now)
 			case mdoc.CredentialFormat:
 				p, err = presentMdocSelectively(held, byID[id], PresentMdocParams{
 					Audience: req.Audience, Nonce: req.Nonce, Origin: req.Origin,

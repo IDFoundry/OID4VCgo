@@ -65,8 +65,12 @@ func TestSubmitDirectPostResponse(t *testing.T) {
 		// OpenID4VP §8.2: any absolute URI, which HAIP 1.0 §5.1 has the
 		// Wallet follow: the Verifier's own app's, say.
 		"app scheme redirect_uri": {200, "application/json", `{"redirect_uri":"com.example.verifier:/done?response_code=abc"}`, "com.example.verifier:/done?response_code=abc", ""},
-		"malformed json":          {200, "application/json", `{"redirect_uri":`, "", "parse reply"},
-		"oversized reply":         {200, "application/json", `{"x":"` + strings.Repeat("a", 70<<10) + `"}`, "", "exceeds"},
+		// User info in the authority reads as one host and opens
+		// another; no Verifier's return page needs it.
+		"userinfo redirect_uri":  {200, "application/json", `{"redirect_uri":"https://verifier.example@evil.example/done?response_code=abc"}`, "", "user info"},
+		"userinfo in app scheme": {200, "application/json", `{"redirect_uri":"com.example.verifier://verifier.example@evil.example/done"}`, "", "user info"},
+		"malformed json":         {200, "application/json", `{"redirect_uri":`, "", "parse reply"},
+		"oversized reply":        {200, "application/json", `{"x":"` + strings.Repeat("a", 70<<10) + `"}`, "", "exceeds"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := verifierReply(t, tc.status, tc.contentType, tc.body)
@@ -81,6 +85,40 @@ func TestSubmitDirectPostResponse(t *testing.T) {
 				t.Fatalf("SubmitDirectPostResponse = %+v, %v; want redirect %q", got, err, tc.want)
 			}
 		})
+	}
+}
+
+// A redirect_uri with user info in its authority is refused, the
+// presentation delivered, whatever Config.VerifierRedirectSchemes
+// allows, and the refusal doesn't echo a password it carried; the
+// same URI without the user info is followed.
+func TestSubmitDirectPostResponse_RefusesUserInfo(t *testing.T) {
+	ctx := context.Background()
+	refused := verifierReply(t, http.StatusOK, "application/json", `{"redirect_uri":"https://verifier.example:secret-password@evil.example/done?response_code=abc"}`)
+	_, err := wallet.SubmitDirectPostResponse(ctx, refused.Client(), refused.URL, "the-jwe")
+	switch {
+	case err == nil || !strings.Contains(err.Error(), "user info"):
+		t.Fatalf("SubmitDirectPostResponse = %v, want a refusal naming the user info", err)
+	case !errors.Is(err, wallet.ErrResponseDelivered):
+		t.Errorf("SubmitDirectPostResponse = %v, want it to report the presentation delivered", err)
+	case strings.Contains(err.Error(), "secret-password"):
+		t.Errorf("SubmitDirectPostResponse = %v, want the password redacted", err)
+	}
+	deps := validDependencies()
+	deps.HTTP = refused.Client()
+	cfg := validConfig()
+	cfg.VerifierRedirectSchemes = []string{"https"}
+	w, err := wallet.New(cfg, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.SubmitDirectPostResponse(ctx, refused.URL, "the-jwe"); err == nil || !strings.Contains(err.Error(), "user info") {
+		t.Errorf("(*Wallet).SubmitDirectPostResponse = %v, want a refusal naming the user info", err)
+	}
+
+	followed := verifierReply(t, http.StatusOK, "application/json", `{"redirect_uri":"https://evil.example/done?response_code=abc"}`)
+	if got, err := wallet.SubmitDirectPostResponse(ctx, followed.Client(), followed.URL, "the-jwe"); err != nil || got.RedirectURI != "https://evil.example/done?response_code=abc" {
+		t.Errorf("without the user info: %+v, %v; want it followed", got, err)
 	}
 }
 

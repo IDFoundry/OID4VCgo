@@ -15,10 +15,11 @@ import (
 // data as the platform hands them over, in any of the unsigned, signed
 // and multi-signed forms (wallet.ParseDCAPIRequestDataContext), and origin the
 // calling page's or app's origin as the platform reports it, never
-// taken from the request: a serialized web origin, or an Android app's
-// ("android:apk-key-hash:" and its signing certificate's digest) — and
-// finds the held credentials that can answer it, without sending
-// anything.
+// taken from the request: a serialized web origin, https or loopback
+// http (the secure contexts browsers offer the API to), or an Android
+// app's ("android:apk-key-hash:" and its signing certificate's digest)
+// — and finds the held credentials that can answer it, without sending
+// anything. Any other origin is ErrMalformedRequest.
 //
 // It's a Presentation like StartPresentation's: show the holder
 // Verifier (its Origin, and its Name when the request is signed),
@@ -111,11 +112,14 @@ func (p *Presentation) ShownTo(id string) bool {
 
 // answerDCAPI presents held, bound to the request's origin and nonce,
 // as a DC API response: the encrypted vp_token, in the data the
-// platform hands back.
+// platform hands back. Its Key Binding JWTs are issued at the wallet's
+// Dependencies.Clock, as the redirect flow's are (the core wallet's
+// RespondSelection).
 func (p *Presentation) answerDCAPI(ctx context.Context, held map[string][]wallet.HeldCredential) (Presented, error) {
 	vpToken, err := wallet.PresentCredentials(ctx, wallet.PresentationRequest{
 		Query: p.req.Query, Selection: held, Origin: p.req.Origin, Nonce: p.req.Nonce,
 		ResponseEncryptionKey: p.req.ResponseEncryptionKey, TrustedAuthorities: trustedAuthorities,
+		Now: p.w.deps.Clock,
 	})
 	if err != nil {
 		return Presented{}, fmt.Errorf("walletflow: respond: %w", err)

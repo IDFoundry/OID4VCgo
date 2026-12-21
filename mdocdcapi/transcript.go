@@ -3,7 +3,6 @@ package mdocdcapi
 import (
 	"crypto/sha256"
 	"fmt"
-	"net/url"
 
 	"github.com/fxamacker/cbor/v2"
 	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
@@ -97,27 +96,19 @@ func sessionTranscriptBytes(transcript []byte) ([]byte, error) {
 }
 
 // checkOrigin requires origin to be a serialized web origin
-// (https://html.spec.whatwg.org/multipage/browsers.html#ascii-serialisation-of-an-origin):
-// a scheme, a host and an optional port, with no path, query, fragment
-// or user info — the form the browser gives the mdoc. It's the wallet's
-// check of the origin its platform reports, which the session
-// transcript binds as given; a Verifier's origins are checked to be
-// spelled as the browser gives them (weborigin.Check) too.
-//
-// It checks the origin's form, not its scheme: an http origin passes.
-// The Digital Credentials API is exposed to secure contexts only, so a
-// browser reports an https origin, or an http one on a loopback host
-// (http://localhost), which is a secure context too and which local
-// development pages use.
+// (https://html.spec.whatwg.org/multipage/browsers.html#ascii-serialisation-of-an-origin)
+// a page can use the Digital Credentials API from: a scheme, a host
+// and an optional port, spelled as the browser gives them, with no
+// path, query, fragment or user info — the form the browser gives the
+// mdoc — and the https scheme, or http on a loopback host
+// (http://localhost), the secure contexts the API is exposed to, the
+// latter what local development pages use (weborigin.CheckPage). It's
+// the wallet's check of the origin its platform reports, which the
+// session transcript binds as given; a Verifier's origins are checked
+// the same way (BuildRequest).
 func checkOrigin(origin string) error {
-	u, err := url.Parse(origin)
-	switch {
-	case err != nil:
-		return fmt.Errorf("mdocdcapi: origin %q isn't a URL: %w", origin, err)
-	case u.Scheme == "" || u.Host == "":
-		return fmt.Errorf("mdocdcapi: origin %q needs a scheme and a host", origin)
-	case weborigin.Extra(origin, u) != "":
-		return fmt.Errorf("mdocdcapi: origin %q has %s: an origin is a scheme, host and optional port only", origin, weborigin.Extra(origin, u))
+	if err := weborigin.CheckPage(origin, true); err != nil {
+		return fmt.Errorf("mdocdcapi: %w", err)
 	}
 	return nil
 }

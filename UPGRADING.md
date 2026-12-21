@@ -12,6 +12,37 @@ sections.
 
 ## Unreleased
 
+### Key Binding JWT `iat`
+
+The Key Binding JWTs `(*wallet.Wallet).Respond` and `RespondSelection`
+sign, and every SD-JWT VC presentation `walletflow` sends (redirect
+flow and Digital Credentials API alike), now carry the Wallet's
+`Dependencies.Clock` as their `iat`, where they carried the process
+clock's time; a Wallet with a deliberately corrected clock
+(`AllowClockOffset`) now signs at the time it tells everywhere else,
+which a Verifier's `MaxClockSkew` measures against one time rather
+than two. A Wallet whose `Clock` is the system's sees no change.
+`wallet.PresentationRequest` gains `Now func() time.Time` for a
+caller driving `wallet.PresentCredentials` itself (nil is still
+`time.Now`), and `sdjwtvc.KeyBindingClaims` gains the same `Now`.
+
+### Digital Credentials API origins
+
+The origin a Wallet is given with a Digital Credentials API request —
+`wallet.ParseDCAPIRequestDataParams.Origin`,
+`walletflow.StartDCAPIPresentation`'s and
+`walletflow.StartMdocPresentation`'s `origin`, `mdocdcapi.ParseRequest`'s
+`origin`, and the mobile façade's — must now be an https origin, or an
+http one on a loopback host (`http://localhost:8080`,
+`http://127.0.0.1`), the secure contexts browsers offer the API to; a
+plain-http origin elsewhere (`http://verifier.example`) is refused the
+way an origin with a path or `"null"` already was (a plain error from
+`wallet`, `walletflow.ErrMalformedRequest`, the mobile `invalid_input`
+code). Android app origins (`android:apk-key-hash:…`) are unchanged.
+No platform reports such an origin, so an app passing the one its
+platform gives it has nothing to do; a test harness that drove a
+Wallet with a plain-http origin moves it to https or a loopback host.
+
 ### Constructor refusals
 
 `verifier.NewTransactions` and `walletflow.New` now report every
@@ -42,6 +73,21 @@ under "Error codes" in `mobile/ABI.md`. Nothing changes for a call that
 doesn't panic, and the ABI version is unchanged; an app that starts a
 new session on an operation's `internal` error should do the same on a
 getter's `{"abi", "error"}` result.
+
+### Verifier `redirect_uri` with user info
+
+A `redirect_uri` a Verifier returns from its `response_uri`
+(OpenID4VP 1.0 §8.2) whose authority carries user info
+(`https://verifier.example@evil.example/done`) is now refused by
+`wallet.SubmitDirectPostResponse`, `(*wallet.Wallet).Respond` and
+`RespondSelection`, and so by `walletflow`, whatever
+`VerifierRedirectSchemes` allows, as a `redirect_uri` with a scheme
+the Wallet never follows already was: the presentation is delivered
+(`wallet.ErrResponseDelivered`) and the holder isn't sent anywhere.
+Such a URI reads as one host and opens another, and no Verifier's
+return page needs it (`fapi.ParseEndpointURL` has refused it in a
+`response_uri` all along), so a conforming Verifier sees no change; one
+that embeds credentials in its `redirect_uri` drops them.
 
 ## v0.106.0 → v0.107.0
 
