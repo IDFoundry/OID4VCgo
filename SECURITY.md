@@ -10,10 +10,19 @@ than opening a public issue.
 
 ## Reporting a vulnerability
 
-Sign in to GitLab and open a new [project issue](https://gitlab.com/idfoundry/oid4vcgo/-/issues)
-with the title “Request for a private reporting channel”. The issue is
-public. Include only the request for contact. A maintainer will arrange a
-private channel for the report, logs and affected versions.
+Sign in to GitLab and open a new [project issue](https://gitlab.com/idfoundry/oid4vcgo/-/issues/new)
+with **This issue is confidential** ticked. A confidential issue is
+visible only to you and to project members with at least the Reporter
+role, so put the report itself in it: the affected package and version
+(or the mobile release's source commit), what you observed and how to
+reproduce it. A maintainer answers there, and moves the exchange to
+another private channel if the report needs one.
+
+If you can't make the issue confidential, open one with the title
+“Request for a private reporting channel” and nothing else. That issue
+is public, so include only the request for contact, with no hint of the
+area affected. A maintainer will arrange a private channel for the
+report, logs and affected versions.
 
 ## Supported versions
 

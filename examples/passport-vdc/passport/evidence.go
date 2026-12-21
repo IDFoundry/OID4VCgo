@@ -56,8 +56,9 @@ type Checks struct {
 	// SampleDocument's.
 	PassiveAuthentication bool
 
-	// ChipAuthenticity is gmrtd's chip authentication status (e.g.
-	// "n/a" when the file carries no chip authentication evidence).
+	// ChipAuthenticity is gmrtd's chip authentication status. Verify
+	// passes no challenge and marks no reader trusted, so it reads
+	// "n/a" for every file (see the package doc).
 	ChipAuthenticity string
 }
 

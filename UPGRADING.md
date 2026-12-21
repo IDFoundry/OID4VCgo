@@ -333,7 +333,7 @@ switching between a single-AS and a multi-AS configuration.
 Implicit presentations and their previews choose one credential per query.
 Use an explicit selection when the holder approves several. Route platform
 requests through the DC API flow. Rebuild the Swift and Kotlin wrappers for
-ABI 18 and cancel the platform request when a refusal or decline has no
+ABI 19 and cancel the platform request when a refusal or decline has no
 response data. Inspect an offer link before asking to contact its host.
 
 ## HAIP issuer key attestation after v0.104.0
@@ -424,6 +424,18 @@ which sets `OAuthOnly` and so signs no ID tokens, JARM or UserInfo
 responses) follows FAPIgo's v0.92.0 notes: `AlgorithmPolicy.IDToken`,
 `JARM` and `UserInfo` are now `server.AlgorithmSet`s, so
 `IDToken: fapi.ES256` becomes `IDToken: server.AlgorithmSet{fapi.ES256}`.
+
+## sqlstore sealing key budgets after v0.99.0
+
+Apply sqlstore migration 0018 before starting replicas on sqlstore
+v0.25.0 or later (released with v0.100.0). It adds the
+`oid4vc_seal_budgets` table, through which every instance, tenant and
+module sharing a sealing key draws from one durable usage budget
+(`ReserveSealBudget`, `ReservedSeals`); `CheckSchema` fails until it's
+applied, as for any pending migration. Run `Migrate` on the ledger
+before reserving a key's first block. The
+[sqlstore README](sqlstore/README.md#versions) lists the migrations
+each sqlstore release expects.
 
 ## Wallets with retained deferred credentials
 
@@ -624,7 +636,10 @@ inventory. Existing sealed data and the tenant marker use the same format.
 ## Production assurance after v0.95.0
 
 Wallet Provider applications should set `Config.Assurance` explicitly.
-An omitted level still selects development and emits a startup warning.
+At the time, an omitted level still selected development and emitted a
+startup warning; since v0.105.0, `New` and `NewContext` refuse an
+omitted level, as [Wallet Provider assurance after v0.104.0](#wallet-provider-assurance-after-v01040)
+says.
 Production Wallets and Verifiers using an external clock should check
 it against the host before upgrading. When an intentionally corrected
 clock differs by more than a minute, set the role's `AllowClockOffset`.

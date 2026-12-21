@@ -278,6 +278,30 @@ trust check.
   Digital Credentials API's HPKE suite (Annex C) is DHKEM(P-256) as
   specified. JOSE (SD-JWT VC, JWT status lists) verifies ES256, ES384,
   ES512 and Ed25519 public keys. JOSE signs with ES256, Ed25519 or the legacy EdDSA identifier.
+- **A jwt proof's `key_attestation` header, where the Issuer evaluates
+  none.** An Issuer with no `Dependencies.AttestationVerifier`, serving
+  a credential configuration whose `jwt` proof type sets no
+  `key_attestations_required`, ignores a `key_attestation` header on a
+  jwt proof and binds the proof's own key, as without one: it neither
+  parses the header, nor checks that the proof is "signed by a key
+  contained in the attestation" (OpenID4VCI 1.0 Appendix D.1), nor
+  that the header's `alg` is in `proof_signing_alg_values_supported`
+  (Appendix F.1). Appendix D says Issuers "SHOULD evaluate these key
+  attestations" and that an Issuer "MUST communicate the need to
+  evaluate key attestations through its metadata": one that announced
+  no need evaluates none. An Issuer that wants them evaluated sets
+  `Dependencies.AttestationVerifier` and `key_attestations_required`
+  on the proof type (`haip.RecommendedJWTKeyAttestationProofType`
+  does); a header is then verified, and a proof without one refused.
+- **`transaction_data` (OpenID4VP 1.0 §8.4) isn't implemented**, by
+  either role. The Verifier's request builders and
+  `verifier.Transactions` carry none, and no response check evaluates
+  a Key Binding JWT's `transaction_data_hashes` (Appendix B.3.3.1) or
+  an mdoc's DeviceSigned transaction data (Appendix B.2.1). The wallet
+  refuses a request carrying the parameter with
+  `invalid_transaction_data` (§8.5), as §8.4 has a Wallet that doesn't
+  support it do, rather than present without it. HAIP 1.0 §5 doesn't
+  require it.
 
 ## Known strictness
 
@@ -489,6 +513,23 @@ guard against a third party say so.
   by FAPIgo, whose rules differ: it accepts both certificates of a CA
   cross-certified to two anchors as the last two, and chains of up to
   10 certificates (8 here).
+- **Numbers beyond ±(2^53 − 1) in an SD-JWT VC** are refused, in the
+  Issuer-signed JWT's payload and in every disclosure, when issuing
+  (`sdjwtvc.Issue`), verifying (`sdjwtvc.Verify`, so by the wallet and
+  verifier roles too) and reading disclosures (`sdjwtvc.MaxSafeInteger`).
+  RFC 8259 §6 and RFC 7519 §4 put no bound on a JSON number, and I-JSON
+  (RFC 7493 §2.2) only says such numbers SHOULD NOT be sent. A claim
+  decodes into a float64, which holds every integer up to 2^53 exactly
+  and above it lets two integers share one: 2^53 + 1 decodes as 2^53,
+  so two values an issuer signed apart would verify as one. Carry an
+  identifier, or any number beyond the bound, as a string.
+- **A CWT Status List Token under the CWT tag (61)** is refused: the
+  token must be a COSE_Sign1, tagged (18) or untagged, with nothing in
+  front of it (`statuslist.VerifyTokenCWT`). Token Status List draft-14
+  §5.2, which HAIP pins, requires only a CWT per RFC 8392, whose §6 lets
+  a CWT carry the tag, and its own example is untagged; draft-22 §5.2
+  requires the COSE message tagged and forbids the CWT tag.
+  `statuslist.Publisher` issues COSE_Sign1_Tagged, which both accept.
 
 ## HAIP's deviations from plain FAPI 2.0
 

@@ -120,6 +120,13 @@
 // RequireReference is set. RequireValidStatus and
 // RequireStatusReference do the same as Accepts.
 //
+// OpenID4VP 1.0 §8.4's transaction_data isn't offered: no request
+// builder or Transactions method carries it, and no response check
+// evaluates a Key Binding JWT's transaction_data_hashes (Appendix
+// B.3.3.1) or an mdoc's DeviceSigned transaction data (Appendix B.2.1).
+// A Wallet that doesn't support the parameter refuses a request carrying
+// it (§8.4), as this repository's does, with invalid_transaction_data.
+//
 // Certificate revocation is checked for a credential's issuer:
 // X5CIssuerKeyResolver and X5ChainIssuerKeyResolver require a
 // certrevocation.Checker (their Revocation field), and accept an

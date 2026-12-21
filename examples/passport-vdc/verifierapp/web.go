@@ -371,7 +371,7 @@ var requestTemplate = demoui.Parse("request", pageFuncs, pageParts+progressPart+
 </details>{{end}}
 </section>
 {{end}}
-{{if .Scenario.Evidence}}<p class="note">Re-verifying proves the passport data is authentic, not that the presenter holds the passport. Chip authenticity replays evidence recorded when the chip was read: a genuine chip answered then, not necessarily now. Tying the data to the presenter still relies on the issuer: it bound each credential's device key to its passport.</p>{{end}}
+{{if .Scenario.Evidence}}<p class="note">Re-verifying proves the passport data is authentic, not that the presenter holds the passport. Chip authenticity reads "n/a": evidence recorded when the chip was read could be replayed or made up by a modified reader, so it isn't counted. Tying the data to the presenter still relies on the issuer: it bound each credential's device key to its passport.</p>{{end}}
 <script>document.getElementById("verdict").focus();</script>
 {{end}}
 {{if or .Outcome .Closed}}<div class="actions">
