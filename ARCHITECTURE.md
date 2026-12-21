@@ -457,8 +457,10 @@ changes whether *every* bullet below is `(done)`.
   other role's extended key usage). Rules:
   - **Evidence in production.** A registration, a Wallet Attestation for a
     new instance key, or a Key Attestation request without evidence is
-    refused. Development permits a test verifier, and omitting the
-    assurance level selects development with a startup warning. Tests
+    refused. Development permits a test verifier; `New` refuses a
+    `Config.Assurance` that is neither level, so the choice is always
+    explicit (until v0.105.0 an omitted level selected development
+    with a startup warning). Tests
     and emulators plug in an `EvidenceVerifier` of
     their own (`walletprovidertest.FakeVerifier`, never for
     production). Under `Config.Assurance = AssuranceProduction`, `New`

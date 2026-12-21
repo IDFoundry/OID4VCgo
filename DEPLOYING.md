@@ -107,7 +107,9 @@ keep a signer directly certified by the old IACA for its outstanding documents.
   new release starts: one `Migrate` applies every pending migration in
   order (on PostgreSQL under an advisory lock, so two at once wait).
   Replicas then call `db.CheckSchema(ctx)` at start, which fails while
-  the schema is behind. Check the migration notes in [UPGRADING.md](UPGRADING.md)
+  the schema is behind. Check the migration notes in [UPGRADING.md](UPGRADING.md),
+  the [sqlstore README's version table](sqlstore/README.md#versions) for
+  the migrations each sqlstore release expects,
   and the [rollback procedure](#rolling-back-a-sqlstore-deployment).
 - [ ] **Seal records at rest.** Configure `Options.Sealer` for issuer,
   walletflow and Wallet Provider payloads. The verifier's
@@ -228,7 +230,9 @@ keep a signer directly certified by the old IACA for its outstanding documents.
 ### Rolling back a sqlstore deployment
 
 Before upgrading, record the running binary and schema versions and check
-the migration notes for every version you will cross. Rehearse on a copy
+the migration notes for every version you will cross: [UPGRADING.md](UPGRADING.md)
+and the [sqlstore README's version table](sqlstore/README.md#versions),
+which lists the migrations each sqlstore release expects. Rehearse on a copy
 with representative row counts. On PostgreSQL, `Migrate` commits each
 migration separately. Allow for both the wait to acquire its strongest
 lock and the time it holds that lock. Set `lock_timeout` on the migration

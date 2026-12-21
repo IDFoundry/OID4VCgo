@@ -5,7 +5,7 @@
 
 ### ⚠ BREAKING CHANGES
 
-* **wallet:** Implicit presentations select one credential per query. Rebuild the mobile bindings for ABI 18 and cancel constrained DC API requests when no response data is returned. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.105.0/UPGRADING.md)
+* **wallet:** Implicit presentations select one credential per query. Rebuild the mobile bindings for ABI 19 and cancel constrained DC API requests when no response data is returned. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.105.0/UPGRADING.md)
 * **walletprovider:** Multi-key attestation requires evidence of a common storage component. Request one key per fresh challenge when the verifier cannot establish the component. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.105.0/UPGRADING.md)
 * **trust:** Supply CRLs parsed from their original signed DER. The stronger CA and CRL algorithm policy can be enabled after reviewing existing PKI. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.105.0/UPGRADING.md)
 * **statuslist:** Set a positive attestation status MaxAge or explicitly select AnyListAge in production. Migrate internal services to named private hosts. Link-local destinations are refused. [Upgrade guide](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v0.105.0/UPGRADING.md)
