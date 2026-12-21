@@ -255,3 +255,16 @@ func TestRequestDeferredCredential_ServesCredentialsOnce(t *testing.T) {
 	_, err := iss.RequestDeferredCredential(context.Background(), auth, issuer.DeferredCredentialRequest{TransactionID: "txn-race"})
 	assertIssuerError(t, err, issuer.ErrorInvalidTransactionID)
 }
+
+func TestDeferredTransactionStatus_String(t *testing.T) {
+	for status, want := range map[issuer.DeferredTransactionStatus]string{
+		issuer.DeferredTransactionPending:   "pending",
+		issuer.DeferredTransactionIssued:    "issued",
+		issuer.DeferredTransactionDenied:    "denied",
+		issuer.DeferredTransactionStatus(3): "DeferredTransactionStatus(3)",
+	} {
+		if got := status.String(); got != want {
+			t.Errorf("DeferredTransactionStatus(%d).String() = %q, want %q", int(status), got, want)
+		}
+	}
+}

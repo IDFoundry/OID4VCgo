@@ -147,7 +147,10 @@ const DefaultMetadataLifetime = 24 * time.Hour
 // /.well-known/openid-credential-issuer followed by the path of
 // Config.Issuer (OpenID4VCI 1.0 §12.2.2). For https://id.example/tenant/
 // the route is /.well-known/openid-credential-issuer/tenant/, including
-// the trailing slash. The metadata identifies the issuer by its full URL.
+// the trailing slash: on a net/http ServeMux, give such a route {$} so
+// it matches that path alone. A route without a trailing slash (an
+// origin-only issuer's) is mounted as it is; {$} after it is a pattern
+// error. The metadata identifies the issuer by its full URL.
 //
 // A Wallet whose Accept prefers application/jwt receives signed metadata
 // (§12.2.3). Other Wallets receive JSON. A nil signer serves JSON only.

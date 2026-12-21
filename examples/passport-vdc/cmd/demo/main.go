@@ -25,6 +25,11 @@
 // profile (state/chrome-profile) that accepts the demo's certificate —
 // and only that one — without a warning.
 //
+// The issuer's upload page offers gmrtd's sample passport, issued
+// without checking, while every service URL is this machine's, and not
+// once one is public (-issuer-url and the others); -allow-sample-document
+// decides either way.
+//
 // The state directory holds credentials made from a real passport, if
 // you upload one: delete it (or pass -reset) when you're done.
 package main
@@ -89,11 +94,13 @@ func main() {
 	db := flag.Bool("db", false, "keep all issuer stores in issuer/stores.db (public demos already persist authorization state)")
 	access := demoaccess.RegisterFlags(flag.CommandLine)
 	requireHardware := flag.Bool("require-hardware-key-attestation", false, "have the Wallet Provider refuse an Android key whose attestation chain isn't from hardware Google vouches for (an emulator's, say), rather than only log it; a key sent without a chain (iOS, the CLI and web wallets) is still attested")
+	allowSample := flag.Bool(allowSampleFlag, false, "offer to issue gmrtd's sample passport without checking it, simulating an issuer that skipped Passive Authentication (default: on while every service URL is this machine's, off once one is public)")
 	flag.Parse()
 	urls := serviceURLs{issuer: *issuerURL, verifier: *verifierURL, provider: *providerURL}
 	if err := urls.check(); err != nil {
 		log.Fatal(err)
 	}
+	allowSampleDocument := sampleDocumentAllowed(flag.CommandLine, *allowSample, urls)
 
 	if *reset {
 		if err := resetState(*state); err != nil {
@@ -102,7 +109,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, options{state: *state, open: *open, chrome: *chrome, urls: urls, requireHardware: *requireHardware, db: *db, androidApps: androidApps, iosApps: iosApps, access: *access}); err != nil {
+	if err := run(ctx, options{state: *state, open: *open, chrome: *chrome, urls: urls, requireHardware: *requireHardware, db: *db, androidApps: androidApps, iosApps: iosApps, access: *access, allowSampleDocument: allowSampleDocument}); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -148,6 +155,9 @@ type options struct {
 	open   bool   // open Chrome on the demo once it's listening
 	chrome string // Chrome's path, when not in the usual places
 	urls   serviceURLs
+	// allowSampleDocument: the issuer's upload page offers gmrtd's
+	// sample passport, issued unchecked (sampleDocumentAllowed).
+	allowSampleDocument bool
 	// requireHardware: the Wallet Provider refuses Android keys whose
 	// attestation isn't hardware Google vouches for.
 	requireHardware bool
@@ -183,6 +193,25 @@ func (u serviceURLs) check() error {
 // machine's: a tunnel serves it.
 func (u serviceURLs) public() bool {
 	return u.issuer != localIssuerURL || u.verifier != localVerifierURL || u.provider != localProviderURL
+}
+
+// allowSampleFlag names the flag that decides whether the issuer offers
+// the sample passport.
+const allowSampleFlag = "allow-sample-document"
+
+// sampleDocumentAllowed is whether the issuer offers gmrtd's sample
+// passport: what -allow-sample-document says when it was given, and
+// otherwise only while every service is known by its URL on this
+// machine. The sample's credentials are signed like a real passport's
+// and nothing in them says otherwise, so an issuer anyone else can
+// reach doesn't offer it unasked.
+func sampleDocumentAllowed(flags *flag.FlagSet, given bool, urls serviceURLs) bool {
+	set := false
+	flags.Visit(func(f *flag.Flag) { set = set || f.Name == allowSampleFlag })
+	if set {
+		return given
+	}
+	return !urls.public()
 }
 
 func (o options) databaseName() string {
@@ -256,7 +285,7 @@ func run(ctx context.Context, opts options) error {
 			}
 		},
 		IssuerURL: issuerURL, CSCAPool: csca, StateDir: issuerState, WebWalletURL: walletURL,
-		AllowSampleDocument: true, // run the demo without a passport, and show the trust paths' difference
+		AllowSampleDocument: opts.allowSampleDocument, // run the demo without a passport, and show the trust paths' difference
 		Access:              opts.access,
 		Wallet: issuerapp.WalletClient{
 			ClientID: walletClientID, RedirectURIs: []string{cliRedirectURI, iosRedirectURI, walletURL + "/callback"},

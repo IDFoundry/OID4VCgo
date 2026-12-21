@@ -8,10 +8,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 	"go.idfoundry.dev/oid4vcgo/issuer"
@@ -288,5 +290,52 @@ func TestMetadataHandler_MisconfiguredSignerUnderProduction(t *testing.T) {
 				t.Errorf("status = %d, want %d", rec.Code, tc.want)
 			}
 		})
+	}
+}
+
+// A route pattern computed as ExampleNew computes it mounts for both
+// identifier shapes: an origin-only identifier, whose route has no
+// trailing slash and takes no {$} (ServeMux.Handle panics on one), and
+// a path identifier ending in /, whose route needs {$} to match that
+// path alone.
+func TestMetadataHandler_RoutePatternForBothIdentifierShapes(t *testing.T) {
+	for _, identifier := range []string{"https://issuer.example.com", "https://issuer.example.com/tenant/"} {
+		cfg := validConfig(t)
+		cfg.Issuer = mustIssuerURL(t, identifier)
+		handler, err := issuer.NewMetadataHandler(newTestIssuer(t, cfg, validDependencies(t)), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		route, err := oid4vci.CredentialIssuerMetadataURL(identifier)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pattern := "GET " + route.EscapedPath()
+		if strings.HasSuffix(pattern, "/") {
+			pattern += "{$}"
+		}
+		mux := http.NewServeMux()
+		mux.Handle(pattern, handler)
+
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, route.EscapedPath(), nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: GET %s = %d, want 200", identifier, route.EscapedPath(), rec.Code)
+		}
+		var published struct {
+			CredentialIssuer string `json:"credential_issuer"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &published); err != nil {
+			t.Fatal(err)
+		}
+		if published.CredentialIssuer != identifier {
+			t.Errorf("%s: credential_issuer = %q", identifier, published.CredentialIssuer)
+		}
+		other := strings.TrimSuffix(route.EscapedPath(), "/") + "/other"
+		below := httptest.NewRecorder()
+		mux.ServeHTTP(below, httptest.NewRequest(http.MethodGet, other, nil))
+		if below.Code != http.StatusNotFound {
+			t.Errorf("%s: GET %s = %d, want 404", identifier, other, below.Code)
+		}
 	}
 }

@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"flag"
+	"testing"
+)
 
 // A service's URL must be an https origin: it's the issuer's identifier,
 // and what a phone reaches through a tunnel.
@@ -29,6 +32,33 @@ func TestServiceURLs(t *testing.T) {
 		u.issuer = bad
 		if err := u.check(); err == nil {
 			t.Errorf("check accepted -issuer-url %q", bad)
+		}
+	}
+}
+
+// The sample passport is offered unasked only while every service is on
+// this machine; -allow-sample-document decides either way.
+func TestSampleDocumentAllowed(t *testing.T) {
+	local := serviceURLs{issuer: localIssuerURL, verifier: localVerifierURL, provider: localProviderURL}
+	public := local
+	public.issuer = "https://issuer.idfoundry.dev"
+	for _, tc := range []struct {
+		args []string
+		urls serviceURLs
+		want bool
+	}{
+		{nil, local, true},
+		{nil, public, false},
+		{[]string{"-allow-sample-document"}, public, true},
+		{[]string{"-allow-sample-document=false"}, local, false},
+	} {
+		flags := flag.NewFlagSet("demo", flag.ContinueOnError)
+		given := flags.Bool(allowSampleFlag, false, "")
+		if err := flags.Parse(tc.args); err != nil {
+			t.Fatal(err)
+		}
+		if got := sampleDocumentAllowed(flags, *given, tc.urls); got != tc.want {
+			t.Errorf("args %v, public %v: allowed %v, want %v", tc.args, tc.urls.public(), got, tc.want)
 		}
 	}
 }
