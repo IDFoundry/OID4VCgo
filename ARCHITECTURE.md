@@ -363,7 +363,16 @@ changes whether *every* bullet below is `(done)`.
   misses share one fetch, which the first to verify it decompresses for
   all. A failed fetch, or a token a check refused, is kept for
   `MaxFailureAge` (30 seconds): the checks in that time fail with the
-  fetch's error, or verify the kept token again rather than fetch it. An
+  fetch's error, or verify the kept token again rather than fetch it;
+  failures are bounded apart from the verified tokens (by `MaxEntries`
+  of their own, and first within `MaxBytes`), so they never evict one.
+  A fetch whose client sets no timeout ends after `DefaultFetchTimeout`
+  (10 seconds). A
+  token older than the newest one verified for its uri, by more than
+  `RollbackTolerance` (5 minutes) and either token's ttl, is refused
+  with `ErrRolledBack` while the newer one hasn't expired, so a
+  replayed pre-revocation list doesn't undo a revocation a check has
+  seen; that floor is per process. An
   `identifierlist.Checker` takes the same `Cache`. `Publisher` is an
   `http.Handler` serving a signed token in either encoding by
   `Accept`, cached for `CacheFor` so unauthenticated requests don't

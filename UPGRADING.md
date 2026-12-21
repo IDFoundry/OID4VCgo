@@ -7,6 +7,24 @@ that release's own breaking changes: see FAPIgo's UPGRADING.md for
 them. Entries start at v0.55.0; for earlier releases see
 CHANGELOG.md's BREAKING CHANGES sections.
 
+## Status list fetch timeout after v0.105.0
+
+A `statuslist.Fetcher` whose `HTTP` client is nil or sets no `Timeout`
+now gives up on a fetch after `statuslist.DefaultFetchTimeout`, 10
+seconds, instead of 30: a Referenced Token names the URI its status
+check fetches, so a stalled or unreachable list costs a relying party
+at most that per distinct URI. A token of up to the default 1 MiB
+needs far less; to keep 30 seconds, pass an `http.Client` with
+`Timeout: 30 * time.Second` as `Fetcher.HTTP` (one built with
+`fapihttp.NewClient` sets none). `walletflow` and the mobile libraries
+already bounded status fetches at 10 seconds. In the same release a
+`statuslist.Cache` bounds its failures apart from its verified tokens,
+so a run of unfetchable or refused lists no longer evicts the lists
+other checks depend on: `CacheOptions.MaxEntries` now bounds the
+tokens and the failures each, and the Cache may hold up to twice that
+many items; `MaxBytes` still bounds both together, refused tokens
+dropped first.
+
 ## Ed25519 algorithm identifiers after v0.105.0
 
 Ed25519 goes by two JOSE identifiers, `EdDSA` (RFC 8037) and the fully

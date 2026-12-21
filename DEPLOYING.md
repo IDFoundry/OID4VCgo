@@ -912,7 +912,12 @@ it from every replica immediately and have holders restart affected requests.
   live attestations alone can name 128 (64 lists in each of the current
   and previous periods) — and `MaxBytes` (64
   MiB by default) for their decompressed size: a 2^24-entry one-bit
-  list takes about 2 to 3 MiB. A `CacheOptions.Store` that keeps lists
+  list takes about 2 to 3 MiB. Failed fetches and refused tokens are
+  bounded apart (as many as `MaxEntries`, and dropped first within
+  `MaxBytes`), so credentials naming lists that can't be fetched don't
+  evict the ones that can; each such URI still costs a fetch of up to
+  `statuslist.DefaultFetchTimeout` (10 seconds) every
+  `MaxFailureAge`. A `CacheOptions.Store` that keeps lists
   across restarts needs a `StoreKey` (at least 32 random bytes, kept
   apart from the store, the same on every process sharing it), or a
   kept token is reused only within `MaxAge` of its iat.
@@ -927,7 +932,11 @@ it from every replica immediately and have holders restart affected requests.
   served. Set it above the longest interval your issuers sign their
   lists at: 24 hours for issuers that sign them at least daily. It
   isn't `CacheOptions.MaxAge`, which bounds how long a list fetched is
-  used before it's fetched again.
+  used before it's fetched again. Within `MaxAge`, a `Cache` also
+  refuses a list older than the newest it has verified for the same
+  URI, by more than `statuslist.RollbackTolerance` (5 minutes) and the
+  tokens' ttl, with `statuslist.ErrRolledBack`; that floor is each
+  process's own.
 
 ```go
 crls, _ := certrevocation.NewRefresher(certrevocation.RefresherConfig{
