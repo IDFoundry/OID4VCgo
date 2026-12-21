@@ -2095,3 +2095,8 @@ automatically to code they didn't originally govern:
   role package as a free function over these types, not a method here —
   Go methods can only be defined where a type is declared, and a
   role-specific rule doesn't belong in a package every role imports.
+  `AgeLimit` (`MaxAge`/`AnyAge`) is the one configuration value there:
+  how long ago a signed status list, identifier list or issuer metadata
+  document may have been signed is a decision every role makes in the
+  same words, and production requires it made, so each role's setting
+  takes the one type rather than a duration-and-boolean pair of its own.

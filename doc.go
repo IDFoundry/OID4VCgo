@@ -18,6 +18,12 @@
 // — Go methods can only be defined where a type is declared, and a
 // role-specific rule doesn't belong in a package every role imports.
 //
+// AgeLimit is the one configuration value here: how long ago a signed
+// list or document may have been signed, a decision every role makes
+// in the same words (MaxAge or AnyAge, with production requiring one),
+// so each role's settings take this type rather than a pair of a
+// duration and a boolean of their own.
+//
 // Don't add a type here speculatively — move one in only once a
 // second role package needs the exact same semantics, not before.
 package oid4vci

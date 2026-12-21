@@ -4,6 +4,7 @@ import (
 	"crypto/x509"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
@@ -23,20 +24,20 @@ type GroupedConfig struct {
 	RoleSeparation RoleSeparation
 }
 
-// AgeLimit selects the maximum age of a signed status list or issuer metadata.
-// Its zero value leaves the decision unset. Production requires an explicit
-// choice for each role in use.
-type AgeLimit struct {
-	maxAge time.Duration
-	anyAge bool
-}
+// AgeLimit selects the maximum age of a signed status list or issuer
+// metadata: oid4vci.AgeLimit, the one type every role's age decision
+// takes. Its zero value leaves the decision unset. Production requires
+// an explicit choice for each role in use.
+type AgeLimit = oid4vci.AgeLimit
 
-// MaxAge bounds the time since the issuer signed the object. New validates
-// the duration under the selected role's policy.
-func MaxAge(d time.Duration) AgeLimit { return AgeLimit{maxAge: d} }
+// MaxAge bounds the time since the issuer signed the object
+// (oid4vci.MaxAge). New validates the duration under the selected
+// role's policy.
+func MaxAge(d time.Duration) AgeLimit { return oid4vci.MaxAge(d) }
 
-// AnyAge explicitly accepts any signing age within the object's validity.
-func AnyAge() AgeLimit { return AgeLimit{anyAge: true} }
+// AnyAge explicitly accepts any signing age within the object's
+// validity (oid4vci.AnyAge).
+func AnyAge() AgeLimit { return oid4vci.AnyAge() }
 
 // IssuerAcceptance selects which credential issuers the wallet contacts.
 // Its zero value allows signed and named issuer metadata to establish trust.
@@ -178,16 +179,16 @@ func (c GroupedConfig) config() Config {
 		IssuerMetadataRevocation:    c.IssuerMetadata.Trust.Revocation,
 		RequireSignedIssuerMetadata: c.IssuerMetadata.RequireSigned,
 		RequireIssuerMetadataName:   c.IssuerMetadata.RequireIssuerName,
-		MaxIssuerMetadataAge:        c.IssuerMetadata.Age.maxAge,
-		IssuerMetadataAnyAge:        c.IssuerMetadata.Age.anyAge,
+		MaxIssuerMetadataAge:        c.IssuerMetadata.Age.Duration(),
+		IssuerMetadataAnyAge:        c.IssuerMetadata.Age.IsAny(),
 
 		StatusRevocation:       c.Status.Revocation,
 		StatusIssuers:          c.Status.Issuers,
 		StatusAudience:         c.Status.Audience,
 		StatusMaxBytes:         c.Status.MaxBytes,
 		IdentifierListMaxBytes: c.Status.IdentifierListMaxBytes,
-		StatusMaxAge:           c.Status.Age.maxAge,
-		StatusAnyAge:           c.Status.Age.anyAge,
+		StatusMaxAge:           c.Status.Age.Duration(),
+		StatusAnyAge:           c.Status.Age.IsAny(),
 
 		VerifierTrust:              c.Presentation.VerifierTrust,
 		VerifierEndpointPolicy:     c.Presentation.VerifierEndpointPolicy,
