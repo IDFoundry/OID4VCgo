@@ -311,6 +311,29 @@ before setting any headers the backend trusts. Apply the same TLS and proxy
 controls to the Verifier and Wallet Provider. See the
 [FAPIgo deployment guide](https://gitlab.com/idfoundry/fapigo/-/blob/main/docs/PRODUCTION_CHECKLIST.md).
 
+### Optional hardening by role
+
+Production assurance requires what every deployment needs, and refuses a
+lenient setting unless an opt-out names the consequence. The settings
+below stay optional under production: each refuses something the
+specifications this library implements let a conforming peer do, so
+whether to refuse it is the ecosystem's trust agreement, not this
+library's. Each role's checklist says where the setting belongs; this
+table says what it refuses and why production doesn't require it.
+
+| Role | Setting | What it refuses | Why production doesn't require it |
+|---|---|---|---|
+| Credential Issuer | `issuer.Config.RequireCertificateBoundExpiry` | An SD-JWT VC without `exp`, and an SD-JWT VC `exp` or mdoc `validUntil` later than the earliest expiry in its signing chain | SD-JWT VC draft-13 §3.2.2.2 has `exp` OPTIONAL, and HAIP 1.0 §6.1 only RECOMMENDS limiting a credential's validity (by `exp`, `status` or both). An mdoc's validity is already bounded by its document signer leaf by default. |
+| Credential Issuer | `issuer.StatusListAttestationStatus.RequireStatus` | A Key Attestation with no `status` claim | OpenID4VCI 1.0 Appendix D.1 has `status` OPTIONAL, and HAIP 1.0 §4.5.1 adds no status requirement, so a Wallet Provider that publishes no list issues conforming attestations. Production already requires the decision itself: `Dependencies.AttestationStatus`, or `NoAttestationStatusCheck`. Require status by trust agreement (the checklist's "Agree on attestation status" item). |
+| Authorization Server (HAIP) | `haip.WalletAttestationStatusList.RequireStatus` | A Wallet Attestation with no `status` claim | OpenID4VCI 1.0 Appendix E has `status` OPTIONAL, and HAIP 1.0 §4.4.1 adds no status requirement. fapigo/server already requires the decision under production: `Dependencies.ClientAttestationStatus`, or `server.NoClientAttestationStatusCheck{}`. The same agreement as the Credential Issuer's. |
+| Verifier | `verifier.Config.EnforceVPFormatAlgorithms` | A presentation whose issuer or holder signature uses an algorithm outside the lists this Verifier advertises in `vp_formats_supported` | OpenID4VP 1.0 Appendix B.2.2 and B.3.4 have the algorithm lists OPTIONAL, and §8.6's validation doesn't compare a presentation against them. Without it, a presentation signed with any algorithm this library verifies is accepted; HAIP 1.0 §7 requires only that ES256 be among them. |
+| Verifier | `verifier.StatusPolicy.RequireReference` | A credential with no status reference | A per-type policy: HAIP 1.0 §6.1 lets an Issuer limit a credential's validity by `exp` alone, so a type issued without a status list is conforming. See the Verifier section. |
+| Any role refreshing CRLs | `certrevocation.RefresherConfig.RequireHTTPS` (`crl_require_https` in the mobile configuration) | A plain-http distribution point | RFC 5280 §4.2.1.13 names HTTP among a distribution point's URI schemes, and a CRL is signed. What plain http exposes is which of an issuer's still-current lists a first fetch gets, which `Floors` seeded over a trusted channel close (the Verifier checklist's "Certificate revocation" item). The Refresher has no assurance level of its own. |
+| Wallet (`walletflow`; `require_issuer_name`, `require_trusted_mdoc_reader` and `require_signed_dcapi_requests` in the mobile configuration) | `Config.RequireIssuerName` | A received SD-JWT VC whose `iss` its signing certificate doesn't name | SD-JWT VC draft-13 §3.5 identifies the Issuer of an `x5c`-signed credential as the end-entity certificate's subject, and §3.2.2.2 has `iss` OPTIONAL, so a credential whose `iss` the certificate doesn't name is conforming. `Config.IssuerRootsByVCT` holds each type to its providers' anchors instead. |
+| Wallet | `Config.RequireTrustedMdocReader` | An org-iso-mdoc or in-person request no reader under `MdocReaderRoots` signed | ISO/IEC 18013-5:2021 §9.1.4 makes reader authentication the reader's option, for the in-person request and the ISO/IEC TS 18013-7 Annex C one alike. By default such a request is shown to the holder as an unknown reader, or by its origin, and the holder decides. |
+| Wallet | `Config.RequireSignedDCAPIRequests` | An unsigned OpenID4VP request over the Digital Credentials API | HAIP 1.0 §5.2: "The Wallet MUST support unsigned, signed, and multi-signed requests", so a wallet refusing unsigned requests outright isn't a HAIP Wallet. Set it only in an ecosystem where every Verifier is one `VerifierTrust` accepts. |
+| Wallet Provider | `walletprovider.PlatformPolicy.RequireVerifiedBoot` | Evidence from a device that didn't boot verified with a locked bootloader, and evidence that reports no boot state | No specification this library implements covers device integrity. `androidkey.Verifier` already refuses an unlocked bootloader or an unverified boot unless its `AllowUntrustedBoot`, which production logs; App Attest reports no boot state, so the flag on the iOS platform policy refuses every iOS instance. Set it on the Android policy where a custom evidence verifier, or `AllowUntrustedBoot`, would otherwise let such evidence through. |
+
 ## Credential Issuer
 
 Check every active signing chain for the lead time needed to renew it. If
