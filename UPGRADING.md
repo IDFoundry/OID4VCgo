@@ -10,6 +10,23 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
+## Unreleased
+
+### Mobile calls without an error after a Go panic
+
+Every exported call of the `mobile` façade now contains a recoverable
+Go panic, where before only the error-returning operations did: a
+getter, NFC accessor, constructor or setter that panicked used to end
+the app through gomobile's proxies, and now returns its documented
+failure value and fails its handle, whose operations then report
+`internal`. A JSON-returning getter returns `{"abi", "error"}` in place
+of its usual members, which the Swift and Kotlin wrappers' decoders
+report as an `internal` error; the other failure values are listed
+under "Error codes" in `mobile/ABI.md`. Nothing changes for a call that
+doesn't panic, and the ABI version is unchanged; an app that starts a
+new session on an operation's `internal` error should do the same on a
+getter's `{"abi", "error"}` result.
+
 ## v0.106.0 → v0.107.0
 
 ### Age limits after v0.106.0

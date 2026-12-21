@@ -268,12 +268,25 @@ a refusal or decline has no response data. Cancel the platform call.
 
 ## Error codes
 
-A recoverable Go panic in an error-returning wallet operation is reported as
-`internal` with a fixed message. Start a new session after an operation on its
-handle fails this way. The original handle can still be closed. A proximity
-message handler reports the terminal `ended` event. An NFC holder returns status word `6F00` after an
-internal APDU failure and a new holder must be started. Panic payloads do
-not cross the binding.
+No exported call lets a recoverable Go panic reach the app. An
+error-returning wallet operation reports it as `internal` with a fixed
+message. Start a new session after an operation on its handle fails this
+way. The original handle can still be closed. A proximity message handler
+reports the terminal `ended` event. An NFC holder returns status word
+`6F00` after an internal APDU failure and a new holder must be started. A
+call that returns no error returns its failure value instead, and fails
+its handle the same way: a JSON result is `{"abi", "error"}`, `error` the
+`internal` error's text, in place of its usual members (a wrapper's
+decoder then reports `internal`); `HandoverSelect` and an `NFCExchange`'s
+`Command` are nil, so the exchange is `Done` and its `Result` `internal`;
+`WaitMillis` is 0; `IsCombined` and `Negotiated` are false and `Done`
+true; `SelectedEngagement`, `DisplayURL` and a refusal redirect are `""`;
+`ClassifyNFCCommand` is `NFCCommandOther`; `NFCHolder.RefuseMessage` is
+the `6F00` response and `Deactivate` ends the presentation (`Cancel` and
+`DataClosed` both set); `NewNFCHandoverRead` and `NewNFCTransact` return
+an exchange that is `Done` with an `internal` `Result`; `Close`,
+`Operation.Cancel` and the Wallet's setters return. Panic payloads do not
+cross the binding.
 
 | Code | Meaning |
 |---|---|
@@ -583,7 +596,7 @@ token.
  "verifier_require_eku": "", "registrar_require_eku": "", "issuer_require_eku": "", "issuer_metadata_require_eku": "",
  "mdoc_issuer_roots": "<PEM>", "mdoc_issuer_roots_by_doctype": {"org.iso.18013.5.1.mDL": "<PEM>"}, "mdoc_issuer_require_eku": "",
  "accept_mdl_signer_without_eku": false,
- "require_signed_dcapi_requests": false, "accept_x509_san_dns": false,
+ "require_signed_dcapi_requests": false, "accept_x509_san_dns": false, "verifier_endpoint_dns_names": false,
  "verifier_redirect_schemes": ["com.example.verifier"],
  "development": false, "development_roots": "<PEM>", "locales": ["en-AU", "en"], "batch_size": 0,
  "request_refresh": false, "copy_policy": "per_presentation", "issuance_profile": "openid4vci",
@@ -593,7 +606,7 @@ token.
  "proximity_device_auth": "signature",
  "status_issuers": {"https://issuer.example": ["https://status.example"]},
  "status_max_bytes": 0, "identifier_list_max_bytes": 0, "status_max_age_seconds": 86400, "status_any_age": false,
- "status_cache_max_age_seconds": 0,
+ "status_audience": "", "status_cache_max_age_seconds": 0,
  "status_cache_dir": "/absolute/path", "status_cache_key": "<base64 of 32 random bytes>",
  "require_issuer_name": false, "issuer_metadata_roots": "<PEM>", "require_signed_issuer_metadata": false,
  "require_issuer_metadata_name": false, "max_issuer_metadata_age_seconds": 0, "issuer_metadata_any_age": false, "allow_foreign_iss": false,

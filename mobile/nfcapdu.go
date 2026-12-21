@@ -20,7 +20,10 @@ const (
 
 // ClassifyNFCCommand reports which application, if any, a command APDU
 // selects: one of the NFCCommand constants.
-func ClassifyNFCCommand(apdu []byte) int { return int(nfcapdu.Classify(apdu)) }
+func ClassifyNFCCommand(apdu []byte) (boundResult int) {
+	defer recoverTo(nil, &boundResult, NFCCommandOther)
+	return int(nfcapdu.Classify(apdu))
+}
 
 // NFCHolder is the mdoc's NFC tag for one presentation: it serves the
 // handover and, with NFC data retrieval, the session's messages, one
@@ -107,19 +110,37 @@ func (h *NFCHolder) Respond(message []byte) (boundResult *NFCStep, boundErr erro
 	return nfcStep(step), nil
 }
 
+// bound is h's session boundary; nil for a nil handle.
+func (h *NFCHolder) bound() *sessionBoundary {
+	if h == nil {
+		return nil
+	}
+	return &h.boundary
+}
+
 // RefuseMessage drops the pending session message, returning the
-// response APDU refusing it.
-func (h *NFCHolder) RefuseMessage() []byte { return h.h.RefuseMessage() }
+// response APDU refusing it (6F00 after an internal failure, as
+// Process answers).
+func (h *NFCHolder) RefuseMessage() (boundResult []byte) {
+	defer recoverTo(h.bound(), &boundResult, []byte{0x6f, 0x00})
+	return h.h.RefuseMessage()
+}
 
 // Deactivate handles field loss. handoverCommitted: the app committed
-// this NFC engagement; qrSelected: a QR engagement won instead.
-func (h *NFCHolder) Deactivate(handoverCommitted, qrSelected bool) *NFCDeactivation {
+// this NFC engagement; qrSelected: a QR engagement won instead. After
+// an internal failure both Cancel and DataClosed are set: the
+// presentation ends.
+func (h *NFCHolder) Deactivate(handoverCommitted, qrSelected bool) (boundResult *NFCDeactivation) {
+	defer recoverTo(h.bound(), &boundResult, &NFCDeactivation{Cancel: true, DataClosed: true})
 	d := h.h.Deactivate(handoverCommitted, qrSelected)
 	return &NFCDeactivation{Cancel: d.Cancel, DataClosed: d.DataClosed}
 }
 
 // Close ends NFC data retrieval.
-func (h *NFCHolder) Close() { h.h.Close() }
+func (h *NFCHolder) Close() {
+	defer recoverOnly(h.bound())
+	h.h.Close()
+}
 
 func nfcStep(s nfcapdu.Step) *NFCStep {
 	return &NFCStep{Response: s.Response, HandoverRead: s.HandoverRead, DataSelected: s.DataSelected, HasMessage: s.Message != nil, Message: s.Message, Delivered: s.Delivered}
@@ -142,7 +163,8 @@ type NFCExchange struct {
 // NewNFCHandoverRead reads an mdoc's Handover Select over a tag
 // connection whose longest APDU is maxTransceive bytes, sending hr if the
 // mdoc offers negotiated handover (refused when hr is nil).
-func NewNFCHandoverRead(maxTransceive int, hr []byte) *NFCExchange {
+func NewNFCHandoverRead(maxTransceive int, hr []byte) (boundResult *NFCExchange) {
+	defer recoverTo(nil, &boundResult, failedNFCExchange())
 	r := nfcapdu.ReadHandover(maxTransceive, hr)
 	return &NFCExchange{e: r.Exchange, negotiated: r.Negotiated}
 }
@@ -150,30 +172,57 @@ func NewNFCHandoverRead(maxTransceive int, hr []byte) *NFCExchange {
 // NewNFCTransact sends one session message to an mdoc's NFC data
 // application and reads its answer, within maxTransceive and the
 // APDU data-field limits its Handover Select advertises.
-func NewNFCTransact(maxTransceive, maxCommand, maxResponse int, message []byte) *NFCExchange {
+func NewNFCTransact(maxTransceive, maxCommand, maxResponse int, message []byte) (boundResult *NFCExchange) {
+	defer recoverTo(nil, &boundResult, failedNFCExchange())
 	p := proximity.NFCDataParameters{MaxCommand: maxCommand, MaxResponse: maxResponse}
 	return &NFCExchange{e: nfcapdu.Transact(maxTransceive, p, message)}
 }
 
+// failedNFCExchange is an exchange that failed internally before it
+// began: Done, with no Command, and Result internal.
+func failedNFCExchange() *NFCExchange {
+	x := &NFCExchange{}
+	x.boundary.failed.Store(true)
+	return x
+}
+
+// bound is x's session boundary; nil for a nil handle.
+func (x *NFCExchange) bound() *sessionBoundary {
+	if x == nil {
+		return nil
+	}
+	return &x.boundary
+}
+
 // Done reports the exchange is over: Result holds its outcome.
-func (x *NFCExchange) Done() bool {
+func (x *NFCExchange) Done() (boundResult bool) {
 	if x == nil || x.boundary.failed.Load() {
 		return true
 	}
+	defer recoverTo(&x.boundary, &boundResult, true)
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	return x.e.Command() == nil
 }
 
-// Command is the next command APDU, or nil when the exchange is over.
-func (x *NFCExchange) Command() []byte {
+// Command is the next command APDU, or nil when the exchange is over
+// (or failed internally: Result then says so).
+func (x *NFCExchange) Command() (boundResult []byte) {
+	if x == nil || x.boundary.failed.Load() {
+		return nil
+	}
+	defer recoverTo(&x.boundary, &boundResult, nil)
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	return x.e.Command()
 }
 
 // WaitMillis is how long to wait before sending Command.
-func (x *NFCExchange) WaitMillis() int64 {
+func (x *NFCExchange) WaitMillis() (boundResult int64) {
+	if x == nil || x.boundary.failed.Load() {
+		return 0
+	}
+	defer recoverTo(&x.boundary, &boundResult, 0)
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	return x.e.Wait().Milliseconds()
@@ -215,7 +264,8 @@ func (x *NFCExchange) Result() (boundResult []byte, boundErr error) {
 
 // Negotiated reports, after NewNFCHandoverRead's exchange, that the mdoc
 // used TNEP negotiated handover: the reader session binds hr too.
-func (x *NFCExchange) Negotiated() bool {
+func (x *NFCExchange) Negotiated() (boundResult bool) {
+	defer recoverTo(x.bound(), &boundResult, false)
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	return x.negotiated != nil && x.negotiated()
@@ -223,7 +273,10 @@ func (x *NFCExchange) Negotiated() bool {
 
 // Close abandons the exchange, ending a Next in progress: it doesn't
 // wait for the lock the other methods take, which that Next holds.
-func (x *NFCExchange) Close() { x.e.Close() }
+func (x *NFCExchange) Close() {
+	defer recoverOnly(x.bound())
+	x.e.Close()
+}
 
 // NFCSelectDataApplication is the command selecting an mdoc's NFC data
 // application.

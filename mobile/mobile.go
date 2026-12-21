@@ -171,6 +171,38 @@ func recoverMobileError(err *error) {
 	}
 }
 
+// recoverTo is recoverMobileError for a call that returns no error: a
+// recoverable panic leaves *out as failure, the call's documented
+// failure value, and fails b, when the call is on a session handle, so
+// the handle's operations report internal from then on. Deferred before
+// a lock the call takes, so the lock is released first.
+func recoverTo[T any](b *sessionBoundary, out *T, failure T) {
+	if recover() != nil {
+		if b != nil {
+			b.failed.Store(true)
+		}
+		*out = failure
+	}
+}
+
+// recoverOnly is recoverTo for a call that returns nothing.
+func recoverOnly(b *sessionBoundary) {
+	if recover() != nil && b != nil {
+		b.failed.Store(true)
+	}
+}
+
+// failedResultJSON is a JSON-returning call's result after a
+// recoverable panic: {"abi", "error"}, error being the internal error
+// an operation reports in its place.
+var failedResultJSON = func() string {
+	text, _ := marshal(struct {
+		result
+		Error string `json:"error"`
+	}{result{ABIVersion}, newError(CodeInternal, errBoundary).Error()})
+	return text
+}()
+
 // sessionBoundary prevents another operation on a handle whose host callback
 // unwound through mutable session state. Closing the original handle still
 // releases its resources. New sessions are independent.
@@ -254,7 +286,10 @@ func NewOperation(timeoutMillis int64) *Operation {
 
 // Cancel cancels the operation: a call using it returns a "cancelled"
 // error. Safe to call more than once, and from any thread.
-func (o *Operation) Cancel() { o.cancel() }
+func (o *Operation) Cancel() {
+	defer recoverOnly(nil)
+	o.cancel()
+}
 
 // TakeRefusalRedirect returns, once, the redirect_uri the Verifier
 // answered with when StartPresentation, called with this Operation,

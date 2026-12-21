@@ -349,6 +349,7 @@ type Wallet struct {
 // so a KeyStore stays as it was, and a platform that can't agree keys
 // needn't implement it.
 func (w *Wallet) SetKeyAgreement(ka KeyAgreement) {
+	defer recoverOnly(nil)
 	if ka == nil {
 		w.ka.ka.Store(nil)
 		return
@@ -363,6 +364,7 @@ func (w *Wallet) SetKeyAgreement(ka KeyAgreement) {
 // removes it. It's separate from the KeyStore so a KeyStore stays as it
 // was.
 func (w *Wallet) SetCallbackCanceller(c CallbackCanceller) {
+	defer recoverOnly(nil)
 	if c == nil {
 		w.cc.c.Store(nil)
 		return

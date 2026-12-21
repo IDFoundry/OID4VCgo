@@ -21,6 +21,14 @@ type MdocPresentation struct {
 	p        *walletflow.MdocPresentation
 }
 
+// bound is p's session boundary; nil for a nil handle.
+func (p *MdocPresentation) bound() *sessionBoundary {
+	if p == nil {
+		return nil
+	}
+	return &p.boundary
+}
+
 // StartMdocPresentation parses requestData — the request's data, as the
 // platform hands it over (on iOS, IdentityDocumentWebPresentmentRawRequest's
 // requestData) — from the page at origin, the origin the platform
@@ -108,7 +116,8 @@ func (w *Wallet) MdocAgeAttestations(credentialID, elementsJSON string) (boundRe
 // whether this origin has been shown it
 // (shown_to_verifier) and whether presenting it now would be linkable
 // (linkable_here).
-func (p *MdocPresentation) Request() string {
+func (p *MdocPresentation) Request() (boundResult string) {
+	defer recoverTo(p.bound(), &boundResult, failedResultJSON)
 	out := struct {
 		result
 		Origin            string             `json:"origin"`

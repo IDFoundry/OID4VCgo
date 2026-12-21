@@ -31,6 +31,14 @@ type ProximityPresentation struct {
 	p        *walletflow.ProximityPresentation
 }
 
+// bound is p's session boundary; nil for a nil handle.
+func (p *ProximityPresentation) bound() *sessionBoundary {
+	if p == nil {
+		return nil
+	}
+	return &p.boundary
+}
+
 // StartProximityPresentation starts a session in mdoc peripheral server
 // mode, generating its ephemeral key and service UUID.
 func (w *Wallet) StartProximityPresentation() (boundResult *ProximityPresentation, boundErr error) {
@@ -95,7 +103,10 @@ func (w *Wallet) startProximityPresentationWithModes(modesJSON string, start fun
 // HandoverSelect returns a copy of the static NFC NDEF message without
 // its Type 4 NLEN prefix, or nil for a QR presentation. A platform must
 // reuse these bytes rather than starting a new presentation per read.
-func (p *ProximityPresentation) HandoverSelect() []byte { return p.p.HandoverSelect() }
+func (p *ProximityPresentation) HandoverSelect() (boundResult []byte) {
+	defer recoverTo(p.bound(), &boundResult, nil)
+	return p.p.HandoverSelect()
+}
 
 type bleModeJSON struct {
 	Mode        string `json:"mode"`
@@ -114,7 +125,8 @@ type bleModeJSON struct {
 //
 // service_uuid and ble_mode are ble_modes' first, peripheral server
 // mode's when offered.
-func (p *ProximityPresentation) Engagement() string {
+func (p *ProximityPresentation) Engagement() (boundResult string) {
+	defer recoverTo(p.bound(), &boundResult, failedResultJSON)
 	engagement := p.p.Engagement()
 	modes := []bleModeJSON{}
 	if u := engagement.PeripheralServerUUID; u != "" {
@@ -351,7 +363,8 @@ var extKeyUsageNames = map[x509.ExtKeyUsage]string{
 // each an authority key identifier's KeyIdentifier, all as the reader
 // sent them, empty arrays never null. Nothing in it is enforced, and
 // Respond still discloses only the document's elements.
-func (p *ProximityPresentation) Request() string {
+func (p *ProximityPresentation) Request() (boundResult string) {
+	defer recoverTo(p.bound(), &boundResult, failedResultJSON)
 	r := p.p.Reader()
 	reader := proximityReaderJSON{Status: r.Status.String(), Chain: []string{}, Certificates: []certificateJSON{}}
 	for _, c := range r.Chain {
@@ -547,7 +560,8 @@ func proximityPresentedJSON(presented walletflow.ProximityPresented) (string, er
 // Terminate ends the session — the holder declined, cancelled, or a
 // timeout passed — and returns {"abi", "send"}: send it if a reader is
 // connected (status 20), then disconnect. Nothing is disclosed.
-func (p *ProximityPresentation) Terminate() string {
+func (p *ProximityPresentation) Terminate() (boundResult string) {
+	defer recoverTo(p.bound(), &boundResult, failedResultJSON)
 	text, _ := marshal(struct {
 		result
 		Send string `json:"send"`

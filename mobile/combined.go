@@ -23,7 +23,10 @@ func (w *Wallet) StartCombinedProximityPresentation(modesJSON string, negotiated
 }
 
 // IsCombined reports whether native code must claim an engagement first.
-func (p *ProximityPresentation) IsCombined() bool { return p.p.IsCombined() }
+func (p *ProximityPresentation) IsCombined() (boundResult bool) {
+	defer recoverTo(p.bound(), &boundResult, false)
+	return p.p.IsCombined()
+}
 
 // SelectEngagement claims NFC when true, QR otherwise. The loser cannot attach.
 func (p *ProximityPresentation) SelectEngagement(nfc bool) (boundErr error) {
@@ -38,4 +41,7 @@ func (p *ProximityPresentation) SelectEngagement(nfc bool) (boundErr error) {
 }
 
 // SelectedEngagement returns "", "qr", "nfc_ble" or "nfc_data".
-func (p *ProximityPresentation) SelectedEngagement() string { return p.p.SelectedEngagement() }
+func (p *ProximityPresentation) SelectedEngagement() (boundResult string) {
+	defer recoverTo(p.bound(), &boundResult, "")
+	return p.p.SelectedEngagement()
+}
