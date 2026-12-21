@@ -454,6 +454,14 @@ type ProximityReaderSession struct {
 	verified []proximity.Verified
 }
 
+// bound is p's session boundary; nil for a nil handle.
+func (p *ProximityReaderSession) bound() *sessionBoundary {
+	if p == nil {
+		return nil
+	}
+	return &p.boundary
+}
+
 // Start reads qrCode, the holder's QR code ("mdoc:…"), and derives the
 // session keys. A QR code this reader can't use — not an mdoc
 // engagement, no BLE, no cipher suite it supports — is invalid_input.
@@ -493,7 +501,8 @@ func (r *ProximityReader) StartFromHandover(handoverSelect []byte) (boundResult 
 // check_status tells the caller to run CheckStatus once HandleMessage verifies
 // the answer. Both checking modes set it. A missing status is acceptable under
 // "check". Under "require_reference", every document must have a valid status.
-func (p *ProximityReaderSession) Engagement() string {
+func (p *ProximityReaderSession) Engagement() (boundResult string) {
+	defer recoverTo(p.bound(), &boundResult, failedResultJSON)
 	mode := "peripheral_server"
 	if p.s.BLEMode() == proximity.CentralClient {
 		mode = "central_client"
@@ -1100,7 +1109,8 @@ func statusValue(s statuslist.StatusType) string {
 // Terminate ends the session — the reader cancelled or timed out — and
 // returns {"abi", "send"}: send it (status 20) if connected, then write
 // 0x02 to State and disconnect.
-func (p *ProximityReaderSession) Terminate() string {
+func (p *ProximityReaderSession) Terminate() (boundResult string) {
+	defer recoverTo(p.bound(), &boundResult, failedResultJSON)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.stopped = true

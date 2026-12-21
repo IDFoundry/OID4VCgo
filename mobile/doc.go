@@ -20,6 +20,10 @@
 //     the wait.
 //   - A callback that can fail returns []byte or nothing besides its
 //     error: one returning a string isn't a throwing Swift method.
+//   - A Go panic never reaches the app: an error-returning call reports
+//     it as "[internal] …", a call without an error returns its
+//     documented failure value (ABI.md, "Error codes"), and either
+//     fails the handle, whose operations then report internal.
 //
 // The mobile ABI is documented call by call in ABI.md. BindingVersion and
 // BindingRevision report the linked core. NewWallet

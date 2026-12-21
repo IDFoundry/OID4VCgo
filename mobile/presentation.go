@@ -15,7 +15,10 @@ import (
 
 // DisplayURL returns a wallet URL's ASCII label for consent and redirect
 // prompts. Pass the original value when opening a link.
-func DisplayURL(raw string) string { return walletflow.DisplayURL(raw) }
+func DisplayURL(raw string) (boundResult string) {
+	defer recoverTo(nil, &boundResult, "")
+	return walletflow.DisplayURL(raw)
+}
 
 // Presentation answers one OpenID4VP Authorization Request
 // (walletflow.Presentation): show Verifier and Queries, choose a
@@ -24,6 +27,14 @@ func DisplayURL(raw string) string { return walletflow.DisplayURL(raw) }
 type Presentation struct {
 	boundary sessionBoundary
 	p        *walletflow.Presentation
+}
+
+// bound is p's session boundary; nil for a nil handle.
+func (p *Presentation) bound() *sessionBoundary {
+	if p == nil {
+		return nil
+	}
+	return &p.boundary
 }
 
 // StartPresentation fetches and verifies the request requestLink (an
@@ -65,7 +76,8 @@ func (w *Wallet) recordRefusal(op *Operation, err error) {
 // with presentations started concurrently, take the call's own from its
 // Operation (Operation.TakeRefusalRedirect) instead, or one Verifier's
 // redirect may be opened for another's refusal.
-func (w *Wallet) TakeRefusalRedirect() string {
+func (w *Wallet) TakeRefusalRedirect() (boundResult string) {
+	defer recoverTo(nil, &boundResult, "")
 	w.refusalMu.Lock()
 	defer w.refusalMu.Unlock()
 	uri := w.refusalRedirect
@@ -102,7 +114,8 @@ func (w *Wallet) StartDCAPIPresentation(op *Operation, protocol string, requestD
 // Verifier of an unsigned one (no client_id or name), and response_uri
 // is empty. For a signed request, certificate_der contains the verified
 // leaf certificate in base64 DER.
-func (p *Presentation) Verifier() string {
+func (p *Presentation) Verifier() (boundResult string) {
+	defer recoverTo(p.bound(), &boundResult, failedResultJSON)
 	v := p.p.Verifier()
 	reg := p.p.Registration()
 	r := registrationJSON{Status: string(reg.Status)}
@@ -174,7 +187,8 @@ type credentialSetJSON struct {
 // refused for them. credential_sets are its sets of
 // alternatives, each option the query IDs that together answer it, most
 // preferred first; none means every query must be answered.
-func (p *Presentation) Queries() string {
+func (p *Presentation) Queries() (boundResult string) {
+	defer recoverTo(p.bound(), &boundResult, failedResultJSON)
 	out := struct {
 		result
 		Queries        []queryJSON         `json:"queries"`

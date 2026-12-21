@@ -160,6 +160,11 @@ The ABI is a public, versioned API of its own, deliberately narrow:
   simply blocks the goroutine waiting for it.
 - **Cancellation** is explicit: each session has `Cancel()`, since no
   `context` crosses the boundary.
+- **Panics stay in Go.** Every exported call recovers a Go panic: an
+  operation reports `internal`, a call without an error returns its
+  documented failure value (ABI.md, "Error codes"), and the handle is
+  failed either way. gomobile's generated proxies don't recover, so a
+  panic that escaped would end the host process.
 
 ## Sessions
 

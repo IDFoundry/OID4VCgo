@@ -268,12 +268,25 @@ a refusal or decline has no response data. Cancel the platform call.
 
 ## Error codes
 
-A recoverable Go panic in an error-returning wallet operation is reported as
-`internal` with a fixed message. Start a new session after an operation on its
-handle fails this way. The original handle can still be closed. A proximity
-message handler reports the terminal `ended` event. An NFC holder returns status word `6F00` after an
-internal APDU failure and a new holder must be started. Panic payloads do
-not cross the binding.
+No exported call lets a recoverable Go panic reach the app. An
+error-returning wallet operation reports it as `internal` with a fixed
+message. Start a new session after an operation on its handle fails this
+way. The original handle can still be closed. A proximity message handler
+reports the terminal `ended` event. An NFC holder returns status word
+`6F00` after an internal APDU failure and a new holder must be started. A
+call that returns no error returns its failure value instead, and fails
+its handle the same way: a JSON result is `{"abi", "error"}`, `error` the
+`internal` error's text, in place of its usual members (a wrapper's
+decoder then reports `internal`); `HandoverSelect` and an `NFCExchange`'s
+`Command` are nil, so the exchange is `Done` and its `Result` `internal`;
+`WaitMillis` is 0; `IsCombined` and `Negotiated` are false and `Done`
+true; `SelectedEngagement`, `DisplayURL` and a refusal redirect are `""`;
+`ClassifyNFCCommand` is `NFCCommandOther`; `NFCHolder.RefuseMessage` is
+the `6F00` response and `Deactivate` ends the presentation (`Cancel` and
+`DataClosed` both set); `NewNFCHandoverRead` and `NewNFCTransact` return
+an exchange that is `Done` with an `internal` `Result`; `Close`,
+`Operation.Cancel` and the Wallet's setters return. Panic payloads do not
+cross the binding.
 
 | Code | Meaning |
 |---|---|

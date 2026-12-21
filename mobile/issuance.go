@@ -21,6 +21,14 @@ type Issuance struct {
 	s        *walletflow.Issuance
 }
 
+// bound is s's session boundary; nil for a nil handle.
+func (s *Issuance) bound() *sessionBoundary {
+	if s == nil {
+		return nil
+	}
+	return &s.boundary
+}
+
 // StartIssuance resolves the Credential Offer offerURI and fetches the
 // issuer's metadata.
 func (w *Wallet) StartIssuance(op *Operation, offerURI string) (boundResult *Issuance, boundErr error) {
@@ -92,7 +100,8 @@ const (
 // "name", "description", "logo", "background_color", "text_color"}]}.
 // The display metadata is the issuer's, in the configuration's
 // "locales"; a logo is https or a data: image.
-func (s *Issuance) Offer() string {
+func (s *Issuance) Offer() (boundResult string) {
+	defer recoverTo(s.bound(), &boundResult, failedResultJSON)
 	o := s.s.Offer()
 	out := offerJSON{
 		result: result{ABIVersion}, CredentialIssuer: o.CredentialIssuer, IssuerName: o.IssuerName,
