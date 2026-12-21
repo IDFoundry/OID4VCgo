@@ -506,7 +506,7 @@ out). An issuer asking for one is then refused with
 | Method | |
 |---|---|
 | `WalletAttestation(clientID, instanceKeyJWK) → []byte` | binds the instance key to the wallet's client ID |
-| `KeyAttestation(instanceKeyJWK, keysJWK, nonce) → []byte` | `keysJWK` is a JSON array of JWKs; the attestation carries the issuer's nonce. `instanceKeyJWK` is the issuance's instance key, whose status the attestation carries (ABI 15) |
+| `KeyAttestation(instanceKeyJWK, keysJWK, nonce) → []byte` | `keysJWK` is a JSON array of JWKs: one, and the issuance requests one copy, unless a Go implementation says it attests batches (`walletflow.BatchKeyAttester`; within ABI 19 — before, all of an issuance's holder keys at once); the attestation carries the issuer's nonce. `instanceKeyJWK` is the issuance's instance key, whose status the attestation carries (ABI 15) |
 
 Each issuance has an instance key of its own, and `WalletAttestation`
 is always asked for it before `KeyAttestation` names it. An issuance
@@ -915,9 +915,16 @@ preferred languages (BCP 47, most preferred first) for issuers' display
 metadata. Without them, the issuer's entry without a locale is used,
 else its first. `batch_size` is how many copies of each credential to
 request when an issuer offers batches: 0 means 5, and it's capped at
-the issuer's `batch_size`. Set `batch_size` to 1 for key attestation with the
-Wallet Provider's built-in Android Key Attestation or Apple App Attest verifier.
-Each key needs its own provider challenge and attestation.
+the issuer's `batch_size`. Where the issuer takes a key attestation, the
+copies' keys are attested together in one Key Attestation (one
+`KeyAttestation` call), which a Wallet Provider gives only for keys whose
+evidence shows they share one storage component — Android Key
+Attestation's and App Attest's doesn't — so from the Swift and Kotlin
+providers the wallet asks for one key and requests one copy (within ABI
+19; before, it asked for the batch, which a Wallet Provider with the
+built-in verifiers refused, so `batch_size` had to be 1 — it needn't be
+any more). A Go WalletProvider implementing `walletflow.BatchKeyAttester`
+is asked for the batch.
 `request_refresh` asks Authorization Servers,
 in the authorization code grant, for a refresh token (the
 `offline_access` scope), so `RefreshCredential` can later replace a

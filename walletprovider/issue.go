@@ -398,7 +398,13 @@ type KeyAttestationResult struct {
 // instance registered with, from its platform and app. attested_keys
 // lists only the keys some evidence that passed vouches for at a
 // security level the Policy accepts — a key without one is left out, and the request fails with
-// ErrNoKeyAttested if that leaves none. key_storage and
+// ErrNoKeyAttested if that leaves none. A request over several keys is
+// refused (ErrInvalidRequest, with a description naming the cause)
+// unless every attested key's evidence reports the same
+// AttestedKey.StorageComponent and security level, which the built-in
+// androidkey and appattest verifiers never report: a wallet using them
+// asks for one key per request, each over a fresh challenge, as
+// walletflow does. key_storage and
 // user_authentication come from Policy.KeyStorage alone. status is the
 // instance key's status list entry, on the current period's lists as a
 // Wallet Attestation's is, so suspending or revoking the instance
@@ -587,10 +593,19 @@ func (p *Provider) verifyHolderKeys(ctx context.Context, in Instance, challenge 
 		return nil, nil, ErrNoKeyAttested
 	}
 	if !commonStorageComponent(attested) {
-		return nil, nil, fmt.Errorf("%w: a common storage component is required for a batch; request one key per fresh challenge", ErrInvalidRequest)
+		return nil, nil, errBatchWithoutCommonStorage
 	}
 	return attested, counter, nil
 }
+
+// errBatchWithoutCommonStorage refuses a Key Attestation over several
+// keys whose evidence doesn't establish that they share one storage
+// component (AttestedKey.StorageComponent), which the built-in
+// androidkey and appattest verifiers never do. It's an
+// ErrInvalidRequest the Handler answers with a description naming the
+// cause, not the generic malformed-request one, so a wallet can act on
+// it.
+var errBatchWithoutCommonStorage = fmt.Errorf("%w: a Key Attestation over several keys needs evidence that they share one storage component; attest the keys one at a time", ErrInvalidRequest)
 
 // A single key needs no cross-key evidence.
 func commonStorageComponent(keys []AttestedKey) bool {

@@ -476,7 +476,12 @@ type Config struct {
 	// the issuer offers batch issuance, each bound to its own key, so
 	// each presentation can use one no Verifier has seen. It's capped at
 	// the issuer's batch_size. Zero means DefaultBatchSize; 1 requests
-	// one copy.
+	// one copy. Where the issuer takes a key attestation, the copies'
+	// keys are attested together in one Key Attestation by
+	// Dependencies.Provider, sent alone or in one jwt proof; a provider
+	// that can't attest several keys together — one that isn't a
+	// BatchKeyAttester reporting true, as the mobile module's native
+	// providers aren't — attests one, and the issuance requests one copy.
 	BatchSize int
 
 	// MaxPendingDeferredPerIssuer and MaxPendingDeferred bound the
@@ -616,7 +621,9 @@ type Dependencies struct {
 	// or that sets key_attestations_required. nil means the wallet gives
 	// neither, and receives credentials only from issuers that need
 	// neither (OpenID4VCI 1.0 allows both to be left out). REQUIRED
-	// under ProfileHAIP.
+	// under ProfileHAIP. One that isn't a BatchKeyAttester reporting true
+	// attests one holder key per issuance, which then requests one copy
+	// (Config.BatchSize).
 	Provider WalletProvider
 	// Deferred keeps pending deferred credentials, so they can be polled
 	// after a restart. nil means a MemoryDeferredStore.
@@ -728,7 +735,9 @@ const (
 )
 
 // DefaultBatchSize is how many copies of a credential a wallet requests
-// when Config.BatchSize is zero and the issuer offers batch issuance.
+// when Config.BatchSize is zero and the issuer offers batch issuance:
+// with a Wallet Provider, only from one attesting several keys together
+// (BatchKeyAttester); from any other, one copy.
 const DefaultBatchSize = 5
 
 const (

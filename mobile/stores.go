@@ -78,7 +78,15 @@ type WalletProvider interface {
 	// KeyAttestation returns a Key Attestation over keysJWK, a JSON
 	// array of JWKs, carrying the issuer's nonce, for the issuance whose
 	// instance key is instanceKeyJWK: one WalletAttestation was asked to
-	// attest first, whose status the Key Attestation carries.
+	// attest first, whose status the Key Attestation carries. The array
+	// holds one JWK, and the issuance requests one copy: a Wallet
+	// Provider attests several keys together only when platform evidence
+	// shows they share one storage component, which Android Key
+	// Attestation and App Attest don't show. A Go implementation whose
+	// provider's does may implement walletflow.BatchKeyAttester and
+	// report true, to be asked for all of an issuance's holder keys at
+	// once; while a TestEnv runs (the mobiletest build), every provider
+	// is taken to, as the TestEnv's does.
 	KeyAttestation(instanceKeyJWK, keysJWK []byte, nonce string) ([]byte, error)
 }
 
@@ -827,7 +835,23 @@ type walletProvider struct {
 	cc *canceller
 }
 
-var _ walletflow.WalletProvider = walletProvider{}
+var (
+	_ walletflow.WalletProvider   = walletProvider{}
+	_ walletflow.BatchKeyAttester = walletProvider{}
+)
+
+// AttestsKeyBatches implements walletflow.BatchKeyAttester: what p says
+// if it's one too — a Go implementation can be; the Swift and Kotlin
+// providers, Objective-C and Java objects to Go, aren't — else whether a
+// TestEnv runs (testKeyBatches), whose provider attests batches; else
+// false, and walletflow has one holder key attested and requests one
+// copy.
+func (w walletProvider) AttestsKeyBatches() bool {
+	if b, ok := w.p.(walletflow.BatchKeyAttester); ok {
+		return b.AttestsKeyBatches()
+	}
+	return testKeyBatches.Load() > 0
+}
 
 func (w walletProvider) WalletAttestation(ctx context.Context, clientID string, instanceKey crypto.PublicKey) (string, error) {
 	jwk, err := attestation.AttestedKey(instanceKey)

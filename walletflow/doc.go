@@ -243,7 +243,14 @@
 // before the holder sees it.
 //
 // When an issuer offers batch issuance, a credential arrives as several
-// copies (Config.BatchSize), each bound to its own key. By default each
+// copies (Config.BatchSize), each bound to its own key. Where the
+// issuer takes a key attestation, the WalletProvider attests the copies'
+// keys together in one Key Attestation, sent alone or in one jwt proof
+// (Appendix F.1); a Wallet Provider attests several keys together only
+// when platform evidence shows they share one storage component, which
+// Android Key Attestation and App Attest don't, so from a provider that
+// doesn't say it does (BatchKeyAttester) the wallet requests one copy.
+// By default each
 // presentation uses a copy no Verifier has seen, so presentations can't
 // be linked by the credential, not even by one Verifier; with
 // Config.CopyPolicy CopyPerVerifier, a Verifier is shown the copy it has

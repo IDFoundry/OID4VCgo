@@ -130,7 +130,7 @@ Clients decide on `error` and the status code, never the description.
 
 | Status | `error` | Meaning |
 | --- | --- | --- |
-| 400 | `invalid_request` | The body is malformed, or a value in it is invalid (an unknown purpose, a key listed twice, more keys than the policy allows, more evidence than keys). |
+| 400 | `invalid_request` | The body is malformed, or a value in it is invalid (an unknown purpose, a key listed twice, more keys than the policy allows, more evidence than keys). Also a Key Attestation request over several keys whose evidence doesn't show they share one storage component — the built-in `android-key` and `apple-app-attest` verifiers never show that — with the description "Key attestation for several keys needs evidence that they share one storage component; attest the keys one at a time or set batch_size to 1." |
 | 413 | `invalid_request` | The body is larger than 256 KiB. |
 | 415 | `invalid_request` | The body isn't `application/json`. |
 | 400 | `invalid_challenge` | The challenge is unknown, used, expired, or for another purpose. Get a new one. |
@@ -484,10 +484,18 @@ it's withdrawn with the issuance's Wallet Attestations.
 `keys` are the holder keys, each once, at most the provider's limit
 (by default 10). A provider can attest several keys together only when its
 verifier establishes that they share a physical storage component and security
-level. The built-in `android-key` and `apple-app-attest` verifiers handle one
-holder key per attestation. For each key, obtain a fresh `holder` challenge
-and send its Android chain or its iOS assertion in `evidence`. Configure the
-mobile wallet with `batch_size` set to 1 when using these verifiers.
+level; otherwise it refuses the request (`400 invalid_request`, with a
+description saying so). The built-in `android-key` and `apple-app-attest`
+verifiers establish neither, so they attest one holder key per request: for
+each key, obtain a fresh `holder` challenge and send its Android chain or its
+iOS assertion in `evidence`. The wallet (walletflow, and the Swift and Kotlin
+packages through it) sends one Key Attestation per Credential Request, alone
+or in one jwt proof (OpenID4VCI 1.0 Appendix F.1), so with these verifiers it
+has one holder key attested and requests one copy of each credential; the
+mobile wallet needn't set `batch_size` to 1 for that. An issuer's batch of
+copies (`batch_size`) needs a provider whose verifier establishes the shared
+component, and a wallet-side provider that says so
+(`walletflow.BatchKeyAttester`).
 
 `nonce`, optional, is the
 issuer's `c_nonce`, carried as the attestation's `nonce`. The

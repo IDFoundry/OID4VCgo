@@ -699,8 +699,10 @@ The wallets never hold the provider's key. They ask its service
   instance key it proves possession of at PAR and the token endpoint,
   for a Wallet Attestation.
 - `POST /key-attestation` with one fresh holder key and the issuer's
-  `c_nonce`, for a Key Attestation over it. Configure `BatchSize: 1` (`"batch_size": 1` on mobile).
-  Each additional key needs its own challenge and attestation. With the issuance's
+  `c_nonce`, for a Key Attestation over it: a provider attesting one key
+  at a time gets one key per Credential Request, so the wallet receives
+  one copy, and needs no `BatchSize: 1` (`"batch_size": 1` on mobile)
+  override for it. With the issuance's
   instance key (`instance_key`, one a Wallet Attestation recorded) and
   proof the wallet holds it (`instance_key_proof`: the key's ECDSA
   signature with SHA-256, DER, unpadded base64url, over

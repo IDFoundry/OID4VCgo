@@ -72,7 +72,6 @@ config = {
         # Readers are recognized by the mdoc reader CA of the demo.
         "mdoc_reader_roots": (state / "mdoc-reader-ca.pem").read_text(),
         "mdoc_reader_require_eku": True,
-        "batch_size": 1,
         "request_refresh": True,
         # The demo's CAs publish CRLs at the distribution points their
         # certificates name, on the public URLs: the app fetches them

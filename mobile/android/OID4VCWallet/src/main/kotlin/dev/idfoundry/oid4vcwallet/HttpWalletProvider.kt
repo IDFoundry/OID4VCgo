@@ -50,7 +50,10 @@ import kotlin.concurrent.thread
  * - [keyAttestation] asks for a Key Attestation over the holder keys,
  *   with their chains, for the issuance of its instance key
  *   ([KeyAttestationRequest.instanceKey]), which a Wallet Attestation
- *   recorded.
+ *   recorded. A provider attests several keys together only when their
+ *   evidence shows they share one storage component, which Android Key
+ *   Attestation doesn't show, so the wallet asks for one key per
+ *   issuance and receives one copy of a credential.
  *
  * It sends nothing but to its base URL, over https, following no
  * redirect, ends a request still unanswered at its timeout, and reads at
@@ -266,9 +269,12 @@ public class HttpWalletProvider internal constructor(
     }
 
     /**
-     * A Key Attestation over [request]'s holder keys, for the issuance
-     * of its instance key, over the holder challenge they were made over,
-     * signed with the registration key.
+     * A Key Attestation over [request]'s holder keys — one: a provider
+     * refuses several whose evidence doesn't show they share one storage
+     * component, as Android Key Attestation's doesn't, so the wallet
+     * requests one copy — for the issuance of its instance key, over the
+     * holder challenge they were made over, signed with the registration
+     * key.
      */
     override suspend fun keyAttestation(request: KeyAttestationRequest): String {
         if (request.keys.isEmpty()) throw StoreException("no holder keys to attest")

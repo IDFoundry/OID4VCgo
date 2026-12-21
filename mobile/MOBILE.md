@@ -1062,8 +1062,13 @@ MSOs.
   - The wallet asks for `Config.BatchSize` copies (5 by default, capped
     at the issuer's `batch_size`).
   - It creates one holder key per copy, and has the Wallet Provider
-    attest them all in one Key Attestation. The issuer binds one copy to
-    each key.
+    attest them all in one Key Attestation, sent alone or in one jwt
+    proof (OpenID4VCI 1.0 Appendix F.1). A provider attests several
+    keys together only when platform evidence shows they share one
+    storage component, which Android Key Attestation and App Attest
+    don't, so from the Swift and Kotlin providers the wallet asks for
+    one key and one copy; the Go test environment's provider attests
+    batches. The issuer binds one copy to each key.
   - The wallet checks every copy and matches it to its key. One copy
     failing the checks fails the batch.
 - **Storing it:** as one credential with `Copies`. The claims are kept

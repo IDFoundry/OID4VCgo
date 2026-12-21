@@ -297,7 +297,12 @@ public struct WalletConfiguration: Codable, Sendable {
         /// How many copies of each credential to request when an issuer
         /// offers batches, each bound to its own key, so each presentation
         /// can use one no Verifier has seen. 0 means the SDK's default (5);
-        /// it's capped at the issuer's batch size.
+        /// it's capped at the issuer's batch size. Where the issuer takes a
+        /// key attestation, the copies' keys are attested together in one
+        /// Key Attestation, which a Wallet Provider gives only for keys
+        /// whose evidence shows they share one storage component — App
+        /// Attest's doesn't — so the ``WalletProvider`` is asked for one
+        /// key, and the wallet requests one copy.
         public var batchSize: Int
         /// Asks Authorization Servers for a refresh token, so
         /// `Wallet.refreshCredential(id:)` can later replace a credential's

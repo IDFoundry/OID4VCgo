@@ -394,10 +394,12 @@ func TestRespond_RefusesACopyThatBecameLinkable(t *testing.T) {
 }
 
 // An issuer taking only jwt proofs with a key attestation (HAIP 1.0
-// §4.5.1's "jwt proof type using key_attestation") is sent one jwt
+// §4.5.1's "jwt proof type using key_attestation") is sent, from a
+// Wallet Provider that attests batches (walletflowtest's), one jwt
 // proof carrying one Key Attestation of the whole batch, and issues a
 // copy bound to each attested key (Appendix F.1): one holder key signs,
-// so a key asking for user presence asks once per credential.
+// so a key asking for user presence asks once per credential. A
+// provider attesting one key at a time: TestBatch_OneCopyFromSingleKeyProvider.
 func TestBatch_JWTProofsWithKeyAttestation(t *testing.T) {
 	f := newFixture(t, walletflowtest.Options{BatchSize: 3, JWTKeyAttestation: true})
 	before := f.env.Provider.KeyAttestations()

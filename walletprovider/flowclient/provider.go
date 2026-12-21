@@ -50,9 +50,18 @@ type RegistrationSlot interface {
 type EvidenceSource interface {
 	// Registration returns evidence for the freshly created registration key.
 	Registration(ctx context.Context, challenge string, key crypto.PublicKey) (walletprovider.Evidence, error)
-	// Keys returns a matching provider challenge and evidence for its purpose.
-	// PurposeInstance requires one piece for one key. PurposeHolder accepts
-	// either one assertion over all keys or the platform's per-key evidence.
+	// Keys returns a provider challenge and evidence over it for keys, for
+	// its purpose. PurposeInstance is asked with one key, and takes one
+	// piece of evidence. PurposeHolder is asked with one holder key — the
+	// wallet then requests one copy of a credential — and takes one piece
+	// of evidence: the provider attests several keys together only when
+	// their evidence establishes that they share one storage component
+	// (walletprovider.AttestedKey.StorageComponent), which its built-in
+	// android-key and apple-app-attest verifiers never do. A source whose
+	// provider's verifier does may also implement walletflow.BatchKeyAttester
+	// and report true: PurposeHolder is then asked with all of an issuance's
+	// holder keys (walletflow.Config.BatchSize copies), and takes one
+	// assertion over them all or one piece of evidence per key.
 	// Return walletprovider.ErrEvidenceRequired for an existing instance key
 	// that can never supply evidence again. Preserve transient failures.
 	Keys(ctx context.Context, purpose walletprovider.Purpose, keys []crypto.PublicKey) (string, []walletprovider.Evidence, error)
@@ -65,7 +74,18 @@ type Provider struct {
 	evidence EvidenceSource
 }
 
-var _ walletflow.WalletProvider = (*Provider)(nil)
+var (
+	_ walletflow.WalletProvider   = (*Provider)(nil)
+	_ walletflow.BatchKeyAttester = (*Provider)(nil)
+)
+
+// AttestsKeyBatches implements walletflow.BatchKeyAttester: what the
+// EvidenceSource reports if it's one too, else false, so the wallet has
+// one holder key attested and requests one copy (see EvidenceSource.Keys).
+func (p *Provider) AttestsKeyBatches() bool {
+	b, ok := p.evidence.(walletflow.BatchKeyAttester)
+	return ok && b.AttestsKeyBatches()
+}
 
 // New builds a provider. Scope the registration store and evidence source to
 // this installation and provider endpoint.

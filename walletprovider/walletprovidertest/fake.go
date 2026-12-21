@@ -56,6 +56,14 @@ type FakeVerifier struct {
 	SecurityLevel      walletprovider.SecurityLevel
 	Binding            walletprovider.KeyBinding
 	UserAuthentication walletprovider.UserAuthentication
+
+	// NoStorageComponent leaves each key's
+	// walletprovider.AttestedKey.StorageComponent empty, as the
+	// androidkey and appattest verifiers do, so the provider refuses a
+	// Key Attestation over several keys as it refuses theirs. By default
+	// every key is reported in one simulated storage component, so a
+	// batch is attested.
+	NoStorageComponent bool
 }
 
 var (
@@ -135,7 +143,7 @@ func (v FakeVerifier) Verify(_ context.Context, in walletprovider.EvidenceInput)
 			return walletprovider.VerifiedEvidence{}, err
 		}
 		if slices.Contains(ev.Keys, tp) {
-			out.Keys = append(out.Keys, walletprovider.AttestedKey{StorageComponent: "simulated component",
+			out.Keys = append(out.Keys, walletprovider.AttestedKey{StorageComponent: v.storageComponent(),
 				Key: k, SecurityLevel: v.securityLevel(), Binding: v.binding(), UserAuthentication: v.UserAuthentication,
 			})
 		}
@@ -158,6 +166,13 @@ func (v FakeVerifier) binding() walletprovider.KeyBinding {
 		return walletprovider.KeyBindingAttested
 	}
 	return v.Binding
+}
+
+func (v FakeVerifier) storageComponent() string {
+	if v.NoStorageComponent {
+		return ""
+	}
+	return "simulated component"
 }
 
 func thumbprint(pub crypto.PublicKey) (string, error) {

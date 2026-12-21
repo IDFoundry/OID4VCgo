@@ -228,7 +228,9 @@ public class WalletAttestationRequest(
  *   `instance_key`), so suspending or revoking the installation
  *   withdraws it too.
  * @property keys The holder keys to attest together, each with its
- *   evidence.
+ *   evidence: one, as the wallet requests one copy of a credential from
+ *   a native provider (several would need their evidence to show one
+ *   storage component, which Android Key Attestation's doesn't).
  * @property nonce The Credential Issuer's nonce the attestation carries.
  */
 public class KeyAttestationRequest(
@@ -261,8 +263,11 @@ public interface WalletProvider {
         throw StoreException("the WalletProvider implements no walletAttestation")
 
     /**
-     * A Key Attestation over [keys], carrying the issuer's [nonce], for
-     * the issuance whose instance key is [instanceKey]
+     * A Key Attestation over [keys] — one key: the wallet requests one
+     * copy of a credential from a native provider, as several keys would
+     * need their evidence to show one storage component, which Android
+     * Key Attestation's doesn't — carrying the issuer's [nonce], for the
+     * issuance whose instance key is [instanceKey]
      * ([KeyAttestationRequest.instanceKey]). The default throws:
      * implement this or the [KeyAttestationRequest] version.
      */

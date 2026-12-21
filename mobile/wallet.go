@@ -317,6 +317,13 @@ func copyPolicy(name string) (walletflow.CopyPolicy, error) {
 // certificate.
 var testHTTP atomic.Pointer[http.Client]
 
+// testKeyBatches, when positive (the mobiletest build counts the
+// TestEnvs running), has every Wallet take a WalletProvider that doesn't
+// say otherwise to attest key batches, as a TestEnv's does: the Swift
+// and Kotlin tests hand Go the TestEnv's provider wrapped in their own,
+// which Go can't ask.
+var testKeyBatches atomic.Int32
+
 // Wallet is a holder's wallet: walletflow over the app's KeyStore,
 // CredentialStore and WalletProvider.
 type Wallet struct {

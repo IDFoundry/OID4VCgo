@@ -128,3 +128,8 @@ func (p *provider) sign(key *ecdsa.PrivateKey, cert *x509.Certificate, typ strin
 		"x5c": []string{base64.StdEncoding.EncodeToString(cert.Raw)},
 	}, payload)
 }
+
+// AttestsKeyBatches implements walletflow.BatchKeyAttester: the
+// provider attests whatever keys it's asked for together, so the wallet
+// requests the batch it's run with (-batch).
+func (p *provider) AttestsKeyBatches() bool { return true }

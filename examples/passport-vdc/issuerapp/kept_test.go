@@ -24,8 +24,7 @@ func refreshingWallet(t *testing.T, env *demotest.Env) *walletflow.Wallet {
 	t.Helper()
 	cfg := env.WalletConfig()
 	w, err := walletflow.New(walletflow.Config{
-		BatchSize: 1, // The example provider verifies one holder key per attestation.
-		ClientID:  cfg.ClientID, RedirectURI: cfg.RedirectURI, IssuerRoots: cfg.IssuerRoots, Development: true,
+		ClientID: cfg.ClientID, RedirectURI: cfg.RedirectURI, IssuerRoots: cfg.IssuerRoots, Development: true,
 		CredentialIssuers: cfg.CredentialIssuers,
 		RequestRefresh:    true,
 	}, walletflow.Dependencies{
