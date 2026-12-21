@@ -268,7 +268,7 @@ ordinary proof when neither specifies levels.
 |---|---|---|
 | Credential Issuer | Select `issuer.AssuranceProduction` and configure the required proof, nonce, storage and offer policies in the Credential Issuer checklist below. | Issuer startup checks the deployment dependencies, an `audittrail.Recorder` in `Dependencies.Audit` among them. Offer creation also requires the caller’s explicit transaction-code choice. |
 | Wallet | Select `wallet.AssuranceProduction`. Leave `Dependencies.Clock` unset to use system time. | Proofs, authorization requests, metadata and the Key Binding JWTs `Respond` signs use a current clock. A supplied clock must be within one minute of the host unless `AllowClockOffset` is set for a deliberately corrected source. |
-| Verifier | Select `verifier.AssuranceProduction` and configure HTTPS origins for browser presentation. | The default verification clock is host time. Transaction setup and verification check that a supplied clock is within one minute of the host. Set `Config.AllowClockOffset` only for a deliberately corrected clock. `MaxClockSkew` separately controls credential validity tolerance. The status checker and its cache use their own clocks. A managed offset for those clocks requires `StatusPolicy.AllowClockOffset`. |
+| Verifier | Select `verifier.AssuranceProduction` and configure HTTPS origins for browser presentation. | `NewTransactions` requires an `audittrail.Recorder` in `TransactionsConfig.Audit`. The default verification clock is host time. Transaction setup and verification check that a supplied clock is within one minute of the host. Set `Config.AllowClockOffset` only for a deliberately corrected clock. `MaxClockSkew` separately controls credential validity tolerance. The status checker and its cache use their own clocks. A managed offset for those clocks requires `StatusPolicy.AllowClockOffset`. |
 | Relying party status checks | Configure the allowed hosts and their TLS roots, a shared cache, the maximum signed list age and the list signer's revocation policy. | The status fetcher checks its effective transport. Private CA pools are supported. Production checks reject disabled certificate validation, TLS versions below 1.2 and weak persisted-cache keys. |
 | Wallet Provider | Set `Config.Assurance` explicitly. A readiness check can compare `Provider.Assurance()` with `AssuranceProduction`. Leave `Dependencies.Random` unset for the system cryptographic random source. | An omitted level fails startup. An explicitly supplied production random source is logged by type. |
 | Android evidence | Configure the permitted Android apps and signing certificate digests. Configure a current revocation `StatusSource` and the platform policy's `RequireVerifiedBoot` as appropriate. | Production checks the verifier at startup and logs optional revocation, custom roots or providers, and relaxed software or boot settings. Each accepted verification or stored-evidence recheck without a current list produces a warning. |
@@ -802,6 +802,13 @@ it from every replica immediately and have holders restart affected requests.
   one takes) is checked, not just the store's `SealsTransactions()`
   declaration: a store that reports a codec without a Sealer
   (`verifier.CodecStore`) is refused unless `UnsealedStore` is set.
+- [ ] **Audit: `TransactionsConfig.Audit`**, an `audittrail.Recorder`
+  writing to a restricted security log; `AssuranceProduction` requires
+  it. It records `verifier.begin`, `verifier.presentation`,
+  `verifier.redeem`, `verifier.close` and `verifier.forget`, each with
+  the transaction's pseudonym when the recorder implements
+  `audittrail.Referencer`. The same recorder serves the Credential
+  Issuer and the Wallet Provider.
 - [ ] **An explicit `TransactionsConfig.Scope` for each policy** where
   several `Transactions` share one store: each reads only the
   transactions of its own scope. The scope derived when `Scope` is

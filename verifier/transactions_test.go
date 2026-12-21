@@ -520,13 +520,13 @@ func TestNewTransactions_Validates(t *testing.T) {
 	}
 	scoped := verify
 	scoped.IssuerKeys = sdJWTVCWrapper{inner: verifier.X5CIssuerKeyResolver{RootsByVCT: map[string]*x509.CertPool{"identity": x509.NewCertPool()}, Revocation: certrevocation.NoCheck{}}}
-	if _, err := verifier.NewTransactions(prod, assured, verifier.TransactionsConfig{RequestURIBase: txBase, Verify: scoped, NoStatusCheck: true}); err != nil {
+	if _, err := verifier.NewTransactions(prod, assured, verifier.TransactionsConfig{RequestURIBase: txBase, Verify: scoped, NoStatusCheck: true, Audit: discardAudit}); err != nil {
 		t.Fatalf("per-type issuer roots: %v", err)
 	}
 	verify.AnyIssuerForAnyType = true
 	for name, cfg := range map[string]verifier.TransactionsConfig{
-		"status":          {RequestURIBase: txBase, Verify: verify, Status: productionStatus(), Accept: businessOnly},
-		"no_status_check": {RequestURIBase: txBase, Verify: verify, NoStatusCheck: true},
+		"status":          {RequestURIBase: txBase, Verify: verify, Status: productionStatus(), Accept: businessOnly, Audit: discardAudit},
+		"no_status_check": {RequestURIBase: txBase, Verify: verify, NoStatusCheck: true, Audit: discardAudit},
 	} {
 		if _, err := verifier.NewTransactions(prod, assured, cfg); err != nil {
 			t.Errorf("%s under AssuranceProduction: %v", name, err)
@@ -534,7 +534,7 @@ func TestNewTransactions_Validates(t *testing.T) {
 	}
 	// The store seals what it keeps, or the config says it needn't; and
 	// a request isn't answerable, nor its claims kept, for long.
-	sound := verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify, NoStatusCheck: true}
+	sound := verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify, NoStatusCheck: true, Audit: discardAudit}
 	offset := sound
 	offset.Verify.Now = func() time.Time { return time.Now().Add(2 * time.Minute) }
 	if _, err := verifier.NewTransactions(prod, assured, offset); err == nil || !strings.Contains(err.Error(), "clock") {
@@ -642,7 +642,7 @@ func TestNewTransactions_CodecStoreSealer(t *testing.T) {
 	}
 	dev := newTestVerifier(t)
 	verify := verifier.VerifyResponseRequest{MaxKeyBindingAge: time.Minute, IssuerKeys: verifier.X5CIssuerKeyResolver{Roots: x509.NewCertPool(), Revocation: certrevocation.NoCheck{}}, AnyIssuerForAnyType: true}
-	sound := verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify, NoStatusCheck: true}
+	sound := verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify, NoStatusCheck: true, Audit: discardAudit}
 	unsealed := sound
 	unsealed.UnsealedStore = true
 	plain, sealed := verifier.TransactionCodec{}, verifier.TransactionCodec{Sealer: testSealer(t)}

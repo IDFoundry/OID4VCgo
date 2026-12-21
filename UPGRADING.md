@@ -100,6 +100,25 @@ func (sink) OnError(ctx context.Context, e audittrail.Event, err error) { failur
 deps.Audit = sink{}
 ```
 
+### Verifier audit under production
+
+Under `verifier.AssuranceProduction`, `verifier.NewTransactions` now
+refuses a `TransactionsConfig` without `Audit`, as `issuer.New` refuses
+`Dependencies` without one: the refusal names `audittrail.Recorder` and
+is reported with the other production refusals in one error. A
+production deployment that recorded no audit trail sets
+`TransactionsConfig.Audit` to the recorder its Credential Issuer or
+Wallet Provider uses, or to one writing to its security log; the
+conformance verifier's production mode logs each event. Development is
+unchanged.
+
+```go
+txs, err := verifier.NewTransactions(v, store, verifier.TransactionsConfig{
+	RequestURIBase: base, Verify: verify, Status: status,
+	Audit: recorder, // required under AssuranceProduction
+})
+```
+
 ## v0.107.0 → v0.107.1
 
 ### Transaction codecs under production

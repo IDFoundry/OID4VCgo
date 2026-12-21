@@ -170,7 +170,7 @@ func TestNewTransactions_RefusesSystemPoolIssuerRoots(t *testing.T) {
 	}
 	for name, verify := range cases {
 		verify.AnyIssuerForAnyType = true
-		_, err := verifier.NewTransactions(prod, store, verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify, NoStatusCheck: true})
+		_, err := verifier.NewTransactions(prod, store, verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify, NoStatusCheck: true, Audit: discardAudit})
 		if err == nil || !strings.Contains(err.Error(), "system root pool") {
 			t.Errorf("%s: %v, want the system root pool refused", name, err)
 		}
@@ -179,7 +179,7 @@ func TestNewTransactions_RefusesSystemPoolIssuerRoots(t *testing.T) {
 	ca, _ := testcert.CA(t, "issuer CA")
 	own.AddCert(ca)
 	verify := verifier.VerifyResponseRequest{MaxKeyBindingAge: time.Minute, IssuerKeys: verifier.X5CIssuerKeyResolver{Roots: own, Revocation: certrevocation.NoCheck{}}, AnyIssuerForAnyType: true}
-	if _, err := verifier.NewTransactions(prod, store, verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify, NoStatusCheck: true}); err != nil {
+	if _, err := verifier.NewTransactions(prod, store, verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify, NoStatusCheck: true, Audit: discardAudit}); err != nil {
 		t.Errorf("the issuers' own CA: %v", err)
 	}
 }

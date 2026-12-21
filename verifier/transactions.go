@@ -812,6 +812,9 @@ func checkProductionTransactions(store TransactionStore, cfg TransactionsConfig)
 	if !ok || !asserter.Capabilities().Durable || !asserter.Capabilities().AtomicUpdate {
 		errs = append(errs, errors.New("verifier: transactions: the store must implement verifier.StoreAssurance with Durable and AtomicUpdate under AssuranceProduction: go.idfoundry.dev/oid4vcgo/sqlstore provides such stores (DB.Transactions)"))
 	}
+	if cfg.Audit == nil {
+		errs = append(errs, errors.New("verifier: transactions: audit is required under AssuranceProduction: set TransactionsConfig.Audit to an audittrail.Recorder writing to a restricted security log, the one the Credential Issuer and the Wallet Provider take"))
+	}
 	if !sealsTransactions(store) && !cfg.UnsealedStore {
 		errs = append(errs, errors.New("verifier: transactions: under AssuranceProduction, the store must seal transactions (verifier.SealingStore: a TransactionCodec with a Sealer, such as sealing.AESGCMSealer), or set unsealed_store where it's as protected as the Verifier's keys"))
 	}

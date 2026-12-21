@@ -23,7 +23,7 @@ func TestNewTransactions_ProductionDCAPIOnlyNeedsScope(t *testing.T) {
 	}
 	verify := f.verify
 	verify.AnyIssuerForAnyType = true
-	txCfg := verifier.TransactionsConfig{Origins: []string{"https://verifier.example.com"}, Verify: verify, NoStatusCheck: true}
+	txCfg := verifier.TransactionsConfig{Origins: []string{"https://verifier.example.com"}, Verify: verify, NoStatusCheck: true, Audit: discardAudit}
 	if _, err := verifier.NewTransactions(prod, assuredTransactionStore{f.store}, txCfg); err == nil || !strings.Contains(err.Error(), "set scope") {
 		t.Errorf("a production DC-API-only Transactions without a scope: %v, want refused", err)
 	}

@@ -65,7 +65,11 @@
 // the rest (the response_code hash, the last error and retain_until)
 // and for not putting back an older copy.
 // TransactionsConfig.ForgetResultOnRead drops the claims as soon as
-// they've been read.
+// they've been read. TransactionsConfig.Audit, the audittrail.Recorder
+// the Credential Issuer and the Wallet Provider take too, records each
+// transaction operation and refusal as an audittrail.Event
+// ("verifier.begin", "verifier.presentation", …); AssuranceProduction
+// requires it.
 //
 // Transactions checks a Digital Credentials API request's origin
 // against TransactionsConfig.Origins, its allow-list, normalized as the
