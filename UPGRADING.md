@@ -12,6 +12,20 @@ sections.
 
 ## Unreleased
 
+### Key Binding JWT `iat`
+
+The Key Binding JWTs `(*wallet.Wallet).Respond` and `RespondSelection`
+sign, and every SD-JWT VC presentation `walletflow` sends (redirect
+flow and Digital Credentials API alike), now carry the Wallet's
+`Dependencies.Clock` as their `iat`, where they carried the process
+clock's time; a Wallet with a deliberately corrected clock
+(`AllowClockOffset`) now signs at the time it tells everywhere else,
+which a Verifier's `MaxClockSkew` measures against one time rather
+than two. A Wallet whose `Clock` is the system's sees no change.
+`wallet.PresentationRequest` gains `Now func() time.Time` for a
+caller driving `wallet.PresentCredentials` itself (nil is still
+`time.Now`), and `sdjwtvc.KeyBindingClaims` gains the same `Now`.
+
 ### Digital Credentials API origins
 
 The origin a Wallet is given with a Digital Credentials API request —

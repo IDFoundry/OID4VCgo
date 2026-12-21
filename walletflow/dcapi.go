@@ -112,11 +112,14 @@ func (p *Presentation) ShownTo(id string) bool {
 
 // answerDCAPI presents held, bound to the request's origin and nonce,
 // as a DC API response: the encrypted vp_token, in the data the
-// platform hands back.
+// platform hands back. Its Key Binding JWTs are issued at the wallet's
+// Dependencies.Clock, as the redirect flow's are (the core wallet's
+// RespondSelection).
 func (p *Presentation) answerDCAPI(ctx context.Context, held map[string][]wallet.HeldCredential) (Presented, error) {
 	vpToken, err := wallet.PresentCredentials(ctx, wallet.PresentationRequest{
 		Query: p.req.Query, Selection: held, Origin: p.req.Origin, Nonce: p.req.Nonce,
 		ResponseEncryptionKey: p.req.ResponseEncryptionKey, TrustedAuthorities: trustedAuthorities,
+		Now: p.w.deps.Clock,
 	})
 	if err != nil {
 		return Presented{}, fmt.Errorf("walletflow: respond: %w", err)

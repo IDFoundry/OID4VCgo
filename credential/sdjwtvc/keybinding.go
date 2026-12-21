@@ -18,12 +18,20 @@ type KeyBindingClaims struct {
 	Audience string // REQUIRED
 	Nonce    string // REQUIRED
 	Extra    map[string]any
+
+	// Now is the time the Key Binding JWT is issued at, its iat (RFC
+	// 9901 §4.3); nil means time.Now. A holder that keeps a checked or
+	// deliberately corrected clock passes it, so the iat a Verifier
+	// checks for freshness (KeyBindingCheck.MaxAge, MaxClockSkew) is
+	// the time the holder tells everywhere else.
+	Now func() time.Time
 }
 
 // NewKeyBindingJWT signs a Key Binding JWT over presentation using
 // signer/alg. signer must correspond to the public key the Issuer
 // published in the SD-JWT's cnf claim (RFC 9901 §4.1.2) — that's the
-// key a Verifier checks against (§4.3.2).
+// key a Verifier checks against (§4.3.2). Its iat is claims.Now's time,
+// or time.Now's.
 func NewKeyBindingJWT(signer crypto.Signer, alg oid4vci.JOSEAlg, presentation Presentation, hashAlg HashAlg, claims KeyBindingClaims) (string, error) {
 	if claims.Audience == "" || claims.Nonce == "" {
 		return "", fmt.Errorf("sdjwtvc: KeyBindingClaims.Audience and Nonce are required")
@@ -32,12 +40,16 @@ func NewKeyBindingJWT(signer crypto.Signer, alg oid4vci.JOSEAlg, presentation Pr
 	if err != nil {
 		return "", err
 	}
+	now := time.Now
+	if claims.Now != nil {
+		now = claims.Now
+	}
 
 	payload := make(map[string]any, len(claims.Extra)+4)
 	for k, v := range claims.Extra {
 		payload[k] = v
 	}
-	payload["iat"] = time.Now().Unix()
+	payload["iat"] = now().Unix()
 	payload["aud"] = claims.Audience
 	payload["nonce"] = claims.Nonce
 	payload["sd_hash"] = sdHash
