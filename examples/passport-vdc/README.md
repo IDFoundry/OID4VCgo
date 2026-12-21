@@ -146,9 +146,14 @@ What the second path does and doesn't give you:
 
 - It removes trust in this issuer **for the data**: the issuer can't
   invent attributes the country didn't sign.
-- Chip authenticity is replayed from evidence recorded when the chip
-  was read: it shows a genuine chip answered then, not that it's
-  present now.
+- It does **not** establish chip authenticity. The file may carry chip
+  authentication evidence (Chip Authentication, PACE-CAM, Active
+  Authentication) recorded when the chip was read, but a modified
+  reader could record it without the chip, so gmrtd counts none of it
+  for a file from a reader the verifier doesn't control, except Active
+  Authentication over a challenge the verifier itself issued, which
+  this demo doesn't issue: the pages show "Chip authentication: n/a"
+  for every file.
 - It does **not** remove trust in the issuer **for holder binding**.
   Passport data can be copied; what ties it to the person presenting it
   is the credential's device key (mdoc `DeviceKey` / SD-JWT `cnf`) plus
@@ -157,10 +162,16 @@ What the second path does and doesn't give you:
 ## Limitations to be aware of
 
 - **A portable file proves the data is authentic, not that the uploader
-  holds the passport.** When the file carries chip authentication
-  evidence it's reported, but that only shows a genuine chip was read at
-  some point. Binding the read to this issuance needs an issuer-chosen
-  Active Authentication challenge (gmrtd's `reader.Reader.WithAAChallenge`, checked with `verifier.Verifier.WithAAChallenge`) —
+  holds the passport.** Chip authentication evidence the file carries
+  (Chip Authentication, PACE-CAM, unbound Active Authentication) only
+  shows a genuine chip was read at some point, and a modified reader
+  could record it without the chip, so gmrtd doesn't count it for a
+  file from a reader the verifier doesn't control: the demo's "Chip
+  authentication" field reads "n/a" for every file. Binding the read to
+  this issuance needs an issuer-chosen Active Authentication challenge
+  (gmrtd's `reader.Reader.WithAAChallenge`, checked with
+  `verifier.Verifier.WithAAChallenge`), the one piece of evidence a
+  reader can't record ahead of time without the chip —
   planned for the live-NFC phase. Note that `WithAAChallenge` only
   rejects a *mismatched* challenge: a file without AA evidence passes,
   so the issuer must itself require that AA ran and succeeded.
@@ -1087,7 +1098,7 @@ It checks:
 | Issuer signature | verified, chained to the demo issuer's CA (`issuer-ca.pem`), its signer not on the CA's CRL | verified, likewise |
 | Revocation | the issuer's Token Status List says the credential is valid | likewise |
 | Holder binding | key-binding / device signature over the verifier's nonce | likewise |
-| Data trusted because… | the demo issuer signed it | gmrtd re-verifies the file (Passive Authentication against the CSCA master list, document checks): the country signed it. The result page shows the file's photo and chip authenticity |
+| Data trusted because… | the demo issuer signed it | gmrtd re-verifies the file (Passive Authentication against the CSCA master list, document checks): the country signed it. The result page shows the file's photo; its chip authenticity field reads "n/a" (see [Limitations](#limitations-to-be-aware-of)) |
 
 The request is a signed Request Object (`x509_hash` client identifier:
 each scenario's own certificate, issued by the demo verifier CA, or for

@@ -13,12 +13,16 @@
 // hashes, Document Signer → CSCA chain) and refuses anything gmrtd does
 // not report as DataTrusted. That proves the data is authentic: the
 // issuing country signed it. It does not prove the person presenting
-// the file holds the passport — a portable file can be copied. Chip
-// authentication evidence (Chip Authentication, PACE-CAM, Active
-// Authentication), when the file carries it, is reported in
-// Evidence.Checks but only proves a genuine chip was read at some
-// point; binding that read to this issuance needs an issuer-chosen
-// Active Authentication challenge (gmrtd's reader.Reader.WithAAChallenge,
-// checked with verifier.Verifier.WithAAChallenge),
-// which this demo does not yet use.
+// the file holds the passport — a portable file can be copied. Nor
+// does it establish chip authenticity: Verify passes gmrtd neither
+// WithTrustedSource nor WithAAChallenge, so gmrtd treats the file as
+// coming from a reader this issuer doesn't control and counts none of
+// the chip authentication evidence it may carry (Chip Authentication,
+// PACE-CAM, Active Authentication: a modified reader could record it
+// without the chip), and Evidence.Checks.ChipAuthenticity reads "n/a".
+// Binding a read to this issuance needs an issuer-chosen Active
+// Authentication challenge (gmrtd's reader.Reader.WithAAChallenge,
+// checked with verifier.Verifier.WithAAChallenge), the one piece of
+// evidence a reader can't record ahead of time without the chip, which
+// this demo does not yet use.
 package passport

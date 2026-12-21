@@ -327,7 +327,7 @@ var offerTemplate = parsePage("offer", stepsPart+pageHead+`</head><body>
 <p class="badges"><span class="badge warn">⚠ Sample — not checked</span> <span class="badge">Chip authentication: {{.Evidence.Checks.ChipAuthenticity}}</span></p>
 <p>Passive Authentication was skipped, to simulate an issuer that didn't check. This is gmrtd's sample document: ICAO worked-example data no country signed (issuing country "UTO"). Its credentials look like any passport's: a verifier trusting this issuer accepts them, and only re-verifying the passport file shows the country never signed the data.</p></div>
 </section>{{end}}
-<p class="note">Chip authentication evidence is recorded when the chip is read, so it can be replayed: it doesn't show that you hold the passport.</p>
+<p class="note">Chip authentication reads "n/a": evidence recorded when the chip was read could be replayed or made up by a modified reader, so it isn't counted. Only Active Authentication over a challenge this issuer issued would be, and this demo issues none.</p>
 <section class="card person" aria-labelledby="identity-heading">
 <h2 id="identity-heading">{{.Evidence.Identity.GivenNames}} {{.Evidence.Identity.FamilyName}}</h2>
 <div class="person-body">
