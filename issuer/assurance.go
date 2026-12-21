@@ -111,18 +111,20 @@ type StoreCapabilities struct {
 
 // checkStoreAssurance requires store to implement StoreAssurance and
 // to assert Durable (always) and AtomicConsume (when
-// requireAtomicConsume is true).
+// requireAtomicConsume is true). Each refusal names sqlstore, whose
+// stores declare both.
 func checkStoreAssurance(name string, store any, requireAtomicConsume bool) error {
+	const sqlstore = ": go.idfoundry.dev/oid4vcgo/sqlstore provides such stores"
 	asserter, ok := store.(StoreAssurance)
 	if !ok {
-		return fmt.Errorf("dependencies.%s must implement issuer.StoreAssurance under AssuranceProduction", name)
+		return fmt.Errorf("dependencies.%s must implement issuer.StoreAssurance under AssuranceProduction%s", name, sqlstore)
 	}
 	caps := asserter.Capabilities()
 	if !caps.Durable {
-		return fmt.Errorf("dependencies.%s must declare Durable capability under AssuranceProduction", name)
+		return fmt.Errorf("dependencies.%s must declare Durable capability under AssuranceProduction%s", name, sqlstore)
 	}
 	if requireAtomicConsume && !caps.AtomicConsume {
-		return fmt.Errorf("dependencies.%s must declare AtomicConsume capability under AssuranceProduction", name)
+		return fmt.Errorf("dependencies.%s must declare AtomicConsume capability under AssuranceProduction%s", name, sqlstore)
 	}
 	return nil
 }

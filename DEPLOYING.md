@@ -430,9 +430,12 @@ Use each detail's `Type` to select its profile before reading its fields.
 - [ ] Set the Authorization Server to `server.AssuranceProduction` and select
   its `server.Deployment` topology, including when using the HAIP preset.
 - [ ] Build the access-token verifier used by credential, deferred and
-  notification handlers with `resource.AssuranceProduction`. For a custom
-  verifier implement `issuer.ConfigurationCheck` and check its production
-  dependencies when the handler is constructed.
+  notification handlers with `resource.AssuranceProduction`.
+  `serverresource.NewVerifier` derives that level from the Authorization
+  Server's `server.Config.Assurance`, so the handlers accept it only once
+  the Authorization Server above is at `server.AssuranceProduction`. For a
+  custom verifier implement `issuer.ConfigurationCheck` and check its
+  production dependencies when the handler is constructed.
 - [ ] **`Config.Assurance = issuer.AssuranceProduction`**, so `New`
   refuses the settings production must not run with.
 - [ ] **Deploying as HAIP: `Config.Profile = haip.IssuerProfile{}`.**
