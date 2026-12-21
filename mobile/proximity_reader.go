@@ -548,10 +548,7 @@ func (p *ProximityReaderSession) RequestDocuments(requestsJSON string) (boundRes
 	defer p.boundary.contain(&boundErr)
 	dec := json.NewDecoder(strings.NewReader(requestsJSON))
 	dec.DisallowUnknownFields()
-	var in []struct {
-		DocType  string         `json:"doctype"`
-		Elements readerElements `json:"elements"`
-	}
+	var in []readerDocumentRequest
 	if err := dec.Decode(&in); err != nil {
 		return "", newError(CodeInvalidInput, fmt.Errorf("requests: %w", err))
 	}
@@ -560,6 +557,13 @@ func (p *ProximityReaderSession) RequestDocuments(requestsJSON string) (boundRes
 		docs = append(docs, proximity.DocumentRequestWithRetention{DocType: d.DocType, Elements: d.Elements})
 	}
 	return p.request(docs)
+}
+
+// readerDocumentRequest is one of RequestDocuments' requests: a document
+// type and Request's elements.
+type readerDocumentRequest struct {
+	DocType  string         `json:"doctype"`
+	Elements readerElements `json:"elements"`
 }
 
 // readerElements accepts the name-list and per-element boolean forms
