@@ -342,6 +342,7 @@ v0.21.0, select root v0.95.0 or later explicitly for that fix.
 
 | sqlstore | Released with | Requires oid4vcgo | Migrations |
 |---|---|---|---|
+| v0.29.1 | v0.106.0 | v0.102.0 | 0001–0018 |
 | v0.29.0 | v0.105.0 | v0.102.0 | 0001–0018 |
 | v0.28.0 | v0.103.0 | v0.102.0 | 0001–0018 |
 | v0.27.0 | v0.102.0 | v0.100.1-0.20261209232802-1408a90d8ad0 | 0001–0018 |

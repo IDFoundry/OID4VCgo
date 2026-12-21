@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.106.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.105.0...v0.106.0) (2026-12-21)
+
+
+### Features
+
+* **issuer:** name audit events and deferred statuses in logs ([859938c](https://gitlab.com/idfoundry/oid4vcgo/-/commit/859938c43cb015025111afae10a1e10f954477f6))
+* **verifier:** name TransactionStatus in logs ([1e30e95](https://gitlab.com/idfoundry/oid4vcgo/-/commit/1e30e95351ca0d6a097724b9a4161407992679d3))
+
+
+### Bug Fixes
+
+* **verifier:** reuse the recorded response code for repeated wallet errors ([bf781e2](https://gitlab.com/idfoundry/oid4vcgo/-/commit/bf781e20580ba2247efabb9199743decca7fce04))
+* **verifier:** keep Digital Credentials API transactions across request-signer rotation ([1f1a766](https://gitlab.com/idfoundry/oid4vcgo/-/commit/1f1a7665d5b556cad41b2d9da333169672903061))
+* **walletflow:** let Development reach loopback services over plain http ([0f8b57d](https://gitlab.com/idfoundry/oid4vcgo/-/commit/0f8b57de01ba7f722d695529b49f21ea4c90c87c))
+* **issuer:** accept both Ed25519 algorithm identifiers on every proof path ([1361f33](https://gitlab.com/idfoundry/oid4vcgo/-/commit/1361f33cf29237dcab79c7b89c994c8cda7612a3))
+* **verifier:** accept the fully specified Ed25519 identifier in key binding JWTs ([eef2033](https://gitlab.com/idfoundry/oid4vcgo/-/commit/eef20331716b9e2efc0f6093f9c103b50cfbd6f3))
+* **statuslist:** refuse status list tokens older than the one already cached ([74457e8](https://gitlab.com/idfoundry/oid4vcgo/-/commit/74457e8810c288fafdde4195249a63e53527ce54))
+* **statuslist:** drop cookie jars from status list and CRL fetches ([9b39f96](https://gitlab.com/idfoundry/oid4vcgo/-/commit/9b39f96dff2642c94c0d03e08960a723e384c771))
+* **statuslist:** bound failed fetches separately and shorten the fetch timeout ([deb00c6](https://gitlab.com/idfoundry/oid4vcgo/-/commit/deb00c65e783a34205b28b6b7c270a9eac5862fa))
+* **walletflow:** keep the pending authorization when resuming fails before the redirect is used ([81da7e4](https://gitlab.com/idfoundry/oid4vcgo/-/commit/81da7e48b392d7bb4ef8954fe85979c77c1121df))
+* **walletflow:** skip known-revoked mdocs on the org-iso-mdoc path ([e09c1dc](https://gitlab.com/idfoundry/oid4vcgo/-/commit/e09c1dc366ef8de9706e4aad1d08f676bc63e314))
+* **wallet:** answer unsupported credential formats with vp_formats_not_supported ([22ad75a](https://gitlab.com/idfoundry/oid4vcgo/-/commit/22ad75ad5fd077387e37b1be3eafa36eabc6db5a))
+* **walletflow:** bound SVG logo geometry and give rendering a budget ([0748bcf](https://gitlab.com/idfoundry/oid4vcgo/-/commit/0748bcf56abead4904fc7347f35776743692b2b7))
+* **walletprovider:** name the cause when a key batch lacks a shared storage component ([ce7527a](https://gitlab.com/idfoundry/oid4vcgo/-/commit/ce7527aa536baa5e28f518470276535f63e53efd))
+* **walletflow:** request one copy from a Wallet Provider that attests one key at a time ([acbed01](https://gitlab.com/idfoundry/oid4vcgo/-/commit/acbed0112e6592ad133677dc4cd9f16e92d58106))
+* **issuer:** mount the example's metadata route for an origin-only identifier ([ecf9540](https://gitlab.com/idfoundry/oid4vcgo/-/commit/ecf9540f1a67ff95cceab98af0c0bfe8a0e5f2bf))
+
 ## [0.105.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.104.0...v0.105.0) (2026-12-20)
 
 
