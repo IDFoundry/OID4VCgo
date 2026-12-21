@@ -5,6 +5,7 @@ package statuspolicy
 import (
 	"fmt"
 
+	"go.idfoundry.dev/oid4vcgo/internal/statuscache"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
@@ -18,9 +19,11 @@ func Unbound(field string, o statuslist.VerifyOptions) error {
 
 // Validate checks the trust anchors, per-object binding, freshness decision
 // (Options.Age, an oid4vci.AgeLimit: a negative bound is refused at
-// every assurance level, an unset one under production) and production
-// fetch, cache and certificate revocation settings. Callers add
-// requirements particular to the objects they check.
+// every assurance level, an unset one under production), that a Cache
+// given isn't the zero statuslist.Cache (refused at every level: it
+// can't be used, and only statuslist.NewCache makes one that can), and
+// production fetch, cache and certificate revocation settings. Callers
+// add requirements particular to the objects they check.
 func Validate(field string, c statuslist.Checker, production bool) error {
 	if c.Roots == nil {
 		return fmt.Errorf("%s.Roots is required: the trust anchors for status list signers", field)
@@ -30,6 +33,9 @@ func Validate(field string, c statuslist.Checker, production bool) error {
 	}
 	if c.Options.Age.Duration() < 0 {
 		return fmt.Errorf("%s.Options.Age is %s: it must be positive", field, c.Options.Age)
+	}
+	if c.Cache != nil && statuscache.Unwrap(c.Cache) == nil {
+		return fmt.Errorf("%s.Cache is a zero statuslist.Cache, which can't be used: construct it with statuslist.NewCache", field)
 	}
 	if !production {
 		return nil

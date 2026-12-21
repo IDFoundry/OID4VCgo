@@ -46,6 +46,8 @@ func TestCheckStatusDecision(t *testing.T) {
 	weakKey.Checker.Cache = statuslist.NewCache(statuslist.CacheOptions{StoreKey: []byte(strings.Repeat("demo", 8))})
 	noCache := productionStatus()
 	noCache.Checker.Cache = nil
+	zeroCache := productionStatus()
+	zeroCache.Checker.Cache = &statuslist.Cache{}
 	anyAge := productionStatus()
 	anyAge.Checker.Options.Age = oid4vci.AnyAge()
 	noMaxAge := productionStatus()
@@ -67,12 +69,14 @@ func TestCheckStatusDecision(t *testing.T) {
 		"production, no roots":               {verifier.AssuranceProduction, noRoots, false, "Roots"},
 		"predictable persistent cache key":   {verifier.AssuranceProduction, weakKey, false, "StoreKey"},
 		"production, no cache":               {verifier.AssuranceProduction, noCache, false, "Cache is required"},
+		"production, zero cache":             {verifier.AssuranceProduction, zeroCache, false, "statuslist.NewCache"},
 		"production, any list age":           {verifier.AssuranceProduction, anyAge, false, ""},
 		"production, no max age":             {verifier.AssuranceProduction, noMaxAge, false, "Status.Checker.Options.Age is required"},
 		"production, negative max age":       {verifier.AssuranceProduction, negativeMaxAge, false, "Status.Checker.Options.Age is -1h0m0s: it must be positive"},
 		"development, no max age":            {verifier.AssuranceDevelopment, noMaxAge, false, ""},
 		"development, negative max age":      {verifier.AssuranceDevelopment, negativeMaxAge, false, "must be positive"},
 		"development, no cache":              {verifier.AssuranceDevelopment, noCache, false, ""},
+		"development, zero cache":            {verifier.AssuranceDevelopment, zeroCache, false, "statuslist.NewCache"},
 		"development, neither":               {verifier.AssuranceDevelopment, nil, false, ""},
 		"development, loopback fetcher":      {verifier.AssuranceDevelopment, loopback, false, ""},
 		"development, both":                  {verifier.AssuranceDevelopment, productionStatus(), true, "not both"},

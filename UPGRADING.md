@@ -12,6 +12,23 @@ sections.
 
 ## Unreleased
 
+### Status list caches
+
+A zero `statuslist.Cache{}` is refused instead of panicking on first
+use: a `statuslist.Checker` or `identifierlist.Checker` given one fails
+every check with an error naming `statuslist.NewCache`, `Purge` does
+nothing, and the status-policy validation of `verifier.StatusPolicy`,
+`issuer.StatusListAttestationStatus` and `haip.WalletAttestationStatusList`
+refuses it at every assurance level, where production alone refused it
+before. Construct every Cache with `statuslist.NewCache` or
+`statuslist.NewCacheChecked`. Separately, Checkers sharing a Cache now
+share a fetch, and a failed one kept for `MaxFailureAge`, when their
+Fetchers are configured alike by content — the same `MaxBytes`, address
+policy, `AllowedPrivateHosts` names and HTTP `Timeout` — rather than
+when they hold the same `*http.Client`: Checkers that differ in a named
+private host no longer fail on each other's refusals, and ones with
+separately allocated but identical clients now share.
+
 ### Deferred Credential Endpoint polls and Resolve
 
 `issuer.DeferredCredentialHandler` now runs its

@@ -204,9 +204,20 @@ var ErrRolledBack = statuscache.ErrRolledBack
 //
 // A Cache is safe for concurrent use. The claims a check through one
 // returns may share memory with it: treat them as read-only.
+//
+// NewCache constructs a Cache; the zero Cache isn't usable, and says
+// so rather than panic: a Checker given one fails every check with an
+// error naming NewCache, instead of fetching without a cache, so that
+// the misconfiguration shows wherever it's run, Purge does nothing,
+// and ValidateForProduction refuses it, as the checks a Checker's
+// configuration gets at every assurance level do.
 type Cache struct {
 	engine *statuscache.Cache
 }
+
+// errZeroCache is a zero Cache's refusal: no engine, since only NewCache
+// makes one.
+var errZeroCache = errors.New("statuslist: Cache is the zero value, which can't be used: construct it with statuslist.NewCache")
 
 // ValidateForProduction checks the cache's clock and any authentication
 // key configured for persistent records. allowClockOffset declares a
@@ -214,6 +225,9 @@ type Cache struct {
 func (c *Cache) ValidateForProduction(allowClockOffset bool) error {
 	if c == nil {
 		return errors.New("statuslist: cache is required")
+	}
+	if c.engine == nil {
+		return errZeroCache
 	}
 	return c.engine.ValidateForProduction(allowClockOffset)
 }
@@ -242,8 +256,14 @@ func NewCacheChecked(opts CacheOptions) (*Cache, error) {
 // Purge drops every token c keeps: for an application told a status
 // changed, say, so that its next check fetches the list afresh. Its
 // CacheStore's records stay: a check revalidates one before using it.
-// So do the floors it refuses older lists by (ErrRolledBack).
-func (c *Cache) Purge() { c.engine.Purge() }
+// So do the floors it refuses older lists by (ErrRolledBack). A nil or
+// zero Cache has nothing to drop.
+func (c *Cache) Purge() {
+	if c == nil || c.engine == nil {
+		return
+	}
+	c.engine.Purge()
+}
 
 func init() {
 	statuscache.Unwrap = func(v any) *statuscache.Cache {
@@ -375,6 +395,9 @@ func (m *tokenMemo) bytes() int {
 // ref, and recheck one a check verified before, from its memo; ref's
 // status is then read from the memo either passed.
 func (c *Cache) check(ctx context.Context, fetcher Fetcher, ref StatusListRef, mediaType string, verify func([]byte) (*tokenMemo, error), recheck func(*tokenMemo) error) (StatusType, TokenClaims, error) {
+	if c.engine == nil {
+		return 0, TokenClaims{}, errZeroCache
+	}
 	limit := fetcher.MaxBytes
 	if limit <= 0 {
 		limit = DefaultMaxTokenBytes
