@@ -368,23 +368,44 @@ type DeferredCredentialHandlerConfig struct {
 	// data or original authorized claim selection when Prepare defers the
 	// request. A later polling grant alone does not preserve that selection.
 	//
-	// The handler runs Resolve once at a time per transaction: a poll
-	// arriving while another's Resolve for the same transaction is
+	// The handler runs Resolve at most once per
+	// Config.Limits.DeferredIssuancePollInterval per transaction, the
+	// interval it tells the Wallet to wait (§8.3: "the minimum amount of
+	// time in seconds that the Wallet SHOULD wait after receiving the
+	// response before sending a new request to the Deferred Credential
+	// Endpoint"). Before running it, the handler records the poll on
+	// the transaction (DeferredTransactionRecord.LastPolledAt, through
+	// the store's atomic Update, so handlers and instances sharing the
+	// store share the limit); a poll arriving sooner than the interval
+	// after that is answered from the store, still pending, without
+	// Resolve. tx is the record as recorded. A Wallet keeping to the
+	// interval never meets the limit.
+	//
+	// The handler also runs Resolve once at a time per transaction: a
+	// poll arriving while another's Resolve for the same transaction is
 	// running skips it and is answered from the store (still pending,
 	// usually). That holds within one handler only: behind several
-	// handlers or instances, polls can still run Resolve concurrently,
-	// and only the first IssueDeferredCredential or
+	// handlers or instances, polls can still run Resolve concurrently
+	// when their polls are an interval apart but their Resolve calls
+	// overlap, and only the first IssueDeferredCredential or
 	// DenyDeferredCredential to finish takes effect (see
 	// IssueDeferredCredential), so Resolve must release whatever a
 	// losing call reserved.
 	Resolve func(ctx context.Context, grant Grant, transactionID string, tx DeferredTransactionRecord) error
 }
 
+// errDeferredPollTooSoon is claimDeferredPoll's answer to a poll
+// arriving sooner than Limits.DeferredIssuancePollInterval after the
+// one that last ran Resolve for its transaction.
+var errDeferredPollTooSoon = errors.New("issuer: deferred transaction polled again within the interval")
+
 // DeferredCredentialHandler serves the Deferred Credential Endpoint
 // (§9). For each POST it checks the access token with cfg.Tokens,
 // reads and parses the request (ParseDeferredCredentialRequest,
 // decrypting it if it arrived encrypted), lets cfg.Resolve decide a
-// still-pending transaction, and answers with
+// still-pending transaction (at most once per
+// Config.Limits.DeferredIssuancePollInterval per transaction; see
+// DeferredCredentialHandlerConfig.Resolve), and answers with
 // RequestDeferredCredential's result: 200 with the Credentials, or 202
 // with transaction_id and interval while the transaction is pending —
 // encrypted when the Wallet asked for that, and with Cache-Control:
@@ -501,11 +522,13 @@ func (iss *Issuer) encodeCredentialResponse(result oid4vci.CredentialResponse, e
 // belongs to grant's client and subject, and grant covers its
 // credential configuration, or credential_identifier
 // (deferredAuthorized: RequestDeferredCredential, which answers the
-// poll, checks it again). Anything else — unknown,
-// resolved, expired, someone else's, not granted — is left for
-// RequestDeferredCredential to answer, as is a transaction a concurrent
-// poll resolved first, or is resolving: resolving holds the
-// transaction_ids whose resolve is running.
+// poll, checks it again), and no poll ran resolve for it within the
+// last Limits.DeferredIssuancePollInterval (claimDeferredPoll).
+// Anything else — unknown, resolved, expired, someone else's, not
+// granted, polled too soon — is left for RequestDeferredCredential to
+// answer, as is a transaction a concurrent poll resolved first, or is
+// resolving: resolving holds the transaction_ids whose resolve is
+// running.
 func (iss *Issuer) resolvePending(ctx context.Context, resolving *sync.Map, grant Grant, transactionID string,
 	resolve func(context.Context, Grant, string, DeferredTransactionRecord) error) error {
 	if transactionID == "" || iss.deps.DeferredTransactions == nil {
@@ -522,9 +545,46 @@ func (iss *Issuer) resolvePending(ctx context.Context, resolving *sync.Map, gran
 		return nil
 	}
 	defer resolving.Delete(transactionID)
+	record, err = iss.claimDeferredPoll(ctx, transactionID)
+	switch {
+	case errors.Is(err, errDeferredPollTooSoon), errors.Is(err, ErrDeferredTransactionResolved), errors.Is(err, ErrDeferredTransactionUnknown):
+		return nil
+	case err != nil:
+		return fmt.Errorf("issuer: deferred credential handler: dependencies.deferred_transactions: %w", err)
+	}
 	grant.Authorized.AuthorizationServer = iss.authorizationServerID(grant.Authorized.AuthorizationServer)
 	if err := resolve(ctx, grant, transactionID, record); err != nil && !errors.Is(err, ErrDeferredTransactionResolved) {
 		return err
 	}
 	return nil
+}
+
+// claimDeferredPoll records this poll as the one running Resolve for
+// transactionID, setting the record's LastPolledAt to now in the
+// store's atomic Update, and returns the record as recorded. It returns
+// errDeferredPollTooSoon, recording nothing, when the poll that last
+// ran Resolve was less than Limits.DeferredIssuancePollInterval ago
+// (§8.3's interval, which the Wallet SHOULD wait between requests, so
+// the deployment's Resolve runs at most once per interval however often
+// the Wallet polls), ErrDeferredTransactionResolved for a transaction
+// no longer pending, and the store's own error, wrapping
+// ErrDeferredTransactionUnknown or not, when it can't update.
+func (iss *Issuer) claimDeferredPoll(ctx context.Context, transactionID string) (DeferredTransactionRecord, error) {
+	now := iss.deps.Clock.Now()
+	var claimed DeferredTransactionRecord
+	err := iss.deps.DeferredTransactions.Update(ctx, transactionID, func(r *DeferredTransactionRecord) error {
+		if r.Status != DeferredTransactionPending {
+			return ErrDeferredTransactionResolved
+		}
+		if !r.LastPolledAt.IsZero() && now.Before(r.LastPolledAt.Add(iss.cfg.Limits.DeferredIssuancePollInterval)) {
+			return errDeferredPollTooSoon
+		}
+		r.LastPolledAt = now
+		claimed = *r
+		return nil
+	})
+	if err != nil {
+		return DeferredTransactionRecord{}, err
+	}
+	return claimed, nil
 }

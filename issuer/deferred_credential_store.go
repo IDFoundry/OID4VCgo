@@ -179,6 +179,22 @@ type DeferredTransactionRecord struct {
 	// a record without it has nothing to check again.
 	ProofKeyHeaders []json.RawMessage
 
+	// LastPolledAt is when a DeferredCredentialHandler last ran its
+	// Resolve for this transaction. The handler sets it, through
+	// Update, as it claims a poll for Resolve, and runs Resolve again
+	// only for a poll arriving Limits.DeferredIssuancePollInterval or
+	// more later: a sooner poll is answered from the record, as still
+	// pending (§9.2's HTTP 202 with transaction_id and interval). §8.3
+	// defines interval as the minimum time the Wallet SHOULD wait before
+	// its next request, so a Wallet that keeps to it never meets this
+	// limit; one that doesn't gets the same answer it would have, and
+	// the deployment's Resolve runs at most once per interval. Zero
+	// means no poll has run Resolve: in a record RequestCredential just
+	// created, one saved before this field existed, or one a deployment
+	// created itself, the next poll runs it. A store must persist it
+	// like any other field.
+	LastPolledAt time.Time
+
 	// Reference is the deployment's own handle for the business
 	// process behind the transaction (Deferral.Reference).
 	Reference string

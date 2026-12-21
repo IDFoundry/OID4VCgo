@@ -367,7 +367,9 @@ func (k JWK) material() jwk.JWK {
 // PublicKey returns the supported EC or Ed25519 public key.
 func (k JWK) PublicKey() (crypto.PublicKey, error) { return k.material().PublicKey() }
 
-// Thumbprint returns the RFC 7638 SHA-256 thumbprint.
+// Thumbprint returns the RFC 7638 SHA-256 thumbprint of the key k
+// encodes, or an error when k isn't a supported, valid public key (as
+// PublicKey fails): a JWK that decodes to no key has no thumbprint.
 func (k JWK) Thumbprint() (string, error) { return k.material().Thumbprint() }
 
 // ParsePublicJWK reads a public EC or Ed25519 JWK from JSON.

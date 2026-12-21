@@ -42,12 +42,26 @@ const (
 	ProviderIssuer = "https://wallet-provider.demo.example"
 )
 
+// Clock is the issuer's clock in an Env: real time plus whatever
+// Advance added, so a test can pass an interval the issuer measures
+// without waiting it out.
+type Clock struct{ offset atomic.Int64 }
+
+// Now is the time, as the issuer sees it.
+func (c *Clock) Now() time.Time { return time.Now().Add(time.Duration(c.offset.Load())) }
+
+// Advance moves the issuer's clock d ahead of where it was.
+func (c *Clock) Advance(d time.Duration) { c.offset.Add(int64(d)) }
+
 // Env is a running demo: the Wallet Provider's service, the issuer, an
 // optional verifier, and an HTTP client trusting every server's TLS
 // certificate.
 type Env struct {
-	Issuer      *issuerapp.App
-	IssuerURL   string
+	Issuer    *issuerapp.App
+	IssuerURL string
+	// Clock is the issuer's clock (issuerapp.Config.Now), unless an
+	// option to New replaced it.
+	Clock       *Clock
 	Verifier    *verifierapp.App
 	VerifierURL string
 	// WebWalletURL is reserved (and registered with the issuer as a
@@ -80,7 +94,7 @@ func New(t *testing.T, cscaPool cms.CertPool, opts ...func(*issuerapp.Config)) *
 	if err != nil {
 		t.Fatalf("walletprovider.New: %v", err)
 	}
-	e := &Env{Provider: provider, roots: x509.NewCertPool(), verifierCAs: x509.NewCertPool()}
+	e := &Env{Provider: provider, Clock: &Clock{}, roots: x509.NewCertPool(), verifierCAs: x509.NewCertPool()}
 	providerSrv := httptest.NewUnstartedServer(nil)
 	e.ProviderURL = httpsURL + providerSrv.Listener.Addr().String()
 	if e.ProviderService, err = provider.NewService(walletprovider.ServiceConfig{ClientID: WalletClientID, URL: e.ProviderURL}); err != nil {
@@ -105,6 +119,7 @@ func New(t *testing.T, cscaPool cms.CertPool, opts ...func(*issuerapp.Config)) *
 		},
 		// Trusts the provider's TLS certificate, to fetch its status lists.
 		HTTP: e.HTTP,
+		Now:  e.Clock.Now,
 		// As cmd/demo does: the verifier, once started, sees a
 		// revocation at once.
 		OnRevoke: func() {
@@ -129,6 +144,12 @@ func New(t *testing.T, cscaPool cms.CertPool, opts ...func(*issuerapp.Config)) *
 	e.start(t, srv, e.Issuer)
 	return e
 }
+
+// PassPollInterval advances the issuer's Clock by
+// issuerapp.DeferredPollInterval: a wallet's next poll of a deferred
+// transaction then carries out the operator's decision, as a poll
+// sooner than that after the previous one is answered as still pending.
+func (e *Env) PassPollInterval() { e.Clock.Advance(issuerapp.DeferredPollInterval) }
 
 // StartVerifier adds a verifier trusting the issuer's CA and cscaPool;
 // opts can adjust its Config before it starts.

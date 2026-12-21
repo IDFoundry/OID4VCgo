@@ -24,12 +24,16 @@ import (
 // isn't issued at once. Its Credential Requests are deferred, each
 // waiting in reviews until an operator approves or denies it on the
 // /review page; the wallet's next poll of the Deferred Credential
-// Endpoint then issues the credential, or is told it's denied.
+// Endpoint, at least DeferredPollInterval after the one before it,
+// then issues the credential, or is told it's denied.
 
 const (
-	// deferredPollInterval is how long the wallet is asked to wait
-	// between polls.
-	deferredPollInterval = 5 * time.Second
+	// DeferredPollInterval is how long the wallet is asked to wait
+	// between polls of the Deferred Credential Endpoint, and so the
+	// least time between two polls of one transaction that carry out
+	// the operator's decision: the issuer answers a sooner poll as
+	// still pending without looking at the review again.
+	DeferredPollInterval = 5 * time.Second
 	// reviewLifetime bounds how long a deferred request waits for a
 	// decision, and how long a decided one waits for the wallet's poll.
 	reviewLifetime = time.Hour

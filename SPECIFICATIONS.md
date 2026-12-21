@@ -564,6 +564,23 @@ guard against a third party say so.
   a CWT carry the tag, and its own example is untagged; draft-22 §5.2
   requires the COSE message tagged and forbids the CWT tag.
   `statuslist.Publisher` issues COSE_Sign1_Tagged, which both accept.
+- **An object member named `...` in an SD-JWT VC** is refused by
+  `sdjwtvc.ResolveDisclosures`, so by `sdjwtvc.Verify` and the wallet
+  and verifier roles: in the Issuer-signed JWT's payload or in a
+  disclosed value, anywhere but as the single key of an array element,
+  where RFC 9901 §4.2.4.2 has it convey the element's digest. §4.1
+  item 7 forbids the Issuer to use `...` for anything else, and §7.1
+  has the Verifier reject a Disclosure named `...`, but gives it no
+  rule for such a member in the payload: kept, it would surface as a
+  claim literally named `...`. `sdjwtvc.Issue` never produces one.
+- **A Key Attestation whose `key_storage` or `user_authentication` is
+  an empty array** is refused by `attestation.Parse`, so by the
+  issuer's proof checks: OpenID4VCI 1.0 Appendix D.1 defines each as "A
+  non-empty array of case sensitive strings" when present, so `[]` is
+  malformed rather than a way of claiming no level; an absent member
+  claims none and is accepted. `attestation.Issue` omits an empty one,
+  and the Wallet Provider never claims an empty level, so no
+  attestation this library issued is affected.
 
 ## HAIP's deviations from plain FAPI 2.0
 

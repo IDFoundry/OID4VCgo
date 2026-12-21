@@ -619,6 +619,9 @@ func TestWebWallet_DeferredCredential(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A check sooner than the issuer's poll interval after the one
+	// before it would still be waiting.
+	env.PassPollInterval()
 	for _, c := range checks {
 		resp, err = b.PostForm(env.WebWalletURL+c[1], nil)
 		if got := mustRedirect(t, resp, err, "check after approval"); got.Query().Get("received") != "1" {

@@ -235,29 +235,30 @@ func Matches(raw []byte, pub crypto.PublicKey) (bool, error) {
 // type — "crv","kty","x","y" for EC, "crv","kty","x" for OKP, already
 // alphabetical. The members are re-encoded from the parsed key, not
 // taken as k carries them, so a thumbprint computed here matches one
-// computed from the key itself.
+// computed from the key itself; and a JWK that doesn't decode to a key
+// (PublicKey: an unsupported kty or crv, a point off its curve, a
+// coordinate of the wrong length or encoding, a small-order Ed25519
+// point) has no thumbprint, and gets PublicKey's error, not a digest of
+// its raw members.
 func (k JWK) Thumbprint() (string, error) {
-	if pub, err := k.PublicKey(); err == nil {
-		if canonical, err := Marshal(pub); err == nil {
-			k = canonical
-		}
+	pub, err := k.PublicKey()
+	if err != nil {
+		return "", fmt.Errorf("jwk: thumbprint: %w", err)
 	}
-	var canonical string
-	switch k.Kty {
+	canonical, err := Marshal(pub)
+	if err != nil {
+		return "", fmt.Errorf("jwk: thumbprint: %w", err)
+	}
+	var members string
+	switch canonical.Kty {
 	case "EC":
-		if _, ok := curves[k.Crv]; !ok {
-			return "", fmt.Errorf("jwk: thumbprint: unsupported EC curve %q (only P-256, P-384 and P-521 are supported)", k.Crv)
-		}
-		canonical = fmt.Sprintf(`{"crv":%q,"kty":"EC","x":%q,"y":%q}`, k.Crv, k.X, k.Y)
+		members = fmt.Sprintf(`{"crv":%q,"kty":"EC","x":%q,"y":%q}`, canonical.Crv, canonical.X, canonical.Y)
 	case "OKP":
-		if k.Crv != "Ed25519" {
-			return "", fmt.Errorf("jwk: thumbprint: unsupported OKP curve %q (only Ed25519 is supported)", k.Crv)
-		}
-		canonical = fmt.Sprintf(`{"crv":"Ed25519","kty":"OKP","x":%q}`, k.X)
+		members = fmt.Sprintf(`{"crv":"Ed25519","kty":"OKP","x":%q}`, canonical.X)
 	default:
-		return "", fmt.Errorf("jwk: thumbprint: unsupported kty %q", k.Kty)
+		return "", fmt.Errorf("jwk: thumbprint: unsupported kty %q", canonical.Kty)
 	}
-	sum := sha256.Sum256([]byte(canonical))
+	sum := sha256.Sum256([]byte(members))
 	return b64.EncodeToString(sum[:]), nil
 }
 

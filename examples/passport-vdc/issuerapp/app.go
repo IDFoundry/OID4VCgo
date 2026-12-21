@@ -128,6 +128,9 @@ func New(cfg Config) (*App, error) {
 		return nil, err
 	}
 	a := &App{cfg: cfg, now: time.Now}
+	if cfg.Now != nil {
+		a.now = cfg.Now
+	}
 	var err error
 	if a.issuerURL, err = parseIssuerURL(cfg.IssuerURL); err != nil {
 		return nil, err
@@ -426,7 +429,7 @@ func (a *App) newSigning(key *ecdsa.PrivateKey, cert *x509.Certificate) (*signin
 		Endpoints: a.endpoints,
 		Limits: issuer.Limits{
 			NonceLifetime:                5 * time.Minute,
-			DeferredIssuancePollInterval: deferredPollInterval, DeferredTransactionLifetime: reviewLifetime,
+			DeferredIssuancePollInterval: DeferredPollInterval, DeferredTransactionLifetime: reviewLifetime,
 			AccessTokenLifetime: a.tokenLifetime, MaxTxCodeAttempts: maxCodeFailures,
 		},
 		// HAIP 1.0 §4.4.1: the pre-authorized code grant authenticates

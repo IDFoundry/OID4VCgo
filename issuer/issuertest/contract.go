@@ -1077,6 +1077,7 @@ func issuedContractRecord() issuer.DeferredTransactionRecord {
 		KeyAttestations:           []string{"key-attestation-1"},
 		KeyAttestationProofType:   oid4vci.ProofTypeJWT,
 		ProofKeyHeaders:           []json.RawMessage{json.RawMessage(`{"x5c":["AAAA"]}`)},
+		LastPolledAt:              time.Now().UTC().Add(-time.Minute).Truncate(time.Second),
 	}
 }
 
@@ -1087,6 +1088,7 @@ func checkDeferredRecord(t *testing.T, store issuer.DeferredTransactionStore, id
 		t.Fatalf(msgGetFailed, err)
 	}
 	got.ExpiresAt = got.ExpiresAt.UTC()
+	got.LastPolledAt = got.LastPolledAt.UTC()
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Get(%q) = %+v, want %+v", id, got, want)
 	}

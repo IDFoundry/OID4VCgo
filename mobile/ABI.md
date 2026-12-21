@@ -1884,7 +1884,9 @@ pre-authorized code redeemed with no client authentication. A
 Provider (`Provider`), makes offers (`AuthorizationCodeOffer`,
 `PreAuthorizedOffer(pin)`, `AnonymousOffer`, and `MultiDocumentOffer`
 for mdocs of two document types), approves or denies authorizations and deferred
-credentials (`Approve`, `Decide`), revokes (`Revoke`, `RevokeGrants`),
+credentials (`Approve`, `Decide`; `Decide` also passes the issuer's
+poll interval, so a poll right after it gets the decision rather than
+"still pending"), revokes (`Revoke`, `RevokeGrants`),
 and plays a Verifier: `Request`, `RegisteredRequest` and
 `RequestResult` for a link, `RefusedRequest(redirectURI)` for the link
 to a request the wallet refuses (`request_refused`), whose error

@@ -77,8 +77,11 @@ type Limits struct {
 
 	// DeferredIssuancePollInterval is the minimum time this issuer asks
 	// a Wallet to wait before polling the Deferred Credential Endpoint
-	// again (§9.2's own "interval" member, in whole seconds: a fraction
-	// is rounded up). At least one second, and required only when
+	// again (§8.3's "interval" member, which §9.2's Deferred Credential
+	// Response reuses, in whole seconds: a fraction is rounded up). A
+	// DeferredCredentialHandler also runs its Resolve at most once per
+	// this interval per transaction (DeferredCredentialHandlerConfig.Resolve).
+	// At least one second, and required only when
 	// Endpoints.DeferredCredential is set.
 	DeferredIssuancePollInterval time.Duration
 

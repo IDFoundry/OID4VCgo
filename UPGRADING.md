@@ -12,6 +12,24 @@ sections.
 
 ## Unreleased
 
+### Deferred Credential Endpoint polls and Resolve
+
+`issuer.DeferredCredentialHandler` now runs its
+`DeferredCredentialHandlerConfig.Resolve` at most once per
+`Limits.DeferredIssuancePollInterval` per transaction, the `interval`
+it tells the Wallet to wait between requests (OpenID4VCI 1.0 §8.3): a
+poll arriving sooner than that after the poll that last ran `Resolve`
+is answered as still pending from the store, HTTP 202 with
+`transaction_id` and `interval`, without calling it. The handler records
+the poll that runs `Resolve` in the new
+`DeferredTransactionRecord.LastPolledAt`, through the store's `Update`,
+so handlers and instances sharing a store share the limit. A
+`DeferredTransactionStore` of your own must persist the field like any
+other; a record saved without it, or created by your own code, has it
+zero, and its next poll runs `Resolve`. A `Resolve` that counted on
+running at every poll, to time something out, say, should use its own
+clock instead. A Wallet that keeps to the `interval` sees no difference.
+
 ### Key Binding JWT `iat`
 
 The Key Binding JWTs `(*wallet.Wallet).Respond` and `RespondSelection`

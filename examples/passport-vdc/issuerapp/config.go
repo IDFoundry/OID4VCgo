@@ -108,6 +108,11 @@ type Config struct {
 	// than when its schedule next does.
 	OnSignerRevoked func()
 
+	// Now is the clock; nil means time.Now. A test sets it to pass an
+	// interval the issuer measures, such as DeferredPollInterval, without
+	// waiting it out.
+	Now func() time.Time
+
 	// StateDir, if set, is an existing directory this issuer keeps its
 	// CA and signing keys, its status list and its CA's CRL in, so
 	// credentials it issued keep verifying, and revocations hold, across
