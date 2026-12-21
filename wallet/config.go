@@ -171,17 +171,14 @@ type Config struct {
 	IssuerMetadataAge oid4vci.AgeLimit
 }
 
-// Clock supplies the current time — a plain function value satisfies
-// it (e.g. Clock(time.Now)), or a fixed-time fake in tests.
-type Clock interface {
-	Now() time.Time
-}
+// Clock is oid4vci.Clock, the module's one clock type: a plain
+// function value satisfies it (e.g. ClockFunc(time.Now)), or a
+// fixed-time fake in tests. Dependencies.Clock left nil is the system
+// clock.
+type Clock = oid4vci.Clock
 
-// ClockFunc adapts a function to Clock.
-type ClockFunc func() time.Time
-
-// Now implements Clock.
-func (f ClockFunc) Now() time.Time { return f() }
+// ClockFunc is oid4vci.ClockFunc: it adapts a function to Clock.
+type ClockFunc = oid4vci.ClockFunc
 
 // Dependencies are this Wallet's external collaborators.
 type Dependencies struct {
