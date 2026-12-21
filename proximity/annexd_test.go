@@ -43,9 +43,9 @@ func annexDKey(t testing.TB, d, x, y string) *ecdsa.PrivateKey {
 }
 
 // annexDTranscriptParts splits Annex D's SessionTranscriptBytes into the
-// exact DeviceEngagement bytes, EReaderKey bytes and Handover it was
+// exact DeviceEngagement bytes, EReaderKeyBytes item and Handover it was
 // built from.
-func annexDTranscriptParts(t testing.TB) (deviceEngagement, eReaderKey []byte, handover cbor.RawMessage) {
+func annexDTranscriptParts(t testing.TB) (deviceEngagement []byte, eReaderKeyBytes, handover cbor.RawMessage) {
 	t.Helper()
 	transcript, err := unwrapTag24(mustHex(t, annexDSessionTranscriptBytes))
 	if err != nil {
@@ -58,10 +58,10 @@ func annexDTranscriptParts(t testing.TB) (deviceEngagement, eReaderKey []byte, h
 	if deviceEngagement, err = unwrapTag24(parts[0]); err != nil {
 		t.Fatalf("DeviceEngagementBytes: %v", err)
 	}
-	if eReaderKey, err = unwrapTag24(parts[1]); err != nil {
+	if _, err = unwrapTag24(parts[1]); err != nil {
 		t.Fatalf("EReaderKeyBytes: %v", err)
 	}
-	return deviceEngagement, eReaderKey, parts[2]
+	return deviceEngagement, parts[1], parts[2]
 }
 
 func annexDDeviceSession(t testing.TB) *DeviceSession {
@@ -179,8 +179,8 @@ func TestAnnexDHolder(t *testing.T) {
 // TestAnnexDSessionTranscript: rebuilding SessionTranscriptBytes from
 // its parts gives Annex D's bytes.
 func TestAnnexDSessionTranscript(t *testing.T) {
-	de, eReaderKey, handover := annexDTranscriptParts(t)
-	got, err := buildSessionTranscriptBytes(de, eReaderKey, handover)
+	de, eReaderKeyBytes, handover := annexDTranscriptParts(t)
+	got, err := buildSessionTranscriptBytes(de, eReaderKeyBytes, handover)
 	if err != nil {
 		t.Fatalf("buildSessionTranscriptBytes: %v", err)
 	}

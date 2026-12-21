@@ -312,14 +312,12 @@ func (s *DeviceSession) openEstablishment(msg []byte) (transcript []byte, eReade
 	if se.EReaderKey == nil || se.Data == nil {
 		return nil, nil, nil, nil, fmt.Errorf("proximity: SessionEstablishment needs eReaderKey and data: %w", ErrCBORDecoding)
 	}
-	eReaderKeyBytes, err := unwrapTag24(se.EReaderKey)
-	if err != nil {
-		return nil, nil, nil, nil, fmt.Errorf("proximity: decode EReaderKeyBytes: %w: %w", ErrCBORDecoding, err)
+	if eReaderKey, err = decodeEReaderKeyBytes(se.EReaderKey); err != nil {
+		return nil, nil, nil, nil, err
 	}
-	if eReaderKey, err = decodeEReaderKey(eReaderKeyBytes); err != nil {
-		return nil, nil, nil, nil, fmt.Errorf("proximity: EReaderKey: %w", err)
-	}
-	if transcript, err = buildSessionTranscriptBytes(s.deviceEngagement, eReaderKeyBytes, s.handover); err != nil {
+	// The transcript carries the EReaderKeyBytes item as received, not
+	// a re-encoding of its COSE_Key: the reader hashed what it sent.
+	if transcript, err = buildSessionTranscriptBytes(s.deviceEngagement, se.EReaderKey, s.handover); err != nil {
 		return nil, nil, nil, nil, err
 	}
 	if cs, err = newSessionCipher(s.eDeviceKey, eReaderKey, transcript, false); err != nil {

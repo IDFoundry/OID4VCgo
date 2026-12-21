@@ -31,7 +31,10 @@ type ReaderSession struct {
 	// replyToVerified is set after an authenticated DeviceResponse left the session open.
 	replyToVerified bool
 	eReaderKey      *ecdh.PrivateKey
-	eReaderKeyBytes []byte // the COSE_Key, as sent in EReaderKeyBytes
+	// eReaderKeyBytes is EReaderKeyBytes, #6.24(bstr .cbor COSE_Key),
+	// the one item the session transcript embeds and the
+	// SessionEstablishment carries (§9.1.5.1).
+	eReaderKeyBytes cbor.RawMessage
 	engagement      parsedEngagement
 
 	sessionTranscriptBytes []byte
@@ -324,7 +327,13 @@ func newReaderSession(key *ecdsa.PrivateKey, deviceEngagement []byte, handover c
 		return nil, err
 	}
 	defer clear(keys.secret)
-	transcript, err := buildSessionTranscriptBytes(deviceEngagement, keys.publicCOSE, handover)
+	// Encoded once: the SessionEstablishment carries these bytes, and
+	// the holder puts them in its transcript as received.
+	eReaderKeyBytes, err := wrapTag24(keys.publicCOSE)
+	if err != nil {
+		return nil, fmt.Errorf("proximity: encode EReaderKeyBytes: %w", err)
+	}
+	transcript, err := buildSessionTranscriptBytes(deviceEngagement, eReaderKeyBytes, handover)
 	if err != nil {
 		return nil, err
 	}
@@ -333,7 +342,7 @@ func newReaderSession(key *ecdsa.PrivateKey, deviceEngagement []byte, handover c
 		return nil, err
 	}
 	return &ReaderSession{
-		eReaderKey: keys.ecdhKey, eReaderKeyBytes: keys.publicCOSE, engagement: pe,
+		eReaderKey: keys.ecdhKey, eReaderKeyBytes: eReaderKeyBytes, engagement: pe,
 		sessionTranscriptBytes: transcript, cipher: cs,
 	}, nil
 }
@@ -475,11 +484,7 @@ func (r *ReaderSession) establishment(deviceRequest []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	eReaderKeyBytes, err := wrapTag24(r.eReaderKeyBytes)
-	if err != nil {
-		return nil, fmt.Errorf("proximity: encode EReaderKeyBytes: %w", err)
-	}
-	msg, err := encMode.Marshal(sessionEstablishment{EReaderKey: eReaderKeyBytes, Data: ct})
+	msg, err := encMode.Marshal(sessionEstablishment{EReaderKey: r.eReaderKeyBytes, Data: ct})
 	if err != nil {
 		return nil, fmt.Errorf("proximity: encode SessionEstablishment: %w", err)
 	}
