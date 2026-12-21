@@ -81,6 +81,16 @@ not changes each use as follows, by package.
   h, err := iss.MetadataHandler(&issuer.MetadataSigner{Signer: signer, Alg: alg, Certificate: cert, Intermediates: intermediates})
   ```
 
+The mobile ABI is now 20 (`mobile.ABIVersion`): the configuration keys
+that did nothing go with the Go API, a ProximityReader's
+`require_mdl_signer_eku` and a Wallet's `proof_key_by_index`, which
+`NewProximityReader` and `NewWallet` now refuse as unknown keys
+(`invalid_input`), and `mobile.NFCCommandSelectDataNoFCI`, whose value
+is retired, not reused, so the other kinds keep theirs. Rebuild the
+Swift and Kotlin wrappers for ABI 20 and take OID4VCWallet 0.52.0,
+whose `IssuanceOptions` lose `proofKeyByIndex`; a configuration
+setting neither key is unchanged.
+
 ## SD-JWT VC signing certificates after v0.106.0
 
 HAIP 1.0 §6.1.1 has an SD-JWT VC carry its issuer's signing certificate

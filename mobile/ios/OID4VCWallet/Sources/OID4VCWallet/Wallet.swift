@@ -326,22 +326,17 @@ public struct WalletConfiguration: Codable, Sendable {
         /// EUDI reference PID issuer, require. Set it only for an issuer that
         /// takes no index.
         public var proofKeyByJWK: Bool
-        /// Names the key of a jwt proof carrying a key attestation by its
-        /// index in the attestation, which is now the default: it has no
-        /// effect, and can't be set with `proofKeyByJWK`.
-        public var proofKeyByIndex: Bool
 
         /// Issuance options: every field has a default.
         public init(locales: [String] = Locale.preferredLanguages, batchSize: Int = 0, requestRefresh: Bool = false,
                     profile: IssuanceProfile = .openID4VCI, allowBearerAccessTokens: Bool = false,
-                    proofKeyByJWK: Bool = false, proofKeyByIndex: Bool = false) {
+                    proofKeyByJWK: Bool = false) {
             self.locales = locales
             self.batchSize = batchSize
             self.requestRefresh = requestRefresh
             self.profile = profile
             self.allowBearerAccessTokens = allowBearerAccessTokens
             self.proofKeyByJWK = proofKeyByJWK
-            self.proofKeyByIndex = proofKeyByIndex
         }
     }
 
@@ -461,7 +456,7 @@ public struct WalletConfiguration: Codable, Sendable {
         case development, developmentRoots = "development_roots", locales, batchSize = "batch_size"
         case requestRefresh = "request_refresh", copyPolicy = "copy_policy", issuanceProfile = "issuance_profile"
         case allowBearerAccessTokens = "allow_bearer_access_tokens"
-        case proofKeyByJWK = "proof_key_by_jwk", proofKeyByIndex = "proof_key_by_index"
+        case proofKeyByJWK = "proof_key_by_jwk"
         case verifierEndpointDNSNames = "verifier_endpoint_dns_names"
         case acceptX509SANDNS = "accept_x509_san_dns", verifierRedirectSchemes = "verifier_redirect_schemes"
         case tlsPins = "tls_pins", allowedPrivateHosts = "allowed_private_hosts", proximityDeviceAuth = "proximity_device_auth"
@@ -540,8 +535,7 @@ public struct WalletConfiguration: Codable, Sendable {
                 requestRefresh: try value(.requestRefresh, false),
                 profile: try value(.issuanceProfile, IssuanceProfile.openID4VCI),
                 allowBearerAccessTokens: try value(.allowBearerAccessTokens, false),
-                proofKeyByJWK: try value(.proofKeyByJWK, false),
-                proofKeyByIndex: try value(.proofKeyByIndex, false)),
+                proofKeyByJWK: try value(.proofKeyByJWK, false)),
             presentation: PresentationOptions(
                 copyPolicy: try value(.copyPolicy, CopyPolicy.perPresentation),
                 proximityDeviceAuth: try value(.proximityDeviceAuth, ProximityDeviceAuth.signature),
@@ -592,7 +586,6 @@ public struct WalletConfiguration: Codable, Sendable {
         try c.encode(issuance.profile, forKey: .issuanceProfile)
         try c.encode(issuance.allowBearerAccessTokens, forKey: .allowBearerAccessTokens)
         try c.encode(issuance.proofKeyByJWK, forKey: .proofKeyByJWK)
-        try c.encode(issuance.proofKeyByIndex, forKey: .proofKeyByIndex)
         try c.encode(presentation.copyPolicy, forKey: .copyPolicy)
         try c.encode(presentation.proximityDeviceAuth, forKey: .proximityDeviceAuth)
         try c.encode(presentation.verifierRedirectSchemes, forKey: .verifierRedirectSchemes)

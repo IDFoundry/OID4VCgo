@@ -192,8 +192,8 @@ Wallet
   (`ResumeIssuance`; see Phase 7 below).
 
 Presentation is protocol-neutral inside `walletflow`: an adapter turns an
-OID4VP request (`wallet.ParseAuthorizationRequest`) or a DC API request
-(`wallet.ParseDCAPIRequestData`, which yields the same
+OID4VP request (`wallet.ParseAuthorizationRequestContext`) or a DC API request
+(`wallet.ParseDCAPIRequestDataContext`, which yields the same
 `AuthorizationRequest` with `Origin` set) into one presentation request:
 DCQL query, nonce, audience (client_id or origin) and response
 encryption key.
@@ -2362,3 +2362,25 @@ Swift and Kotlin host tests cover committed-peer writes and disconnects in the B
 After a verified response the reader sends SessionData status 20 before GATT End
 when the holder left the session open (ISO/IEC 18013-5 second-edition CD,
 clause 12.2.4). Android NFC completes the final APDU exchange before closing the tag.
+
+## No-op configuration keys removed (ABI 20)
+
+Two configuration keys had been kept, accepted and ignored, after the
+behaviour they asked for became the default: a ProximityReader's
+`require_mdl_signer_eku` (the default document signer check requires
+the mDL document signer extended key usage; deprecated within ABI 15
+with a removal promised "at the next ABI version", then carried
+through four more) and a Wallet's `proof_key_by_index` (naming a
+key-attested jwt proof's key by its index has been the default since
+OID4VCWallet 0.36.0). An app setting either believed a policy applied
+where nothing changed. ABI 20 removes both, with the Go API's own
+deprecated identifiers (UPGRADING.md), so `NewWallet` and
+`NewProximityReader` refuse them as unknown keys (`invalid_input`),
+as the wrappers' strict decoders do; `NFCCommandSelectDataNoFCI`, no
+longer reported since ABI 15, goes too, its value retired and not
+reused, so the other kinds keep theirs. The Swift and Kotlin libraries drop `proofKeyByIndex` and the
+reader's reading of the old key; a configuration setting neither is
+unchanged. The lesson kept here: a key kept "for compatibility" past
+the version that promised its removal is a false promise in ABI.md
+and a trap for an integrator keeping a migration branch for it, so a
+removal promised for the next version goes at the next version.

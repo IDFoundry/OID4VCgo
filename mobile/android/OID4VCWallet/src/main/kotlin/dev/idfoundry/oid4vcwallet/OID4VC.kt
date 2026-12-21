@@ -338,7 +338,7 @@ public object OID4VC {
      * side changed without these sources — rather than misreading its
      * JSON. The Go tests keep it equal to the mobile package's.
      */
-    public const val expectedABIVersion: Int = 19
+    public const val expectedABIVersion: Int = 20
 
     internal fun checkABI(version: Int = abiVersion) {
         if (version != expectedABIVersion) {

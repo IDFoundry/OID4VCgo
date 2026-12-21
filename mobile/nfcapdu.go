@@ -10,14 +10,12 @@ import (
 
 // What a command APDU selects, from ClassifyNFCCommand. A SELECT of the
 // NFC data application, with P2 0x0C (ISO/IEC 18013-5 Table 8) or 0, is
-// NFCCommandSelectData; NFCCommandSelectDataNoFCI keeps its value within
-// the ABI but is no longer reported.
+// NFCCommandSelectData.
 const (
-	NFCCommandOther           = int(nfcapdu.CommandOther)
-	NFCCommandSelectNDEF      = int(nfcapdu.CommandSelectNDEF)
-	NFCCommandSelectData      = int(nfcapdu.CommandSelectData)
-	NFCCommandSelectDataNoFCI = NFCCommandSelectData + 1
-	NFCCommandSelectOther     = int(nfcapdu.CommandSelectOther)
+	NFCCommandOther       = int(nfcapdu.CommandOther)
+	NFCCommandSelectNDEF  = int(nfcapdu.CommandSelectNDEF)
+	NFCCommandSelectData  = int(nfcapdu.CommandSelectData)
+	NFCCommandSelectOther = int(nfcapdu.CommandSelectOther)
 )
 
 // ClassifyNFCCommand reports which application, if any, a command APDU

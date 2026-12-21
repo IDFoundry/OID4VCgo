@@ -21,7 +21,7 @@ class ConfigurationJSONTest {
         """"accept_x509_san_dns":true,"development":true,"development_roots":"DR","locales":["de","en"],""" +
         """"batch_size":3,"request_refresh":true,"copy_policy":"per_verifier",""" +
         """"tls_pins":{"issuer.example":["pin1","pin2"]},"allowed_private_hosts":["internal.example"],""" +
-        """"issuance_profile":"haip","allow_bearer_access_tokens":true,"proof_key_by_jwk":true,"proof_key_by_index":true,""" +
+        """"issuance_profile":"haip","allow_bearer_access_tokens":true,"proof_key_by_jwk":true,""" +
         """"proximity_device_auth":"mac_preferred","verifier_require_eku":"1.2.3","registrar_require_eku":"1.2.4",""" +
         """"status_issuers":{"https://issuer.example":["https://status.example"]},"require_issuer_name":true,""" +
         """"issuer_metadata_roots":"IMR","require_signed_issuer_metadata":true,"require_issuer_metadata_name":true,""" +
@@ -84,7 +84,7 @@ class ConfigurationJSONTest {
                 ),
                 issuance = WalletConfiguration.IssuanceOptions(
                     locales = listOf("de", "en"), batchSize = 3, requestRefresh = true,
-                    profile = WalletConfiguration.IssuanceProfile.HAIP, proofKeyByJWK = true, proofKeyByIndex = true,
+                    profile = WalletConfiguration.IssuanceProfile.HAIP, proofKeyByJWK = true,
                     allowBearerAccessTokens = true,
                 ),
                 presentation = WalletConfiguration.PresentationOptions(
@@ -152,31 +152,14 @@ class ConfigurationJSONTest {
         }
     }
 
-    /** The removed `require_mdl_signer_eku` is still read from old JSON, and ignored. */
+    /** `require_mdl_signer_eku`, which did nothing, went at ABI 20: it is refused as unknown, true or false, as Go refuses it. */
     @Test
-    fun requireMDLSignerEKUIgnored() {
-        val c = strict.decodeFromString(ProximityReaderConfiguration.serializer(), """{"issuer_roots":"IR","require_mdl_signer_eku":true}""")
-        assertEquals(ProximityReaderConfiguration(ProximityReaderConfiguration.IssuerTrust("IR")), c)
-        assertEquals("""{"issuer_roots":"IR"}""", strict.encodeToString(ProximityReaderConfiguration.serializer(), c))
-    }
-
-    /** The removed `require_mdl_signer_eku` with `accept_mdl_signer_without_eku`, which Go refused, is refused. */
-    @Test
-    fun requireMDLSignerEKUWithAcceptRefused() {
-        val e = assertThrows(SerializationException::class.java) {
-            strict.decodeFromString(
-                ProximityReaderConfiguration.serializer(),
-                """{"issuer_roots":"IR","require_mdl_signer_eku":true,"accept_mdl_signer_without_eku":true}""",
-            )
+    fun requireMDLSignerEKURefusedAsUnknown() {
+        for (required in listOf(true, false)) {
+            assertThrows(SerializationException::class.java) {
+                strict.decodeFromString(ProximityReaderConfiguration.serializer(), """{"issuer_roots":"IR","require_mdl_signer_eku":$required}""")
+            }
         }
-        assertEquals("require_mdl_signer_eku and accept_mdl_signer_without_eku can't both be set", e.message)
-        // false, the no-op, is accepted with it.
-        val c = strict.decodeFromString(
-            ProximityReaderConfiguration.serializer(),
-            """{"issuer_roots":"IR","require_mdl_signer_eku":false,"accept_mdl_signer_without_eku":true}""",
-        )
-        assertEquals(true, c.issuers.acceptMDLSignerWithoutEKU)
-        assertEquals("""{"issuer_roots":"IR","accept_mdl_signer_without_eku":true}""", strict.encodeToString(ProximityReaderConfiguration.serializer(), c))
     }
 
     /** development_roots without development, which Go refuses, is refused. */

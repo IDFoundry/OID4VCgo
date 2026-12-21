@@ -25,7 +25,6 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
@@ -966,8 +965,7 @@ public data class ProximityReaderConfiguration(
  * [ProximityReaderConfiguration]'s wire form: the flat JSON object
  * `NewProximityReader` reads (ABI.md), its keys and their order as they
  * were before the options were grouped. `require_mdl_signer_eku`, which
- * did nothing, is still read from old JSON and ignored, and never written;
- * set with `accept_mdl_signer_without_eku`, it's refused, as Go refused it.
+ * did nothing, went at ABI 20: it is refused as unknown, as Go refuses it.
  */
 @Serializable
 internal data class ProximityReaderConfigurationJSON(
@@ -975,7 +973,6 @@ internal data class ProximityReaderConfigurationJSON(
     @SerialName("reader_key_id") val readerKeyID: String? = null,
     @SerialName("reader_chain") val readerChain: String? = null,
     @SerialName("max_clock_skew_seconds") val maxClockSkewSeconds: Long? = null,
-    @SerialName("require_mdl_signer_eku") val requireMDLSignerEKU: Boolean = false,
     @SerialName("issuer_roots_by_doctype") val issuerRootsByDocType: Map<String, String> = emptyMap(),
     @SerialName("crls") val crls: String = "",
     @SerialName("revocation") val revocation: List<ProximityReaderConfiguration.RevocationRole> = emptyList(),
@@ -1039,15 +1036,7 @@ internal object ProximityReaderConfigurationSerializer : KSerializer<ProximityRe
 
     // One of reader_key_id and reader_chain without the other is kept,
     // the missing one empty, for Go to refuse as it did.
-    private fun grouped(j: ProximityReaderConfigurationJSON): ProximityReaderConfiguration {
-        // Ignored alone, but refused with its opposite, as Go refused it.
-        if (j.requireMDLSignerEKU && j.acceptMDLSignerWithoutEKU) {
-            throw SerializationException("require_mdl_signer_eku and accept_mdl_signer_without_eku can't both be set")
-        }
-        return groupedChecked(j)
-    }
-
-    private fun groupedChecked(j: ProximityReaderConfigurationJSON): ProximityReaderConfiguration = ProximityReaderConfiguration(
+    private fun grouped(j: ProximityReaderConfigurationJSON): ProximityReaderConfiguration = ProximityReaderConfiguration(
         issuers = ProximityReaderConfiguration.IssuerTrust(
             roots = j.issuerRoots,
             rootsByDocType = j.issuerRootsByDocType,

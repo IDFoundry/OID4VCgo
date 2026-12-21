@@ -400,12 +400,6 @@ public data class WalletConfiguration(
          */
         val proofKeyByJWK: Boolean = false,
         /**
-         * Names the key of a jwt proof carrying a key attestation by its
-         * index in the attestation, which is now the default: it has no
-         * effect, and can't be set with [proofKeyByJWK].
-         */
-        val proofKeyByIndex: Boolean = false,
-        /**
          * Takes an access token an Authorization Server issues as a Bearer
          * token in place of a DPoP-bound one, for an issuer whose server
          * doesn't support DPoP. A Bearer token works for whoever holds it:
@@ -573,7 +567,6 @@ internal data class WalletConfigurationJSON(
     @SerialName("issuance_profile") val issuanceProfile: WalletConfiguration.IssuanceProfile = WalletConfiguration.IssuanceProfile.OPENID4VCI,
     @SerialName("allow_bearer_access_tokens") val allowBearerAccessTokens: Boolean = false,
     @SerialName("proof_key_by_jwk") val proofKeyByJWK: Boolean = false,
-    @SerialName("proof_key_by_index") val proofKeyByIndex: Boolean = false,
     @SerialName("proximity_device_auth") val proximityDeviceAuth: WalletConfiguration.ProximityDeviceAuth = WalletConfiguration.ProximityDeviceAuth.SIGNATURE,
     @SerialName("verifier_require_eku") val verifierRequireEKU: String = "",
     @SerialName("registrar_require_eku") val registrarRequireEKU: String = "",
@@ -646,7 +639,6 @@ internal object WalletConfigurationSerializer : KSerializer<WalletConfiguration>
         issuanceProfile = c.issuance.profile,
         allowBearerAccessTokens = c.issuance.allowBearerAccessTokens,
         proofKeyByJWK = c.issuance.proofKeyByJWK,
-        proofKeyByIndex = c.issuance.proofKeyByIndex,
         proximityDeviceAuth = c.presentation.proximityDeviceAuth,
         verifierRequireEKU = c.verifiers.requireEKU,
         registrarRequireEKU = c.verifiers.registrarRequireEKU,
@@ -740,7 +732,6 @@ internal object WalletConfigurationSerializer : KSerializer<WalletConfiguration>
             requestRefresh = j.requestRefresh,
             profile = j.issuanceProfile,
             proofKeyByJWK = j.proofKeyByJWK,
-            proofKeyByIndex = j.proofKeyByIndex,
             allowBearerAccessTokens = j.allowBearerAccessTokens,
         ),
         presentation = WalletConfiguration.PresentationOptions(

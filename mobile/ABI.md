@@ -1,7 +1,7 @@
 # OID4VCgo mobile ABI
 
 The API the Go `mobile` package exposes through gomobile: version
-**19** (`ABIVersion`). The Swift package `ios/OID4VCWallet` wraps it in
+**20** (`ABIVersion`). The Swift package `ios/OID4VCWallet` wraps it in
 typed Swift (`Wallet`, `Issuance`, `Presentation`, `WalletError`), and
 the Kotlin library `android/OID4VCWallet` in Kotlin (the same types,
 with suspend functions, `WalletException` and `StateFlow`s); this
@@ -16,6 +16,21 @@ the verifier certificate. It requires `verifier_roots`. The verifier view
 includes `certificate_der` (standard base64 DER) for signed requests.
 Apps requiring certificates for every DC API request also set
 `require_signed_dcapi_requests`.
+
+Version 20 (OID4VCWallet 0.52.0) removes the configuration keys that
+did nothing: a ProximityReader's `require_mdl_signer_eku` (deprecated
+within version 15; the default document signer check already requires
+the mDL document signer extended key usage) and a Wallet's
+`proof_key_by_index` (naming a key-attested jwt proof's key by its
+index has been the default since OID4VCWallet 0.36.0). A configuration
+naming either is now `invalid_input`, as naming any unknown key is:
+drop the key. `ClassifyNFCCommand` loses the `NFCCommandSelectDataNoFCI`
+constant, which it stopped reporting within version 15; its value is
+retired, not reused, so the other kinds keep theirs. The Swift and Kotlin libraries drop
+`proofKeyByIndex` from their issuance options and refuse both keys in
+JSON as unknown; a version-19 configuration setting neither needs no
+change, and the wrappers refuse a framework of another version, as
+before.
 
 Within version 19, `allow_bearer_access_tokens` and the
 `bearer_access_token` code came later. A wallet takes an access token an
@@ -608,9 +623,9 @@ doesn't follow HAIP 1.0 §4 (`profile_violation`), and needs a provider
 and `client_id`. A jwt proof with a key attestation names its key by
 its index in the attestation (`kid` `"0"`), as issuers following ETSI
 TS 119 472-3 require; `proof_key_by_jwk` names it in `jwk` instead, for
-an issuer that takes no index. `proof_key_by_index`, which asked for
-the index before it was the default, is still accepted, and has no
-effect; with `proof_key_by_jwk` it's `invalid_input`. A Wallet Attestation needs a provider and `client_id`,
+an issuer that takes no index. (`proof_key_by_index`, which asked for
+the index before it was the default, went at ABI 20: it is
+`invalid_input`, as an unknown key.) A Wallet Attestation needs a provider and `client_id`,
 and the authorization code grant a `redirect_uri`: a wallet receiving
 credentials only from pre-authorized codes redeemed with no client
 authentication needs none of them. Outside `development`, a
@@ -1464,7 +1479,7 @@ and cancellation.
 | `NFCHolder.RefuseMessage()` | Drop a message the session couldn't take; returns the `6985` response |
 | `NFCHolder.Deactivate(handoverCommitted, qrSelected)` | Field loss: `NFCDeactivation.Cancel` (a negotiated Hs was answered but not read: end the presentation) and `DataClosed` (NFC data retrieval ended) |
 | `NFCHolder.Close()` | End NFC data retrieval |
-| `ClassifyNFCCommand(apdu)` | `NFCCommandOther`, `NFCCommandSelectNDEF`, `NFCCommandSelectData` (a SELECT of the NFC data application with P2 `0C`, ISO/IEC 18013-5 Table 8, or `00`) or `NFCCommandSelectOther`, for QR/NFC arbitration. `NFCCommandSelectDataNoFCI` is kept for compatibility and no longer reported |
+| `ClassifyNFCCommand(apdu)` | `NFCCommandOther`, `NFCCommandSelectNDEF`, `NFCCommandSelectData` (a SELECT of the NFC data application with P2 `0C`, ISO/IEC 18013-5 Table 8, or `00`) or `NFCCommandSelectOther`, for QR/NFC arbitration. (`NFCCommandSelectDataNoFCI`, no longer reported since ABI 15, went at ABI 20; its value is retired, not reused, so the others keep theirs) |
 | `NewNFCHandoverRead(maxTransceive, hr)` | Reader: an `NFCExchange` reading the Hs, negotiating with `hr` when the tag offers TNEP (refused when `hr` is nil). `Negotiated()` afterwards |
 | `NewNFCTransact(maxTransceive, maxCommand, maxResponse, message)` | Reader: an `NFCExchange` sending one session message to the NFC data application and reading the answer. It fails if the whole exchange takes over 3 minutes (`nfcapdu.TransactTimeout`): an mdoc answering a byte at a time can't hold the reader longer |
 | `NFCExchange.Done()`, `Command()`, `WaitMillis()`, `Next(response)`, `Result()`, `Close()` | Until `Done`: wait `WaitMillis` (TNEP's waiting time; native code sleeps, so cancellation can interrupt it), send `Command`, pass the response to `Next`. Then `Result` is the Hs or the answer (`invalid_input` on a protocol failure). Safe from any thread: each call waits for one in progress, except `Close`, which ends a waiting `Next`. `Close` an abandoned exchange: until it's done, it holds a goroutine |
@@ -1639,7 +1654,7 @@ added within ABI 14: before, they were refused.
 
 The configuration is `{"issuer_roots", "issuer_roots_by_doctype",
 "reader_key_id", "reader_chain", "max_clock_skew_seconds",
-"status_max_bytes", "identifier_list_max_bytes", "status_max_age_seconds", "status_any_age", "status_audience", "status_cache_max_age_seconds", "status_cache_dir", "status_cache_key", "require_mdl_signer_eku", "accept_mdl_signer_without_eku", "crls",
+"status_max_bytes", "identifier_list_max_bytes", "status_max_age_seconds", "status_any_age", "status_audience", "status_cache_max_age_seconds", "status_cache_dir", "status_cache_key", "accept_mdl_signer_without_eku", "crls",
 "revocation", "crl_issuers", "no_revocation_check",
 "crl_distribution_points", "crl_distribution_points_from_roots",
 "crl_require_https", "development_roots", "any_issuer_for_any_type",
@@ -1669,18 +1684,13 @@ The configuration is `{"issuer_roots", "issuer_roots_by_doctype",
   it fetched, `status_cache_dir` where it keeps lists across launches,
   and `status_cache_key` what authenticates them there, as a Wallet's.
   Added within ABI 15 (`status_cache_key` after OID4VCWallet 0.28.0).
-- `require_mdl_signer_eku` is deprecated: the default check already
-  requires the mDL document signer extended key usage, so setting it
-  changes nothing. It is still accepted within ABI 15, and is removed
-  at the next ABI version. It accepts only document signers with the
-  mDL document signer extended key usage, and is the default check, so
-  it accepts nothing the default refuses: a document signer
-  certificate without the extended key usage, or one that is an OCSP
-  signer's, is refused either way.
 - `accept_mdl_signer_without_eku` also accepts a document signer
-  certificate with no extended key usage extension, as a Wallet's; it
-  can't be set with `require_mdl_signer_eku` (`invalid_input`). Added
-  within ABI version 12.
+  certificate with no extended key usage extension, as a Wallet's; the
+  default check requires the mDL document signer extended key usage,
+  and refuses an OCSP signer's certificate carrying it. Added within
+  ABI version 12. (`require_mdl_signer_eku`, which asked for the
+  default and so did nothing, was deprecated within ABI 15 and removed
+  at ABI 20: it is `invalid_input`, as an unknown key.)
 - `crls` (PEM `X509 CRL` blocks) and `revocation` (roles: `issuer`, the
   document signer's chain, so a document whose signer or an IACA
   intermediate is revoked doesn't verify; `status`, a status list

@@ -23,7 +23,7 @@ func TestDecodeConfig(t *testing.T) {
 		}
 	}
 	var reader proximityReaderConfig
-	if err := decodeConfig(`{"require_mdl_signer_ekus":true}`, &reader); err == nil {
+	if err := decodeConfig(`{"accept_mdl_signer_without_ekus":true}`, &reader); err == nil {
 		t.Error("a misspelled reader option was accepted")
 	}
 	// encoding/json keeps the last of two members with one name: a check

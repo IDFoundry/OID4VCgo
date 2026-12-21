@@ -71,7 +71,7 @@ final class OID4VCWalletTests: XCTestCase {
          "mdoc_reader_roots":"MR","mdoc_reader_require_eku":true,"require_trusted_mdoc_reader":true,
          "development":true,"development_roots":"DR","locales":["de","en"],"batch_size":3,"request_refresh":true,
          "copy_policy":"per_verifier","issuance_profile":"haip","allow_bearer_access_tokens":true,
-         "proof_key_by_jwk":true,"proof_key_by_index":true,
+         "proof_key_by_jwk":true,
          "accept_x509_san_dns":true,"verifier_endpoint_dns_names":true,"verifier_redirect_schemes":["com.example.verifier"],
          "tls_pins":{"a.example":["pin"]},"allowed_private_hosts":["h.example"],
          "proximity_device_auth":"mac_preferred","verifier_require_eku":"1.1","registrar_require_eku":"1.2",
@@ -125,8 +125,7 @@ final class OID4VCWalletTests: XCTestCase {
     }
 
     /// The reader's grouped configuration keeps its flat JSON, as the
-    /// wallet's does; `require_mdl_signer_eku`, which did nothing, is
-    /// still read, and no longer written.
+    /// wallet's does.
     func testReaderConfigurationJSONRoundTrip() throws {
         let full = #"""
         {"issuer_roots":"IR","reader_key_id":"k","reader_chain":"CH","max_clock_skew_seconds":30,
@@ -156,31 +155,20 @@ final class OID4VCWalletTests: XCTestCase {
         XCTAssertEqual(config.development?.roots, "DR")
         try assertSameJSON(JSONEncoder().encode(config), Data(full.utf8))
 
-        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(full.utf8)) as? [String: Any])
-        old["require_mdl_signer_eku"] = false
-        let withOld = try JSONDecoder().decode(ProximityReaderConfiguration.self, from: JSONSerialization.data(withJSONObject: old))
-        try assertSameJSON(JSONEncoder().encode(withOld), Data(full.utf8))
-
         let fullKeys = try Set(jsonKeys(Data(full.utf8)))
         XCTAssertEqual(try Set(jsonKeys(JSONEncoder().encode(ProximityReaderConfiguration(issuers: .init(roots: ""))))),
                        fullKeys.subtracting(["reader_key_id", "reader_chain", "max_clock_skew_seconds", "status", "status_cache_dir"]))
     }
 
-    /// `require_mdl_signer_eku` alone, true or false, is ignored; with
-    /// `accept_mdl_signer_without_eku` it's refused, as the library
-    /// refused it.
-    func testReaderConfigurationRefusesBothSignerEKUOptions() throws {
+    /// `require_mdl_signer_eku`, which did nothing, went at ABI 20: it is
+    /// refused as an unknown key, true or false, as the library refuses it.
+    func testReaderConfigurationRefusesRemovedSignerEKUKey() throws {
         for required in [true, false] {
-            let alone = try JSONDecoder().decode(ProximityReaderConfiguration.self,
-                                                 from: Data(#"{"issuer_roots":"IR","require_mdl_signer_eku":\#(required)}"#.utf8))
-            XCTAssertNil(try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(alone)) as? [String: Any])["require_mdl_signer_eku"])
-        }
-        XCTAssertNoThrow(try JSONDecoder().decode(ProximityReaderConfiguration.self, from: Data(
-            #"{"issuer_roots":"IR","require_mdl_signer_eku":false,"accept_mdl_signer_without_eku":true}"#.utf8)))
-        let both = #"{"issuer_roots":"IR","require_mdl_signer_eku":true,"accept_mdl_signer_without_eku":true}"#
-        XCTAssertThrowsError(try JSONDecoder().decode(ProximityReaderConfiguration.self, from: Data(both.utf8))) {
-            guard case DecodingError.dataCorrupted(let context) = $0 else { return XCTFail("\($0)") }
-            XCTAssertEqual(context.debugDescription, "require_mdl_signer_eku and accept_mdl_signer_without_eku can't both be set")
+            let json = #"{"issuer_roots":"IR","require_mdl_signer_eku":\#(required)}"#
+            XCTAssertThrowsError(try JSONDecoder().decode(ProximityReaderConfiguration.self, from: Data(json.utf8))) {
+                guard case DecodingError.dataCorrupted(let context) = $0 else { return XCTFail("\($0)") }
+                XCTAssertEqual(context.debugDescription, "unknown configuration key require_mdl_signer_eku")
+            }
         }
     }
 

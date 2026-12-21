@@ -29,3 +29,23 @@ func TestWrappersExpectThisABI(t *testing.T) {
 		}
 	}
 }
+
+// BindingVersion reports ABIVersion, which is 20 since the no-op
+// configuration keys went, and ABI.md's own statement of the version
+// (its first paragraph) moves with it.
+func TestBindingVersion(t *testing.T) {
+	if BindingVersion() != ABIVersion || ABIVersion != 20 {
+		t.Errorf("BindingVersion() = %d, ABIVersion = %d; want 20", BindingVersion(), ABIVersion)
+	}
+	text, err := os.ReadFile("ABI.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`version\s+\*\*(\d+)\*\* \(` + "`ABIVersion`" + `\)`).FindSubmatch(text)
+	if m == nil {
+		t.Fatal("ABI.md states no version")
+	}
+	if got, _ := strconv.Atoi(string(m[1])); got != ABIVersion {
+		t.Errorf("ABI.md states version %d, ABIVersion = %d", got, ABIVersion)
+	}
+}

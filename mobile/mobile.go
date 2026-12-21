@@ -15,7 +15,7 @@ import (
 // ABIVersion is the version of this package's API across the gomobile
 // boundary: its functions, objects, JSON results and error codes. It
 // changes whenever any of them changes incompatibly.
-const ABIVersion = 19
+const ABIVersion = 20
 
 // BindingVersion returns the loaded Go library's ABI at runtime.
 func BindingVersion() int { return ABIVersion }
