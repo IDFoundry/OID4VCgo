@@ -174,12 +174,18 @@ var ErrRolledBack = statuscache.ErrRolledBack
 // Concurrent checks of a token that isn't cached share one fetch, when
 // their Fetchers are configured alike, and the first of them to verify
 // it decompresses its list for all: the others check it again as a
-// cached one.
+// cached one. Fetchers are alike when they'd fetch alike: the same
+// MaxBytes, AllowLoopback, AllowPrivate, AllowedPrivateHosts (by the
+// names it holds), AllowProxy and UncheckedTransport, and the same
+// HTTP Timeout — however their HTTP clients were allocated, and
+// whatever their Transports, since a fetched token is verified by each
+// check whichever client fetched it.
 //
 // A failure is kept for MaxFailureAge: a failed fetch fails the checks
-// of its uri in that time, and a token a check refused is verified
-// again by each of them instead of fetched, and cached once one passes,
-// unless they're the cached token's bytes, whose refusal then stands.
+// of its uri in that time whose Fetchers are alike, and a token a
+// check refused is verified again by each of them instead of fetched,
+// and cached once one passes, unless they're the cached token's bytes,
+// whose refusal then stands.
 // Failures are bounded apart from the tokens, by MaxEntries of their
 // own and before the tokens within MaxBytes, so however many uris a
 // holder's credentials name that can't be fetched, or serve what every
@@ -252,6 +258,13 @@ func init() {
 			return statuscache.Fetched{}, errors.New("statuslist: not a Fetcher")
 		}
 		return f.fetch(ctx, uri, mediaType, held)
+	}
+	statuscache.FetchPolicy = func(fetcher any) string {
+		f, ok := fetcher.(Fetcher)
+		if !ok {
+			return fmt.Sprintf("%T", fetcher)
+		}
+		return f.cacheKey()
 	}
 }
 
@@ -427,9 +440,19 @@ func (c TokenClaims) clone() TokenClaims {
 	return c
 }
 
-// cacheKey names f's configuration, so that only checks whose Fetchers
-// would fetch alike share a fetch (the cached token is verified by each
-// check whichever fetched it).
+// cacheKey names what decides a fetch's outcome, so that only checks
+// whose Fetchers would fetch alike share a fetch, and a failed one (the
+// cached token is verified by each check whichever fetched it): the
+// size bound, the address policy with the named private hosts, and the
+// timeout, each by content, so that Fetchers configured alike share
+// however their clients were allocated. The client's Transport isn't
+// named: what it can reach beyond the address policy — the CAs it
+// trusts, say — isn't knowable by content, and a token fetched through
+// one is as good as through another.
 func (f Fetcher) cacheKey() string {
-	return fmt.Sprintf("%p/%d/%t/%t/%t/%t", f.HTTP, f.MaxBytes, f.AllowLoopback, f.AllowPrivate, f.AllowProxy, f.UncheckedTransport)
+	maxBytes := f.MaxBytes
+	if maxBytes <= 0 {
+		maxBytes = DefaultMaxTokenBytes
+	}
+	return fmt.Sprintf("%d/%t/%t/%t/%t/%d/%s", maxBytes, f.AllowLoopback, f.AllowPrivate, f.AllowProxy, f.UncheckedTransport, f.timeout(), f.AllowedPrivateHosts.cacheKey())
 }

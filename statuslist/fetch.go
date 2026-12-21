@@ -93,6 +93,10 @@ type Fetcher struct {
 	// Transport means http.DefaultTransport's, copied, or, should the
 	// program have replaced it with another RoundTripper (one tracing
 	// its requests, say), Go's default settings without that wrapper.
+	// Checkers sharing a Cache share a fetch, and a failed one, when
+	// their Fetchers are configured alike (Cache): the client's
+	// Timeout counts, its Transport doesn't, since a fetched token is
+	// verified by each check whichever client fetched it.
 	HTTP *http.Client
 
 	// MaxBytes bounds a token's size; zero means DefaultMaxTokenBytes
@@ -150,11 +154,18 @@ func (f Fetcher) client() http.Client {
 	if f.HTTP != nil {
 		client = *f.HTTP
 	}
-	if client.Timeout <= 0 {
-		client.Timeout = DefaultFetchTimeout
-	}
+	client.Timeout = f.timeout()
 	client.Jar = nil
 	return client
+}
+
+// timeout is how long a fetch may take: f.HTTP's Timeout, or
+// DefaultFetchTimeout when it has none.
+func (f Fetcher) timeout() time.Duration {
+	if f.HTTP != nil && f.HTTP.Timeout > 0 {
+		return f.HTTP.Timeout
+	}
+	return DefaultFetchTimeout
 }
 
 // MaxStatusListRedirects is how many redirects a Fetcher follows.

@@ -3,9 +3,11 @@ package statuslist
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -14,6 +16,9 @@ import (
 type PrivateStatusHosts struct {
 	fixture statusFixture
 	names   map[string]struct{}
+	// key names the set by content, for Fetcher.cacheKey: the sorted
+	// names, which can't contain its separator.
+	key string
 }
 
 var dnsLabel = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -34,7 +39,17 @@ func NewPrivateStatusHosts(names ...string) (*PrivateStatusHosts, error) {
 		}
 		set.names[host] = struct{}{}
 	}
+	set.key = strings.Join(slices.Sorted(maps.Keys(set.names)), ",")
 	return set, nil
+}
+
+// cacheKey names h's hosts and fixture by content, "" for nil or no
+// hosts, which fetch alike.
+func (h *PrivateStatusHosts) cacheKey() string {
+	if h == nil {
+		return ""
+	}
+	return h.key + h.fixture.cacheKey()
 }
 
 type privateHostTransport struct {
