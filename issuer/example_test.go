@@ -105,8 +105,12 @@ func ExampleNew() {
 		panic(err)
 	}
 
-	// The well-known prefix comes before the issuer's path. {$} makes
-	// this ServeMux pattern match the exact path with its trailing slash.
+	// The well-known prefix comes before the issuer's path. A route
+	// ending in /, as this identifier's does, needs {$}, or the ServeMux
+	// pattern would also match every path under it; an origin-only
+	// identifier's route (/.well-known/openid-credential-issuer) has no
+	// trailing slash and matches that path alone as it is — {$} after
+	// it is a pattern error.
 	metadata, err := issuer.NewMetadataHandler(iss, nil)
 	if err != nil {
 		panic(err)
@@ -116,7 +120,11 @@ func ExampleNew() {
 	if err != nil {
 		panic(err)
 	}
-	mux.Handle("GET "+issuerRoute.EscapedPath()+"{$}", metadata)
+	pattern := "GET " + issuerRoute.EscapedPath()
+	if strings.HasSuffix(pattern, "/") {
+		pattern += "{$}"
+	}
+	mux.Handle(pattern, metadata)
 	nonce, err := iss.NonceHandler()
 	if err != nil {
 		panic(err)
