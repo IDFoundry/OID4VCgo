@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.30.0...sqlstore/v0.31.0) (2026-12-21)
+
+
+### Features
+
+* **sqlstore:** report the transaction store's codec ([9b3156d](https://gitlab.com/idfoundry/oid4vcgo/-/commit/9b3156de59445eae7bae3b7812a8a9e524a685ae))
+
 ## [0.30.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.29.1...sqlstore/v0.30.0) (2026-12-21)
 
 

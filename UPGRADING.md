@@ -10,7 +10,7 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
-## Unreleased
+## v0.107.0 → v0.107.1
 
 ### Transaction codecs under production
 

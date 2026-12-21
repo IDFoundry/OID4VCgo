@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.107.1](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.107.0...v0.107.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **proximity:** put EReaderKeyBytes in the session transcript as received ([0a2cc88](https://gitlab.com/idfoundry/oid4vcgo/-/commit/0a2cc885957ff2c48204c40216546bf247e1cbb2))
+* **mobile:** contain panics in every exported façade call ([160cc1b](https://gitlab.com/idfoundry/oid4vcgo/-/commit/160cc1b1821e4035707b67997ca6ad8d953e2e41))
+* **verifier:** report every NewTransactions refusal in one error ([1f1bd6b](https://gitlab.com/idfoundry/oid4vcgo/-/commit/1f1bd6bd61496fe6f074a382d41a6f7df50597f5))
+* **walletflow:** report every New refusal in one error ([acb77eb](https://gitlab.com/idfoundry/oid4vcgo/-/commit/acb77eb2fdecbd29cae8064e1646974f385119a6))
+* **issuer:** name the fix in the store assurance and resource verifier refusals ([24451b1](https://gitlab.com/idfoundry/oid4vcgo/-/commit/24451b1d7c530a66aaf367d18896014ceafd0c35))
+* **wallet:** refuse a plain-http Digital Credentials API origin off a loopback host ([24f553e](https://gitlab.com/idfoundry/oid4vcgo/-/commit/24f553ecb8272abb953fbe3654352355a6849fe7))
+* **wallet:** issue Key Binding JWTs at the Wallet's clock ([793f187](https://gitlab.com/idfoundry/oid4vcgo/-/commit/793f1879c49f2cff253a264259150d63b22ecafc))
+* **wallet:** refuse a Verifier redirect_uri with user info in its authority ([0e1f16d](https://gitlab.com/idfoundry/oid4vcgo/-/commit/0e1f16d578294e6df8f5c4c1fa733d9fcd47bc90))
+* **issuer:** run a deferred transaction's Resolve at most once per poll interval ([69c6e22](https://gitlab.com/idfoundry/oid4vcgo/-/commit/69c6e22b27b2d6a3602cb191c82c086efc1fd788))
+* **jwk:** refuse a thumbprint for a JWK that isn't a valid key ([efc1c77](https://gitlab.com/idfoundry/oid4vcgo/-/commit/efc1c77ff56f42aaebdbfea9dfeab2297c360d16))
+* **sdjwtvc:** refuse an object property named "..." ([6728fb1](https://gitlab.com/idfoundry/oid4vcgo/-/commit/6728fb13a957fa8045c4958213c2f0a746442c89))
+* **attestation:** refuse an empty key_storage or user_authentication array ([37e3133](https://gitlab.com/idfoundry/oid4vcgo/-/commit/37e3133ccf8b76136a1f979784f6fc14a67a44d3))
+* **statuslist:** key shared fetches and failures by fetch policy content ([6ea6b18](https://gitlab.com/idfoundry/oid4vcgo/-/commit/6ea6b1889cdbaba5aba97c904c5d28faf1725e89))
+* **statuslist:** refuse a zero Cache instead of panicking on first use ([1d00732](https://gitlab.com/idfoundry/oid4vcgo/-/commit/1d00732c91774cad2e0a346b06ea49b281cfb650))
+* **walletflow:** retire a refresh grant whose instance key the provider doesn't know ([b6cdb0b](https://gitlab.com/idfoundry/oid4vcgo/-/commit/b6cdb0ba9c9b79c5946fc0e66f0e4bf88e541235))
+* **verifier:** check the transaction codec's Sealer under production ([48dedae](https://gitlab.com/idfoundry/oid4vcgo/-/commit/48dedae1e575809b25f1ebaa522307502fdc5af8))
+
 ## [0.107.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.106.0...v0.107.0) (2026-12-21)
 
 
