@@ -2,6 +2,7 @@ package walletprovider
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	mathrand "math/rand"
 	randv2 "math/rand/v2"
@@ -83,9 +84,9 @@ func checkConfiguration(v EvidenceVerifier, assurance AssuranceLevel) error {
 }
 
 // checkProduction refuses what AssuranceProduction refuses of d itself:
-// an evidence verifier that is a test stand-in, and, unless unsealed,
-// stores that don't seal their records. The verifiers' own checks
-// (checkConfiguration) run at every level.
+// an evidence verifier that is a test stand-in, unless unsealed,
+// stores that don't seal their records, and a missing audit recorder.
+// The verifiers' own checks (checkConfiguration) run at every level.
 func (d Dependencies) checkProduction(unsealed bool) error {
 	switch d.Random.(type) {
 	case *bytes.Reader, *bytes.Buffer, *strings.Reader, *mathrand.Rand, *randv2.ChaCha8, testonly.Marked:
@@ -96,9 +97,14 @@ func (d Dependencies) checkProduction(unsealed bool) error {
 			return fmt.Errorf("the EvidenceVerifier at Evidence[%d] (Kind %q) is, or embeds, walletprovidertest.FakeVerifier, whose evidence anyone can write: AssuranceProduction refuses it", i, v.Kind())
 		}
 	}
-	if unsealed {
-		return nil
+	if !unsealed {
+		if err := d.checkSealed("AssuranceProduction requires sealed stores",
+			"; or set UnsealedStores where the stores are as protected as the provider's signing key"); err != nil {
+			return err
+		}
 	}
-	return d.checkSealed("AssuranceProduction requires sealed stores",
-		"; or set UnsealedStores where the stores are as protected as the provider's signing key")
+	if d.Audit == nil {
+		return errors.New("AssuranceProduction requires Dependencies.Audit: an audittrail.Recorder writing to a restricted security log, the one the Credential Issuer and the Verifier take")
+	}
+	return nil
 }

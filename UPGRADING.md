@@ -119,6 +119,23 @@ txs, err := verifier.NewTransactions(v, store, verifier.TransactionsConfig{
 })
 ```
 
+### Wallet Provider audit under production
+
+Under `walletprovider.AssuranceProduction`, `walletprovider.New` now
+refuses `Dependencies` without `Audit`, after its random-source,
+evidence-verifier and sealed-store checks; the refusal names
+`audittrail.Recorder`. A production deployment that recorded no audit
+trail sets `Dependencies.Audit` to the recorder its Credential Issuer or
+Verifier uses, or to one writing to its security log. Development is
+unchanged.
+
+```go
+p, err := walletprovider.New(cfg, walletprovider.Dependencies{
+	Signer: signer, Chain: chain, Instances: instances, // …
+	Audit: recorder, // required under AssuranceProduction
+})
+```
+
 ## v0.107.0 → v0.107.1
 
 ### Transaction codecs under production

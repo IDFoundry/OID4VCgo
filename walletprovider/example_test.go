@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 
+	"go.idfoundry.dev/oid4vcgo/audittrail"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 	"go.idfoundry.dev/oid4vcgo/walletprovider"
 	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
@@ -34,6 +35,7 @@ func ExampleNew() {
 		indices      statuslist.IndexStore
 		tokens       statuslist.TokenStore
 		android      *androidkey.Verifier // as androidkey's ExampleVerifier configures it
+		audit        audittrail.Recorder  // writes each operation to the security log; the issuer's and verifier's too
 	)
 	p, err := walletprovider.New(walletprovider.Config{
 		Assurance:  walletprovider.AssuranceProduction,
@@ -53,6 +55,7 @@ func ExampleNew() {
 		StatusIndices: indices, StatusListTokens: tokens,
 		Evidence: []walletprovider.EvidenceVerifier{androidkey.EvidenceVerifier{Verifier: android}},
 		Random:   rand.Reader,
+		Audit:    audit,
 	})
 	if err != nil {
 		log.Fatal(err)

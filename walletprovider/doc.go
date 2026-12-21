@@ -81,7 +81,10 @@
 // Config.UnsealedStores; and the evidence verifiers' development
 // settings, which a verifier refuses through its CheckConfiguration
 // (ConfigurationCheck): appattest's AllowDevelopment, and an androidkey
-// StatusSource's AllowLoopback.
+// StatusSource's AllowLoopback. It also requires Dependencies.Audit,
+// the audittrail.Recorder the Credential Issuer and the Verifier take
+// too, which records each operation as an audittrail.Event
+// ("provider.register", "provider.wallet_attestation", …).
 //
 // Production also needs durable StatusIndices shared by all replicas.
 // New rejects known non-durable revocation stores and binds the configured

@@ -3,6 +3,7 @@ package walletprovider_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"go.idfoundry.dev/oid4vcgo/audittrail"
@@ -61,5 +62,39 @@ func TestProviderAuditAcrossLifecycle(t *testing.T) {
 	}
 	if events[len(events)-1].Success {
 		t.Fatal("refusal recorded as success")
+	}
+}
+
+// discardAudit is the audit recorder production providers in tests are
+// built with: it records nothing.
+var discardAudit = audittrail.RecorderFuncs{RecordFunc: func(context.Context, audittrail.Event) error { return nil }}
+
+// Under AssuranceProduction, New requires an audit recorder, as
+// issuer.New and verifier.NewTransactions do; development takes a
+// provider without one.
+func TestNewRequiresAuditUnderProduction(t *testing.T) {
+	h := newHarness(t, nil)
+	cfg, d := h.cfg, h.deps
+	cfg.Assurance, cfg.UnsealedStores = walletprovider.AssuranceProduction, true
+	d.Evidence = withoutFakes(d.Evidence)
+	d.Instances = struct{ walletprovider.InstanceStore }{d.Instances}
+	d.InstanceKeys = struct {
+		walletprovider.InstanceKeyStore
+	}{d.InstanceKeys}
+	d.StatusIndices = testPersistentIndices{d.StatusIndices}
+	d.StatusListPeriods = &testPeriodStore{}
+	d.Audit = nil
+	_, err := walletprovider.New(cfg, d)
+	if err == nil || !strings.Contains(err.Error(), "AssuranceProduction requires Dependencies.Audit") || !strings.Contains(err.Error(), "audittrail.Recorder") {
+		t.Errorf("a production provider without Audit: %v, want refused naming audittrail.Recorder", err)
+	}
+	d.Audit = discardAudit
+	if _, err := walletprovider.New(cfg, d); err != nil {
+		t.Errorf("with Audit: %v", err)
+	}
+	cfg.Assurance = walletprovider.AssuranceDevelopment
+	d.Audit = nil
+	if _, err := walletprovider.New(cfg, d); err != nil {
+		t.Errorf("under development without Audit: %v", err)
 	}
 }

@@ -270,7 +270,7 @@ ordinary proof when neither specifies levels.
 | Wallet | Select `wallet.AssuranceProduction`. Leave `Dependencies.Clock` unset to use system time. | Proofs, authorization requests, metadata and the Key Binding JWTs `Respond` signs use a current clock. A supplied clock must be within one minute of the host unless `AllowClockOffset` is set for a deliberately corrected source. |
 | Verifier | Select `verifier.AssuranceProduction` and configure HTTPS origins for browser presentation. | `NewTransactions` requires an `audittrail.Recorder` in `TransactionsConfig.Audit`. The default verification clock is host time. Transaction setup and verification check that a supplied clock is within one minute of the host. Set `Config.AllowClockOffset` only for a deliberately corrected clock. `MaxClockSkew` separately controls credential validity tolerance. The status checker and its cache use their own clocks. A managed offset for those clocks requires `StatusPolicy.AllowClockOffset`. |
 | Relying party status checks | Configure the allowed hosts and their TLS roots, a shared cache, the maximum signed list age and the list signer's revocation policy. | The status fetcher checks its effective transport. Private CA pools are supported. Production checks reject disabled certificate validation, TLS versions below 1.2 and weak persisted-cache keys. |
-| Wallet Provider | Set `Config.Assurance` explicitly. A readiness check can compare `Provider.Assurance()` with `AssuranceProduction`. Leave `Dependencies.Random` unset for the system cryptographic random source. | An omitted level fails startup. An explicitly supplied production random source is logged by type. |
+| Wallet Provider | Set `Config.Assurance` explicitly. A readiness check can compare `Provider.Assurance()` with `AssuranceProduction`. Leave `Dependencies.Random` unset for the system cryptographic random source. | An omitted level fails startup. Production requires an `audittrail.Recorder` in `Dependencies.Audit`. An explicitly supplied production random source is logged by type. |
 | Android evidence | Configure the permitted Android apps and signing certificate digests. Configure a current revocation `StatusSource` and the platform policy's `RequireVerifiedBoot` as appropriate. | Production checks the verifier at startup and logs optional revocation, custom roots or providers, and relaxed software or boot settings. Each accepted verification or stored-evidence recheck without a current list produces a warning. |
 | Apple evidence | Configure the permitted apps and use production App Attest credentials. | Production checks the permitted apps at startup and refuses `AllowDevelopment`. |
 
@@ -1135,10 +1135,22 @@ renewed signer.
     (`walletprovider.ConfigurationCheck`): App Attest's
     `AllowDevelopment`, and an Android `StatusSource` with
     `AllowLoopback`. A verifier of your own that wraps one should
-    forward the method, or embed the wrapped verifier.
+    forward the method, or embed the wrapped verifier;
+  - a missing `Dependencies.Audit` (next item).
 
   It takes `androidkey.EvidenceVerifier.AllowUncheckedLegacyEvidence`,
   whose upgrade window (below) production needs too.
+- [ ] **Audit: `Dependencies.Audit`**, an `audittrail.Recorder` writing
+  to a restricted security log; `AssuranceProduction` requires it. It
+  records registration, both attestation calls, operator transitions and
+  bulk cleanup (`provider.register`, `provider.wallet_attestation`,
+  `provider.key_attestation`, `provider.suspend`, `provider.resume`,
+  `provider.revoke`, `provider.revoke_where`, `provider.revoke_page`,
+  `provider.revoke_matched`, `provider.finish_transitions`,
+  `provider.finish_page` and `provider.finish_transition`), each with
+  the instance's pseudonym when the recorder implements
+  `audittrail.Referencer`, and a bulk event's `Count`. The same recorder
+  serves the Credential Issuer and the Verifier.
 - [ ] **Capacity: `Config.StatusListSize`.** A period's lists hold 64
   × `StatusListSize`/2 instance keys used in it, and every issuance
   uses a new one: the default (2^20) holds about 33.5M a week. Size it

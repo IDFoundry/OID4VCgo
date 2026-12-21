@@ -24,6 +24,7 @@ func TestProviderEntropyAssurance(t *testing.T) {
 	}{d.InstanceKeys}
 	d.StatusIndices = testPersistentIndices{d.StatusIndices}
 	d.StatusListPeriods = &testPeriodStore{}
+	d.Audit = discardAudit
 	for _, r := range []io.Reader{new(bytes.Buffer), new(bytes.Reader), strings.NewReader(""), new(mathrand.Rand), new(randv2.ChaCha8)} {
 		d.Random = r
 		if _, err := walletprovider.New(cfg, d); err == nil || !strings.Contains(err.Error(), "random source") {

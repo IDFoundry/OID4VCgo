@@ -167,6 +167,7 @@ func TestProductionStatusStorage(t *testing.T) {
 	cfg.Assurance, cfg.UnsealedStores = walletprovider.AssuranceProduction, true
 	deps.Evidence = withoutFakes(deps.Evidence)
 	deps.StatusListPeriods = &testPeriodStore{}
+	deps.Audit = discardAudit
 	instances, keys, indices := deps.Instances, deps.InstanceKeys, deps.StatusIndices
 	deps.Instances = struct{ walletprovider.InstanceStore }{instances}
 	deps.InstanceKeys = struct {
