@@ -79,7 +79,10 @@ var (
 	ErrInstanceKeyRegistered = errors.New("walletprovider: instance key already registered")
 
 	// ErrUnknownInstanceKey: a Key Attestation request names an
-	// instance key no Wallet Attestation recorded for the instance.
+	// instance key no Wallet Attestation recorded for the instance, or
+	// whose record retention deleted (Config.InstanceKeyRetention).
+	// Answered as unknown_instance_key (CodeUnknownInstanceKey): a
+	// refresh grant bound to the key is over, and walletflow forgets it.
 	ErrUnknownInstanceKey = errors.New("walletprovider: unknown instance key")
 
 	// ErrInstanceNotActive: the instance is suspended or revoked.

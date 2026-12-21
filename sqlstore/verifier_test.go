@@ -38,6 +38,30 @@ func TestTransactionStoreDeclaresProductionCapabilities(t *testing.T) {
 	}
 }
 
+// The store reports the codec it keeps transactions with: the one
+// given, with the DB's Sealer where that had none, so that a production
+// verifier.Transactions checks the codec seals rather than take the
+// store's word.
+func TestTransactionStoreReportsItsCodec(t *testing.T) {
+	ctx := t.Context()
+	var reporter interface {
+		TransactionCodec() verifier.TransactionCodec
+	} = newSQLiteDB(t, sqlstore.Options{}).Transactions(verifier.TransactionCodec{})
+	if c := reporter.TransactionCodec(); c.Sealer != nil {
+		t.Errorf("a DB and codec without a Sealer: TransactionCodec().Sealer = %T, want none", c.Sealer)
+	}
+	dbSealer := &requestSealer{Sealer: testSealer(t), ctx: ctx}
+	store := newSQLiteDB(t, sqlstore.Options{Sealer: dbSealer}).Transactions(verifier.TransactionCodec{})
+	if c := store.TransactionCodec(); c.Sealer != dbSealer {
+		t.Errorf("a codec without a Sealer: TransactionCodec().Sealer = %T, want the DB's", c.Sealer)
+	}
+	given := &requestSealer{Sealer: testSealer(t), ctx: ctx}
+	store = newSQLiteDB(t, sqlstore.Options{Sealer: dbSealer}).Transactions(verifier.TransactionCodec{Sealer: given})
+	if c := store.TransactionCodec(); c.Sealer != given || !store.SealsTransactions() {
+		t.Errorf("a codec with its own Sealer: TransactionCodec().Sealer = %T, SealsTransactions() = %t, want the codec's and true", c.Sealer, store.SealsTransactions())
+	}
+}
+
 // A codec without a Sealer takes the DB's, and the store says whether
 // it seals.
 func TestTransactionStoreSealsWithTheDBsSealer(t *testing.T) {

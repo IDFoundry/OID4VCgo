@@ -300,7 +300,7 @@ cross the binding.
 | `authorization_denied` | the Authorization Server refused, e.g. the holder declined |
 | `credential_denied` | the issuer refused a deferred credential |
 | `no_matching_credential` | nothing held answers the Verifier's request |
-| `reissue_required` | a credential can't be refreshed: no refresh token was kept, the Authorization Server no longer accepts it, or the Wallet Provider no longer attests its refresh grant's instance key (its `WalletAttestation`, or the `KeyAttestation` of its new holder keys, refused with `[refused:code]` for `instance_key_expired`, `registration_expired` or `instance_key_registered`, or, within ABI 16, its `WalletAttestation` refused for `evidence_required`, when the grant is forgotten; within ABI 15, `platform` with that detail before) |
+| `reissue_required` | a credential can't be refreshed: no refresh token was kept, the Authorization Server no longer accepts it, or the Wallet Provider no longer attests its refresh grant's instance key (its `WalletAttestation`, or the `KeyAttestation` of its new holder keys, refused with `[refused:code]` for `instance_key_expired`, `registration_expired` or `instance_key_registered`, or, within ABI 16, its `WalletAttestation` refused for `evidence_required`, or, within ABI 20, either refused for `unknown_instance_key`, when the grant is forgotten; within ABI 15, `platform` with that detail before) |
 | `untrusted_verifier` | the Verifier's request is signed with a certificate that doesn't chain to `verifier_roots`: it's refused unread |
 | `untrusted_issuer` | the offer names a Credential Issuer outside `credential_issuers`: it's refused before fetching its metadata (a `credential_offer_uri` is fetched first); or, under `require_signed_issuer_metadata` and `require_issuer_metadata_name`, the issuer's metadata isn't signed, or is signed naming another issuer. Resuming an authorization, refreshing a credential or polling a deferred one is refused the same way when `credential_issuers` no longer lists its issuer, before anything is sent there, and what the wallet holds from it is kept (ABI 16) |
 | `invalid_selection` | a presentation's selection doesn't answer the request as it asks, or, at `Respond`, what the holder was shown no longer holds (the selected copy could now be linked to one shown to another Verifier, or a selected credential was refreshed or deleted since, even while `Respond` ran): nothing was sent |
@@ -325,7 +325,7 @@ the wallet's own:
 | `not_configured` | `invalid_input` | the configuration lacks what the call needs |
 | `refresh_in_progress` | `unavailable` | another process is refreshing with the same grant (ABI 13) |
 | `too_many_deferred` | `unavailable` | The wallet has 64 pending or in-flight credential requests for this issuer, or 256 in all. Each retained deferred credential counts until collected or abandoned, including after its reported token expiry. Retry after an in-flight request finishes, or poll or abandon a retained record. Added within ABI 16 |
-| the Wallet Provider's error code | `platform` | a Wallet Provider callback (or a `CreateKey` that asked the provider for a challenge) failed with `[refused:code]`: the provider refused with that error code of its protocol, such as `instance_not_active` (suspended), `instance_revoked` or `invalid_signed_request` ([WALLET_PROVIDER.md](WALLET_PROVIDER.md)); a refresh refused with `instance_key_expired`, `registration_expired` or `instance_key_registered`, or at its `WalletAttestation` with `evidence_required`, is `reissue_required` instead. Added within ABI 15 |
+| the Wallet Provider's error code | `platform` | a Wallet Provider callback (or a `CreateKey` that asked the provider for a challenge) failed with `[refused:code]`: the provider refused with that error code of its protocol, such as `instance_not_active` (suspended), `instance_revoked` or `invalid_signed_request` ([WALLET_PROVIDER.md](WALLET_PROVIDER.md)); a refresh refused with `instance_key_expired`, `registration_expired`, `instance_key_registered` or `unknown_instance_key`, or at its `WalletAttestation` with `evidence_required`, is `reissue_required` instead. Added within ABI 15 |
 | `certificate_revoked` | any code without a detail of its own, such as `protocol` or `untrusted_verifier` | a certificate in a chain checked under `revocation` is revoked (its CA's CRL names it): a credential's issuer on receipt, a Verifier's or mdoc reader's request signer, a status list's signer, or, from a ProximityReader's `HandleMessage`, the document's signer. The message names the certificate. Added within ABI 14 (OID4VCWallet 0.27.0) |
 | `no_current_crl` | likewise | a role named in `revocation` holds no current CRL from the certificate's CA, so its revocation can't be decided and the chain is refused: `RefreshCRLs` (or `SetCRLs`) and try again. Added within ABI 14 (OID4VCWallet 0.27.0) |
 
@@ -552,12 +552,14 @@ protocol's error codes — is `platform` with the detail `code`, except
 that a refresh whose `WalletAttestation`, or whose `KeyAttestation`
 for its grant's instance key, is refused with
 `instance_key_expired`, `registration_expired` or
-`instance_key_registered`, or whose `WalletAttestation` is refused
-with `evidence_required` (the provider deleted its record of the key
-after its retention, and the callback couldn't send fresh evidence for
-it; added within ABI 16), is `reissue_required`: the provider won't
-attest its grant's instance key again, so the grant and its key are
-deleted. A refresh's `KeyAttestation` refused with `evidence_required`
+`instance_key_registered`, or with `unknown_instance_key` (the provider
+has no record of the key: deleted after its retention, or never
+recorded for the instance the wallet now is; added within ABI 20), or
+whose `WalletAttestation` is refused with `evidence_required` (the
+provider deleted its record of the key after its retention, and the
+callback couldn't send fresh evidence for it; added within ABI 16), is
+`reissue_required`: the provider won't attest its grant's instance key
+again, so the grant and its key are deleted. A refresh's `KeyAttestation` refused with `evidence_required`
 stays `platform`, and keeps the grant: the provider answers it there
 for a request with no evidence for the holder keys, before it looks at
 the instance key its `WalletAttestation` has just attested. An
@@ -569,9 +571,9 @@ provider forgot its registration). A signed request refused with HTTP 401
 grant. Correct the device time before retrying. Any other is `platform`. The mark
 carries no HTTP status, so mark these codes, and `instance_revoked`,
 only for an answer with the status the provider gives them (403; 409
-for `instance_key_registered`, 400 for `evidence_required`): the same
-code in a redirect, or a proxy's answer in front of the provider,
-isn't the provider's refusal. The mark is the whole `[refused:code] `
+for `instance_key_registered`, 400 for `evidence_required` and
+`unknown_instance_key`): the same code in a redirect, or a proxy's
+answer in front of the provider, isn't the provider's refusal. The mark is the whole `[refused:code] `
 (or `[refused:code]` ending the message), `code` a plain token, 1 to 64
 ASCII letters, digits and underscores, as the protocol's codes are:
 anything else starting `[refused:`, a code with a `]` or a space in it

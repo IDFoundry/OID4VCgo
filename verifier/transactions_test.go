@@ -603,6 +603,71 @@ type recordSealingTransactionStore struct {
 
 func (s recordSealingTransactionStore) SealsRecords() bool { return s.seals }
 
+// declaredCodecStore is durable and atomic, declares it seals
+// transactions (SealingStore), and reports the TransactionCodec it
+// would keep them with (CodecStore), whether or not that has a Sealer.
+type declaredCodecStore struct {
+	verifier.TransactionStore
+	codec verifier.TransactionCodec
+}
+
+func (declaredCodecStore) Capabilities() verifier.StoreCapabilities {
+	return verifier.StoreCapabilities{Durable: true, AtomicUpdate: true}
+}
+
+func (declaredCodecStore) SealsTransactions() bool { return true }
+
+func (s declaredCodecStore) TransactionCodec() verifier.TransactionCodec { return s.codec }
+
+// recordSealingCodecStore is a declaredCodecStore that seals its records
+// whole, as a sealing.Store, whatever its codec does.
+type recordSealingCodecStore struct{ declaredCodecStore }
+
+func (recordSealingCodecStore) SealsRecords() bool { return true }
+
+// A store that reports the TransactionCodec it keeps transactions with
+// is checked by that codec under AssuranceProduction, not by its word
+// alone: one declaring it seals around a codec without a Sealer is
+// refused, unless UnsealedStore says the store is as protected as the
+// Verifier's keys, or the store seals its records itself. Development
+// accepts them all.
+func TestNewTransactions_CodecStoreSealer(t *testing.T) {
+	store := storage.NewVerifierTransactionStore()
+	cfg, deps := validConfig(t)
+	caIssuedClientCert(t, &cfg, &deps)
+	cfg.Assurance = verifier.AssuranceProduction
+	prod, err := verifier.New(cfg, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev := newTestVerifier(t)
+	verify := verifier.VerifyResponseRequest{MaxKeyBindingAge: time.Minute, IssuerKeys: verifier.X5CIssuerKeyResolver{Roots: x509.NewCertPool(), Revocation: certrevocation.NoCheck{}}, AnyIssuerForAnyType: true}
+	sound := verifier.TransactionsConfig{RequestURIBase: txBase, Verify: verify, NoStatusCheck: true}
+	unsealed := sound
+	unsealed.UnsealedStore = true
+	plain, sealed := verifier.TransactionCodec{}, verifier.TransactionCodec{Sealer: testSealer(t)}
+	for name, tc := range map[string]struct {
+		v      *verifier.Verifier
+		store  verifier.TransactionStore
+		cfg    verifier.TransactionsConfig
+		refuse string
+	}{
+		"production, declares sealing, no Sealer":     {prod, declaredCodecStore{store, plain}, sound, "Sealer"},
+		"production, declares sealing, a Sealer":      {prod, declaredCodecStore{store, sealed}, sound, ""},
+		"production, no Sealer, unsealed_store":       {prod, declaredCodecStore{store, plain}, unsealed, ""},
+		"production, no Sealer, seals records itself": {prod, recordSealingCodecStore{declaredCodecStore{store, plain}}, sound, ""},
+		"development, declares sealing, no Sealer":    {dev, declaredCodecStore{store, plain}, sound, ""},
+	} {
+		_, err := verifier.NewTransactions(tc.v, tc.store, tc.cfg)
+		switch {
+		case tc.refuse == "" && err != nil:
+			t.Errorf("%s: %v", name, err)
+		case tc.refuse != "" && (err == nil || !strings.Contains(err.Error(), tc.refuse)):
+			t.Errorf("%s: %v, want refused naming %s", name, err, tc.refuse)
+		}
+	}
+}
+
 func TestTransactions_HandlerEdges(t *testing.T) {
 	f := newTxFixture(t, func(c *verifier.TransactionsConfig) { c.Verify.Now = nil }) // the real clock
 	reqObj := httptest.NewServer(f.txs.RequestObjectHandler())                        // no {id} pattern: last path segment

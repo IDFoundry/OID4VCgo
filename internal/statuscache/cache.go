@@ -310,6 +310,12 @@ var Unwrap func(cache any) *Cache
 // conditionally without statuslist exporting it.
 var FetchConditional func(ctx context.Context, fetcher any, uri, mediaType string, held Validators) (Fetched, error)
 
+// FetchPolicy names a statuslist.Fetcher's fetch policy, by content:
+// Check's policy, under which checks whose Fetchers would fetch alike
+// share a fetch and its failure. statuslist sets it, so that
+// identifierlist keys its checks as statuslist does.
+var FetchPolicy func(fetcher any) string
+
 // errStale has a check fetch afresh bytes a failure kept past what
 // they allow.
 var errStale = errors.New("statuscache: stale")

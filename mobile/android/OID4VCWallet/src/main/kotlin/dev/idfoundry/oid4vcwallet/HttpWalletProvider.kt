@@ -69,7 +69,8 @@ import kotlin.concurrent.thread
  * its message naming the protocol's error code. The codes below that
  * discard something count only at the status the provider answers them
  * with (403; 409 for `instance_key_registered`, 400 for
- * `evidence_required`): the same code in a redirect, or in a page from a
+ * `evidence_required` and `unknown_instance_key`): the same code in a
+ * redirect, or in a page from a
  * proxy in front of the provider, is a refusal without a code, which
  * discards nothing, as is a code that isn't a plain token (1 to 64
  * letters, digits and underscores, as the protocol's are). On
@@ -90,7 +91,9 @@ import kotlin.concurrent.thread
  * must be received again: the wallet reports that refresh as
  * [WalletException.Code.reissueRequired], and forgets its refresh grant,
  * as it does on `instance_key_expired` (the instance key's own evidence
- * expired: a new issuance makes a new instance key). On
+ * expired: a new issuance makes a new instance key) and on
+ * `unknown_instance_key` (the provider has no record of the key: deleted
+ * after its retention, or never recorded for this registration). On
  * `instance_not_active` (suspended) it keeps the registration: tell the
  * holder, as the provider may resume it. A signed request refused as
  * `invalid_signed_request` isn't retried: check the device's clock, and
@@ -623,6 +626,7 @@ public class HttpWalletProvider internal constructor(
         internal const val INSTANCE_KEY_REGISTERED = "instance_key_registered"
         internal const val INSTANCE_KEY_EXPIRED = "instance_key_expired"
         internal const val EVIDENCE_REQUIRED = "evidence_required"
+        internal const val UNKNOWN_INSTANCE_KEY = "unknown_instance_key"
 
         /**
          * The status the provider answers each code that discards
@@ -630,11 +634,12 @@ public class HttpWalletProvider internal constructor(
          * ([INSTANCE_REVOKED], [REGISTRATION_EXPIRED]), or, in Go, a
          * refresh grant bound to an instance key ([INSTANCE_KEY_EXPIRED],
          * [REGISTRATION_EXPIRED], [INSTANCE_KEY_REGISTERED],
-         * [EVIDENCE_REQUIRED]). Acted on only at that status.
+         * [UNKNOWN_INSTANCE_KEY], [EVIDENCE_REQUIRED]). Acted on only at
+         * that status.
          */
         internal val CODE_STATUS: Map<String, Int> = mapOf(
             INSTANCE_REVOKED to 403, REGISTRATION_EXPIRED to 403, INSTANCE_KEY_EXPIRED to 403,
-            INSTANCE_KEY_REGISTERED to 409, EVIDENCE_REQUIRED to 400, "clock_skew" to 401,
+            INSTANCE_KEY_REGISTERED to 409, EVIDENCE_REQUIRED to 400, UNKNOWN_INSTANCE_KEY to 400, "clock_skew" to 401,
         )
 
         /** The largest answer read, as the protocol's request limit. */

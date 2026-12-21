@@ -107,7 +107,7 @@ var (
 	errNotActive     = apiError{http.StatusForbidden, "instance_not_active", "The instance is suspended."}
 	errRevoked       = apiError{http.StatusForbidden, "instance_revoked", "The instance is revoked."}
 	errKeyRegistered = apiError{http.StatusConflict, CodeInstanceKeyRegistered, "The key is already registered."}
-	errUnknownKey    = apiError{http.StatusBadRequest, "unknown_instance_key", "The instance key isn't recorded for the instance."}
+	errUnknownKey    = apiError{http.StatusBadRequest, CodeUnknownInstanceKey, "The instance key isn't recorded for the instance."}
 	errUnknownClient = apiError{http.StatusBadRequest, "unknown_client", "The provider doesn't attest that client."}
 	errNoKeyAttested = apiError{http.StatusForbidden, "no_key_attested", "No key could be attested."}
 	errTooManyKeys   = apiError{http.StatusTooManyRequests, "too_many_instance_keys", "The instance has used too many instance keys this period."}

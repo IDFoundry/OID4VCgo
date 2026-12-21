@@ -15,8 +15,8 @@ import (
 // one — beside the columns its lookups and Sweep go by: KeyID,
 // ResponseCodeHash, Owner and RetainUntil.
 type TransactionStore struct {
-	t      *table[verifier.Transaction]
-	sealed bool
+	t     *table[verifier.Transaction]
+	codec verifier.TransactionCodec
 }
 
 // Transactions returns d's verifier.TransactionStore, encoding
@@ -26,11 +26,15 @@ type TransactionStore struct {
 // wherever the database is shared, backed up or readable by more than
 // the Verifier. A codec without one takes the DB's Options.Sealer, if
 // it has one, so a DB that seals its other records seals these too.
+// Under production assurance, verifier.NewTransactions refuses the
+// store when neither gives it a Sealer, unless its
+// TransactionsConfig.UnsealedStore says the database is as protected
+// as the Verifier's keys.
 func (d *DB) Transactions(codec verifier.TransactionCodec) *TransactionStore {
 	if codec.Sealer == nil && d.sealer != nil {
 		codec.Sealer = d.sealer
 	}
-	return &TransactionStore{sealed: codec.Sealer != nil, t: &table[verifier.Transaction]{
+	return &TransactionStore{codec: codec, t: &table[verifier.Transaction]{
 		d: d, name: "verifier_transactions", sql: tableSQL{
 			insert: d.sql.txInsert, get: d.sql.txGet, getForUpdate: d.sql.txGetForUpdate, update: d.sql.txUpdate,
 		},
@@ -127,5 +131,14 @@ func (s *TransactionStore) Capabilities() verifier.StoreCapabilities {
 // SealsTransactions implements verifier.SealingStore: whether the
 // store's codec has a Sealer, its own or the DB's.
 func (s *TransactionStore) SealsTransactions() bool {
-	return s.sealed
+	return s.codec.Sealer != nil
+}
+
+// TransactionCodec reports the codec the store keeps each transaction
+// with: the one given to DB.Transactions, with the DB's Options.Sealer
+// where that had none. verifier.NewTransactions reads it, as a
+// verifier.CodecStore, to check under production assurance that the
+// codec seals, rather than take SealsTransactions's word.
+func (s *TransactionStore) TransactionCodec() verifier.TransactionCodec {
+	return s.codec
 }

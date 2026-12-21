@@ -608,7 +608,7 @@ class HttpWalletProviderTest {
     @Test
     fun discardingCodesCountOnlyAtTheirStatus() = runBlocking {
         for (status in listOf(302, 307, 400, 401, 404, 409)) {
-            for (code in listOf("instance_revoked", REGISTRATION_EXPIRED, "instance_key_expired", "evidence_required", "clock_skew")) {
+            for (code in listOf("instance_revoked", REGISTRATION_EXPIRED, "instance_key_expired", "evidence_required", "unknown_instance_key", "clock_skew")) {
                 val s = Setup()
                 val key = s.newInstanceKey()
                 s.walletAttestation(key)
@@ -618,7 +618,7 @@ class HttpWalletProviderTest {
                 assertTrue("$code at $status: $e", e is WalletProviderRefusedException)
                 e as WalletProviderRefusedException
                 assertEquals(status, e.status)
-                if ((code == "evidence_required" && status == 400) || (code == "clock_skew" && status == 401)) {
+                if (((code == "evidence_required" || code == "unknown_instance_key") && status == 400) || (code == "clock_skew" && status == 401)) {
                     assertEquals(code, e.error)
                 } else {
                     // Not the provider's refusal: no code, and nothing discarded.

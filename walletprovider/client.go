@@ -86,6 +86,14 @@ const CodeInstanceKeyRegistered = "instance_key_registered"
 // Attestation does, can't make it for that key again.
 const CodeEvidenceRequired = "evidence_required"
 
+// CodeUnknownInstanceKey is the refusal of a Wallet or Key Attestation
+// request naming an instance key the provider has no record of
+// (ErrUnknownInstanceKey): one no Wallet Attestation recorded for the
+// instance the wallet now is, or whose record it deleted after its
+// retention (Config.InstanceKeyRetention). A refresh grant bound to the
+// key can't be refreshed again: walletflow forgets it.
+const CodeUnknownInstanceKey = "unknown_instance_key"
+
 // CodeClockSkew identifies an authenticated signed request outside the provider's time window.
 const CodeClockSkew = "clock_skew"
 
@@ -100,7 +108,8 @@ const CodeRateLimited = "rate_limited"
 // CodeRegistrationExpired, ErrInstanceKeyExpired for
 // CodeInstanceKeyExpired, ErrInstanceKeyRegistered for
 // CodeInstanceKeyRegistered, ErrEvidenceRequired for
-// CodeEvidenceRequired, ErrRateLimited for CodeRateLimited, as the
+// CodeEvidenceRequired, ErrUnknownInstanceKey for
+// CodeUnknownInstanceKey, ErrRateLimited for CodeRateLimited, as the
 // Provider's own errors do; nil for any other code. A RefusedError
 // matches it at the code's status (CodeStatus), and a wallet whose
 // provider client isn't this package's (a native one, say) can wrap it
@@ -118,6 +127,8 @@ func CodeError(code string) error {
 		return ErrInstanceKeyRegistered
 	case CodeEvidenceRequired:
 		return ErrEvidenceRequired
+	case CodeUnknownInstanceKey:
+		return ErrUnknownInstanceKey
 	case CodeClockSkew:
 		return ErrRequestClockSkew
 	case CodeRateLimited:
@@ -129,8 +140,9 @@ func CodeError(code string) error {
 // CodeStatus is the HTTP status Provider.Handler answers a refusal with
 // code with, for the codes CodeError names an error for and
 // "instance_revoked": 403, 409 for CodeInstanceKeyRegistered, 400 for
-// CodeEvidenceRequired, 429 for CodeRateLimited; 0 for any other code. A client acts on these
-// codes, which discard a registration or a refresh grant, only at that
+// CodeEvidenceRequired and CodeUnknownInstanceKey, 429 for
+// CodeRateLimited; 0 for any other code. A client acts on these codes,
+// which discard a registration or a refresh grant, only at that
 // status: an answer with another — a redirect, or a proxy's page in
 // front of the provider — isn't the provider's refusal.
 func CodeStatus(code string) int {
@@ -139,7 +151,7 @@ func CodeStatus(code string) int {
 		return http.StatusForbidden
 	case CodeInstanceKeyRegistered:
 		return http.StatusConflict
-	case CodeEvidenceRequired:
+	case CodeEvidenceRequired, CodeUnknownInstanceKey:
 		return http.StatusBadRequest
 	case CodeClockSkew:
 		return http.StatusUnauthorized

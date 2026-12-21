@@ -46,6 +46,15 @@ func (f Fetcher) fixtureBase() (*http.Transport, error) {
 	return nil, errors.New("statuslist: fixture requires verified TLS with explicit trust anchors and a hardened fetcher")
 }
 
+// cacheKey is the fixture's part of Fetcher.cacheKey: a Fetcher
+// routed to a loopback publisher fetches unlike one that isn't.
+func (fixture statusFixture) cacheKey() string {
+	if fixture.hostPort == "" {
+		return ""
+	}
+	return "/fixture=" + fixture.hostPort
+}
+
 func (fixture statusFixture) transport(f Fetcher, ordinary http.RoundTripper) (http.RoundTripper, error) {
 	if fixture.hostPort == "" {
 		return ordinary, nil

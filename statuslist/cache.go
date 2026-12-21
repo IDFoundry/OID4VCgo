@@ -174,12 +174,18 @@ var ErrRolledBack = statuscache.ErrRolledBack
 // Concurrent checks of a token that isn't cached share one fetch, when
 // their Fetchers are configured alike, and the first of them to verify
 // it decompresses its list for all: the others check it again as a
-// cached one.
+// cached one. Fetchers are alike when they'd fetch alike: the same
+// MaxBytes, AllowLoopback, AllowPrivate, AllowedPrivateHosts (by the
+// names it holds), AllowProxy and UncheckedTransport, and the same
+// HTTP Timeout — however their HTTP clients were allocated, and
+// whatever their Transports, since a fetched token is verified by each
+// check whichever client fetched it.
 //
 // A failure is kept for MaxFailureAge: a failed fetch fails the checks
-// of its uri in that time, and a token a check refused is verified
-// again by each of them instead of fetched, and cached once one passes,
-// unless they're the cached token's bytes, whose refusal then stands.
+// of its uri in that time whose Fetchers are alike, and a token a
+// check refused is verified again by each of them instead of fetched,
+// and cached once one passes, unless they're the cached token's bytes,
+// whose refusal then stands.
 // Failures are bounded apart from the tokens, by MaxEntries of their
 // own and before the tokens within MaxBytes, so however many uris a
 // holder's credentials name that can't be fetched, or serve what every
@@ -198,9 +204,20 @@ var ErrRolledBack = statuscache.ErrRolledBack
 //
 // A Cache is safe for concurrent use. The claims a check through one
 // returns may share memory with it: treat them as read-only.
+//
+// NewCache constructs a Cache; the zero Cache isn't usable, and says
+// so rather than panic: a Checker given one fails every check with an
+// error naming NewCache, instead of fetching without a cache, so that
+// the misconfiguration shows wherever it's run, Purge does nothing,
+// and ValidateForProduction refuses it, as the checks a Checker's
+// configuration gets at every assurance level do.
 type Cache struct {
 	engine *statuscache.Cache
 }
+
+// errZeroCache is a zero Cache's refusal: no engine, since only NewCache
+// makes one.
+var errZeroCache = errors.New("statuslist: Cache is the zero value, which can't be used: construct it with statuslist.NewCache")
 
 // ValidateForProduction checks the cache's clock and any authentication
 // key configured for persistent records. allowClockOffset declares a
@@ -208,6 +225,9 @@ type Cache struct {
 func (c *Cache) ValidateForProduction(allowClockOffset bool) error {
 	if c == nil {
 		return errors.New("statuslist: cache is required")
+	}
+	if c.engine == nil {
+		return errZeroCache
 	}
 	return c.engine.ValidateForProduction(allowClockOffset)
 }
@@ -236,8 +256,14 @@ func NewCacheChecked(opts CacheOptions) (*Cache, error) {
 // Purge drops every token c keeps: for an application told a status
 // changed, say, so that its next check fetches the list afresh. Its
 // CacheStore's records stay: a check revalidates one before using it.
-// So do the floors it refuses older lists by (ErrRolledBack).
-func (c *Cache) Purge() { c.engine.Purge() }
+// So do the floors it refuses older lists by (ErrRolledBack). A nil or
+// zero Cache has nothing to drop.
+func (c *Cache) Purge() {
+	if c == nil || c.engine == nil {
+		return
+	}
+	c.engine.Purge()
+}
 
 func init() {
 	statuscache.Unwrap = func(v any) *statuscache.Cache {
@@ -252,6 +278,13 @@ func init() {
 			return statuscache.Fetched{}, errors.New("statuslist: not a Fetcher")
 		}
 		return f.fetch(ctx, uri, mediaType, held)
+	}
+	statuscache.FetchPolicy = func(fetcher any) string {
+		f, ok := fetcher.(Fetcher)
+		if !ok {
+			return fmt.Sprintf("%T", fetcher)
+		}
+		return f.cacheKey()
 	}
 }
 
@@ -362,6 +395,9 @@ func (m *tokenMemo) bytes() int {
 // ref, and recheck one a check verified before, from its memo; ref's
 // status is then read from the memo either passed.
 func (c *Cache) check(ctx context.Context, fetcher Fetcher, ref StatusListRef, mediaType string, verify func([]byte) (*tokenMemo, error), recheck func(*tokenMemo) error) (StatusType, TokenClaims, error) {
+	if c.engine == nil {
+		return 0, TokenClaims{}, errZeroCache
+	}
 	limit := fetcher.MaxBytes
 	if limit <= 0 {
 		limit = DefaultMaxTokenBytes
@@ -427,9 +463,19 @@ func (c TokenClaims) clone() TokenClaims {
 	return c
 }
 
-// cacheKey names f's configuration, so that only checks whose Fetchers
-// would fetch alike share a fetch (the cached token is verified by each
-// check whichever fetched it).
+// cacheKey names what decides a fetch's outcome, so that only checks
+// whose Fetchers would fetch alike share a fetch, and a failed one (the
+// cached token is verified by each check whichever fetched it): the
+// size bound, the address policy with the named private hosts, and the
+// timeout, each by content, so that Fetchers configured alike share
+// however their clients were allocated. The client's Transport isn't
+// named: what it can reach beyond the address policy — the CAs it
+// trusts, say — isn't knowable by content, and a token fetched through
+// one is as good as through another.
 func (f Fetcher) cacheKey() string {
-	return fmt.Sprintf("%p/%d/%t/%t/%t/%t", f.HTTP, f.MaxBytes, f.AllowLoopback, f.AllowPrivate, f.AllowProxy, f.UncheckedTransport)
+	maxBytes := f.MaxBytes
+	if maxBytes <= 0 {
+		maxBytes = DefaultMaxTokenBytes
+	}
+	return fmt.Sprintf("%d/%t/%t/%t/%t/%d/%s", maxBytes, f.AllowLoopback, f.AllowPrivate, f.AllowProxy, f.UncheckedTransport, f.timeout(), f.AllowedPrivateHosts.cacheKey())
 }

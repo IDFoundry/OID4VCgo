@@ -50,7 +50,8 @@ type Checker struct {
 
 	// Cache, if set, keeps the lists this Checker and others sharing it
 	// fetched and verified; statuslist.Checkers may share it too. Nil
-	// fetches every list afresh.
+	// fetches every list afresh. A zero statuslist.Cache, which only
+	// statuslist.NewCache makes usable, fails every check.
 	Cache *statuslist.Cache
 }
 
@@ -89,13 +90,22 @@ func (c Checker) check(ctx context.Context, ref Ref, documentSignerPath []*x509.
 		f.MaxBytes = limit
 	}
 	c.Options = opts
-	if engine := statuscache.Unwrap(c.Cache); engine != nil {
+	if c.Cache != nil {
+		engine := statuscache.Unwrap(c.Cache)
+		if engine == nil {
+			return TokenClaims{}, false, errZeroCache
+		}
 		claims, err = c.checkCached(ctx, engine, f, ref, documentSignerPath)
 		return claims, true, err
 	}
 	claims, err = c.checkFetched(ctx, f, ref, documentSignerPath)
 	return claims, false, err
 }
+
+// errZeroCache is a Checker's refusal of a zero statuslist.Cache: it has
+// no engine, since only statuslist.NewCache makes one, and fetching
+// without a cache instead would hide the misconfiguration.
+var errZeroCache = errors.New("identifierlist: Checker.Cache is a zero statuslist.Cache, which can't be used: construct it with statuslist.NewCache")
 
 // checkFetched is Check without a Cache.
 func (c Checker) checkFetched(ctx context.Context, f statuslist.Fetcher, ref Ref, documentSignerPath []*x509.Certificate) (TokenClaims, error) {
@@ -120,7 +130,7 @@ func fetch(ctx context.Context, f statuslist.Fetcher, uri string) ([]byte, error
 // memo, against this Checker's trust and ref's binding.
 func (c Checker) checkCached(ctx context.Context, engine *statuscache.Cache, f statuslist.Fetcher, ref Ref, documentSignerPath []*x509.Certificate) (TokenClaims, error) {
 	var used *tokenMemo
-	err := engine.Check(ctx, ref.URI, MediaType, fetcherKey(f),
+	err := engine.Check(ctx, ref.URI, MediaType, statuscache.FetchPolicy(f),
 		func(ctx context.Context, held statuscache.Validators) (statuscache.Fetched, error) {
 			res, err := statuscache.FetchConditional(ctx, f, ref.URI, MediaType, held)
 			if err != nil {
@@ -164,12 +174,6 @@ func (c Checker) checkCached(ctx context.Context, engine *statuscache.Cache, f s
 		return TokenClaims{}, err
 	}
 	return used.parsed.claims, nil
-}
-
-// fetcherKey names f's configuration, so that only checks whose
-// Fetchers would fetch alike share a fetch.
-func fetcherKey(f statuslist.Fetcher) string {
-	return fmt.Sprintf("%p/%d/%t/%t/%t/%t", f.HTTP, f.MaxBytes, f.AllowLoopback, f.AllowPrivate, f.AllowProxy, f.UncheckedTransport)
 }
 
 // tokenMemo is what a Cache keeps of a list a check verified in full:
