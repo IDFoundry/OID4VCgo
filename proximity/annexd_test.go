@@ -11,6 +11,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 )
@@ -276,7 +277,7 @@ func TestAnnexDDeviceResponse(t *testing.T) {
 	}
 	at := cert.NotBefore.Add(24 * time.Hour)
 	verified, err := mdoc.Verify(doc.issuerSigned, doc.docType, cert.PublicKey, cose.ES256, mdoc.VerifyOptions{
-		Now: func() time.Time { return at },
+		Clock: oid4vci.ClockFunc(func() time.Time { return at }),
 	})
 	if err != nil {
 		t.Fatalf("mdoc.Verify: %v", err)

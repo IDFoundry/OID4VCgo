@@ -196,7 +196,7 @@ func (s *cacheServer) checker(cache *Cache) Checker {
 	return Checker{
 		Fetcher: Fetcher{HTTP: s.srv.Client(), AllowLoopback: true},
 		Roots:   s.roots,
-		Options: VerifyOptions{IssuerKey: &s.leafKey.PublicKey, Now: s.clock.Now},
+		Options: VerifyOptions{IssuerKey: &s.leafKey.PublicKey, Clock: s.clock},
 		Cache:   cache,
 	}
 }
@@ -224,7 +224,7 @@ func (s *cacheServer) wantFetches(t *testing.T, want int32, when string) {
 func TestCache_Hit(t *testing.T) {
 	for _, cwt := range []bool{false, true} {
 		s := newCacheServer(t)
-		c := s.checker(NewCache(CacheOptions{Now: s.clock.Now}))
+		c := s.checker(NewCache(CacheOptions{Clock: s.clock}))
 		if got := s.check(t, c, "/l", 0, cwt); got != StatusValid {
 			t.Errorf("cwt=%v: index 0 is %v", cwt, got)
 		}
@@ -263,7 +263,7 @@ func TestCache_Expiry(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := newCacheServer(t)
 			s.set(func(s *cacheServer) { s.ttl, s.expIn = tc.ttl, tc.expIn })
-			c := s.checker(NewCache(CacheOptions{MaxAge: tc.maxAge, Now: s.clock.Now}))
+			c := s.checker(NewCache(CacheOptions{MaxAge: tc.maxAge, Clock: s.clock}))
 			s.check(t, c, "/l", 0, false)
 			s.clock.Add(tc.lives - time.Second)
 			s.check(t, c, "/l", 0, false)
@@ -278,7 +278,7 @@ func TestCache_Expiry(t *testing.T) {
 func TestCache_JWTFractionalTTL(t *testing.T) {
 	s := newCacheServer(t)
 	s.set(func(s *cacheServer) { s.jwtTTL = "1.99999999999999999999" })
-	c := s.checker(NewCache(CacheOptions{Now: s.clock.Now}))
+	c := s.checker(NewCache(CacheOptions{Clock: s.clock}))
 	s.check(t, c, "/l", 0, false)
 	s.clock.Add(time.Second - time.Nanosecond)
 	s.check(t, c, "/l", 0, false)
@@ -299,7 +299,7 @@ func TestCache_JWTFractionalTTL(t *testing.T) {
 // or clock, and the first Checker's hits go on.
 func TestCache_HitIsVerifiedAgain(t *testing.T) {
 	s := newCacheServer(t)
-	cache := NewCache(CacheOptions{Now: s.clock.Now})
+	cache := NewCache(CacheOptions{Clock: s.clock})
 	trusted := s.checker(cache)
 	ref := StatusListRef{Idx: 1, URI: s.uri("/l")}
 	ctx := context.Background()
@@ -320,7 +320,7 @@ func TestCache_HitIsVerifiedAgain(t *testing.T) {
 		}, "isn't the referenced token's issuer"},
 		"other roots":       {func(c *Checker) { c.Roots = otherRoots }, "token signer"},
 		"a refusing policy": {func(c *Checker) { c.Options.LeafPolicy = refusing }, "not this signer"},
-		"past its exp":      {func(c *Checker) { c.Options.Now = later }, "expired"},
+		"past its exp":      {func(c *Checker) { c.Options.Clock = oid4vci.ClockFunc(later) }, "expired"},
 		"no binding":        {func(c *Checker) { c.Options.IssuerKey = nil }, "can't be bound"},
 		"a smaller size": {func(c *Checker) {
 			c.Fetcher.MaxBytes = 100
@@ -352,7 +352,7 @@ func (f revocationFunc) CheckRevocation(ctx context.Context, check certrevocatio
 func TestCache_HitChecksRevocation(t *testing.T) {
 	for _, cwt := range []bool{false, true} {
 		s := newCacheServer(t)
-		c := s.checker(NewCache(CacheOptions{Now: s.clock.Now}))
+		c := s.checker(NewCache(CacheOptions{Clock: s.clock}))
 		var calls atomic.Int32
 		var revoked atomic.Bool
 		c.Options.Revocation = revocationFunc(func(_ context.Context, check certrevocation.Check) error {
@@ -395,7 +395,7 @@ func TestCache_HitCost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cache := NewCache(CacheOptions{Now: s.clock.Now})
+	cache := NewCache(CacheOptions{Clock: s.clock})
 	c := s.checker(cache)
 	s.check(t, c, "/l", 0, false)
 	packed := len(statuses) / 8
@@ -432,7 +432,7 @@ func TestCache_UndecodableListNotInflatedAgain(t *testing.T) {
 	}
 	s := newCacheServer(t)
 	s.set(func(s *cacheServer) { s.lst = base64.RawURLEncoding.EncodeToString(bomb.Bytes()) })
-	c := s.checker(NewCache(CacheOptions{Now: s.clock.Now}))
+	c := s.checker(NewCache(CacheOptions{Clock: s.clock}))
 	check := func(cwt bool) {
 		t.Helper()
 		_, _, err := c.Check(context.Background(), StatusListRef{Idx: 1, URI: s.uri("/l")}, cwt)
@@ -463,7 +463,7 @@ func TestCache_UndecodableListNotInflatedAgain(t *testing.T) {
 // and an expired token whose refetch fails fails the check.
 func TestCache_Failures(t *testing.T) {
 	s := newCacheServer(t)
-	cache := NewCache(CacheOptions{Now: s.clock.Now})
+	cache := NewCache(CacheOptions{Clock: s.clock})
 	c := s.checker(cache)
 	ctx := context.Background()
 	ref := StatusListRef{URI: s.uri("/l")}
@@ -509,7 +509,7 @@ func TestCache_SingleFlight(t *testing.T) {
 	s := newCacheServer(t)
 	gate := make(chan struct{})
 	s.set(func(s *cacheServer) { s.gate = gate })
-	cache := NewCache(CacheOptions{Now: s.clock.Now})
+	cache := NewCache(CacheOptions{Clock: s.clock})
 	const n = 8
 	var wg sync.WaitGroup
 	errs := make(chan error, n)
@@ -544,7 +544,7 @@ func TestCache_SingleFlightCancel(t *testing.T) {
 	s := newCacheServer(t)
 	gate := make(chan struct{})
 	s.set(func(s *cacheServer) { s.gate = gate })
-	c := s.checker(NewCache(CacheOptions{Now: s.clock.Now}))
+	c := s.checker(NewCache(CacheOptions{Clock: s.clock}))
 	ctx, cancel := context.WithCancel(context.Background())
 	first := make(chan error, 1)
 	go func() {
@@ -572,7 +572,7 @@ func TestCache_SingleFlightCancel(t *testing.T) {
 // least recently used, and doesn't keep a token larger than MaxBytes.
 func TestCache_Bounds(t *testing.T) {
 	s := newCacheServer(t)
-	cache := NewCache(CacheOptions{MaxEntries: 2, Now: s.clock.Now})
+	cache := NewCache(CacheOptions{MaxEntries: 2, Clock: s.clock})
 	c := s.checker(cache)
 	s.check(t, c, "/a", 0, false)
 	s.check(t, c, "/b", 0, false)
@@ -587,7 +587,7 @@ func TestCache_Bounds(t *testing.T) {
 	s.check(t, c, "/b", 0, false)
 	s.wantFetches(t, 4, "b, evicted")
 
-	tiny := NewCache(CacheOptions{MaxBytes: 64, Now: s.clock.Now})
+	tiny := NewCache(CacheOptions{MaxBytes: 64, Clock: s.clock})
 	c.Cache = tiny
 	s.check(t, c, "/a", 0, false)
 	if n, size := tiny.engine.Len(); n != 0 || size != 0 {
@@ -595,12 +595,12 @@ func TestCache_Bounds(t *testing.T) {
 	}
 
 	_, oneSize := func() (int, int64) {
-		one := NewCache(CacheOptions{Now: s.clock.Now})
+		one := NewCache(CacheOptions{Clock: s.clock})
 		c.Cache = one
 		s.check(t, c, "/a", 0, false)
 		return one.engine.Len()
 	}()
-	two := NewCache(CacheOptions{MaxBytes: oneSize + oneSize/2, Now: s.clock.Now})
+	two := NewCache(CacheOptions{MaxBytes: oneSize + oneSize/2, Clock: s.clock})
 	c.Cache = two
 	s.check(t, c, "/a", 0, false)
 	s.check(t, c, "/b", 0, false)
@@ -626,7 +626,7 @@ func TestCache_Bounds(t *testing.T) {
 // signer and some not, run clean under -race.
 func TestCache_Concurrent(t *testing.T) {
 	s := newCacheServer(t)
-	cache := NewCache(CacheOptions{MaxEntries: 3, Now: s.clock.Now})
+	cache := NewCache(CacheOptions{MaxEntries: 3, Clock: s.clock})
 	_, otherKey := testcert.CA(t, "other issuer")
 	var wg sync.WaitGroup
 	for i := range 16 {
@@ -777,7 +777,7 @@ func TestNewCacheCheckedStoreKey(t *testing.T) {
 func TestCachedListRetainsAudienceRestriction(t *testing.T) {
 	s := newCacheServer(t)
 	s.set(func(s *cacheServer) { s.audience = "reader" })
-	c := s.checker(NewCache(CacheOptions{Now: s.clock.Now}))
+	c := s.checker(NewCache(CacheOptions{Clock: s.clock}))
 	c.Options.Audience = "reader"
 	s.check(t, c, "/list", 0, false)
 	other := c
@@ -796,7 +796,7 @@ func TestCachedListRetainsAudienceRestriction(t *testing.T) {
 // from before it. One older by less, a replica's say, is accepted.
 func TestCache_RefusesRolledBackList(t *testing.T) {
 	s := newCacheServer(t)
-	cache := NewCache(CacheOptions{Now: s.clock.Now})
+	cache := NewCache(CacheOptions{Clock: s.clock})
 	c := s.checker(cache)
 	c.Options.Age = oid4vci.MaxAge(24 * time.Hour)
 	ctx := context.Background()

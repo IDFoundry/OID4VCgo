@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
@@ -97,7 +98,7 @@ func newMdocTxFixture(t *testing.T, o mdocTxOptions) *mdocTxFixture {
 		Origins: []string{dcapiOrigin}, MdocDCAPI: protocol,
 		Verify: verifier.VerifyResponseRequest{
 			MdocIssuerKeys: verifier.X5ChainIssuerKeyResolver{Roots: roots, Revocation: certrevocation.NoCheck{}},
-			Now:            func() time.Time { return f.now },
+			Clock:          oid4vci.ClockFunc(func() time.Time { return f.now }),
 		},
 	}
 	if o.statusURI != "" {
@@ -156,7 +157,7 @@ func (f *mdocTxFixture) answer(begun verifier.BegunMdocDCAPI, origin string, ele
 	}
 	// The reader signed over the request's own origin: one the wallet is
 	// told is another doesn't verify.
-	if _, err := in.VerifyReaderTrustContext(f.t.Context(), mdocdcapi.ReaderTrust{Roots: f.readerRoots, Now: time.Now(), Revocation: certrevocation.NoCheck{}}); (err == nil) != (origin == dcapiOrigin) {
+	if _, err := in.VerifyReaderTrustContext(f.t.Context(), mdocdcapi.ReaderTrust{Roots: f.readerRoots, Clock: oid4vci.ClockFunc(func() time.Time { return time.Now() }), Revocation: certrevocation.NoCheck{}}); (err == nil) != (origin == dcapiOrigin) {
 		f.t.Fatalf("VerifyReaderTrustContext from %s: %v", origin, err)
 	}
 	if len(elements) == 0 {

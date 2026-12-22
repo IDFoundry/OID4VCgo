@@ -746,7 +746,7 @@ func (p *Provider) publisher(ctx context.Context, startText, nText string) (*sta
 	return p.lists.add(uri, servedList{start: start, pub: &statuslist.Publisher{
 		URI: uri, Signer: p.deps.Signer, Chain: p.deps.Chain,
 		Statuses: p.listStatuses(start, uri), Bits: statuslist.Bits2,
-		Lifetime: p.cfg.StatusListLifetime, TTL: p.cfg.StatusListTTL, Now: p.now,
+		Lifetime: p.cfg.StatusListLifetime, TTL: p.cfg.StatusListTTL, Clock: p.deps.Clock,
 		BoundExpiryToCertificate: true, Tokens: p.deps.StatusListTokens,
 	}}, func(start int64) bool { return p.served(start, now) }), true, nil
 }

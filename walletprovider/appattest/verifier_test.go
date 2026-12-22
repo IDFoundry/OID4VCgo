@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
+
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 func TestAppleRoot(t *testing.T) {
@@ -70,7 +72,7 @@ func TestVerifyAttestationRefuses(t *testing.T) {
 		{name: "expired credential certificate", obj: func() []byte {
 			o, _ := f.attest(t, attSpec{clientDataHash: hash, notAfter: time.Now().Add(time.Minute)})
 			return o
-		}, v: func(v *Verifier) { v.Now = func() time.Time { return time.Now().Add(time.Hour) } }, target: ErrUntrustedRoot},
+		}, v: func(v *Verifier) { v.Clock = oid4vci.ClockFunc(func() time.Time { return time.Now().Add(time.Hour) }) }, target: ErrUntrustedRoot},
 		{name: "other client data", obj: func() []byte {
 			o, _ := f.attest(t, attSpec{clientDataHash: hash, nonceHash: hashOf("other")})
 			return o

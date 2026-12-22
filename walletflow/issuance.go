@@ -27,6 +27,7 @@ import (
 	"go.idfoundry.dev/fapigo/storage"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
@@ -585,7 +586,7 @@ func (s *Issuance) RedeemPreAuthorizedCode(ctx context.Context, txCode string) e
 		s.refreshToken = token.RefreshToken
 	}
 	if token.HasExpiresIn {
-		s.accessExpiresAt = s.w.deps.Clock().Add(token.ExpiresIn)
+		s.accessExpiresAt = s.w.deps.Clock.Now().Add(token.ExpiresIn)
 	}
 	s.step = stepAuthorized
 	return nil
@@ -673,7 +674,7 @@ func (w *Wallet) publicClient(asMeta wallet.AuthorizationServerMetadata, dpopKey
 		Assurance: w.cfg.clientAssurance(),
 	}, client.PublicClientDependencies{
 		Keys: km, HTTP: w.deps.HTTP,
-		Clock: clientClock{now: w.deps.Clock, system: w.systemClock}, Random: w.deps.Random,
+		Clock: clientClock{now: w.deps.Clock.Now, system: w.systemClock}, Random: w.deps.Random,
 		DPoPNonceCache: w.tokenNonces,
 	})
 	if err != nil {
@@ -869,7 +870,7 @@ func (s *Issuance) oauthClient(issuer fapi.URL, endpoints client.Endpoints, asUR
 		// after the app is suspended (ResumeIssuance).
 		Sessions: s.sessions,
 		Keys:     km, HTTP: s.w.deps.HTTP,
-		Clock: clientClock{now: s.w.deps.Clock, system: s.w.systemClock}, Random: s.w.deps.Random,
+		Clock: clientClock{now: s.w.deps.Clock.Now, system: s.w.systemClock}, Random: s.w.deps.Random,
 		Attestation: attestation,
 		// Reuses the DPoP nonce each response hands out, so only the
 		// first request to an endpoint is challenged for one.
@@ -1371,7 +1372,7 @@ func (s *Issuance) deferred(ctx context.Context, configID, identifier string, ho
 	p := PendingDeferred{
 		ID: id, CredentialIssuer: s.offer.CredentialIssuer, ConfigurationID: configID, CredentialIdentifier: identifier,
 		TransactionID: result.TransactionID, AccessToken: s.accessToken, AccessTokenExpiresAt: s.accessExpiresAt,
-		HolderKeyIDs: keyIDs(holders), Interval: result.Interval, DeferredAt: s.w.deps.Clock().UTC(),
+		HolderKeyIDs: keyIDs(holders), Interval: result.Interval, DeferredAt: s.w.deps.Clock.Now().UTC(),
 		GrantID: grantID, Replaces: s.replace,
 	}
 	conf := s.metadata.CredentialConfigurationsSupported[configID]
@@ -1475,7 +1476,7 @@ func (w *Wallet) accept(ctx context.Context, c issued) (StoredCredential, error)
 	if n := len(c.result.Credentials); n == 0 || n > len(c.holders) {
 		return StoredCredential{}, fmt.Errorf("walletflow: credential %q: got %d copies for %d keys", c.configID, n, len(c.holders))
 	}
-	now := w.deps.Clock()
+	now := w.deps.Clock.Now()
 	unbound := slices.Clone(c.holders)
 	copies := make([]CredentialCopy, 0, len(c.result.Credentials))
 	claims := make([]map[string]any, 0, len(c.result.Credentials))
@@ -1574,7 +1575,7 @@ func (w *Wallet) verifyCopy(ctx context.Context, issuer string, conf oid4vci.Cre
 	}
 	verified, err := wallet.VerifyIssuedCredential(ctx, wallet.VerifyIssuedCredentialParams{
 		Configuration: conf, Credential: credential, HolderKeys: pubs,
-		IssuerRoots: roots, IssuerLeafPolicy: policy, IssuerRevocation: w.cfg.IssuerRevocation, Now: now, RequireIssuerName: w.cfg.RequireIssuerName,
+		IssuerRoots: roots, IssuerLeafPolicy: policy, IssuerRevocation: w.cfg.IssuerRevocation, Clock: clocks.Fixed(now), RequireIssuerName: w.cfg.RequireIssuerName,
 		CredentialIssuer: issuer,
 	})
 	if err != nil {

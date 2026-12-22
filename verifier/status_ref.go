@@ -262,7 +262,7 @@ func requireNotOnIdentifierList(ctx context.Context, checker statuslist.Checker,
 	}
 	o := checker.Options
 	c := identifierlist.Checker{Fetcher: checker.Fetcher, Roots: checker.Roots, Options: identifierlist.VerifyOptions{
-		Now: o.Now, Age: o.Age, MaxClockSkew: o.MaxClockSkew, LeafPolicy: o.LeafPolicy, Revocation: o.Revocation,
+		Clock: o.Clock, Age: o.Age, MaxClockSkew: o.MaxClockSkew, LeafPolicy: o.LeafPolicy, Revocation: o.Revocation,
 	}, Cache: checker.Cache}
 	if len(path) == 0 && len(ref.Certificate) == 0 {
 		// Nothing ties the list's signer to the document's issuer but

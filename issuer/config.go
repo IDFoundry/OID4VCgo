@@ -358,12 +358,11 @@ type AttestationSignerProfile interface {
 	CheckAttestationSigner(VerifiedKeyAttestation) error
 }
 
-// Clock supplies the current time — a plain function value satisfies
-// it (e.g. ClockFunc(time.Now)), or a fixed-time fake in tests.
-// Dependencies.Clock left nil is the system clock.
-type Clock interface {
-	Now() time.Time
-}
+// Clock is oid4vci.Clock, the module's one clock type: a plain
+// function value satisfies it (e.g. ClockFunc(time.Now)), or a
+// fixed-time fake in tests. Dependencies.Clock left nil is the system
+// clock.
+type Clock = oid4vci.Clock
 
 // ClockAssurance is implemented by a Clock to declare, under
 // AssuranceProduction, that Now reads the system's current time: every
@@ -379,11 +378,8 @@ type ClockAssurance interface {
 	ReadsSystemTime() bool
 }
 
-// ClockFunc adapts a function to Clock.
-type ClockFunc func() time.Time
-
-// Now implements Clock.
-func (f ClockFunc) Now() time.Time { return f() }
+// ClockFunc is oid4vci.ClockFunc: it adapts a function to Clock.
+type ClockFunc = oid4vci.ClockFunc
 
 // systemClock is the Clock a nil Dependencies.Clock means.
 type systemClock struct{}

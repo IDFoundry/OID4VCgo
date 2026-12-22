@@ -39,7 +39,7 @@ func TestVerifyKeyBindingJWT_FarFutureIat(t *testing.T) {
 // An issuer's nbf or exp beyond what a time can hold is refused rather
 // than wrapping into the past.
 func TestCheckIssuerJWTValidityWindow_OutOfRange(t *testing.T) {
-	now := time.Now
+	now := time.Now()
 	for name, claims := range map[string]map[string]any{
 		"nbf near int64 max": {"nbf": float64(math.MaxInt64 - 10)},
 		"nbf 1e19":           {"nbf": 1e19},
@@ -50,7 +50,7 @@ func TestCheckIssuerJWTValidityWindow_OutOfRange(t *testing.T) {
 			t.Errorf("%s accepted", name)
 		}
 	}
-	if err := checkIssuerJWTValidityWindow(map[string]any{"nbf": float64(time.Now().Unix()), "exp": float64(time.Now().Add(time.Hour).Unix())}, now, 0); err != nil {
+	if err := checkIssuerJWTValidityWindow(map[string]any{"nbf": float64(now.Unix()), "exp": float64(now.Add(time.Hour).Unix())}, now, 0); err != nil {
 		t.Errorf("a valid window: %v", err)
 	}
 }

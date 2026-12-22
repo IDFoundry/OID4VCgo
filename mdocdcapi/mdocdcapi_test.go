@@ -205,7 +205,7 @@ func TestVerifyResponseRefusesAnExpiredRequest(t *testing.T) {
 	}
 	response := respond(t, h.request.Data, testOrigin, h.f)
 	_, err := verify(t, h, response, func(p *VerifyParams) {
-		p.Now = func() time.Time { return h.request.Pending.ExpiresAt }
+		p.Clock = oid4vci.ClockFunc(func() time.Time { return h.request.Pending.ExpiresAt })
 	})
 	if !errors.Is(err, ErrRequestExpired) {
 		t.Errorf("at ExpiresAt: %v, want ErrRequestExpired", err)

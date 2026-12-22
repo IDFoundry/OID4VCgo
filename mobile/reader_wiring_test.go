@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
@@ -23,7 +24,7 @@ func TestProximityReader_MSONamedSigner(t *testing.T) {
 	t.Cleanup(func() { testHTTP.Store(saved) })
 	teststatuslist.NamedSignerCases(t, func(t *testing.T, c teststatuslist.NamedSignerCase) {
 		testHTTP.Store(c.HTTP)
-		s := &ProximityReaderSession{r: &ProximityReader{clock: time.Now, statusRevocation: c.CRLs},
+		s := &ProximityReaderSession{r: &ProximityReader{clock: oid4vci.ClockFunc(time.Now), statusRevocation: c.CRLs},
 			verified: []proximity.Verified{{Status: &c.Status, IssuerChain: []*x509.Certificate{c.CA}}}}
 		raw, err := s.CheckStatus(nil)
 		if c.Want == nil {
@@ -54,7 +55,7 @@ func TestProximityReader_StatusValues(t *testing.T) {
 	testHTTP.Store(client)
 	for idx, want := range []string{"valid", "invalid", "suspended", "0x03"} {
 		t.Run(want, func(t *testing.T) {
-			r := &ProximityReader{clock: time.Now}
+			r := &ProximityReader{clock: oid4vci.ClockFunc(time.Now)}
 			s := &ProximityReaderSession{r: r, verified: []proximity.Verified{{
 				Status: &mdoc.Status{StatusList: &mdoc.StatusListRef{Idx: uint64(idx), URI: uri, Certificate: signer.CA.Raw}}, IssuerChain: signer.Chain,
 			}}}
@@ -147,7 +148,7 @@ func TestProximityReader_CheckStatusUnderDocumentSignersCA(t *testing.T) {
 	ds, _ := testcert.Leaf(t, "Document signer", dsCA, dsCAKey)
 	saved := testHTTP.Load()
 	defer testHTTP.Store(saved)
-	r := &ProximityReader{clock: time.Now}
+	r := &ProximityReader{clock: oid4vci.ClockFunc(time.Now)}
 	for name, tc := range map[string]struct {
 		ca       *x509.Certificate
 		key      *ecdsa.PrivateKey
@@ -199,7 +200,7 @@ func TestProximityReader_StatusListSignerRevocation(t *testing.T) {
 			if tc.revoked {
 				revoked = append(revoked, leaf)
 			}
-			r := &ProximityReader{clock: time.Now, statusRevocation: testcert.CRLs(t, iaca, iacaKey, revoked...)}
+			r := &ProximityReader{clock: oid4vci.ClockFunc(time.Now), statusRevocation: testcert.CRLs(t, iaca, iacaKey, revoked...)}
 			statusURI, idsURI, client := signer.ServeLists(t, teststatuslist.WellFormed)
 			testHTTP.Store(client)
 			status := &mdoc.Status{IdentifierList: &mdoc.IdentifierListRef{ID: []byte{2}, URI: idsURI}}

@@ -327,7 +327,7 @@ Installing sqlstore v0.31.0 alone selects root v0.106.1-0.20261221083750-d9a2c17
 the pre-release commit that typed the age limit, as listed below. Use
 the paired command above for the v0.107.1 root, whose
 `verifier.NewTransactions` reads the store's codec. The SQL module on
-`main` requires root v0.107.2-0.20261221181002-b7b048711644, the commit that gave every role one audit recorder (the next root release once tagged).
+`main` requires root v0.107.2-0.20261221233539-94d052e69976, the commit that gave every clock one type (the next root release once tagged).
 
 ```sh
 go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.31.0

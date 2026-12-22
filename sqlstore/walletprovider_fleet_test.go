@@ -43,7 +43,7 @@ func exerciseProviderFleet(t *testing.T, e *env, pages, perPage int) {
 	}
 	startReplica := func(storage *sqlstore.DB, clock func() time.Time) *walletprovider.Provider {
 		deps := f.stores(storage)
-		deps.Clock = clock
+		deps.Clock = oid4vci.ClockFunc(clock)
 		p, err := walletprovider.NewContext(ctx, f.cfg, deps)
 		if err != nil {
 			t.Fatal(err)
@@ -148,7 +148,7 @@ func readFleetPage(t *testing.T, server *walletprovider.Provider, f *revocationF
 	if rec.Code != http.StatusOK {
 		t.Fatalf("published page %s: HTTP %d", uri, rec.Code)
 	}
-	_, claims, err := statuslist.Check(rec.Body.String(), f.deps.Signer.Public(), oid4vci.ES256, statuslist.StatusListRef{URI: uri}, statuslist.VerifyOptions{Now: now})
+	_, claims, err := statuslist.Check(rec.Body.String(), f.deps.Signer.Public(), oid4vci.ES256, statuslist.StatusListRef{URI: uri}, statuslist.VerifyOptions{Clock: oid4vci.ClockFunc(now)})
 	if err != nil {
 		t.Fatal(err)
 	}

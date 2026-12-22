@@ -454,7 +454,7 @@ func (p *Provider) library(cfg ServiceConfig, demo *demoVerifier, store *fileIns
 	}
 	if len(cfg.IOSApps) > 0 {
 		verifiers = append(verifiers, appattest.EvidenceVerifier{Verifier: &appattest.Verifier{
-			Apps: cfg.IOSApps, AllowDevelopment: true, Now: cfg.Now,
+			Apps: cfg.IOSApps, AllowDevelopment: true, Clock: oid4vci.ClockFunc(cfg.Now),
 		}})
 		// App Attest vouches for the app, not where its keys are: no
 		// key_storage is claimed for them (no KeyStorageRule).
@@ -462,7 +462,7 @@ func (p *Provider) library(cfg ServiceConfig, demo *demoVerifier, store *fileIns
 	}
 	if len(cfg.AndroidApps) > 0 {
 		verifiers = append(verifiers, androidkey.EvidenceVerifier{
-			Verifier: &androidkey.Verifier{Apps: cfg.AndroidApps, Revocation: &androidkey.StatusSource{}, Now: cfg.Now},
+			Verifier: &androidkey.Verifier{Apps: cfg.AndroidApps, Revocation: &androidkey.StatusSource{}, Clock: oid4vci.ClockFunc(cfg.Now)},
 			// A demo's instances file outlives its upgrades: keep
 			// accepting the instances and instance keys it recorded
 			// before their facts were kept in full. A production
@@ -484,7 +484,7 @@ func (p *Provider) library(cfg ServiceConfig, demo *demoVerifier, store *fileIns
 		Signer: p.Key, Chain: []*x509.Certificate{p.Certificate},
 		Instances: store, InstanceKeys: store.keys(), Challenges: &wp.MemoryChallengeStore{},
 		StatusIndices: indices, Evidence: verifiers,
-		Clock: cfg.Now, Random: rand.Reader,
+		Clock: oid4vci.ClockFunc(cfg.Now), Random: rand.Reader,
 		Logger: slog.New(slog.NewTextHandler(logfWriter(cfg.Logf), nil)),
 	})
 	if err != nil {

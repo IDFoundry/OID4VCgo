@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 )
 
@@ -31,7 +32,7 @@ func TestIssuedFloatEncodings(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = Verify(received, f.claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{
-		Now: func() time.Time { return f.claims.Signed },
+		Clock: oid4vci.ClockFunc(func() time.Time { return f.claims.Signed }),
 	})
 	if err != nil {
 		t.Fatalf("verify issued float elements: %v", err)

@@ -2,6 +2,7 @@ package verifier
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/sha256"
@@ -19,11 +20,13 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/audittrail"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/hkdf"
 	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
 	"go.idfoundry.dev/oid4vcgo/sealing"
@@ -358,13 +361,13 @@ type TransactionsConfig struct {
 	UnsealedStore bool
 
 	// Verify is the verification every answer gets: its IssuerKeys,
-	// MdocIssuerKeys, TrustedAuthorities, MaxKeyBindingAge and Now. With an
+	// MdocIssuerKeys, TrustedAuthorities, MaxKeyBindingAge and Clock. With an
 	// advertised SD-JWT VC format and IssuerKeys, set a positive MaxKeyBindingAge.
 	// Query, Response, ExpectedState, ExpectedNonce and ResponseEncryptionKey are set
 	// per request, and Origin and ExpectedOrigins per Digital
 	// Credentials API request (BeginDCAPI); leave them zero. An
 	// org-iso-mdoc answer (HandleMdocDCAPIResponse) is verified with its
-	// MdocIssuerKeys, Now, MaxClockSkew, IssuerAuthorized and
+	// MdocIssuerKeys, Clock, MaxClockSkew, IssuerAuthorized and
 	// AnyIssuerForAnyType.
 	Verify VerifyResponseRequest
 
@@ -570,7 +573,7 @@ func NewTransactions(v *Verifier, store TransactionStore, cfg TransactionsConfig
 		return nil, errors.New("verifier: transactions: a TransactionStore is required")
 	}
 	var errs []error
-	if _, err := assurancecheck.Clock(cfg.Verify.Now, v.cfg.Assurance == AssuranceProduction, v.cfg.AllowClockOffset); err != nil {
+	if _, err := assurancecheck.Clock(cmp.Or(cfg.Verify.Clock, v.deps.Clock), v.cfg.Assurance == AssuranceProduction, v.cfg.AllowClockOffset); err != nil {
 		errs = append(errs, fmt.Errorf("verifier: transactions: %w", err))
 	}
 	if cfg.RequestURIBase != "" {
@@ -1365,8 +1368,8 @@ func (t *Transactions) verifyParsed(ctx context.Context, tx Transaction, parsed 
 // acceptVerified runs TransactionsConfig.Status and Accept on result,
 // an answer to tx that verified.
 func (t *Transactions) acceptVerified(ctx context.Context, tx Transaction, result VerifyResponseResult) (VerifyResponseResult, error) {
-	if t.cfg.Status != nil {
-		if err := t.cfg.Status.Check(ctx, result.Credentials...); err != nil {
+	if status := t.v.statusPolicy(t.cfg.Status); status != nil {
+		if err := status.Check(ctx, result.Credentials...); err != nil {
 			return VerifyResponseResult{}, &acceptError{err}
 		}
 	}
@@ -1732,12 +1735,11 @@ func (t *Transactions) checkPending(tx Transaction) error {
 	return nil
 }
 
-func (t *Transactions) now() time.Time {
-	if t.cfg.Verify.Now != nil {
-		return t.cfg.Verify.Now()
-	}
-	return time.Now()
-}
+// clock is the clock these Transactions run by: TransactionsConfig.Verify's
+// Clock, else the Verifier's Dependencies.Clock, nil for the system's.
+func (t *Transactions) clock() oid4vci.Clock { return cmp.Or(t.cfg.Verify.Clock, t.v.clock()) }
+
+func (t *Transactions) now() time.Time { return clocks.Now(t.clock()) }
 
 // audit records operation on the transaction id through cfg.Audit, the
 // transaction's pseudonym standing for id (audittrail.Emit).

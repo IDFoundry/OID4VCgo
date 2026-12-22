@@ -16,6 +16,8 @@ import (
 	"slices"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/x509sig"
 )
 
@@ -105,9 +107,9 @@ type Verifier struct {
 	// P-256 only.
 	Curves []ECCurve
 
-	// Now is the clock certificate validity is judged by; nil means
-	// time.Now.
-	Now func() time.Time
+	// Clock is the clock certificate validity is judged by; nil means
+	// the system clock.
+	Clock oid4vci.Clock
 }
 
 // Result is a verified attestation: what a Wallet Provider decides on.
@@ -226,10 +228,7 @@ func (v *Verifier) checkPolicyConfig() error {
 }
 
 func (v *Verifier) now() time.Time {
-	if v.Now != nil {
-		return v.Now()
-	}
-	return time.Now()
+	return clocks.Now(v.Clock)
 }
 
 // parseChain parses and bounds the chain, checking no signature. A

@@ -62,7 +62,7 @@ func (f *revocationFleet) start(t *testing.T, db *sqlstore.DB) *walletprovider.P
 
 func (f *revocationFleet) stores(db *sqlstore.DB) walletprovider.Dependencies {
 	d := f.deps
-	d.Clock = func() time.Time { return f.now }
+	d.Clock = oid4vci.ClockFunc(func() time.Time { return f.now })
 	d.Instances, d.InstanceKeys, d.Challenges = db.WalletProviderInstances(), db.WalletProviderInstanceKeys(), db.WalletProviderChallenges()
 	d.StatusIndices, d.StatusListTokens = db.StatusIndices(), db.StatusListTokens()
 	return d
@@ -106,7 +106,7 @@ func (f *revocationFleet) checkPublishedStatus(t *testing.T, p *walletprovider.P
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status list GET %d", rec.Code)
 	}
-	got, _, err := statuslist.Check(rec.Body.String(), f.deps.Signer.Public(), oid4vci.ES256, ref, statuslist.VerifyOptions{Now: func() time.Time { return f.now }})
+	got, _, err := statuslist.Check(rec.Body.String(), f.deps.Signer.Public(), oid4vci.ES256, ref, statuslist.VerifyOptions{Clock: oid4vci.ClockFunc(func() time.Time { return f.now })})
 	if err != nil || got != want {
 		t.Fatalf("signed status %d, want %d: %v", got, want, err)
 	}

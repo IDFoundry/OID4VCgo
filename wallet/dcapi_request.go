@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/b64url"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
@@ -58,9 +59,10 @@ type ParseDCAPIRequestParams struct {
 	// Prefix, as ParseAuthorizationRequestParams.AcceptX509SANDNS does.
 	AcceptX509SANDNS bool
 
-	// Now is the time a signed request's exp and nbf are checked at;
-	// nil means time.Now.
-	Now func() time.Time
+	// Clock is the clock a signed request's exp and nbf are checked at,
+	// read once; nil means the system clock. The Wallet's own methods
+	// set it to the Wallet's checked Dependencies.Clock.
+	Clock oid4vci.Clock
 }
 
 // ParseDCAPIRequestContext verifies a signed OpenID4VP request delivered
@@ -127,7 +129,7 @@ func ParseDCAPIRequestContext(ctx context.Context, params ParseDCAPIRequestParam
 			}
 		}
 	}
-	now := requestVerificationTime(params.Now)
+	now := requestVerificationTime(params.Clock)
 	cert, payload, err := verifyRequestObject(ctx, params.Request, params.VerifierTrust, now)
 	if err != nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse dc api request: %w", err)
@@ -336,7 +338,7 @@ func (w *Wallet) ParseDCAPIRequestContext(ctx context.Context, request, origin s
 		return AuthorizationRequest{}, err
 	}
 	return ParseDCAPIRequestContext(ctx, ParseDCAPIRequestParams{
-		Request: request, Origin: origin, VerifierTrust: w.cfg.VerifierTrust, VerifierEndpointPolicy: w.cfg.VerifierEndpointPolicy, AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, Now: now,
+		Request: request, Origin: origin, VerifierTrust: w.cfg.VerifierTrust, VerifierEndpointPolicy: w.cfg.VerifierEndpointPolicy, AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, Clock: now,
 	})
 }
 
@@ -390,9 +392,10 @@ type ParseDCAPIRequestDataParams struct {
 	// ParseDCAPIRequestParams.AcceptX509SANDNS does.
 	AcceptX509SANDNS bool
 
-	// Now is the time a signed request's exp and nbf are checked at;
-	// nil means time.Now.
-	Now func() time.Time
+	// Clock is the clock a signed request's exp and nbf are checked at,
+	// read once; nil means the system clock. The Wallet's own methods
+	// set it to the Wallet's checked Dependencies.Clock.
+	Clock oid4vci.Clock
 }
 
 // ParseDCAPIRequestDataContext parses an OpenID4VP request delivered through
@@ -469,7 +472,7 @@ func parseSignedDCAPIRequest(ctx context.Context, params ParseDCAPIRequestDataPa
 		return AuthorizationRequest{}, errors.New("wallet: parse dc api request: data.request must be a signed Request Object")
 	}
 	return ParseDCAPIRequestContext(ctx, ParseDCAPIRequestParams{
-		Request: data.Request, Origin: params.Origin, VerifierTrust: params.VerifierTrust, VerifierEndpointPolicy: params.VerifierEndpointPolicy, AcceptX509SANDNS: params.AcceptX509SANDNS, Now: params.Now,
+		Request: data.Request, Origin: params.Origin, VerifierTrust: params.VerifierTrust, VerifierEndpointPolicy: params.VerifierEndpointPolicy, AcceptX509SANDNS: params.AcceptX509SANDNS, Clock: params.Clock,
 	})
 }
 
@@ -513,7 +516,7 @@ func verifyDCAPISignature(ctx context.Context, protected, payloadSegment, signat
 // parseMultiSignedDCAPIRequest is ParseDCAPIRequestDataContext for
 // DCAPIProtocolMultiSigned.
 func parseMultiSignedDCAPIRequest(ctx context.Context, params ParseDCAPIRequestDataParams) (AuthorizationRequest, error) {
-	now := requestVerificationTime(params.Now)
+	now := requestVerificationTime(params.Clock)
 	var data struct {
 		Request wireJWSJSON `json:"request"`
 	}
@@ -585,6 +588,6 @@ func (w *Wallet) ParseDCAPIRequestDataContext(ctx context.Context, protocol stri
 		return AuthorizationRequest{}, err
 	}
 	return ParseDCAPIRequestDataContext(ctx, ParseDCAPIRequestDataParams{
-		Protocol: protocol, Data: data, Origin: origin, VerifierTrust: w.cfg.VerifierTrust, VerifierEndpointPolicy: w.cfg.VerifierEndpointPolicy, AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, Now: now,
+		Protocol: protocol, Data: data, Origin: origin, VerifierTrust: w.cfg.VerifierTrust, VerifierEndpointPolicy: w.cfg.VerifierEndpointPolicy, AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, Clock: now,
 	})
 }

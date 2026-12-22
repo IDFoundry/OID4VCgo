@@ -22,6 +22,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/fapihttp"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 	"go.idfoundry.dev/oid4vcgo/verifier"
@@ -224,7 +225,7 @@ func TestRefresher_UnboundURLReplacesExpiredForeignList(t *testing.T) {
 	now := time.Now()
 	r := newRefresher(t, certrevocation.RefresherConfig{
 		URLs: []string{srv.URL + "/inter.crl", srv.URL + "/root.crl"}, Issuers: []*x509.Certificate{p.inter, p.root},
-		Clock: func() time.Time { return now },
+		Clock: oid4vci.ClockFunc(func() time.Time { return now }),
 	})
 	srv.serveCRL("/inter.crl", numbered(t, p.root, p.rootKey, 1, -time.Hour)) // current for another hour
 	srv.serveCRL("/root.crl", numbered(t, p.root, p.rootKey, 2, 0))
@@ -480,7 +481,7 @@ func TestRefresher_ReportsExpiredHeldList(t *testing.T) {
 	srv := newCRLServer(t)
 	srv.serveCRL("/ca.crl", numbered(t, p.inter, p.interKey, 1, -time.Hour))
 	now := time.Now()
-	r := newRefresher(t, certrevocation.RefresherConfig{URLs: []string{srv.URL + "/ca.crl"}, Issuers: []*x509.Certificate{p.inter}, Clock: func() time.Time { return now }})
+	r := newRefresher(t, certrevocation.RefresherConfig{URLs: []string{srv.URL + "/ca.crl"}, Issuers: []*x509.Certificate{p.inter}, Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	if err := r.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -677,7 +678,7 @@ func TestRefresher_Run(t *testing.T) {
 	var failed []string
 	r := newRefresher(t, certrevocation.RefresherConfig{
 		URLs: []string{srv.URL + "/ca.crl"}, Issuers: []*x509.Certificate{p.inter},
-		Clock:   func() time.Time { return now },
+		Clock:   oid4vci.ClockFunc(func() time.Time { return now }),
 		OnError: func(u string, err error) { failed = append(failed, u) },
 	})
 	var waits []time.Duration

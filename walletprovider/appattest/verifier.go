@@ -15,6 +15,8 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
 )
 
@@ -90,9 +92,9 @@ type Verifier struct {
 	// Roots are the trust anchors; nil means AppleRoots().
 	Roots []*x509.Certificate
 
-	// Now is the clock certificate validity is judged by; nil means
-	// time.Now.
-	Now func() time.Time
+	// Clock is the clock certificate validity is judged by; nil means
+	// the system clock.
+	Clock oid4vci.Clock
 }
 
 // Attestation is a verified attestation object: an App Attest key a
@@ -477,8 +479,5 @@ func (v *Verifier) roots() []*x509.Certificate {
 }
 
 func (v *Verifier) now() time.Time {
-	if v.Now != nil {
-		return v.Now()
-	}
-	return time.Now()
+	return clocks.Now(v.Clock)
 }

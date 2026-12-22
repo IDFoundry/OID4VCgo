@@ -6,7 +6,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	go.idfoundry.dev/fapigo v0.97.0
 	go.idfoundry.dev/fapigo/sqlstore v0.16.0
-	go.idfoundry.dev/oid4vcgo v0.107.2-0.20261221181002-b7b048711644
+	go.idfoundry.dev/oid4vcgo v0.107.2-0.20261221233539-94d052e69976
 	modernc.org/sqlite v1.64.0
 )
 

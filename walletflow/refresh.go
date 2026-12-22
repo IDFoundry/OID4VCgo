@@ -207,7 +207,7 @@ func (s *Issuance) storeGrant(ctx context.Context) {
 	g := RefreshGrant{
 		ID: s.grantID, CredentialIssuer: s.offer.CredentialIssuer, AuthorizationServer: s.authorizationServer,
 		ConfigurationID: s.offer.CredentialConfigurationIDs[0],
-		RefreshToken:    s.refreshToken, CreatedAt: s.w.deps.Clock().UTC(),
+		RefreshToken:    s.refreshToken, CreatedAt: s.w.deps.Clock.Now().UTC(),
 	}
 	if s.tokenType == wallet.TokenTypeBearer {
 		g.TokenType = wallet.TokenTypeBearer
@@ -488,7 +488,7 @@ func (w *Wallet) claimGrant(ctx context.Context, id string) (RefreshGrant, error
 	if err != nil {
 		return RefreshGrant{}, err
 	}
-	now := w.deps.Clock()
+	now := w.deps.Clock.Now()
 	var claimed RefreshGrant
 	err = w.deps.Grants.UpdateGrant(ctx, id, func(g *RefreshGrant) error {
 		if g.Redemption != "" && now.Before(g.RedemptionExpiresAt) {
@@ -586,7 +586,7 @@ func (s *Issuance) redeemGrant(ctx context.Context, g RefreshGrant) error {
 		return fmt.Errorf("walletflow: token response: %w", err)
 	}
 	if hasExpiry {
-		s.accessExpiresAt = s.w.deps.Clock().Add(expiresIn)
+		s.accessExpiresAt = s.w.deps.Clock.Now().Add(expiresIn)
 	}
 	return nil
 }
@@ -597,7 +597,7 @@ func (s *Issuance) redeem(ctx context.Context, g RefreshGrant) (refreshResult, e
 	if err := ctx.Err(); err != nil {
 		return refreshResult{}, err
 	}
-	remaining := g.RedemptionExpiresAt.Sub(s.w.deps.Clock()) - redemptionMargin
+	remaining := g.RedemptionExpiresAt.Sub(s.w.deps.Clock.Now()) - redemptionMargin
 	if remaining <= 0 {
 		return refreshResult{}, fmt.Errorf("walletflow: refresh grant redemption deadline: %w", context.DeadlineExceeded)
 	}

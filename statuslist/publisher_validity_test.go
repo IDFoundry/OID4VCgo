@@ -32,7 +32,7 @@ func TestPublisherCertificateBoundExpiryAcrossReplicas(t *testing.T) {
 		return &statuslist.Publisher{
 			URI: sharedListURI, Chain: []*x509.Certificate{leaf}, Signer: key,
 			Statuses: func(context.Context) ([]uint8, error) { return []uint8{0}, nil },
-			Now:      func() time.Time { return now }, Tokens: store, TTL: time.Minute,
+			Clock:    oid4vci.ClockFunc(func() time.Time { return now }), Tokens: store, TTL: time.Minute,
 			Lifetime: time.Hour, BoundExpiryToCertificate: bounded,
 		}
 	}
@@ -47,7 +47,7 @@ func TestPublisherCertificateBoundExpiryAcrossReplicas(t *testing.T) {
 	}
 	for _, bounded := range []bool{false, true, true} {
 		token := serve(newPublisher(bounded), http.StatusOK)
-		claims, err := statuslist.VerifyToken(string(token), key.Public(), oid4vci.ES256, statuslist.VerifyOptions{Now: func() time.Time { return now }})
+		claims, err := statuslist.VerifyToken(string(token), key.Public(), oid4vci.ES256, statuslist.VerifyOptions{Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -79,7 +79,7 @@ func TestPublisherCertificateExpiresWhileReadingStatuses(t *testing.T) {
 		signer := &observedListSigner{Signer: key}
 		p := &statuslist.Publisher{
 			URI: sharedListURI, Signer: signer, Chain: []*x509.Certificate{leaf},
-			Now: func() time.Time { return now },
+			Clock: oid4vci.ClockFunc(func() time.Time { return now }),
 			Statuses: func(context.Context) ([]uint8, error) {
 				now = leaf.NotAfter.Add(time.Nanosecond)
 				return []uint8{0}, nil
@@ -118,7 +118,7 @@ func TestPublisherSigningChainRenewal(t *testing.T) {
 				return &statuslist.Publisher{
 					URI: sharedListURI, Signer: key, Chain: []*x509.Certificate{leaf, intermediate},
 					Statuses: func(context.Context) ([]uint8, error) { return []uint8{0}, nil },
-					Now:      func() time.Time { return now }, Tokens: store, TokensCheck: time.Minute, TTL: time.Minute,
+					Clock:    oid4vci.ClockFunc(func() time.Time { return now }), Tokens: store, TokensCheck: time.Minute, TTL: time.Minute,
 				}
 			}
 			get := func(p *statuslist.Publisher, etag string, want int) http.Header {

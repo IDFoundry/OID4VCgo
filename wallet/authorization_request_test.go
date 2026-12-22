@@ -18,6 +18,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
@@ -580,7 +581,7 @@ func TestParseAuthorizationRequestTrustContextAndClock(t *testing.T) {
 		}
 		return nil
 	})
-	params := wallet.ParseAuthorizationRequestParams{RequestObject: built.RequestObject, ClientID: clientID, VerifierTrust: roots, Now: func() time.Time { return now }}
+	params := wallet.ParseAuthorizationRequestParams{RequestObject: built.RequestObject, ClientID: clientID, VerifierTrust: roots, Clock: oid4vci.ClockFunc(func() time.Time { return now })}
 	if _, err := wallet.ParseAuthorizationRequestContext(ctx, params); err != nil || !called {
 		t.Fatalf("verification called checker = %t, error = %v", called, err)
 	}

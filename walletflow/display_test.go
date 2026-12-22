@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 	"go.idfoundry.dev/oid4vcgo/walletflow"
 	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
@@ -61,7 +62,7 @@ func TestCheckStatus(t *testing.T) {
 	f := newFixture(t, walletflowtest.Options{})
 	var mu sync.Mutex
 	now := time.Now()
-	f.w = f.newWalletAuthorizing(t, nil, func() time.Time { mu.Lock(); defer mu.Unlock(); return now })
+	f.w = f.newWalletAuthorizing(t, nil, oid4vci.ClockFunc(func() time.Time { mu.Lock(); defer mu.Unlock(); return now }))
 	held := receive(t, f, f.w, walletflowtest.SDJWTConfigurationID, walletflowtest.MdocConfigurationID)
 	ctx := context.Background()
 	for _, c := range held {

@@ -236,7 +236,7 @@ func issueAndVerifyMdocSigned(t *testing.T, claims *mdoc.Claims) (mdoc.IssuerSig
 		t.Fatalf("UnmarshalIssuerSigned: %v", err)
 	}
 	verified, err := mdoc.Verify(parsed, DocType, &issuerKey.PublicKey, haip.RecommendedCOSEAlgorithm, mdoc.VerifyOptions{
-		Now: func() time.Time { return now },
+		Clock: oid4vci.ClockFunc(func() time.Time { return now }),
 	})
 	if err != nil {
 		t.Fatalf("mdoc.Verify: %v", err)
@@ -332,7 +332,7 @@ func issueAndVerifySDJWTSigned(t *testing.T, claims *sdjwtvc.Claims) (string, ma
 		t.Fatalf("sdjwtvc.Issue: %v", err)
 	}
 	payload, _, err := sdjwtvc.Verify(sdjwt, &issuerKey.PublicKey, oid4vci.ES256, sdjwtvc.VerifyOptions{
-		RequireKeyBinding: sdjwtvc.KeyBindingNotRequired, Now: func() time.Time { return now },
+		RequireKeyBinding: sdjwtvc.KeyBindingNotRequired, Clock: oid4vci.ClockFunc(func() time.Time { return now }),
 	})
 	if err != nil {
 		t.Fatalf("sdjwtvc.Verify: %v", err)

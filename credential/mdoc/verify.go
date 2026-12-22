@@ -9,16 +9,18 @@ import (
 	"github.com/fxamacker/cbor/v2"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/mdocversion"
 )
 
 // VerifyOptions configures Verify.
 type VerifyOptions struct {
-	// Now is compared against ValidityInfo's ValidFrom/ValidUntil.
-	// Defaults to time.Now.
-	Now func() time.Time
-	// MaxClockSkew is how far Now may be from the issuer's clock: an MSO
+	// Clock is the clock ValidityInfo's ValidFrom/ValidUntil are compared
+	// against, read once; nil means the system clock, or the clock of the
+	// role running Verify.
+	Clock oid4vci.Clock
+	// MaxClockSkew is how far Clock may be from the issuer's clock: an MSO
 	// is accepted up to MaxClockSkew before ValidFrom and after
 	// ValidUntil. Zero applies §12.8.1's window exactly — which refuses
 	// an MSO valid from the moment it was signed, when the verifier's
@@ -61,7 +63,7 @@ type VerifiedMSO struct {
 // disclosed IssuerSignedItem's digest against the MSO's valueDigests
 // (§12.3.5) — an item whose digest doesn't match, or isn't present in
 // valueDigests at all, is rejected — and checks ValidityInfo's
-// ValidFrom/ValidUntil against opts.Now (or time.Now if unset), refusing
+// ValidFrom/ValidUntil against opts.Clock (or the system clock if unset), refusing
 // a ValidityInfo without Signed, ValidFrom or ValidUntil, or whose
 // ValidUntil isn't later than its ValidFrom.
 // Resolving which key issuerPub is (the IssuerAuth x5chain and an
@@ -109,17 +111,14 @@ func Verify(signed IssuerSigned, docType string, issuerPub crypto.PublicKey, alg
 		return VerifiedMSO{}, err
 	}
 
-	now := time.Now
-	if opts.Now != nil {
-		now = opts.Now
-	}
+	now := clocks.Now(opts.Clock)
 	// The MSO is valid at both endpoints of its validity interval
 	// (ISO/IEC 18013-5 2nd-ed CD §12.8.1 step 5). MaxClockSkew extends
 	// the comparison at each end.
 	if opts.MaxClockSkew < 0 {
 		return VerifiedMSO{}, fmt.Errorf("mdoc: MaxClockSkew must not be negative")
 	}
-	if t := now(); t.Add(opts.MaxClockSkew).Before(mso.ValidityInfo.ValidFrom) {
+	if t := now; t.Add(opts.MaxClockSkew).Before(mso.ValidityInfo.ValidFrom) {
 		return VerifiedMSO{}, fmt.Errorf("mdoc: MSO is not yet valid (validFrom %s)", mso.ValidityInfo.ValidFrom)
 	} else if t.Add(-opts.MaxClockSkew).After(mso.ValidityInfo.ValidUntil) {
 		return VerifiedMSO{}, fmt.Errorf("mdoc: MSO has expired (validUntil %s)", mso.ValidityInfo.ValidUntil)

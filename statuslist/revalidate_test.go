@@ -13,7 +13,7 @@ func TestCache_Revalidates(t *testing.T) {
 	for _, cwt := range []bool{false, true} {
 		s := newCacheServer(t)
 		s.set(func(s *cacheServer) { s.etag = true })
-		c := s.checker(NewCache(CacheOptions{MaxAge: time.Minute, Now: s.clock.Now}))
+		c := s.checker(NewCache(CacheOptions{MaxAge: time.Minute, Clock: s.clock}))
 		s.check(t, c, "/l", 0, cwt)
 		s.clock.Add(time.Minute)
 		if got := s.check(t, c, "/l", 1, cwt); got != StatusInvalid {
@@ -33,7 +33,7 @@ func TestCache_Revalidates(t *testing.T) {
 func TestCache_NotModifiedExpired(t *testing.T) {
 	s := newCacheServer(t)
 	s.set(func(s *cacheServer) { s.etag, s.expIn = true, 2*time.Minute })
-	c := s.checker(NewCache(CacheOptions{MaxAge: time.Minute, Now: s.clock.Now}))
+	c := s.checker(NewCache(CacheOptions{MaxAge: time.Minute, Clock: s.clock}))
 	s.check(t, c, "/l", 0, false)
 	s.clock.Add(3 * time.Minute)
 	if _, _, err := c.Check(context.Background(), StatusListRef{Idx: 0, URI: s.uri("/l")}, false); err == nil {
@@ -48,7 +48,7 @@ func TestCache_NotModifiedExpired(t *testing.T) {
 func TestCache_HonoursMaxAge(t *testing.T) {
 	s := newCacheServer(t)
 	s.set(func(s *cacheServer) { s.expIn, s.cacheControl = 0, "public, max-age=20" })
-	c := s.checker(NewCache(CacheOptions{Now: s.clock.Now}))
+	c := s.checker(NewCache(CacheOptions{Clock: s.clock}))
 	s.check(t, c, "/l", 0, false)
 	s.clock.Add(19 * time.Second)
 	s.check(t, c, "/l", 0, false)
@@ -75,7 +75,7 @@ func TestCache_SignedFreshnessTakesPriority(t *testing.T) {
 			s.set(func(s *cacheServer) {
 				s.expIn, s.ttl, s.etag, s.cacheControl = tc.exp, tc.ttl, true, "max-age=1"
 			})
-			c := s.checker(NewCache(CacheOptions{Now: s.clock.Now, MaxAge: time.Minute}))
+			c := s.checker(NewCache(CacheOptions{Clock: s.clock, MaxAge: time.Minute}))
 			check := func() { s.check(t, c, "/l", 0, tc.cwt) }
 			check()
 			s.clock.Add(5 * time.Second)

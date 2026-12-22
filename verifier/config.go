@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwe"
 )
@@ -140,6 +142,18 @@ type Dependencies struct {
 	// production requires. The supported Go toolchain uses crypto/rand for
 	// ephemeral key generation by default, independently of this reader.
 	Random io.Reader
+
+	// Clock supplies the current time: the instant New checks the
+	// signing certificate at under AssuranceProduction, the time a
+	// Transactions issues, expires and verifies requests at, and the
+	// default for every per-call clock left nil
+	// (VerifyResponseRequest.Clock, TransactionsConfig.Verify.Clock,
+	// StatusPolicy.Checker.Options.Clock, MdocDCAPIBuild.Clock and
+	// MdocDCAPIVerify.Clock). nil means the system clock. Under
+	// AssuranceProduction a supplied Clock must read within one minute
+	// of the host unless Config.AllowClockOffset is set for a
+	// deliberately corrected source.
+	Clock oid4vci.Clock
 }
 
 // Verifier is this Verifier's own role implementation — the
@@ -171,6 +185,12 @@ func New(cfg Config, deps Dependencies) (*Verifier, error) {
 	if err := deps.validate(cfg); err != nil {
 		return nil, err
 	}
+	if deps.Clock != nil && clocks.IsNil(deps.Clock) {
+		return nil, errors.New("verifier: dependencies: Clock holds a nil implementation")
+	}
+	if _, err := assurancecheck.Clock(deps.Clock, cfg.Assurance == AssuranceProduction, cfg.AllowClockOffset); err != nil {
+		return nil, fmt.Errorf("verifier: dependencies: clock: %w", err)
+	}
 	clientID := ClientIDForCertificate(cfg.ClientCertificate)
 	if err := checkCarriedRegistrations(cfg.VerifierInfo, clientID); err != nil {
 		return nil, fmt.Errorf("verifier: config: %w", err)
@@ -189,11 +209,31 @@ func New(cfg Config, deps Dependencies) (*Verifier, error) {
 		signerValidity: certchain.SigningValidity(cfg.ClientCertificate, cfg.ClientCertificateChain),
 	}
 	if cfg.Assurance == AssuranceProduction {
-		if err := v.CheckSigningCertificate(time.Now()); err != nil {
+		if err := v.CheckSigningCertificate(v.now()); err != nil {
 			return nil, err
 		}
 	}
 	return v, nil
+}
+
+// now is Dependencies.Clock's reading, the system clock's when none
+// was supplied.
+func (v *Verifier) now() time.Time { return clocks.Now(v.deps.Clock) }
+
+// clock is Dependencies.Clock, nil for the system clock: the default
+// for a per-call clock left nil.
+func (v *Verifier) clock() oid4vci.Clock { return v.deps.Clock }
+
+// statusPolicy is p with its Checker's clock defaulted to this
+// Verifier's, so that a frozen Dependencies.Clock governs the status
+// lists' times too; nil for nil.
+func (v *Verifier) statusPolicy(p *StatusPolicy) *StatusPolicy {
+	if p == nil || p.Checker.Options.Clock != nil || v.deps.Clock == nil {
+		return p
+	}
+	defaulted := *p
+	defaulted.Checker.Options.Clock = v.deps.Clock
+	return &defaulted
 }
 
 // CheckSigningCertificate reports whether the request-signing leaf and

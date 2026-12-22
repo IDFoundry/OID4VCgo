@@ -146,11 +146,11 @@ func InstanceFacts(in walletprovider.Instance) (Facts, bool, error) {
 }
 
 // Recheck judges f, the Facts of a chain Verify accepted, by v as it is
-// now: the chain's root must still be one of Roots, and valid at v.Now;
+// now: the chain's root must still be one of Roots, and valid at v.Clock's time;
 // the attestation version, the security levels, the root of trust, the
 // OS patch level and the app must still pass v's policy; no certificate
 // may be on the status list; and every certificate must still be within
-// its validity period at v.Now, a certificate with the root's key
+// its validity period at v.Clock's time, a certificate with the root's key
 // (CertificateFacts.RootKey) aside, as Verify judges them. Attestation
 // certificates Remote Key Provisioning issues live for weeks, so a
 // chain Verify accepted expires long before the instance does: its

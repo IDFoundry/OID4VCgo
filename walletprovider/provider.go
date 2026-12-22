@@ -22,6 +22,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/audittrail"
 	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/sealing"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
@@ -429,8 +430,10 @@ type Dependencies struct {
 	// accepts, each Kind once. At least one is REQUIRED.
 	Evidence []EvidenceVerifier
 
-	// Clock returns the current time; nil means time.Now.
-	Clock func() time.Time
+	// Clock supplies the current time: for challenges, attestations and
+	// the status lists this provider signs (its Publisher's Clock); nil
+	// means the system clock.
+	Clock oid4vci.Clock
 
 	// Random is the source of challenges and instance IDs, and of the
 	// random choice of the lists an established instance's key takes
@@ -761,12 +764,7 @@ func (p *Provider) CheckSigningCertificate(at time.Time) error {
 	return nil
 }
 
-func (p *Provider) now() time.Time {
-	if p.deps.Clock == nil {
-		return time.Now()
-	}
-	return p.deps.Clock()
-}
+func (p *Provider) now() time.Time { return clocks.Now(p.deps.Clock) }
 
 // audit records operation on the instance id, or on count instances of
 // bulk work, through deps.Audit, the instance's pseudonym standing for

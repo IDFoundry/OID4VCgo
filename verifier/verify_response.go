@@ -22,6 +22,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
 	"go.idfoundry.dev/oid4vcgo/internal/b64url"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
@@ -101,15 +102,17 @@ type VerifyResponseRequest struct {
 	// Credential.
 	IssuerKeys SDJWTVCIssuerKeyResolver
 
-	// Now supplies the time used to check credential validity and Key Binding
-	// JWT freshness. If nil, verification uses the instant supplied by
-	// WithVerificationTime, or the host clock. Under AssuranceProduction
-	// an explicit clock must return a nonzero time within one minute of the host.
-	// Set Config.AllowClockOffset only for a deliberately corrected clock.
-	// NewTransactions also checks its configured verification clock at setup.
-	Now func() time.Time
+	// Clock supplies the time used to check credential validity and Key
+	// Binding JWT freshness, read once per call. If nil, verification
+	// uses the instant supplied by WithVerificationTime, else the
+	// Verifier's Dependencies.Clock, else the host clock. Under
+	// AssuranceProduction an explicit clock must return a nonzero time
+	// within one minute of the host. Set Config.AllowClockOffset only
+	// for a deliberately corrected clock. NewTransactions also checks
+	// its configured verification clock at setup.
+	Clock oid4vci.Clock
 
-	// MaxClockSkew is how far Now may be from the issuer's clock when a
+	// MaxClockSkew is how far Clock may be from the issuer's clock when a
 	// credential's validity window is checked: SD-JWT nbf/exp and mdoc
 	// validFrom/validUntil are each widened by it. Zero checks them
 	// exactly, which refuses a credential presented just after it was
@@ -549,10 +552,14 @@ func (v *Verifier) VerifyResponse(ctx context.Context, req VerifyResponseRequest
 	if req.ExpectedState != "" && subtle.ConstantTimeCompare([]byte(req.Response.State), []byte(req.ExpectedState)) != 1 {
 		return VerifyResponseResult{}, newError(ReasonStateMismatch, "the response's state doesn't match the request", nil)
 	}
-	clock := req.Now
+	// One instant for the whole response: the request's clock, else the
+	// one the context carries, else this Verifier's own.
+	clock := req.Clock
 	if clock == nil {
 		if at := verificationTime(ctx); !at.IsZero() {
-			clock = func() time.Time { return at }
+			clock = clocks.Fixed(at)
+		} else {
+			clock = v.clock()
 		}
 	}
 	if clock != nil {
@@ -561,7 +568,7 @@ func (v *Verifier) VerifyResponse(ctx context.Context, req VerifyResponseRequest
 			return VerifyResponseResult{}, fmt.Errorf("verifier: %w", err)
 		}
 		ctx = WithVerificationTime(ctx, now)
-		req.Now = func() time.Time { return now }
+		req.Clock = clocks.Fixed(now)
 	}
 	// Each distinct issuer chain in the answer is verified once, by the
 	// request's own built-in resolver; each presentation is identified
@@ -618,8 +625,8 @@ func (v *Verifier) VerifyResponse(ctx context.Context, req VerifyResponseRequest
 	if req.statusByTransactions {
 		return result, nil
 	}
-	if req.Status != nil {
-		if err := req.Status.Check(ctx, result.Credentials...); err != nil {
+	if status := v.statusPolicy(req.Status); status != nil {
+		if err := status.Check(ctx, result.Credentials...); err != nil {
 			return VerifyResponseResult{}, err
 		}
 	}
@@ -967,7 +974,7 @@ func (v *Verifier) verifySDJWTVCPresentation(ctx context.Context, cq dcql.Creden
 		CredentialAudience: v.expectedAudience(req.Origin),
 		ExpectedNonce:      req.ExpectedNonce,
 		MaxKeyBindingAge:   req.MaxKeyBindingAge,
-		Now:                req.Now,
+		Clock:              req.Clock,
 		MaxClockSkew:       req.MaxClockSkew,
 	})
 	if err != nil {
@@ -1197,7 +1204,7 @@ func (v *Verifier) verifyMdocPresentation(ctx context.Context, cq dcql.Credentia
 		return nil, nil, nil, newError(ReasonUntrustedIssuer, "resolve issuer key", err)
 	}
 
-	verified, err := mdoc.Verify(doc.IssuerSigned, doc.DocType, proof.For(issuer.Key, issuer.Alg), issuer.Alg, mdoc.VerifyOptions{Now: req.Now, MaxClockSkew: req.MaxClockSkew})
+	verified, err := mdoc.Verify(doc.IssuerSigned, doc.DocType, proof.For(issuer.Key, issuer.Alg), issuer.Alg, mdoc.VerifyOptions{Clock: req.Clock, MaxClockSkew: req.MaxClockSkew})
 	if err != nil {
 		return nil, nil, nil, newError(ReasonInvalidCredential, "verify issuer signed", err)
 	}

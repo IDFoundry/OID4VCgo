@@ -39,7 +39,7 @@ func TestDeferred_SkipsOneSettledWhileListing(t *testing.T) {
 	}
 	mem := NewMemoryDeferredStore()
 	creds := NewMemoryCredentialStore()
-	w := &Wallet{deps: Dependencies{Deferred: mem, Keys: keys, Credentials: creds, Clock: time.Now},
+	w := &Wallet{deps: Dependencies{Deferred: mem, Keys: keys, Credentials: creds, Clock: oid4vci.ClockFunc(time.Now)},
 		deferred: map[string]*Deferred{}, liveKeys: map[string]int{}}
 	if err := mem.PutDeferred(ctx, PendingDeferred{ID: "d1", HolderKeyIDs: []string{holder.ID()}}); err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestDeferredAbandon_KeepsHolderKeysInUse(t *testing.T) {
 	}
 	ds := NewMemoryDeferredStore()
 	creds := NewMemoryCredentialStore()
-	w := &Wallet{deps: Dependencies{Deferred: ds, Keys: keys, Credentials: creds, Grants: NewMemoryGrantStore(), Clock: time.Now},
+	w := &Wallet{deps: Dependencies{Deferred: ds, Keys: keys, Credentials: creds, Grants: NewMemoryGrantStore(), Clock: oid4vci.ClockFunc(time.Now)},
 		deferred: map[string]*Deferred{}, liveKeys: map[string]int{}}
 	if err := creds.Put(ctx, StoredCredential{ID: "c1", Copies: []CredentialCopy{{Credential: "x", HolderKeyID: used.ID()}}}); err != nil {
 		t.Fatal(err)

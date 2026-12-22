@@ -15,6 +15,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/fapihttp"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/walletprovider/androidkey"
 )
 
@@ -104,7 +105,7 @@ func (s *statusServer) source(t *testing.T, clock *testClock) *androidkey.Status
 	}
 	return &androidkey.StatusSource{
 		URL: s.URL + "/attestation/status", HTTP: transport, AllowLoopback: true,
-		Now: clock.now,
+		Clock: oid4vci.ClockFunc(clock.now),
 	}
 }
 
@@ -287,7 +288,7 @@ func TestStatusSource_Verify(t *testing.T) {
 	}
 	srv.fail.Store(true)
 	clock.set(now.Add(androidkey.DefaultStatusMaxAge + androidkey.DefaultStatusGrace + time.Hour))
-	v.Now = time.Now
+	v.Clock = oid4vci.ClockFunc(time.Now)
 	_, err := v.Verify(ctx, good.der, testChallenge)
 	var hint interface{ RetryAfter() time.Duration }
 	if !errors.Is(err, androidkey.ErrStatusUnavailable) || !errors.As(err, &hint) {
@@ -333,7 +334,7 @@ func TestStatusSource_Refuses(t *testing.T) {
 // past MaxAge while it can't be refreshed, until Grace has passed too.
 func TestStatusSource_Set(t *testing.T) {
 	clock := &testClock{t: statusEpoch}
-	src := &androidkey.StatusSource{URL: "https://127.0.0.1:1/status", MaxAge: time.Hour, Grace: time.Hour, RetryAfter: time.Minute, Now: clock.now}
+	src := &androidkey.StatusSource{URL: "https://127.0.0.1:1/status", MaxAge: time.Hour, Grace: time.Hour, RetryAfter: time.Minute, Clock: oid4vci.ClockFunc(clock.now)}
 	src.Set(statusFixture(t), statusEpoch.Add(-30*time.Minute))
 	if l, err := src.Current(context.Background()); err != nil || l.Len() != 4 {
 		t.Fatalf("Current: %v, %v", l, err)
@@ -381,12 +382,12 @@ func TestStatusWorkerPanicAndRetry(t *testing.T) {
 	server := newStatusServer(t)
 	s := server.source(t, &testClock{t: statusEpoch})
 	var once atomic.Bool
-	s.Now = func() time.Time {
+	s.Clock = oid4vci.ClockFunc(func() time.Time {
 		if once.CompareAndSwap(false, true) {
 			panic("private clock data")
 		}
 		return statusEpoch
-	}
+	})
 	// Refresh calls the clock in the background worker.
 	if err := s.Refresh(t.Context()); !errors.Is(err, androidkey.ErrStatusUnavailable) || strings.Contains(err.Error(), "private") {
 		t.Fatalf("refresh: %v", err)

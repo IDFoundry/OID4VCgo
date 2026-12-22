@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
+
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 func marshalClaims(t testing.TB, claims map[int]any) []byte {
@@ -114,7 +116,7 @@ func TestVerifyToken_ExpNotAfterIat(t *testing.T) {
 	iat := now.Add(30 * time.Second).Unix()
 	token := signRaw(t, pki, MediaType, map[int]any{cwtClaimSub: testURI, cwtClaimIat: iat, cwtClaimExp: iat,
 		cwtClaimIdentifierList: map[string]any{"identifiers": map[cbor.ByteString]any{}}})
-	_, err := VerifyToken(context.Background(), token, pki.roots, VerifyOptions{Now: func() time.Time { return now }})
+	_, err := VerifyToken(context.Background(), token, pki.roots, VerifyOptions{Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	wantErr(t, "exp at iat", err, "exp isn't after its iat")
 }
 

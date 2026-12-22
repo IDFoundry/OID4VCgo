@@ -12,6 +12,84 @@ sections.
 
 ## Unreleased
 
+### Clocks
+
+Every clock the library takes is now an `oid4vci.Clock` (`Now()
+time.Time`), with `oid4vci.ClockFunc` adapting a function, in place of
+the four shapes before: the `Clock` interfaces `issuer` and `wallet`
+each declared, `Clock func() time.Time` dependencies, `Now func()
+time.Time` options and `Now time.Time` instants whose zero meant the
+current time. `issuer.Clock`, `issuer.ClockFunc`, `wallet.Clock` and
+`wallet.ClockFunc` are aliases of the root types, so code naming them
+(`issuer.ClockFunc(time.Now)`) is unchanged. Everywhere else a `Clock`
+left nil means the system clock for a dependency and, for a per-call or
+per-check option, the clock of the role running it — the Verifier's new
+`Dependencies.Clock` now stands behind `VerifyResponseRequest.Clock`,
+`TransactionsConfig.Verify.Clock`, `MdocDCAPIBuild.Clock`,
+`MdocDCAPIVerify.Clock` and a `StatusPolicy`'s `Checker.Options.Clock`,
+and `verifier.New` checks a supplied clock as `wallet.New` does under
+`AssuranceProduction` (within a minute of the host unless
+`Config.AllowClockOffset`), and refuses one holding a nil function. A
+`statuslist.Cache`'s `CacheOptions.Clock` stays its own, since one cache
+may serve several roles. Wrap a function only when it is non-nil:
+`oid4vci.ClockFunc(f)` with a nil `f` is a Clock that panics when read,
+which `wallet.New`, `verifier.New` and `walletflow.New` refuse.
+
+Retyped from `func() time.Time` (wrap with `oid4vci.ClockFunc`, or pass
+any value with a `Now() time.Time` method):
+`walletflow.Dependencies.Clock`, `walletprovider.Dependencies.Clock`,
+`walletprovider.ClientOptions.Clock`; `certrevocation.RefresherConfig.Clock`
+is declared as `interface{ Now() time.Time }`, the same method set,
+because the root package depends on `certrevocation`.
+
+```go
+// before
+walletflow.Dependencies{Clock: func() time.Time { return fixed }}
+// after
+walletflow.Dependencies{Clock: oid4vci.ClockFunc(func() time.Time { return fixed })}
+```
+
+Renamed and retyped from `Now func() time.Time` to `Clock oid4vci.Clock`:
+`verifier.VerifyResponseRequest.Now` (so `TransactionsConfig.Verify.Now`),
+`verifier.MdocDCAPIBuild.Now`, `verifier.MdocDCAPIVerify.Now`;
+`statuslist.VerifyOptions.Now`, `statuslist.CacheOptions.Now`,
+`statuslist.Publisher.Now`; `identifierlist.VerifyOptions.Now`,
+`identifierlist.Publisher.Now`; `sdjwtvc.VerifyOptions.Now`,
+`sdjwtvc.KeyBindingClaims.Now`, `sdjwtvc.KeyBindingCheck.Now`;
+`mdoc.VerifyOptions.Now`; `mdocdcapi.VerifyParams.Now`,
+`mdocdcapi.RequestParams.Now`; `wallet.PresentationRequest.Now`,
+`wallet.ParseAuthorizationRequestParams.Now`,
+`wallet.ParseDCAPIRequestParams.Now`, `wallet.ParseDCAPIRequestDataParams.Now`;
+`androidkey.Verifier.Now`, `androidkey.StatusSource.Now`,
+`appattest.Verifier.Now`.
+
+```go
+// before
+verifier.VerifyResponseRequest{Now: func() time.Time { return at }}
+statuslist.VerifyOptions{Now: time.Now}
+// after
+verifier.VerifyResponseRequest{Clock: oid4vci.ClockFunc(func() time.Time { return at })}
+statuslist.VerifyOptions{} // nil: the Verifier's Dependencies.Clock, or the system clock
+```
+
+Renamed and retyped from `Now time.Time` (zero meant the current time)
+to `Clock oid4vci.Clock`: `wallet.VerifyIssuedCredentialParams.Now`,
+`mdocdcapi.ReaderTrust.Now`, `proximity.ReaderTrust.Now`.
+
+```go
+// before
+proximity.ReaderTrust{Roots: roots, Now: at}
+// after
+proximity.ReaderTrust{Roots: roots, Clock: oid4vci.ClockFunc(func() time.Time { return at })}
+```
+
+Unchanged, as instants their caller read once and passes on rather
+than clocks: `certrevocation.Check.Now`, `attestation.VerifyOptions.Now`
+and `issuer.AccessTokenParams.Now`. The internal
+`assurancecheck.Clock` takes a `Clock` too; the production error for a
+status checker's clock now names `Status.Checker.Options.Clock`. The
+mobile ABI is unchanged (no key or accepted value changed).
+
 ### One audit recorder
 
 `audittrail.Recorder` is now an interface, `Record(ctx context.Context,

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/x509"
 	"testing"
-	"time"
 
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
@@ -20,7 +19,7 @@ import (
 func TestRequireValidStatus_UnknownMechanism(t *testing.T) {
 	unknown := map[string]any{"status_List": map[string]any{"idx": 7, "uri": "https://issuer.example/sl/1"}}
 	f := testmdoc.WithMSOStatus(t, testmdoc.Issue(t), unknown)
-	verified, err := mdoc.Verify(f.IssuerSigned, testmdoc.DocType, &f.IssuerKey.PublicKey, cose.ES256, mdoc.VerifyOptions{Now: time.Now})
+	verified, err := mdoc.Verify(f.IssuerSigned, testmdoc.DocType, &f.IssuerKey.PublicKey, cose.ES256, mdoc.VerifyOptions{})
 	if err != nil {
 		t.Fatalf("mdoc.Verify: %v", err)
 	}

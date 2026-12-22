@@ -98,9 +98,9 @@ func TestProductionStatusClocks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			policy := productionStatus()
 			if name == "cache" {
-				policy.Checker.Cache = statuslist.NewCache(statuslist.CacheOptions{Now: offset})
+				policy.Checker.Cache = statuslist.NewCache(statuslist.CacheOptions{Clock: oid4vci.ClockFunc(offset)})
 			} else {
-				policy.Checker.Options.Now = offset
+				policy.Checker.Options.Clock = oid4vci.ClockFunc(offset)
 			}
 			if err := verifier.CheckStatusDecision(verifier.AssuranceProduction, policy, false); err == nil || !strings.Contains(err.Error(), "clock") {
 				t.Fatalf("production status clock: %v", err)

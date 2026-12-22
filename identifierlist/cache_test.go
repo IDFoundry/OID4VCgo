@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
@@ -30,14 +31,14 @@ func TestChecker_Cache(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fetches.Add(1)
 		(&Publisher{
-			URI: uri, Signer: pki.key, Chain: []*x509.Certificate{pki.leaf}, TTL: time.Minute, Now: clock,
+			URI: uri, Signer: pki.key, Chain: []*x509.Certificate{pki.leaf}, TTL: time.Minute, Clock: oid4vci.ClockFunc(clock),
 			Identifiers: func(context.Context) ([][]byte, error) { return [][]byte{{0xcc}}, nil },
 		}).ServeHTTP(w, r)
 	}))
 	defer srv.Close()
 	uri = srv.URL + "/identifierlists/1"
-	cache := statuslist.NewCache(statuslist.CacheOptions{Now: clock})
-	c := Checker{Fetcher: statuslist.Fetcher{HTTP: srv.Client(), AllowLoopback: true}, Roots: pki.roots, Options: VerifyOptions{Now: clock}, Cache: cache}
+	cache := statuslist.NewCache(statuslist.CacheOptions{Clock: oid4vci.ClockFunc(clock)})
+	c := Checker{Fetcher: statuslist.Fetcher{HTTP: srv.Client(), AllowLoopback: true}, Roots: pki.roots, Options: VerifyOptions{Clock: oid4vci.ClockFunc(clock)}, Cache: cache}
 	ctx := context.Background()
 	wantFetches := func(want int32, when string) {
 		t.Helper()
@@ -111,7 +112,7 @@ func TestChecker_CacheHitRechecked(t *testing.T) {
 		fetches.Add(1)
 		(&Publisher{
 			URI: uri, Signer: pki.key, Chain: []*x509.Certificate{pki.leaf}, TTL: time.Hour, Lifetime: time.Hour,
-			Now:         func() time.Time { return now },
+			Clock:       oid4vci.ClockFunc(func() time.Time { return now }),
 			Identifiers: func(context.Context) ([][]byte, error) { return [][]byte{{0xcc}}, nil },
 		}).ServeHTTP(w, r)
 	}))
@@ -123,7 +124,7 @@ func TestChecker_CacheHitRechecked(t *testing.T) {
 		Fetcher: statuslist.Fetcher{HTTP: srv.Client(), AllowLoopback: true},
 		Roots:   pki.roots,
 		Options: VerifyOptions{
-			Now: func() time.Time { return now },
+			Clock: oid4vci.ClockFunc(func() time.Time { return now }),
 			Revocation: revocationFunc(func(context.Context, certrevocation.Check) error {
 				calls.Add(1)
 				if revoked.Load() {
@@ -132,7 +133,7 @@ func TestChecker_CacheHitRechecked(t *testing.T) {
 				return nil
 			}),
 		},
-		Cache: statuslist.NewCache(statuslist.CacheOptions{Now: func() time.Time { return now }}),
+		Cache: statuslist.NewCache(statuslist.CacheOptions{Clock: oid4vci.ClockFunc(func() time.Time { return now })}),
 	}
 	ctx := context.Background()
 	ref := Ref{ID: []byte{0xdd}, URI: uri}
@@ -149,7 +150,7 @@ func TestChecker_CacheHitRechecked(t *testing.T) {
 	}
 
 	later := c
-	later.Options.Now = func() time.Time { return now.Add(2 * time.Hour) }
+	later.Options.Clock = oid4vci.ClockFunc(func() time.Time { return now.Add(2 * time.Hour) })
 	if err := later.RequireNotRevoked(ctx, ref, pki.dsPath); err == nil || !strings.Contains(err.Error(), "expired") {
 		t.Errorf("a cached list past its exp: %v", err)
 	}

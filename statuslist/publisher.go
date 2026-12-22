@@ -12,7 +12,9 @@ import (
 	"strings"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/listhttp"
@@ -156,8 +158,9 @@ type Publisher struct {
 	// most CacheFor's effective value.
 	TokensCheck time.Duration
 
-	// Now defaults to time.Now.
-	Now func() time.Time
+	// Clock supplies the time tokens are signed and served at; nil means
+	// the system clock.
+	Clock oid4vci.Clock
 
 	cached [2]listhttp.Cache // JWT, CWT
 	holder listhttp.Holder
@@ -401,10 +404,7 @@ func (p *Publisher) lifetime() time.Duration {
 }
 
 func (p *Publisher) now() time.Time {
-	if p.Now != nil {
-		return p.Now()
-	}
-	return time.Now()
+	return clocks.Now(p.Clock)
 }
 
 // Token signs a new Status List Token for the current statuses: CWT

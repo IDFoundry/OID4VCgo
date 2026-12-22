@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
 )
 
@@ -67,8 +68,8 @@ type Options struct {
 	// MaxFailureAge is how long a failure is kept; never longer than
 	// MaxAge.
 	MaxFailureAge time.Duration
-	// Now is the clock entries expire by; nil means time.Now.
-	Now func() time.Time
+	// Clock is the clock entries expire by; nil means time.Now.
+	Clock oid4vci.Clock
 	// Store, when set, keeps the tokens the cache verified across
 	// processes (statuslist.CacheStore), to revalidate rather than
 	// download them again.
@@ -254,7 +255,7 @@ func (c *Cache) ValidateForProduction(allowClockOffset bool) error {
 	if c.storeKeyErr != nil {
 		return c.storeKeyErr
 	}
-	_, err := assurancecheck.Clock(c.opts.Now, true, allowClockOffset)
+	_, err := assurancecheck.Clock(c.opts.Clock, true, allowClockOffset)
 	return err
 }
 
@@ -288,8 +289,8 @@ func New(opts Options) *Cache {
 		opts.MaxFailureAge = DefaultMaxFailureAge
 	}
 	opts.MaxFailureAge = min(opts.MaxFailureAge, opts.MaxAge)
-	if opts.Now == nil {
-		opts.Now = time.Now
+	if opts.Clock == nil {
+		opts.Clock = oid4vci.ClockFunc(time.Now)
 	}
 	opts.StoreKey = slices.Clone(opts.StoreKey)
 	return &Cache{
@@ -402,7 +403,7 @@ func (c *Cache) storedUsable(v Verified) bool {
 	}
 	iat := time.Unix(v.Iat, 0)
 	limit := v.limitByTTL(iat.Add(c.opts.MaxAge))
-	return c.opts.Now().Before(limit)
+	return c.opts.Clock.Now().Before(limit)
 }
 
 // lookup is the unexpired entry under k, and its memo, or else the
@@ -410,7 +411,7 @@ func (c *Cache) storedUsable(v Verified) bool {
 // validators is removed; one with them is kept, unused, until a fetch
 // finds it unchanged or replaces it.
 func (c *Cache) lookup(k key) (hit *entry, memo any, stale *entry) {
-	now := c.opts.Now()
+	now := c.opts.Clock.Now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e, ok := c.entries[k]
@@ -431,7 +432,7 @@ func (c *Cache) lookup(k key) (hit *entry, memo any, stale *entry) {
 // failure is the unexpired failure under fk; an expired one is
 // removed. Its fields don't change once it's stored.
 func (c *Cache) failure(fk flightKey) *entry {
-	now := c.opts.Now()
+	now := c.opts.Clock.Now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	f, ok := c.failures[fk]
@@ -455,7 +456,7 @@ func (c *Cache) verifyKept(k key, failed *entry, verify Verify) error {
 	if err != nil {
 		return err
 	}
-	if !c.opts.Now().Before(c.expiry(v, failed.at, failed.maxAge)) {
+	if !c.opts.Clock.Now().Before(c.expiry(v, failed.at, failed.maxAge)) {
 		return errStale
 	}
 	if err := c.store(k, failed.digest, v, failed.at, failed.fetchMeta); err != nil {
@@ -529,7 +530,7 @@ func (c *Cache) fly(ctx context.Context, fk flightKey, f *flight, fetch Fetch, h
 		}
 	}
 	res, err := callFetch(ctx, fetch, held)
-	at := c.opts.Now()
+	at := c.opts.Clock.Now()
 	res, digest, fromStore, err := settleFetched(res, err, f.stored, f.prior, held)
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -761,7 +762,7 @@ func earlier(a, b time.Time) time.Time {
 // with ErrRolledBack, cached or not; otherwise it raises the floor,
 // cached or not.
 func (c *Cache) store(k key, digest [sha256.Size]byte, v Verified, at time.Time, meta fetchMeta) error {
-	now := c.opts.Now()
+	now := c.opts.Clock.Now()
 	expires := c.expiry(v, at, meta.maxAge)
 	size := int64(max(v.MemoBytes, 0))
 	c.mu.Lock()
@@ -840,7 +841,7 @@ func (c *Cache) removeFloor(fl *floor) {
 
 // fail keeps err as fk's fetch's failure, for MaxFailureAge after at.
 func (c *Cache) fail(fk flightKey, at time.Time, err error) {
-	now := c.opts.Now()
+	now := c.opts.Clock.Now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.storeFailure(&entry{failure: &fk, err: err, at: at}, now)
@@ -849,7 +850,7 @@ func (c *Cache) fail(fk flightKey, at time.Time, err error) {
 // refuse keeps f's token, which a check refused, as a failure under fk,
 // unless the token is the verified entry's, whose recheck then stands.
 func (c *Cache) refuse(fk flightKey, f *flight) {
-	now := c.opts.Now()
+	now := c.opts.Clock.Now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	failure := &entry{failure: &fk, digest: f.digest, at: f.at, fetchMeta: f.fetchMeta}

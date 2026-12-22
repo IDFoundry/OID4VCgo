@@ -43,7 +43,7 @@ func TestVerifyToken_Freshness(t *testing.T) {
 		"no exp, RequireExp":   {issue(now.Unix(), nil, nil), VerifyOptions{UnboundSigner: AnyListSigner, RequireExp: true}},
 		"ttl 0":                {issue(now.Unix(), nil, &zero), VerifyOptions{UnboundSigner: AnyListSigner}},
 		"ttl negative":         {issue(now.Unix(), nil, &negative), VerifyOptions{UnboundSigner: AnyListSigner}},
-		"exp at iat":           {issue(iatNow, &iatNow, nil), VerifyOptions{UnboundSigner: AnyListSigner, Now: func() time.Time { return now.Add(-30 * time.Second) }}},
+		"exp at iat":           {issue(iatNow, &iatNow, nil), VerifyOptions{UnboundSigner: AnyListSigner, Clock: oid4vci.ClockFunc(func() time.Time { return now.Add(-30 * time.Second) })}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := VerifyToken(tc.token, &key.PublicKey, jose.ES256, tc.opts); err == nil {

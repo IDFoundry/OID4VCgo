@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 // server is a status list server whose token has an ETag, and that
@@ -29,7 +31,7 @@ func (s *server) fetch(_ context.Context, held Validators) (Fetched, error) {
 // fetched in full.
 func TestCheck_Revalidates(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
-	c := New(Options{MaxAge: time.Minute, Now: func() time.Time { return now }})
+	c := New(Options{MaxAge: time.Minute, Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	s := &server{token: "v1"}
 	ctx := context.Background()
 	v := Verified{Iat: now.Unix(), Exp: ptr(now.Unix() + 3600)}
@@ -67,7 +69,7 @@ func TestCheck_Revalidates(t *testing.T) {
 // check, and the next check fetches the token in full.
 func TestCheck_NotModifiedRefused(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
-	c := New(Options{MaxAge: time.Minute, Now: func() time.Time { return now }})
+	c := New(Options{MaxAge: time.Minute, Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	s := &server{token: "v1"}
 	ctx := context.Background()
 	v := Verified{Iat: now.Unix(), Exp: ptr(now.Unix() + 3600)}
@@ -93,7 +95,7 @@ func TestCheck_NotModifiedRefused(t *testing.T) {
 // lengthens it past MaxAge.
 func TestCheck_MaxAgeHonoured(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
-	c := New(Options{MaxAge: time.Minute, Now: func() time.Time { return now }})
+	c := New(Options{MaxAge: time.Minute, Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	short := 10 * time.Second
 	s := &server{token: "v1", maxAge: &short}
 	ctx := context.Background()

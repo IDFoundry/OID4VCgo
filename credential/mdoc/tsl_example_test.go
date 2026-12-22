@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 )
 
@@ -34,7 +35,7 @@ func TestTokenStatusListIssuerAuthExample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := Verify(IssuerSigned{IssuerAuth: raw}, "org.iso.18013.5.1.mDL", cert.PublicKey, cose.ES256, VerifyOptions{Now: func() time.Time { return time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC) }})
+	out, err := Verify(IssuerSigned{IssuerAuth: raw}, "org.iso.18013.5.1.mDL", cert.PublicKey, cose.ES256, VerifyOptions{Clock: oid4vci.ClockFunc(func() time.Time { return time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC) })})
 	if err != nil {
 		t.Fatal(err)
 	}

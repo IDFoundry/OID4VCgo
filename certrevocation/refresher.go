@@ -192,8 +192,11 @@ type RefresherConfig struct {
 	// no other way to report one: the library logs nothing.
 	OnError func(url string, err error)
 
-	// Clock is the current time; nil means time.Now. Tests set it.
-	Clock func() time.Time
+	// Clock supplies the current time; nil means time.Now. Tests set
+	// it. It takes any oid4vci.Clock (oid4vci.ClockFunc(f) for a
+	// function): the field names the interface itself only because the
+	// root package depends on this one.
+	Clock interface{ Now() time.Time }
 }
 
 // Refresher fetches CRLs from configured distribution points and holds
@@ -339,14 +342,14 @@ func NewRefresher(cfg RefresherConfig) (*Refresher, error) {
 		maxInterval: cmp.Or(cfg.MaxInterval, DefaultCRLMaxInterval),
 		onError:     cfg.OnError,
 		onAccept:    cfg.OnAccept,
-		now:         cfg.Clock,
+		now:         time.Now,
 		wait:        sleep,
 		jitter:      func(n time.Duration) time.Duration { return rand.N(n) }, //nolint:gosec // retry jitter, not a secret
 		held:        make(map[string]heldCRL, len(cfg.URLs)),
 		floors:      make(map[floorKey]crlFloor, len(cfg.Issuers)),
 	}
-	if r.now == nil {
-		r.now = time.Now
+	if cfg.Clock != nil {
+		r.now = cfg.Clock.Now
 	}
 	for _, floor := range cfg.Floors {
 		// A persisted floor comes from the same signed representation as a

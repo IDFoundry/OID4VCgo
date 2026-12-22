@@ -13,7 +13,9 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
 	"go.idfoundry.dev/oid4vcgo/internal/readerauth"
 	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
@@ -83,8 +85,9 @@ type RequestParams struct {
 	// (Pending.ExpiresAt). Zero means DefaultLifetime; at most
 	// MaxLifetime.
 	Lifetime time.Duration
-	// Now is the time the request is built at. nil means time.Now.
-	Now func() time.Time
+	// Clock is the clock the request is built at; nil means the system
+	// clock (verifier.Transactions passes the Verifier's own).
+	Clock oid4vci.Clock
 }
 
 // DocumentRequest is one document a request asks for: its type and
@@ -199,10 +202,7 @@ func BuildRequest(p RequestParams) (Request, error) {
 	if random == nil {
 		random = rand.Reader
 	}
-	now := time.Now
-	if p.Now != nil {
-		now = p.Now
-	}
+	now := clocks.Now(p.Clock)
 	lifetime := p.Lifetime
 	if lifetime == 0 {
 		lifetime = DefaultLifetime
@@ -224,7 +224,7 @@ func BuildRequest(p RequestParams) (Request, error) {
 	if err != nil {
 		return Request{}, err
 	}
-	pending := Pending{Origin: p.Origin, EncryptionInfo: encryptionInfo, RecipientKey: recipient, ExpiresAt: now().Add(lifetime)}
+	pending := Pending{Origin: p.Origin, EncryptionInfo: encryptionInfo, RecipientKey: recipient, ExpiresAt: now.Add(lifetime)}
 	if len(p.Documents) > 0 {
 		for _, d := range p.Documents {
 			pending.Documents = append(pending.Documents, DocumentRequest{DocType: d.DocType, Elements: cloneElements(d.Elements)})

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 // The scheduled attestation-roots job supplies Apple's public validation guide.
@@ -49,9 +51,9 @@ func TestAppleValidationGuide(t *testing.T) {
 	if object == nil {
 		t.Fatal("pinned Apple attestation missing from guide")
 	}
-	v := &Verifier{Apps: []string{"1234567890.com.example.myapp"}, Now: func() time.Time {
+	v := &Verifier{Apps: []string{"1234567890.com.example.myapp"}, Clock: oid4vci.ClockFunc(func() time.Time {
 		return time.Date(2026, time.April, 21, 12, 0, 0, 0, time.UTC)
-	}}
+	})}
 	// The published object binds the literal challenge. Wallet Provider
 	// registrations use its SHA-256 digest, as required by the public API.
 	challenge := []byte("example_server_challenge")

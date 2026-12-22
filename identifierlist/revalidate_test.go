@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
@@ -27,7 +28,7 @@ func TestChecker_CacheRevalidates(t *testing.T) {
 		if token == nil {
 			rec := httptest.NewRecorder()
 			(&Publisher{
-				URI: uri, Signer: pki.key, Chain: []*x509.Certificate{pki.leaf}, TTL: time.Hour, Now: clock,
+				URI: uri, Signer: pki.key, Chain: []*x509.Certificate{pki.leaf}, TTL: time.Hour, Clock: oid4vci.ClockFunc(clock),
 				Identifiers: func(context.Context) ([][]byte, error) { return [][]byte{{0xcc}}, nil },
 			}).ServeHTTP(rec, r)
 			token = rec.Body.Bytes()
@@ -44,8 +45,8 @@ func TestChecker_CacheRevalidates(t *testing.T) {
 	}))
 	defer srv.Close()
 	uri = srv.URL + "/identifierlists/1"
-	cache := statuslist.NewCache(statuslist.CacheOptions{MaxAge: time.Minute, Now: clock})
-	c := Checker{Fetcher: statuslist.Fetcher{HTTP: srv.Client(), AllowLoopback: true}, Roots: pki.roots, Options: VerifyOptions{Now: clock}, Cache: cache}
+	cache := statuslist.NewCache(statuslist.CacheOptions{MaxAge: time.Minute, Clock: oid4vci.ClockFunc(clock)})
+	c := Checker{Fetcher: statuslist.Fetcher{HTTP: srv.Client(), AllowLoopback: true}, Roots: pki.roots, Options: VerifyOptions{Clock: oid4vci.ClockFunc(clock)}, Cache: cache}
 	ctx := context.Background()
 	for range 2 {
 		if err := c.RequireNotRevoked(ctx, Ref{ID: []byte{0xdd}, URI: uri}, pki.dsPath); err != nil {

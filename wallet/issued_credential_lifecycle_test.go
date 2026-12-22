@@ -14,7 +14,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
-// The issuer's certificate is checked at Params.Now, as the credential
+// The issuer's certificate is checked at Params.Clock's time, as the credential
 // is, and against IssuerLeafPolicy when one is set.
 func TestVerifyIssuedCredential_CertificateTimeAndPolicy(t *testing.T) {
 	ca, caKey := testcert.CA(t, "issued credential test CA")
@@ -25,11 +25,11 @@ func TestVerifyIssuedCredential_CertificateTimeAndPolicy(t *testing.T) {
 	refuse := func(*x509.Certificate, [][]*x509.Certificate) error { return errors.New("not an issuer's certificate") }
 	for format, c := range f.byFormat() {
 		p := wallet.VerifyIssuedCredentialParams{Configuration: c.conf, Credential: c.credential, HolderKey: &f.holder.PublicKey, IssuerRoots: f.roots}
-		p.Now = leaf.NotBefore.Add(-time.Hour)
+		p.Clock = fixedClock{now: leaf.NotBefore.Add(-time.Hour)}
 		if _, err := wallet.VerifyIssuedCredential(context.Background(), p); err == nil {
 			t.Errorf("%s: accepted at a time before the issuer's certificate is valid", format)
 		}
-		p.Now, p.IssuerLeafPolicy = time.Time{}, refuse
+		p.Clock, p.IssuerLeafPolicy = nil, refuse
 		if _, err := wallet.VerifyIssuedCredential(context.Background(), p); err == nil {
 			t.Errorf("%s: accepted a certificate IssuerLeafPolicy refused", format)
 		}

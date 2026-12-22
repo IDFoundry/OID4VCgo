@@ -16,6 +16,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
@@ -138,8 +139,9 @@ type VerifyIssuedCredentialParams struct {
 	// be checked against.
 	CredentialIssuer string
 
-	// Now is the time validity is checked at; zero means time.Now.
-	Now time.Time
+	// Clock is the clock validity is checked at, read once; nil means
+	// the system clock (walletflow sets its Dependencies.Clock).
+	Clock oid4vci.Clock
 }
 
 // VerifiedIssuedCredential is what VerifyIssuedCredential established.
@@ -217,10 +219,7 @@ func VerifyIssuedCredential(ctx context.Context, p VerifyIssuedCredentialParams)
 	if err := certchain.ValidateRevocation(p.IssuerRevocation); err != nil {
 		return VerifiedIssuedCredential{}, fmt.Errorf("wallet: verify issued credential: IssuerRevocation: %w", err)
 	}
-	now := p.Now
-	if now.IsZero() {
-		now = time.Now()
-	}
+	now := clocks.Now(p.Clock)
 	var verified VerifiedIssuedCredential
 	var err error
 	switch p.Configuration.Format {
@@ -274,7 +273,7 @@ func verifyIssuedSDJWTVC(ctx context.Context, p VerifyIssuedCredentialParams, no
 		return VerifiedIssuedCredential{}, fmt.Errorf("issuer certificate: %w", err)
 	}
 	received, err := sdjwtvc.VerifyForHolder(p.Credential, leaf.PublicKey, alg, sdjwtvc.VerifyOptions{
-		RequireKeyBinding: sdjwtvc.KeyBindingNotRequired, Now: func() time.Time { return now },
+		RequireKeyBinding: sdjwtvc.KeyBindingNotRequired, Clock: clocks.Fixed(now),
 		MaxClockSkew: issuerClockSkew,
 	})
 	if err != nil {
@@ -394,7 +393,7 @@ func verifyIssuedMdoc(ctx context.Context, p VerifyIssuedCredentialParams, now t
 		return VerifiedIssuedCredential{}, fmt.Errorf("issuer certificate: %w", err)
 	}
 	mso, err := mdoc.Verify(signed, p.Configuration.DocType, leaf.PublicKey, alg, mdoc.VerifyOptions{
-		Now: func() time.Time { return now }, MaxClockSkew: issuerClockSkew,
+		Clock: clocks.Fixed(now), MaxClockSkew: issuerClockSkew,
 	})
 	if err != nil {
 		return VerifiedIssuedCredential{}, fmt.Errorf("verify: %w", err)

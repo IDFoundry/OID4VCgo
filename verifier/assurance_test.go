@@ -55,7 +55,7 @@ func TestDirectDCAPIOriginAndClockAssurance(t *testing.T) {
 		}
 		if level == verifier.AssuranceProduction {
 			past := time.Now().Add(-2 * time.Minute)
-			for _, req := range []verifier.VerifyResponseRequest{{Now: func() time.Time { return past }}, {}} {
+			for _, req := range []verifier.VerifyResponseRequest{{Clock: oid4vci.ClockFunc(func() time.Time { return past })}, {}} {
 				ctx := verifier.WithVerificationTime(t.Context(), past)
 				if _, err := v.VerifyResponse(ctx, req); err == nil || !strings.Contains(err.Error(), "clock") {
 					t.Errorf("stale verification time: %v", err)

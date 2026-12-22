@@ -7,6 +7,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 )
 
@@ -112,7 +113,7 @@ func TestMSONegativeVectors(t *testing.T) {
 	f := newFixture(t)
 	verify := func(signed IssuerSigned) error {
 		_, err := Verify(signed, f.claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{
-			Now: func() time.Time { return f.claims.Signed.Add(time.Hour) },
+			Clock: oid4vci.ClockFunc(func() time.Time { return f.claims.Signed.Add(time.Hour) }),
 		})
 		return err
 	}
@@ -209,7 +210,7 @@ func TestMSONegativeVectors(t *testing.T) {
 func TestVerifyAcceptsProtectedX5Chain(t *testing.T) {
 	f := newFixture(t)
 	verified, err := Verify(resign(t, f, nil, true), f.claims.DocType, &f.issuerKey.PublicKey, cose.ES256, VerifyOptions{
-		Now: func() time.Time { return f.claims.Signed.Add(time.Hour) },
+		Clock: oid4vci.ClockFunc(func() time.Time { return f.claims.Signed.Add(time.Hour) }),
 	})
 	if err != nil {
 		t.Fatalf("Verify: %v", err)

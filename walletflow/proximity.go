@@ -280,7 +280,7 @@ func (p *ProximityPresentation) establish(ctx context.Context, msg []byte) Proxi
 	// Every signature the request carries counts: the holder may answer
 	// any of its documents, and its information is shown with them.
 	authn := p.s.VerifyDeviceRequestContext(ctx, req, proximity.ReaderTrust{
-		Roots: p.w.cfg.MdocReaderRoots, LeafPolicy: p.w.cfg.MdocReaderLeafPolicy, Revocation: p.w.cfg.MdocReaderRevocation, Now: p.w.deps.Clock(),
+		Roots: p.w.cfg.MdocReaderRoots, LeafPolicy: p.w.cfg.MdocReaderLeafPolicy, Revocation: p.w.cfg.MdocReaderRevocation, Clock: p.w.deps.Clock,
 	})
 	p.reader = authn.Reader
 	if p.w.cfg.RequireTrustedMdocReader && p.reader.Status != proximity.ReaderTrusted {

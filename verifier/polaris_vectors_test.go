@@ -366,7 +366,7 @@ func (r polarisRun) judge(t *testing.T, v polarisVector) (verdict string, reason
 		Response:         ParsedResponse{VPToken: map[string][]string{queryID: {v.Presentation}}},
 		ExpectedNonce:    r.settings.Nonce,
 		IssuerKeys:       keys,
-		Now:              now,
+		Clock:            oid4vci.ClockFunc(now),
 		MaxClockSkew:     skew,
 		MaxKeyBindingAge: skew,
 		// The vectors pin no issuer per type, and test no status: the
@@ -420,7 +420,7 @@ func (r polarisRun) requireValidStatus(t *testing.T, vc VerifiedCredential, v po
 			UncheckedTransport: true,
 		},
 		Roots:   r.roots,
-		Options: statuslist.VerifyOptions{Now: now},
+		Options: statuslist.VerifyOptions{Clock: oid4vci.ClockFunc(now)},
 	}
 	return RequireValidStatus(checker)(context.Background(), v.ID, VerifyResponseResult{Credentials: []VerifiedCredential{vc}})
 }

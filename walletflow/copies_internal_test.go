@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
@@ -197,7 +198,7 @@ func TestPresentationLinkable_MdocItemRandoms(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := Presentation{
-				w:   &Wallet{cfg: Config{CopyPolicy: CopyPerPresentation}, deps: Dependencies{Clock: time.Now}},
+				w:   &Wallet{cfg: Config{CopyPolicy: CopyPerPresentation}, deps: Dependencies{Clock: oid4vci.ClockFunc(time.Now)}},
 				req: wallet.AuthorizationRequest{ClientID: "second-verifier"},
 				byID: map[string]StoredCredential{"doc": {
 					Copies:           []CredentialCopy{{Presented: true, ShownTo: []string{VerifierHash("first-verifier")}}, {}},

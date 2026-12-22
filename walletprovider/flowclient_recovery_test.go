@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/walletprovider"
 )
 
@@ -65,7 +66,7 @@ func TestFlowProviderRequiresSignedEndpointRefusal(t *testing.T) {
 		provider.ServeHTTP(w, r)
 	}))
 	t.Cleanup(ts.Close)
-	c, err := walletprovider.NewClient(ts.URL, walletprovider.ClientOptions{HTTP: ts.Client(), Clock: h.clock.now})
+	c, err := walletprovider.NewClient(ts.URL, walletprovider.ClientOptions{HTTP: ts.Client(), Clock: oid4vci.ClockFunc(h.clock.now)})
 	if err != nil {
 		t.Fatal(err)
 	}

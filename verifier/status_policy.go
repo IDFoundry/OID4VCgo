@@ -151,8 +151,8 @@ func (p *StatusPolicy) validate(assurance AssuranceLevel) error {
 	if !production {
 		return nil
 	}
-	if _, err := assurancecheck.Clock(p.Checker.Options.Now, true, p.AllowClockOffset); err != nil {
-		return fmt.Errorf("Status.Checker.Options.Now: %w", err)
+	if _, err := assurancecheck.Clock(p.Checker.Options.Clock, true, p.AllowClockOffset); err != nil {
+		return fmt.Errorf("Status.Checker.Options.Clock: %w", err)
 	}
 	if err := p.Checker.Cache.ValidateForProduction(p.AllowClockOffset); err != nil {
 		return fmt.Errorf("Status.Checker.Cache: %w", err)

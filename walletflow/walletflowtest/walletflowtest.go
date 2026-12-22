@@ -591,7 +591,7 @@ func New(opts Options) (env *Env, err error) {
 			defer e.mu.Unlock()
 			return append([]uint8(nil), e.revoked...), nil
 		},
-		Lifetime: time.Hour, Now: time.Now,
+		Lifetime: time.Hour,
 	}
 	mux.Handle("GET "+StatusListPath, e.publisher)
 	mux.HandleFunc("GET "+LogoPath, func(w http.ResponseWriter, _ *http.Request) {

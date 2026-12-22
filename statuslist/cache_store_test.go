@@ -26,7 +26,7 @@ func TestCache_DirStoreAcrossProcesses(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			return s.checker(NewCache(CacheOptions{Now: s.clock.Now, Store: store}))
+			return s.checker(NewCache(CacheOptions{Clock: s.clock, Store: store}))
 		}
 		s.check(t, launch(), "/l", 0, cwt)
 		if got := s.check(t, launch(), "/l", 1, cwt); got != StatusInvalid {
@@ -141,7 +141,7 @@ func TestCache_DirStoreEvictsLeastRecentlyUsed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := s.checker(NewCache(CacheOptions{MaxAge: time.Minute, Now: s.clock.Now, Store: store}))
+	c := s.checker(NewCache(CacheOptions{MaxAge: time.Minute, Clock: s.clock, Store: store}))
 	file := func(path string) string {
 		return filepath.Join(dir, recordName(path, s)+recordSuffix)
 	}
@@ -226,7 +226,7 @@ func TestCache_DirStorePlantedRecord(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				return s.checker(NewCache(CacheOptions{Now: s.clock.Now, Store: store, StoreKey: key}))
+				return s.checker(NewCache(CacheOptions{Clock: s.clock, Store: store, StoreKey: key}))
 			}
 			if got := s.check(t, launch(), "/l", 1, false); got != StatusValid {
 				t.Fatalf("before the revocation: %v", got)
@@ -241,7 +241,7 @@ func TestCache_DirStorePlantedRecord(t *testing.T) {
 				s.clock.Add(DefaultCacheMaxAge + time.Second)
 			}
 			s.set(func(s *cacheServer) { s.statuses = []uint8{0, 1}; s.signed = nil })
-			if got := s.check(t, s.checker(NewCache(CacheOptions{Now: s.clock.Now})), "/l", 1, false); got != StatusInvalid {
+			if got := s.check(t, s.checker(NewCache(CacheOptions{Clock: s.clock})), "/l", 1, false); got != StatusInvalid {
 				t.Fatalf("after the revocation, without a store: %v", got)
 			}
 			plantRecord(t, s, dir, old)
@@ -271,7 +271,7 @@ func TestCache_DirStoreKeyedRecordRevalidates(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				return s.checker(NewCache(CacheOptions{Now: s.clock.Now, Store: store, StoreKey: key}))
+				return s.checker(NewCache(CacheOptions{Clock: s.clock, Store: store, StoreKey: key}))
 			}
 			s.check(t, launch(), "/l", 0, false)
 			s.clock.Add(DefaultCacheMaxAge + time.Second)

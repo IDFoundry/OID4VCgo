@@ -16,8 +16,10 @@ import (
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwe"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
@@ -80,9 +82,10 @@ type ParseAuthorizationRequestParams struct {
 	// response_uri must be an absolute https URL.
 	AllowLoopbackHTTP bool
 
-	// Now is the time a Request Object's exp and nbf are checked at;
-	// nil means time.Now.
-	Now func() time.Time
+	// Clock is the clock a Request Object's exp and nbf are checked at,
+	// read once; nil means the system clock. (*Wallet).ParseAuthorizationRequest
+	// sets it to the Wallet's checked Dependencies.Clock.
+	Clock oid4vci.Clock
 }
 
 // AuthorizationRequest is a verified Request Object's own relevant
@@ -281,7 +284,7 @@ type wireJWKKid struct {
 // ctx reaches params.VerifierTrust when it is a ContextVerifierTrust,
 // so a revocation check made over the network ends with it.
 func ParseAuthorizationRequestContext(ctx context.Context, params ParseAuthorizationRequestParams) (AuthorizationRequest, error) {
-	now := requestVerificationTime(params.Now)
+	now := requestVerificationTime(params.Clock)
 	cert, payload, err := verifyRequestObject(ctx, params.RequestObject, params.VerifierTrust, now)
 	if err != nil {
 		return AuthorizationRequest{}, fmt.Errorf("wallet: parse authorization request: %w", err)
@@ -623,7 +626,7 @@ func (w *Wallet) parseAuthorizationRequest(ctx context.Context, requestObject, c
 	}
 	return ParseAuthorizationRequestContext(ctx, ParseAuthorizationRequestParams{
 		VerifierEndpointPolicy: w.cfg.VerifierEndpointPolicy, RequestURI: requestURI, RequestObject: requestObject, ClientID: clientID, VerifierTrust: w.cfg.VerifierTrust, WalletNonce: walletNonce,
-		AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, AllowLoopbackHTTP: w.cfg.Fetch.AllowLoopbackHTTP, Now: now,
+		AcceptX509SANDNS: w.cfg.AcceptX509SANDNS, AllowLoopbackHTTP: w.cfg.Fetch.AllowLoopbackHTTP, Clock: now,
 	})
 }
 
@@ -716,12 +719,7 @@ const selfIssuedAudience = "https://self-issued.me/v2"
 // Wallet's for a Request Object's exp and nbf.
 const requestObjectClockSkew = time.Minute
 
-func requestVerificationTime(clock func() time.Time) time.Time {
-	if clock != nil {
-		return clock()
-	}
-	return time.Now()
-}
+func requestVerificationTime(clock oid4vci.Clock) time.Time { return clocks.Now(clock) }
 
 // checkRequestObjectClaims refuses a Request Object addressed to
 // another audience, expired, or not yet valid (RFC 7519 §4.1.3–§4.1.5:

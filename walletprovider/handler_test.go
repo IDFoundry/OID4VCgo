@@ -33,7 +33,7 @@ func (h *harness) server(prefix string) (*httptest.Server, *walletprovider.Clien
 	}
 	ts := httptest.NewTLSServer(handler)
 	h.t.Cleanup(ts.Close)
-	c, err := walletprovider.NewClient(ts.URL+prefix, walletprovider.ClientOptions{HTTP: ts.Client(), Clock: h.clock.now})
+	c, err := walletprovider.NewClient(ts.URL+prefix, walletprovider.ClientOptions{HTTP: ts.Client(), Clock: oid4vci.ClockFunc(h.clock.now)})
 	if err != nil {
 		h.t.Fatal(err)
 	}

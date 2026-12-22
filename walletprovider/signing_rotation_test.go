@@ -115,7 +115,7 @@ func TestStatusListsDuringSigningKeyRotation(t *testing.T) {
 
 	a, b := issuePair(t, old, roots), issuePair(t, next, roots)
 	checker := statuslist.Checker{Roots: roots, Fetcher: statuslist.Fetcher{HTTP: lists.Client(), AllowLoopback: true},
-		Options: statuslist.VerifyOptions{Now: old.clock.now, Age: oid4vci.MaxAge(15 * time.Minute)}}
+		Options: statuslist.VerifyOptions{Clock: oid4vci.ClockFunc(old.clock.now), Age: oid4vci.MaxAge(15 * time.Minute)}}
 	check := func(pair issuedPair, revoked bool) {
 		t.Helper()
 		wallet := haip.WalletAttestationStatusList{Checker: checker, RequireStatus: true, ListSignerUnderAttesterCA: true}

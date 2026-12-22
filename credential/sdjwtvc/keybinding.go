@@ -8,6 +8,7 @@ import (
 	"time"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwtdate"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
@@ -19,19 +20,19 @@ type KeyBindingClaims struct {
 	Nonce    string // REQUIRED
 	Extra    map[string]any
 
-	// Now is the time the Key Binding JWT is issued at, its iat (RFC
-	// 9901 §4.3); nil means time.Now. A holder that keeps a checked or
+	// Clock supplies the time the Key Binding JWT is issued at, its iat
+	// (RFC 9901 §4.3); nil means the system clock. A holder that keeps a checked or
 	// deliberately corrected clock passes it, so the iat a Verifier
 	// checks for freshness (KeyBindingCheck.MaxAge, MaxClockSkew) is
 	// the time the holder tells everywhere else.
-	Now func() time.Time
+	Clock oid4vci.Clock
 }
 
 // NewKeyBindingJWT signs a Key Binding JWT over presentation using
 // signer/alg. signer must correspond to the public key the Issuer
 // published in the SD-JWT's cnf claim (RFC 9901 §4.1.2) — that's the
-// key a Verifier checks against (§4.3.2). Its iat is claims.Now's time,
-// or time.Now's.
+// key a Verifier checks against (§4.3.2). Its iat is claims.Clock's time,
+// or the system clock's.
 func NewKeyBindingJWT(signer crypto.Signer, alg oid4vci.JOSEAlg, presentation Presentation, hashAlg HashAlg, claims KeyBindingClaims) (string, error) {
 	if claims.Audience == "" || claims.Nonce == "" {
 		return "", fmt.Errorf("sdjwtvc: KeyBindingClaims.Audience and Nonce are required")
@@ -40,16 +41,13 @@ func NewKeyBindingJWT(signer crypto.Signer, alg oid4vci.JOSEAlg, presentation Pr
 	if err != nil {
 		return "", err
 	}
-	now := time.Now
-	if claims.Now != nil {
-		now = claims.Now
-	}
+	now := clocks.Now(claims.Clock)
 
 	payload := make(map[string]any, len(claims.Extra)+4)
 	for k, v := range claims.Extra {
 		payload[k] = v
 	}
-	payload["iat"] = now().Unix()
+	payload["iat"] = now.Unix()
 	payload["aud"] = claims.Audience
 	payload["nonce"] = claims.Nonce
 	payload["sd_hash"] = sdHash
@@ -87,7 +85,8 @@ type KeyBindingCheck struct {
 	// MaxClockSkew, never by more than MaxAge: a forward-dated iat is
 	// just as clearly not "the current time" as a stale one (the OIDF
 	// conformance suite's kb-jwt-iat-in-future negative test presents
-	// one a year ahead). Now defaults to time.Now.
+	// one a year ahead). Clock defaults to the system clock, or the
+	// clock of the role running the check.
 	// REQUIRED (must be positive): VerifyKeyBindingJWT rejects the Go
 	// zero value rather than silently treating "unset" as "no
 	// freshness check at all" — a caller that left this unset would
@@ -98,7 +97,7 @@ type KeyBindingCheck struct {
 	// "unset" to mean "sensible default" rather than "off" — found
 	// comparing this package's own trust-boundary DX against FAPIgo's).
 	MaxAge time.Duration
-	Now    func() time.Time
+	Clock  oid4vci.Clock
 }
 
 // VerifyKeyBindingJWT validates a Key Binding JWT per RFC 9901 §7.3
@@ -153,17 +152,14 @@ func VerifyKeyBindingJWT(kbJWT string, holderPub crypto.PublicKey, alg oid4vci.J
 	if !ok {
 		return nil, fmt.Errorf("sdjwtvc: key binding JWT iat claim is missing or not a number")
 	}
-	now := time.Now
-	if check.Now != nil {
-		now = check.Now
-	}
+	now := clocks.Now(check.Clock)
 	issued, err := jwtdate.FromFloat(iat)
 	if err != nil {
 		return nil, fmt.Errorf("sdjwtvc: key binding JWT iat: %w", err)
 	}
 	// Times compared, not a negated age: that overflows for an iat far
 	// in the future.
-	t := now()
+	t := now
 	// A holder signs at the current time: a later iat is the holder's
 	// clock running ahead, which only MaxClockSkew allows for.
 	if issued.After(t.Add(min(check.MaxClockSkew, check.MaxAge))) {
@@ -175,7 +171,7 @@ func VerifyKeyBindingJWT(kbJWT string, holderPub crypto.PublicKey, alg oid4vci.J
 	// exp and nbf are optional in a Key Binding JWT, but registered
 	// claims: when present, each is a NumericDate and holds (RFC 7519
 	// §4.1.4, §4.1.5).
-	if err := checkValidityWindow(claims, func() time.Time { return t }, check.MaxClockSkew, "key binding JWT ", "key binding JWT"); err != nil {
+	if err := checkValidityWindow(claims, t, check.MaxClockSkew, "key binding JWT ", "key binding JWT"); err != nil {
 		return nil, err
 	}
 	return claims, nil

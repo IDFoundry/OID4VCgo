@@ -427,7 +427,7 @@ func TestRequestCredential_Mdoc_JWTProof(t *testing.T) {
 	// check) — comparing against the independently-captured f.now left
 	// only microseconds of margin, an intermittent race.
 	verified, err := mdoc.Verify(signed, "org.iso.18013.5.1.mDL", &f.mdocSigner.Signer.(*ecdsa.PrivateKey).PublicKey, cose.ES256, mdoc.VerifyOptions{
-		Now: func() time.Time { return claims.ValidFrom.Add(30 * time.Minute) },
+		Clock: oid4vci.ClockFunc(func() time.Time { return claims.ValidFrom.Add(30 * time.Minute) }),
 	})
 	if err != nil {
 		t.Fatalf("mdoc.Verify: %v", err)

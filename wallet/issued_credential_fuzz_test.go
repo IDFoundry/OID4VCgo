@@ -35,7 +35,7 @@ func FuzzVerifyIssuedCredential(f *testing.F) {
 		}
 		_, _ = wallet.VerifyIssuedCredential(context.Background(), wallet.VerifyIssuedCredentialParams{
 			Configuration: conf, Credential: credential, HolderKey: &fx.holder.PublicKey,
-			IssuerRoots: fx.roots, Now: fx.now,
+			IssuerRoots: fx.roots, Clock: fixedClock{now: fx.now},
 		})
 	})
 }
@@ -64,7 +64,7 @@ func FuzzVerifyIssuedCredentialSigned(f *testing.F) {
 		}
 		_, _ = wallet.VerifyIssuedCredential(context.Background(), wallet.VerifyIssuedCredentialParams{
 			Configuration: fx.sdjwtConf, Credential: signed + "~", HolderKey: &fx.holder.PublicKey,
-			IssuerRoots: fx.roots, Now: fx.now,
+			IssuerRoots: fx.roots, Clock: fixedClock{now: fx.now},
 		})
 	})
 }

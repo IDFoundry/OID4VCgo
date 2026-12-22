@@ -9,6 +9,9 @@ import (
 	"time"
 
 	"go.idfoundry.dev/fapigo/fapihttp"
+
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 )
 
 // DefaultStatusURL is where Google publishes its attestation status
@@ -84,8 +87,9 @@ type StatusSource struct {
 	RetryAfter time.Duration
 	// MaxBytes bounds the list's size; zero means DefaultStatusMaxBytes.
 	MaxBytes int64
-	// Now is the clock; nil means time.Now.
-	Now func() time.Time
+	// Clock is the clock fetch times are judged by; nil means the
+	// system clock.
+	Clock oid4vci.Clock
 
 	mu        sync.Mutex
 	client    *fapihttp.Client
@@ -258,10 +262,7 @@ func (s *StatusSource) grace() time.Duration {
 }
 
 func (s *StatusSource) now() time.Time {
-	if s.Now != nil {
-		return s.Now()
-	}
-	return time.Now()
+	return clocks.Now(s.Clock)
 }
 
 func orDefault(d, def time.Duration) time.Duration {

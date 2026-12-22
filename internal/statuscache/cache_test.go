@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 func ptr(v int64) *int64 { return &v }
@@ -33,7 +35,7 @@ func TestExpiry(t *testing.T) {
 
 func TestSubsecondTTLWithFutureIat(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
-	c := New(Options{Now: func() time.Time { return now }})
+	c := New(Options{Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	v := Verified{Iat: now.Add(time.Second).Unix(), TTL: ptr(0)}
 	if c.expiry(v, now, nil).After(now) || c.storedUsable(v) {
 		t.Error("a subsecond ttl allowed reuse without a fresh token")
@@ -44,7 +46,7 @@ func TestSubsecondTTLWithFutureIat(t *testing.T) {
 // failed verification returns its error.
 func TestCheck_NotStored(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
-	c := New(Options{Now: func() time.Time { return now }})
+	c := New(Options{Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	fetch := func(context.Context) ([]byte, error) { return []byte("token"), nil }
 	expired := func([]byte) (Verified, error) { return Verified{Iat: now.Unix() - 120, TTL: ptr(60)}, nil }
 	if err := c.Check(context.Background(), "u", "m", "", plain(fetch), expired, nil); err != nil {
@@ -99,7 +101,7 @@ func (n *counter) want(t *testing.T, verifies, rechecks int, when string) {
 // fetched and verified afresh.
 func TestCheck_HitRechecked(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
-	c := New(Options{Now: func() time.Time { return now }})
+	c := New(Options{Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	var fetches atomic.Int32
 	fetch := func(context.Context) ([]byte, error) { fetches.Add(1); return []byte("token"), nil }
 	ctx := context.Background()
@@ -127,7 +129,7 @@ func TestCheck_HitRechecked(t *testing.T) {
 func TestCheck_Stampede(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
 	for name, refusing := range map[string]bool{"all pass": false, "one refuses": true} {
-		c := New(Options{Now: func() time.Time { return now }})
+		c := New(Options{Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 		gate := make(chan struct{})
 		var fetches, joined, failed atomic.Int32
 		fetch := func(context.Context) ([]byte, error) { fetches.Add(1); <-gate; return []byte("token"), nil }
@@ -175,7 +177,7 @@ func TestCheck_Stampede(t *testing.T) {
 // then is fetched again; another policy fetches on its own.
 func TestCheck_FetchFailureKept(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
-	c := New(Options{MaxFailureAge: 10 * time.Second, Now: func() time.Time { return now }})
+	c := New(Options{MaxFailureAge: 10 * time.Second, Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	down := errors.New("down")
 	var fetches atomic.Int32
 	failing := true
@@ -216,7 +218,7 @@ func TestCheck_FetchFailureKept(t *testing.T) {
 // ttl allows.
 func TestCheck_RefusedTokenKept(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
-	c := New(Options{Now: func() time.Time { return now }})
+	c := New(Options{Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	var fetches atomic.Int32
 	fetch := func(context.Context) ([]byte, error) { fetches.Add(1); return []byte("token"), nil }
 	refused := errors.New("refused")
@@ -276,7 +278,7 @@ func TestCheck_RefusedTokenKept(t *testing.T) {
 // isn't kept.
 func TestCheck_Bounds(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
-	c := New(Options{MaxEntries: 3, MaxBytes: 100, Now: func() time.Time { return now }})
+	c := New(Options{MaxEntries: 3, MaxBytes: 100, Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	fetch := func(context.Context) ([]byte, error) { return []byte("token"), nil }
 	ctx := context.Background()
 	check := func(uri string, size int) {
@@ -321,7 +323,7 @@ func plain(fetch func(context.Context) ([]byte, error)) Fetch {
 // stays through Purge; it ends with the newer token's exp.
 func TestCheck_OlderTokenRefused(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
-	c := New(Options{MaxAge: time.Minute, Now: func() time.Time { return now }})
+	c := New(Options{MaxAge: time.Minute, Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	ctx := context.Background()
 	var fetches atomic.Int32
 	fetch := func(context.Context) ([]byte, error) { fetches.Add(1); return []byte(time.Now().String()), nil }
@@ -419,7 +421,7 @@ func TestCheck_OlderTokenRefused(t *testing.T) {
 // MaxBytes; and the failures are bounded too.
 func TestCheck_FailuresDontEvictEntries(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
-	c := New(Options{Now: func() time.Time { return now }})
+	c := New(Options{Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	ctx := context.Background()
 	var fetches atomic.Int32
 	good := func(context.Context) ([]byte, error) { fetches.Add(1); return []byte("token"), nil }
@@ -451,7 +453,7 @@ func TestCheck_FailuresDontEvictEntries(t *testing.T) {
 	// Refused tokens are bounded by MaxBytes after the entries: they
 	// give way to one another, and to an entry, not the other way
 	// round.
-	small := New(Options{MaxBytes: 100, Now: func() time.Time { return now }})
+	small := New(Options{MaxBytes: 100, Clock: oid4vci.ClockFunc(func() time.Time { return now })})
 	big := Verified{Iat: now.Unix(), Memo: "memo", MemoBytes: 60}
 	if err := small.Check(ctx, "good", "m", "p", plain(good), func([]byte) (Verified, error) { return big, nil }, nil); err != nil {
 		t.Fatal(err)

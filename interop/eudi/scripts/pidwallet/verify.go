@@ -82,7 +82,7 @@ func verifyOne(ctx context.Context, env *environment, conf oid4vci.CredentialCon
 	holders []*ecdsa.PrivateKey) (wallet.VerifiedIssuedCredential, error) {
 	params := wallet.VerifyIssuedCredentialParams{
 		Configuration: conf, Credential: credential, IssuerRoots: env.issuerRoots, IssuerRevocation: env.revocation,
-		RequireIssuerName: true, CredentialIssuer: credentialIssuer, Now: time.Now(),
+		RequireIssuerName: true, CredentialIssuer: credentialIssuer,
 	}
 	if conf.Format == "mso_mdoc" {
 		// A Document Signer's own profile, as walletflow checks an mdoc

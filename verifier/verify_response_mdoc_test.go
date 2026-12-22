@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
@@ -222,14 +223,14 @@ func TestVerifyMdocResponse_SurfacesStatus(t *testing.T) {
 }
 
 // TestVerifyMdocResponse_UsesNow checks the MSO validity window is judged
-// at VerifyResponseRequest.Now, like every other time check.
+// at VerifyResponseRequest.Clock, like every other time check.
 func TestVerifyMdocResponse_UsesNow(t *testing.T) {
 	mf := newMdocVerifyFixture(t)
 	_, err := mf.verifyWith(t, mf.nonce, func(r *verifier.VerifyResponseRequest) {
-		r.Now = func() time.Time { return time.Now().Add(2 * time.Hour) } // past the fixture's validUntil
+		r.Clock = oid4vci.ClockFunc(func() time.Time { return time.Now().Add(2 * time.Hour) }) // past the fixture's validUntil
 	})
 	if err == nil {
-		t.Fatal("VerifyResponse at a Now past the MSO's validUntil = nil error, want error")
+		t.Fatal("VerifyResponse at a Clock past the MSO's validUntil = nil error, want error")
 	}
 }
 
@@ -387,7 +388,7 @@ func TestVerifyMdocResponse_MaxClockSkew(t *testing.T) {
 	mf := newMdocVerifyFixture(t)
 	behind := func(skew time.Duration) func(*verifier.VerifyResponseRequest) {
 		return func(req *verifier.VerifyResponseRequest) {
-			req.Now = func() time.Time { return time.Now().Add(-30 * time.Second) }
+			req.Clock = oid4vci.ClockFunc(func() time.Time { return time.Now().Add(-30 * time.Second) })
 			req.MaxClockSkew = skew
 		}
 	}

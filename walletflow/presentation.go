@@ -261,7 +261,7 @@ func (w *Wallet) newPresentation(ctx context.Context, req wallet.AuthorizationRe
 	// Those a Verifier would refuse — expired, revoked, suspended — come
 	// after the others, so neither the holder nor DefaultSelection picks
 	// one ahead of a credential that would be accepted.
-	now := w.deps.Clock()
+	now := w.deps.Clock.Now()
 	slices.SortStableFunc(stored, func(a, b StoredCredential) int {
 		pa, pb := a.Presentable(now), b.Presentable(now)
 		switch {
@@ -309,7 +309,7 @@ func (w *Wallet) newPresentation(ctx context.Context, req wallet.AuthorizationRe
 		}
 		p.queries = append(p.queries, q)
 	}
-	p.registration = p.checkRegistration(ctx, w.deps.Clock())
+	p.registration = p.checkRegistration(ctx, w.deps.Clock.Now())
 	return p, nil
 }
 
@@ -352,7 +352,7 @@ func (p *Presentation) Linkable(id string) bool {
 // another Verifier has seen, or one correlated with it
 // (StoredCredential.CopiesCorrelated).
 func (w *Wallet) linkable(c StoredCredential, verifier string) bool {
-	_, cp, _ := c.copyFor(w.cfg.CopyPolicy, verifier, w.deps.Clock())
+	_, cp, _ := c.copyFor(w.cfg.CopyPolicy, verifier, w.deps.Clock.Now())
 	return c.linkableTo(cp, verifier)
 }
 
@@ -383,7 +383,7 @@ func (p *Presentation) CredentialSets() []CredentialSet {
 func (p *Presentation) DefaultSelection(ctx context.Context) (Selection, error) {
 	held := make([]wallet.HeldCredential, 0, len(p.byID))
 	byCredential := make(map[string]string, len(p.byID))
-	now := p.w.deps.Clock()
+	now := p.w.deps.Clock.Now()
 	for _, id := range p.order {
 		c := p.byID[id]
 		h := heldCredential(c, nil)
@@ -639,7 +639,7 @@ func (p *Presentation) held(_ context.Context, sel Selection) (map[string][]wall
 // under the copy policy: under CopyPerVerifier a returning Verifier
 // gets the copy it saw, whose claims Preview must then show.
 func (p *Presentation) presentable(c StoredCredential) StoredCredential {
-	_, cp, _ := c.copyFor(p.w.cfg.CopyPolicy, p.verifier(), p.w.deps.Clock())
+	_, cp, _ := c.copyFor(p.w.cfg.CopyPolicy, p.verifier(), p.w.deps.Clock.Now())
 	c.Credential = cp.Credential
 	return c
 }
@@ -832,7 +832,7 @@ func (w *Wallet) reserveOne(ctx context.Context, req reserveRequest, was StoredC
 // req.mark its latest reservation.
 func (w *Wallet) reserveCopy(c *StoredCredential, req reserveRequest) (reservedCopy, error) {
 	c.Copies = slices.Clone(c.AllCopies())
-	i, cp, reused := c.copyFor(w.cfg.CopyPolicy, req.verifier, w.deps.Clock())
+	i, cp, reused := c.copyFor(w.cfg.CopyPolicy, req.verifier, w.deps.Clock.Now())
 	linkable := c.linkableTo(cp, req.verifier)
 	if linkable && !req.toldLinkable {
 		// What the holder saw said otherwise: don't send it.

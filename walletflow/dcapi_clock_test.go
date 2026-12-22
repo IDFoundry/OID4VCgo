@@ -10,6 +10,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
@@ -65,7 +66,7 @@ func TestDCAPIPresentation_KeyBindingJWTAtWalletClock(t *testing.T) {
 	w, err := walletflow.New(walletflow.Config{
 		ClientID: walletflowtest.ClientID, RedirectURI: walletflowtest.RedirectURI, CredentialIssuers: []string{f.env.IssuerURL}, IssuerRoots: f.env.IssuerRoots,
 		VerifierTrust: wallet.X5CVerifierRoots{Roots: roots}, Development: true,
-	}, walletflow.Dependencies{Keys: f.keys, Credentials: f.store, Provider: f.env.Provider, HTTP: f.env.HTTP, Clock: func() time.Time { return at }})
+	}, walletflow.Dependencies{Keys: f.keys, Credentials: f.store, Provider: f.env.Provider, HTTP: f.env.HTTP, Clock: oid4vci.ClockFunc(func() time.Time { return at })})
 	if err != nil {
 		t.Fatal(err)
 	}

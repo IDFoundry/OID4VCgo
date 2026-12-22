@@ -225,7 +225,7 @@ func (s *sessionStore) Create(ctx context.Context, n storage.NewSession) error {
 	return s.w.deps.Authorizations.PutAuthorization(ctx, PendingAuthorization{
 		State: n.State, Session: n.Record, ExpiresAt: n.ExpiresAt,
 		Offer: s.offer, AuthorizationServer: s.authorizationServer,
-		InstanceKeyID: s.instanceKeyID, DPoPKeyID: s.dpopKeyID, CreatedAt: s.w.deps.Clock().UTC(),
+		InstanceKeyID: s.instanceKeyID, DPoPKeyID: s.dpopKeyID, CreatedAt: s.w.deps.Clock.Now().UTC(),
 		OfferedTypes: s.types,
 	})
 }
@@ -297,7 +297,7 @@ func (w *Wallet) ResumeIssuance(ctx context.Context, redirect string) (*Issuance
 	if err != nil {
 		return nil, fmt.Errorf("walletflow: authorization: %w", err)
 	}
-	if !w.deps.Clock().Before(a.ExpiresAt) {
+	if !w.deps.Clock.Now().Before(a.ExpiresAt) {
 		_ = w.forgetAuthorization(ctx, a)
 		return nil, ErrNoAuthorization
 	}
@@ -404,7 +404,7 @@ func (w *Wallet) pendingAuthorizations(ctx context.Context) ([]PendingAuthorizat
 	if err != nil {
 		return nil, fmt.Errorf("walletflow: list authorizations: %w", err)
 	}
-	now := w.deps.Clock()
+	now := w.deps.Clock.Now()
 	var live []PendingAuthorization
 	for _, a := range all {
 		if !now.Before(a.ExpiresAt) {

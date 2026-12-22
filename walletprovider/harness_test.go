@@ -214,7 +214,7 @@ func baseDeps(t *testing.T, c *clock) walletprovider.Dependencies {
 		Instances: &walletprovider.MemoryInstanceStore{}, InstanceKeys: &walletprovider.MemoryInstanceKeyStore{},
 		Challenges:    &walletprovider.MemoryChallengeStore{},
 		StatusIndices: &statuslist.MemoryIndexStore{}, Evidence: verifiers(),
-		Clock: c.now, Random: offRecentShare{},
+		Clock: oid4vci.ClockFunc(c.now), Random: offRecentShare{},
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 }
@@ -371,7 +371,7 @@ func (h *harness) status(ref statuslist.StatusListRef, cwt bool) statuslist.Stat
 	if code != http.StatusOK {
 		h.t.Fatalf("GET %s: %d %s", ref.URI, code, token)
 	}
-	opts := statuslist.VerifyOptions{Now: h.clock.now}
+	opts := statuslist.VerifyOptions{Clock: oid4vci.ClockFunc(h.clock.now)}
 	var status statuslist.StatusType
 	var err error
 	if cwt {

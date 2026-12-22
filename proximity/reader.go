@@ -17,6 +17,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
 	"go.idfoundry.dev/oid4vcgo/internal/mdocauth"
@@ -802,7 +803,7 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 		return Verified{}, fmt.Errorf("proximity: document signer certificate: %w", err)
 	}
 	verified, err := mdoc.Verify(doc.issuerSigned, req.docType, proof.For(leaf.PublicKey, issuerAlg), issuerAlg, mdoc.VerifyOptions{
-		Now: func() time.Time { return now }, MaxClockSkew: r.maxClockSkew,
+		Clock: clocks.Fixed(now), MaxClockSkew: r.maxClockSkew,
 	})
 	if err != nil {
 		return Verified{}, fmt.Errorf("proximity: %w", err)

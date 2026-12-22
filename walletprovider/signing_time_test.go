@@ -59,7 +59,7 @@ func TestAttestationSigningChainRenewal(t *testing.T) {
 		root, rootKey := testcert.CA(t, "root")
 		mid, midKey := testcert.Issue(t, &x509.Certificate{
 			Subject: pkix.Name{CommonName: "attestation CA"}, IsCA: true, BasicConstraintsValid: true,
-			KeyUsage: x509.KeyUsageCertSign, NotAfter: d.Clock().Add(time.Hour),
+			KeyUsage: x509.KeyUsageCertSign, NotAfter: d.Clock.Now().Add(time.Hour),
 		}, root, rootKey)
 		leaf, key := testcert.Issue(t, &x509.Certificate{
 			Subject: pkix.Name{CommonName: "provider"}, KeyUsage: x509.KeyUsageDigitalSignature, URIs: d.Chain[0].URIs,
@@ -97,7 +97,7 @@ func TestAttestationSigningChainRenewal(t *testing.T) {
 		if code != http.StatusOK {
 			t.Fatalf("publishing %s: HTTP %d", form, code)
 		}
-		opts := statuslist.VerifyOptions{Now: h.clock.now}
+		opts := statuslist.VerifyOptions{Clock: oid4vci.ClockFunc(h.clock.now)}
 		var claims statuslist.TokenClaims
 		if form == statuslist.TokenMediaType {
 			claims, err = statuslist.VerifyToken(string(token), &h.signer.PublicKey, oid4vci.ES256, opts)

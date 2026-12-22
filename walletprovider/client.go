@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"go.idfoundry.dev/fapigo/fapihttp"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/attestation"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
@@ -184,7 +185,7 @@ func (e *RefusedError) Is(target error) bool {
 type Client struct {
 	base  *url.URL
 	http  *http.Client
-	clock func() time.Time
+	clock oid4vci.Clock
 }
 
 // ClientOptions are a Client's optional settings.
@@ -197,9 +198,9 @@ type ClientOptions struct {
 	// replaced by one that follows none.
 	HTTP *http.Client
 
-	// Clock is the time signed requests are made at; nil means
-	// time.Now.
-	Clock func() time.Time
+	// Clock supplies the time signed requests are made at; nil means
+	// the system clock.
+	Clock oid4vci.Clock
 }
 
 // NewClient returns a Client for the provider whose Handler is served
@@ -223,7 +224,7 @@ func NewClient(baseURL string, opts ClientOptions) (*Client, error) {
 	}
 	clock := opts.Clock
 	if clock == nil {
-		clock = time.Now
+		clock = oid4vci.ClockFunc(time.Now)
 	}
 	u.Path = strings.TrimSuffix(u.Path, "/")
 	u.RawPath = ""
@@ -384,7 +385,7 @@ func (c *Client) postSigned(ctx context.Context, registrationKey crypto.Signer, 
 		return err
 	}
 	return c.post(ctx, path, body, func(target *url.URL, payload []byte) (string, error) {
-		return SignRequest(registrationKey, instanceID, ch.Value, http.MethodPost, target.EscapedPath(), payload, c.clock())
+		return SignRequest(registrationKey, instanceID, ch.Value, http.MethodPost, target.EscapedPath(), payload, c.clock.Now())
 	}, http.StatusOK, out)
 }
 

@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"testing"
 	"time"
+
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 )
 
 // A presentation that isn't sent leaves its copy marked when another
@@ -31,7 +33,7 @@ func TestRelease_KeepsALaterReservation(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			store := NewMemoryCredentialStore()
-			w := &Wallet{cfg: Config{CopyPolicy: tc.policy}, deps: Dependencies{Credentials: store, Clock: time.Now, Random: rand.Reader}}
+			w := &Wallet{cfg: Config{CopyPolicy: tc.policy}, deps: Dependencies{Credentials: store, Clock: oid4vci.ClockFunc(time.Now), Random: rand.Reader}}
 			other := w
 			if tc.otherWallet {
 				other = &Wallet{cfg: w.cfg, deps: w.deps}
@@ -75,7 +77,7 @@ func TestRelease_KeepsALaterReservation(t *testing.T) {
 func TestRelease_UndoesTheLatestReservation(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemoryCredentialStore()
-	w := &Wallet{deps: Dependencies{Credentials: store, Clock: time.Now, Random: rand.Reader}}
+	w := &Wallet{deps: Dependencies{Credentials: store, Clock: oid4vci.ClockFunc(time.Now), Random: rand.Reader}}
 	c := StoredCredential{ID: "pid", Credential: "only", HolderKeyID: "k0"}
 	if err := store.Put(ctx, c); err != nil {
 		t.Fatal(err)

@@ -16,7 +16,7 @@ var (
 	// certificate doesn't parse, is too large, or has the wrong shape.
 	ErrMalformed = errors.New("appattest: malformed attestation")
 	// ErrUntrustedRoot: the attestation's certificates don't chain to a
-	// configured root, at Verifier.Now.
+	// configured root, at Verifier.Clock.
 	ErrUntrustedRoot = errors.New("appattest: attestation not anchored at a trusted root")
 	// ErrNonce: the attestation's nonce isn't the one its
 	// authenticator data and the expected client data make: it was made

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 )
@@ -116,7 +117,7 @@ func TestRefresher_NotModifiedRefusals(t *testing.T) {
 	srv.mu.Unlock()
 	r := newRefresher(t, certrevocation.RefresherConfig{
 		URLs: []string{srv.URL}, Issuers: []*x509.Certificate{p.inter},
-		Clock: func() time.Time { return clock },
+		Clock: oid4vci.ClockFunc(func() time.Time { return clock }),
 	})
 	if err := r.Refresh(context.Background()); err == nil || !strings.Contains(err.Error(), "HTTP 304") {
 		t.Fatalf("an unasked-for 304: %v, want HTTP 304", err)
@@ -142,7 +143,7 @@ func TestRefresher_RunJitter(t *testing.T) {
 	srv.serveCRL("/ca.crl", testcert.CRLFromTemplate(t, &x509.RevocationList{ThisUpdate: now.Add(-time.Minute), NextUpdate: now.Add(time.Hour)}, p.inter, p.interKey))
 	r := newRefresher(t, certrevocation.RefresherConfig{
 		URLs: []string{srv.URL + "/ca.crl"}, Issuers: []*x509.Certificate{p.inter},
-		Clock: func() time.Time { return now },
+		Clock: oid4vci.ClockFunc(func() time.Time { return now }),
 	})
 	var waits []time.Duration
 	r.SetScheduleForTest(func(_ context.Context, d time.Duration) bool {

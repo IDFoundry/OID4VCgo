@@ -18,6 +18,7 @@ import (
 	"github.com/gmrtd/gmrtd/cms"
 	fapi "go.idfoundry.dev/fapigo"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/credential"
 	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/demoaccess"
@@ -272,7 +273,7 @@ func New(cfg Config) (*App, error) {
 		origin: origin, readers: map[Scenario]mdocdcapi.ReaderKey{},
 		sessions: map[string]*session{}, byTx: map[string]string{}, outcomes: map[string]map[string]*Outcome{},
 	}
-	a.statusCache = statuslist.NewCache(statuslist.CacheOptions{Now: func() time.Time { return a.now() }})
+	a.statusCache = statuslist.NewCache(statuslist.CacheOptions{Clock: oid4vci.ClockFunc(func() time.Time { return a.now() })})
 	if a.crls, err = openCRLs(cfg.StateDir, ids, func() time.Time { return a.now() }); err != nil {
 		return nil, err
 	}
@@ -335,7 +336,7 @@ func (a *App) newTransactions(sc Scenario, sg, registrar signer, store verifier.
 		// machine, as through a tunnel): a credential is valid from
 		// the moment it's signed.
 		MaxClockSkew: time.Minute,
-		Now:          func() time.Time { return a.now() },
+		Clock:        oid4vci.ClockFunc(func() time.Time { return a.now() }),
 	}
 	// Its org-iso-mdoc requests are signed with its own mdoc reader
 	// certificate.

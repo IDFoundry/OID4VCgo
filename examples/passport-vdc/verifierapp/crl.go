@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/examples/passport-vdc/internal/democrl"
 )
@@ -107,7 +108,7 @@ func newIssuerCRLs(cas []*x509.Certificate, client *http.Client, now func() time
 		URLs: urls, Issuers: c.checked, URLIssuers: bound,
 		HTTPClient: client, AllowLoopback: client == nil,
 		OnError: func(u string, err error) { log.Printf("verifierapp: issuer CRL %s: %v", u, err) },
-		Clock:   now,
+		Clock:   oid4vci.ClockFunc(now),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("verifierapp: issuer CRLs: %w", err)
