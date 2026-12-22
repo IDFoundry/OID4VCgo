@@ -5,7 +5,7 @@
 
 ### ⚠ BREAKING CHANGES
 
-* **audittrail:** audittrail.Recorder is an interface. A struct literal
+* **audittrail:** audittrail.Recorder is an interface. A struct literal audittrail.Recorder{Record: …, Reference: …, OnError: …} becomes audittrail.RecorderFuncs{RecordFunc: …, ReferenceFunc: …, OnErrorFunc: …}, OnErrorFunc taking (ctx, audittrail.Event, error), and Recorder.Emit is audittrail.Emit(ctx, recorder, event).
 * **issuer:** issuer.Dependencies.Audit is an audittrail.Recorder; issuer.AuditSink, issuer.AuditEvent, issuer.AuditOutcome and issuer.Dependencies.OnAuditError are removed. A sink's Record takes an audittrail.Event (Operation, Success and Detail in place of Type, Outcome and Description) and implements audittrail.ErrorHandler in place of OnAuditError.
 * **verifier:** a production verifier.Transactions needs TransactionsConfig.Audit, an audittrail.Recorder; NewTransactions refuses one without it under verifier.AssuranceProduction.
 * **walletprovider:** a production Wallet Provider needs Dependencies.Audit, an audittrail.Recorder; New refuses one without it under walletprovider.AssuranceProduction.
