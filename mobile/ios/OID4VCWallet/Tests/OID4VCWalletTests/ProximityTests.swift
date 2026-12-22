@@ -205,12 +205,81 @@ final class ImpostorTransport: ProximityTransport, @unchecked Sendable {
     func close() { inner.close() }
 }
 
+/// A `PipeTransport` end that counts each receive's return, message or
+/// failure, and can hold each send, once delivered, until released.
+final class WatchedTransport: ProximityTransport, @unchecked Sendable {
+    private let inner: PipeTransport
+    private let lock = NSLock()
+    private var count = 0
+    private var hold: Signal?
+
+    init(_ inner: PipeTransport) { self.inner = inner }
+
+    /// How many receives have returned.
+    var receives: Int { lock.withLock { count } }
+
+    /// Holds every send, once delivered, until `signal` is set.
+    func holdSends(until signal: Signal) { lock.withLock { hold = signal } }
+
+    /// Waits until more than `n` receives have returned.
+    func receives(moreThan n: Int) async throws {
+        while receives <= n { try await Task.sleep(nanoseconds: 10_000_000) }
+    }
+
+    func connect() async throws { try await inner.connect() }
+
+    func send(_ message: Data) async throws {
+        try await inner.send(message)
+        if let hold = lock.withLock({ hold }) { try await hold.wait() }
+    }
+
+    func receive() async throws -> Data {
+        defer { lock.withLock { count += 1 } }
+        return try await inner.receive()
+    }
+
+    func close() { inner.close() }
+}
+
+/// Holder keys whose next signature, once `arm` was called, waits until
+/// `release`: a holder at a prompt. `signing` is set while it waits.
+final class WaitingKeyStore: KeyStore, @unchecked Sendable {
+    private let inner: KeychainKeyStore
+    private let lock = NSLock()
+    private var armed = false
+    private let released = DispatchSemaphore(value: 0)
+    let signing = Signal()
+
+    init(_ inner: KeychainKeyStore) { self.inner = inner }
+
+    func arm() { lock.withLock { armed = true } }
+    func release() { released.signal() }
+
+    func createKey(purpose: KeyPurpose) throws -> String { try inner.createKey(purpose: purpose) }
+    func publicKey(id: String) throws -> Data? { try inner.publicKey(id: id) }
+
+    func sign(id: String, digest: Data) throws -> Data {
+        if lock.withLock({ let was = armed; armed = false; return was }) {
+            signing.signal()
+            // As a prompt does, until the holder answers.
+            released.wait()
+        }
+        return try inner.sign(id: id, digest: digest)
+    }
+
+    func deleteKey(id: String) throws { try inner.deleteKey(id: id) }
+    var isDurable: Bool { inner.isDurable }
+    func cancelKeyUse(id: String) { inner.cancelKeyUse(id: id) }
+}
+
 /// In-person presentation through the Swift API, holder and reader in one
 /// process over an in-memory transport: the Go sessions, the key store and
 /// both state machines, without BLE.
 final class ProximityTests: XCTestCase {
     static let docType = "org.example.test.1"
     static let namespace = "org.example.test.1"
+    /// SessionData carrying status 20 alone, as a reader ends a session (CBOR `{"status": 20}`).
+    static let sessionTermination = Data([0xa1, 0x66, 0x73, 0x74, 0x61, 0x74, 0x75, 0x73, 0x14])
 
     struct Setup {
         let env: TestEnv
@@ -231,7 +300,8 @@ final class ProximityTests: XCTestCase {
 
     func setup(signed: Bool = true, requireTrusted: Bool = false,
                deviceAuth: WalletConfiguration.ProximityDeviceAuth = .signature,
-               testEnv: TestEnv? = nil, statusCheck: ProximityReaderConfiguration.StatusCheck = .check) async throws -> Setup {
+               testEnv: TestEnv? = nil, statusCheck: ProximityReaderConfiguration.StatusCheck = .check,
+               holderKeys: (any KeyStore)? = nil) async throws -> Setup {
         struct ReaderSetup: Decodable {
             let readerConfig: String
             let mdocReaderRoots: String
@@ -239,7 +309,7 @@ final class ProximityTests: XCTestCase {
         }
         let env = try testEnv ?? TestEnv()
         let keys = keyStore()
-        let adapter = KeyStoreAdapter(keys)
+        let adapter = KeyStoreAdapter(holderKeys ?? keys)
         let readerSetup = try JSONDecoder().decode(ReaderSetup.self, from: Data(try OID4VC.call { env.env.proximityReader(adapter, error: $0) }.utf8))
         var config = try env.configuration(recognizing: readerSetup.mdocReaderRoots)
         config.verifiers.requireTrustedMdocReader = requireTrusted
@@ -737,6 +807,82 @@ final class ProximityTests: XCTestCase {
         guard case .cancelled = r else { return XCTFail("reader: \(r)") }
         let h = try await final(holder.states) { $0.isFinal }
         guard case .readerEnded = h else { return XCTFail("holder: \(h)") }
+    }
+
+    /// The reader ending the session while the holder key signs: Go, busy
+    /// with respond, classifies its termination only afterwards, as
+    /// "session closed", so the message's arrival is what tells. Nothing
+    /// is sent, respond throws, and the session ends as readerEnded, not
+    /// as failed.
+    func testReaderEndingWhileTheKeySignsEndsAsReaderEnded() async throws {
+        let waiting = WaitingKeyStore(keyStore())
+        let s = try await setup(holderKeys: waiting)
+        defer { s.env.close() }
+        let (holderEnd, readerEnd) = PipeTransport.pair()
+        let watched = WatchedTransport(holderEnd)
+        let holder = try s.wallet.startProximityPresentation(timeouts: timeouts) { _ in watched }
+        let reader = try s.reader.start(qrCode: holder.qrCode, docType: Self.docType,
+                                        elements: [Self.namespace: ["family_name", "given_name"]], timeouts: timeouts) { _ in readerEnd }
+        _ = try await request(holder)
+        let before = watched.receives
+        waiting.arm()
+        let mdocID = s.mdocID
+        let elements = [MdocPresentation.Element(namespace: Self.namespace, identifier: "family_name", retain: false)]
+        let responding = Task { try await holder.respond(document: 0, credentialID: mdocID, elements: elements) }
+        try await waiting.signing.wait()
+        reader.cancel()
+        let r = try await final(reader.states) { $0.isFinal }
+        guard case .cancelled = r else { return XCTFail("reader: \(r)") }
+        // The termination reached the holder's loop, which hands it to Go
+        // once respond lets go of Go's session.
+        try await watched.receives(moreThan: before)
+        waiting.release()
+        do {
+            _ = try await responding.value
+            XCTFail("a response to a reader that had ended was reported presented")
+        } catch let e as ProximityError {
+            XCTAssertEqual(e.reason, .connectionLost)
+        }
+        let h = try await final(holder.states) { $0.isFinal }
+        guard case .readerEnded = h else { return XCTFail("holder: \(h)") }
+    }
+
+    /// A reader's termination right after the response (the NFC data
+    /// retrieval reader always answers with one; a BLE reader may), before
+    /// respond has recorded the response sent: the session ends as
+    /// presented, not as failed on a message Go, its session over, can't
+    /// classify.
+    func testReaderEndingRightAfterTheResponseLeavesItPresented() async throws {
+        let s = try await setup()
+        defer { s.env.close() }
+        let (holderEnd, readerEnd) = PipeTransport.pair()
+        // The reader's end stays open after it finishes, so the holder
+        // reads its termination rather than a disconnection.
+        readerEnd.closingEndsPeer = false
+        let watched = WatchedTransport(holderEnd)
+        let holder = try s.wallet.startProximityPresentation(timeouts: timeouts) { _ in watched }
+        let reader = try s.reader.start(qrCode: holder.qrCode, docType: Self.docType,
+                                        elements: [Self.namespace: ["family_name", "given_name"]], timeouts: timeouts) { _ in readerEnd }
+        _ = try await request(holder)
+        let before = watched.receives
+        let hold = Signal()
+        watched.holdSends(until: hold)
+        let mdocID = s.mdocID
+        let elements = [MdocPresentation.Element(namespace: Self.namespace, identifier: "family_name", retain: false)]
+        let responding = Task { try await holder.respond(document: 0, credentialID: mdocID, elements: elements) }
+        // The reader verifies the response, and its termination (a
+        // SessionData of status 20 alone) reaches the holder while respond
+        // still waits for its send to return.
+        let r = try await final(reader.states) { $0.isFinal }
+        guard case .verified = r else { return XCTFail("reader: \(r)") }
+        try await readerEnd.send(Self.sessionTermination)
+        try await watched.receives(moreThan: before)
+        // Time for the holder's loop to hand the termination to Go.
+        try await Task.sleep(nanoseconds: 200_000_000)
+        hold.signal()
+        _ = try await responding.value
+        let h = try await final(holder.states) { $0.isFinal }
+        guard case .presented = h else { return XCTFail("holder: \(h)") }
     }
 
     func testUnsignedReader() async throws {

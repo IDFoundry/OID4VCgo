@@ -11,6 +11,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
@@ -77,6 +78,31 @@ internal class PipeTransport : ProximityTransport {
             b.peer = a
             return a to b
         }
+    }
+}
+
+/**
+ * A [PipeTransport] end that reports each receive's return, message or
+ * failure, and can hold each send, once delivered, until released.
+ */
+internal class WatchedTransport(private val inner: PipeTransport) : ProximityTransport by inner {
+    val received = Channel<Unit>(Channel.UNLIMITED)
+    @Volatile var holdSends: CompletableDeferred<Unit>? = null
+
+    override suspend fun send(message: ByteArray) {
+        inner.send(message)
+        holdSends?.await()
+    }
+
+    override suspend fun receive(): ByteArray =
+        try {
+            inner.receive()
+        } finally {
+            received.trySend(Unit)
+        }
+
+    fun drainReceived() {
+        while (received.tryReceive().isSuccess) Unit
     }
 }
 
@@ -914,6 +940,89 @@ class ProximityTest {
         reader.cancel()
     }
 
+    /**
+     * The reader ending the session while the holder key signs: Go, busy
+     * with respond, classifies its termination only afterwards, as
+     * "session closed", so the message's arrival is what tells. Nothing
+     * is sent, respond throws, and the session ends as ReaderEnded, not
+     * as Failed.
+     */
+    @Test
+    fun readerEndingWhileTheKeySignsEndsAsReaderEnded(): Unit = runBlocking {
+        val signing = CompletableDeferred<Unit>()
+        val released = java.util.concurrent.CountDownLatch(1)
+        val arm = java.util.concurrent.atomic.AtomicBoolean()
+        val waiting = object : KeyStore by keys {
+            override fun sign(id: String, digest: ByteArray): ByteArray {
+                if (arm.getAndSet(false)) {
+                    signing.complete(Unit)
+                    // As a prompt does, until the holder answers.
+                    released.await()
+                }
+                return keys.sign(id, digest)
+            }
+        }
+        val s = setup(holderKeys = waiting)
+        val (holderEnd, readerEnd) = PipeTransport.pair()
+        val watched = WatchedTransport(holderEnd)
+        val holder = s.wallet.startProximityPresentation(timeouts, watched)
+        val reader = s.reader.startWith(holder.qrCode, DOC_TYPE, mapOf(NAMESPACE to listOf("family_name", "given_name")), timeouts, readerEnd)
+        awaitRequest(holder)
+        watched.drainReceived()
+        arm.set(true)
+        val responding = async(Dispatchers.Default) {
+            runCatching { holder.respond(0, s.mdocID, listOf(MdocPresentation.Element(NAMESPACE, "family_name"))) }
+        }
+        signing.await()
+        reader.cancel()
+        assertEquals(ProximityReaderSession.State.Cancelled, awaitFinal(reader.state) { it.isFinal })
+        // The termination reached the holder's loop, which hands it to Go
+        // once respond lets go of Go's session.
+        withTimeout(10.seconds) { watched.received.receive() }
+        released.countDown()
+        val thrown = responding.await().exceptionOrNull()
+        assertTrue("respond threw $thrown", thrown is ProximityException && thrown.reason == ProximityException.Reason.ConnectionLost)
+        assertEquals(ProximityPresentation.State.ReaderEnded, awaitFinal(holder.state) { it.isFinal })
+    }
+
+    /**
+     * A reader's termination right after the response (the NFC data
+     * retrieval reader always answers with one; a BLE reader may), before
+     * respond has recorded the response sent: the session ends as
+     * Presented, not as Failed on a message Go, its session over, can't
+     * classify.
+     */
+    @Test
+    fun readerEndingRightAfterTheResponseLeavesItPresented(): Unit = runBlocking {
+        val s = setup()
+        val (holderEnd, readerEnd) = PipeTransport.pair()
+        // The reader's end stays open after it finishes, so the holder
+        // reads its termination rather than a disconnection.
+        readerEnd.closingEndsPeer = false
+        val watched = WatchedTransport(holderEnd)
+        val holder = s.wallet.startProximityPresentation(timeouts, watched)
+        val reader = s.reader.startWith(holder.qrCode, DOC_TYPE, mapOf(NAMESPACE to listOf("family_name", "given_name")), timeouts, readerEnd)
+        awaitRequest(holder)
+        watched.drainReceived()
+        val hold = CompletableDeferred<Unit>()
+        watched.holdSends = hold
+        val responding = async(Dispatchers.Default) {
+            holder.respond(0, s.mdocID, listOf(MdocPresentation.Element(NAMESPACE, "family_name")))
+        }
+        // The reader verifies the response, and its termination (a
+        // SessionData of status 20 alone) reaches the holder while respond
+        // still waits for its send to return.
+        val verified = awaitFinal(reader.state) { it.isFinal }
+        assertTrue("reader: $verified", verified is ProximityReaderSession.State.Verified)
+        readerEnd.send(SESSION_TERMINATION)
+        withTimeout(10.seconds) { watched.received.receive() }
+        // Time for the holder's loop to hand the termination to Go.
+        delay(200)
+        hold.complete(Unit)
+        responding.await()
+        assertTrue("holder: ${holder.state.value}", awaitFinal(holder.state) { it.isFinal } is ProximityPresentation.State.Presented)
+    }
+
     @Test
     fun readerCancels(): Unit = runBlocking {
         val (holder, reader) = start(setup())
@@ -958,6 +1067,8 @@ class ProximityTest {
         const val DOC_TYPE = "org.example.test.1"
         const val NAMESPACE = "org.example.test.1"
         const val APDU_TIMED_OUT = "APDU timed out"
+        /** SessionData carrying status 20 alone, as a reader ends a session (CBOR `{"status": 20}`). */
+        val SESSION_TERMINATION = byteArrayOf(0xa1.toByte(), 0x66, 0x73, 0x74, 0x61, 0x74, 0x75, 0x73, 0x14)
         /** The Type 4 Tag NDEF application's AID. */
         val NDEF_AID = byteArrayOf(0xd2.toByte(), 0x76, 0, 0, 0x85.toByte(), 1, 1)
     }

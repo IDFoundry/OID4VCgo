@@ -398,6 +398,15 @@ public class ProximityPresentation internal constructor(
     private val closed = CompletableDeferred<Unit>()
     private val runner = scope.launch(start = CoroutineStart.LAZY) { run() }
 
+    /**
+     * Whether the reader sent a message, or disconnected, while the
+     * response was being built or sent. The reader can send nothing but
+     * a termination then, and Go, busy with respond, classifies the
+     * message only afterwards, as "session closed": its arrival is what
+     * tells. [respond] reports it, as it does the transport's failures.
+     */
+    @Volatile private var readerEndedWhileResponding = false
+
     init {
         runner.start()
     }
@@ -427,7 +436,11 @@ public class ProximityPresentation internal constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: ProximityTransportException) {
-            if (_state.value is State.Responding) return // respond reports it
+            if (_state.value is State.Responding) {
+                // respond reports it.
+                if (e.peerEnded) readerEndedWhileResponding = true
+                return
+            }
             finish(if (e.peerEnded) State.ReaderEnded else State.Failed(transportFailure(e)))
         } catch (e: ProximityException) {
             sendTermination()
@@ -449,6 +462,7 @@ public class ProximityPresentation internal constructor(
         while (!_state.value.isFinal) {
             val next = withTimeoutOrNull(timeouts.idle) { transport.receive() }
             if (next != null) {
+                if (_state.value is State.Responding) readerEndedWhileResponding = true
                 handleMessage(next)
             } else if (_state.value is State.RequestReceived) {
                 sendTermination()
@@ -482,6 +496,8 @@ public class ProximityPresentation internal constructor(
         transport.commit()
         event.send?.let { transport.send(it) }
         if (event.event == "ended") {
+            // respond reports it (readerEndedWhileResponding).
+            if (_state.value is State.Responding) return event
             finish(
                 when (event.reason) {
                     "reader_ended" -> State.ReaderEnded
@@ -534,6 +550,11 @@ public class ProximityPresentation internal constructor(
      *   is [State.Cancelled]: the response can't be built again.
      * - A [ProximityException]: the response couldn't be delivered, and
      *   the state is [State.Failed] with it.
+     * - A [ProximityException] with [ProximityException.Reason.ConnectionLost]
+     *   because the reader ended the session, or disconnected, while
+     *   the response was being built: nothing was sent, and the state is
+     *   [State.ReaderEnded]. The caller's cancellation at that point
+     *   leaves [State.ReaderEnded] too.
      * - The caller's cancellation while the response was being sent: the
      *   reader may hold part of it, so the state is [State.Cancelled]. A
      *   cancellation from inside the transport, the caller still active,
@@ -568,14 +589,28 @@ public class ProximityPresentation internal constructor(
                 finish(State.Failed(error))
                 throw error
             }
-            // Nothing was sent: a refusal of Go's, or the caller's own
-            // cancellation before Go's respond returned. The request stands.
+            // Nothing was sent: the reader ended the session meanwhile
+            // (Go's respond found its session over), a refusal of Go's, or
+            // the caller's own cancellation before Go's respond returned.
+            if (readerEndedWhileResponding) {
+                finish(State.ReaderEnded)
+                if (e is CancellationException) throw e
+                throw ProximityException(ProximityException.Reason.ConnectionLost, "the reader ended the session", e)
+            }
+            // The request stands.
             _state.compareAndSet(State.Responding, request)
             throw e
         }
         // Cancelled once Go's respond had returned (cancelled before, it
         // gives nothing to send): the response stays here.
         if (ending != null) throw WalletException(WalletException.Code.cancelled, null, "the session was cancelled")
+        // The reader ended the session while the response was being
+        // built: it isn't sent. Go's session is over, so the request
+        // can't stand.
+        if (readerEndedWhileResponding) {
+            finish(State.ReaderEnded)
+            throw ProximityException(ProximityException.Reason.ConnectionLost, "the reader ended the session before the response was sent")
+        }
         sendResponse(answer.send)
         finish(State.Presented(answer.linkable), letReaderEnd = true)
         return Responded(answer.linkable, answer.linkableCredentials)
@@ -589,6 +624,12 @@ public class ProximityPresentation internal constructor(
         try {
             transport.send(message)
         } catch (e: ProximityTransportException) {
+            // A reader that ended the session while the response was
+            // being built has gone: as before sending.
+            if (e.peerEnded && readerEndedWhileResponding) {
+                finish(State.ReaderEnded)
+                throw ProximityException(ProximityException.Reason.ConnectionLost, "the reader ended the session before the response was sent", e)
+            }
             val error = transportFailure(e)
             finish(State.Failed(error))
             throw error
