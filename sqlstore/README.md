@@ -316,21 +316,22 @@ and requires the root at `go.idfoundry.dev/oid4vcgo` (v0.99.0 or later).
 Releases up to v0.23.0 were published at `github.com/idfoundry/oid4vcgo/sqlstore`.
 [Module path change](../UPGRADING.md#new-module-paths-oid4vcgo-and-fapigo)
 
-To install the v0.107.1 root and v0.31.0 SQL releases together, use Go
+To install the v0.108.0 root and v0.32.0 SQL releases together, use Go
 1.27.5 or later and run
 
 ```sh
-go get go.idfoundry.dev/oid4vcgo@v0.107.1 go.idfoundry.dev/oid4vcgo/sqlstore@v0.31.0
+go get go.idfoundry.dev/oid4vcgo@v0.108.0 go.idfoundry.dev/oid4vcgo/sqlstore@v0.32.0
 ```
 
-Installing sqlstore v0.31.0 alone selects root v0.106.1-0.20261221083750-d9a2c17407b3,
-the pre-release commit that typed the age limit, as listed below. Use
-the paired command above for the v0.107.1 root, whose
-`verifier.NewTransactions` reads the store's codec. The SQL module on
-`main` requires root v0.107.2-0.20261221233539-94d052e69976, the commit that gave every clock one type (the next root release once tagged).
+Installing sqlstore v0.32.0 alone selects root v0.107.2-0.20261221233539-94d052e69976,
+the pre-release commit that typed the clocks, as listed below. Use the
+paired command above for the v0.108.0 root, whose `walletflow` runs
+keyless grants through `fapigo/client`. The SQL module on `main`
+requires root v0.107.2-0.20261221233539-94d052e69976, a commit v0.108.0
+includes.
 
 ```sh
-go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.31.0
+go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.32.0
 ```
 
 Run OID4VCgo migrations through 0018, which adds the shared sealing budget
@@ -346,6 +347,7 @@ v0.21.0, select root v0.95.0 or later explicitly for that fix.
 
 | sqlstore | Released with | Requires oid4vcgo | Migrations |
 |---|---|---|---|
+| v0.32.0 | v0.108.0 | v0.107.2-0.20261221233539-94d052e69976 | 0001–0018 |
 | v0.31.0 | v0.107.1 | v0.106.1-0.20261221083750-d9a2c17407b3 | 0001–0018 |
 | v0.30.0 | v0.107.0 | v0.106.1-0.20261221083750-d9a2c17407b3 | 0001–0018 |
 | v0.29.1 | v0.106.0 | v0.102.0 | 0001–0018 |

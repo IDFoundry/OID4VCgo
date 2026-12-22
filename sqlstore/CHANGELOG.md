@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.32.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.31.0...sqlstore/v0.32.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sqlstore:** sqlstore now requires go.idfoundry.dev/oid4vcgo v0.107.2-0.20261221181002-b7b048711644, whose audit API is audittrail.Recorder for every role (see UPGRADING.md's "One audit recorder"). A consumer upgrading sqlstore takes that root with it.
+* **sqlstore:** sqlstore now requires go.idfoundry.dev/oid4vcgo v0.107.2-0.20261221233539-94d052e69976, whose clocks are oid4vci.Clock values everywhere (see UPGRADING.md's "Clocks"). A consumer upgrading sqlstore takes that root with it.
+
+
+### Bug Fixes
+
+* **sqlstore:** require the released root v0.107.1 ([bdf4a8a](https://gitlab.com/idfoundry/oid4vcgo/-/commit/bdf4a8afb721c584e93f467579bd371d0f927aee))
+* **sqlstore:** require the root with the one audit recorder ([bf0081a](https://gitlab.com/idfoundry/oid4vcgo/-/commit/bf0081a38b5a72744ab6930b7118d3686e851f72))
+* **sqlstore:** require the root with one clock type ([ed06325](https://gitlab.com/idfoundry/oid4vcgo/-/commit/ed063255885e5ff71d7c1b93487d39bd8dd319c1))
+
 ## [0.31.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.30.0...sqlstore/v0.31.0) (2026-12-21)
 
 

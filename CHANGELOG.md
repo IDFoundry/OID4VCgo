@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.108.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.107.1...v0.108.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **audittrail:** audittrail.Recorder is an interface. A struct literal
+* **issuer:** issuer.Dependencies.Audit is an audittrail.Recorder; issuer.AuditSink, issuer.AuditEvent, issuer.AuditOutcome and issuer.Dependencies.OnAuditError are removed. A sink's Record takes an audittrail.Event (Operation, Success and Detail in place of Type, Outcome and Description) and implements audittrail.ErrorHandler in place of OnAuditError.
+* **verifier:** a production verifier.Transactions needs TransactionsConfig.Audit, an audittrail.Recorder; NewTransactions refuses one without it under verifier.AssuranceProduction.
+* **walletprovider:** a production Wallet Provider needs Dependencies.Audit, an audittrail.Recorder; New refuses one without it under walletprovider.AssuranceProduction.
+* **sqlstore:** sqlstore now requires go.idfoundry.dev/oid4vcgo v0.107.2-0.20261221181002-b7b048711644, whose audit API is audittrail.Recorder for every role (see UPGRADING.md's "One audit recorder"). A consumer upgrading sqlstore takes that root with it.
+* Clock func() time.Time fields (walletflow.Dependencies, walletprovider.Dependencies, walletprovider.ClientOptions, certrevocation.RefresherConfig) take an oid4vci.Clock — wrap a function with oid4vci.ClockFunc; Now func() time.Time options are renamed Clock oid4vci.Clock in verifier, statuslist, identifierlist, credential/sdjwtvc, credential/mdoc, mdocdcapi, wallet, walletprovider/androidkey and walletprovider/appattest, as are the Now time.Time instants of wallet.VerifyIssuedCredentialParams, mdocdcapi.ReaderTrust and proximity.ReaderTrust. UPGRADING.md's "Clocks" lists each field.
+* **sqlstore:** sqlstore now requires go.idfoundry.dev/oid4vcgo v0.107.2-0.20261221233539-94d052e69976, whose clocks are oid4vci.Clock values everywhere (see UPGRADING.md's "Clocks"). A consumer upgrading sqlstore takes that root with it.
+
+
+### Features
+
+* **audittrail:** one audit recorder and event for every role ([9f2efd5](https://gitlab.com/idfoundry/oid4vcgo/-/commit/9f2efd50b062fd68fa1d9896144e0a88d603c80a))
+* **oid4vci:** add Clock ([003e8d2](https://gitlab.com/idfoundry/oid4vcgo/-/commit/003e8d298dc425fb708ca3a14f0b5e4e6cd7d2f8))
+
+
+### Bug Fixes
+
+* **sqlstore:** require the released root v0.107.1 ([bdf4a8a](https://gitlab.com/idfoundry/oid4vcgo/-/commit/bdf4a8afb721c584e93f467579bd371d0f927aee))
+* **issuer:** record audit events through audittrail.Recorder ([b26daaa](https://gitlab.com/idfoundry/oid4vcgo/-/commit/b26daaaa9a18b7f2aa07530cde8133b8fa30d9c1))
+* **verifier:** require an audit recorder under production ([428c650](https://gitlab.com/idfoundry/oid4vcgo/-/commit/428c6508c782dd1aaee1f529384f14b0dcfbeb6d))
+* **walletprovider:** require an audit recorder under production ([4660241](https://gitlab.com/idfoundry/oid4vcgo/-/commit/4660241c56976ba5480cfc77514545e6fdb9ac81))
+* **sqlstore:** require the root with the one audit recorder ([bf0081a](https://gitlab.com/idfoundry/oid4vcgo/-/commit/bf0081a38b5a72744ab6930b7118d3686e851f72))
+* take every clock as an oid4vci.Clock ([94d052e](https://gitlab.com/idfoundry/oid4vcgo/-/commit/94d052e699765936106153385bfcfacb4c4ab729))
+* **sqlstore:** require the root with one clock type ([ed06325](https://gitlab.com/idfoundry/oid4vcgo/-/commit/ed063255885e5ff71d7c1b93487d39bd8dd319c1))
+* **walletflow:** run keyless grants and resource access through fapigo/client ([0e0b856](https://gitlab.com/idfoundry/oid4vcgo/-/commit/0e0b85668a2c0ae50d5c333f455662b7ecdba819))
+* **eudi:** present the access token through fapigo/client's resource client ([7dae326](https://gitlab.com/idfoundry/oid4vcgo/-/commit/7dae3263e6dc77cb4963c28093a71df64182d507))
+
 ## [0.107.1](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.107.0...v0.107.1) (2026-12-21)
 
 
