@@ -13,6 +13,11 @@ import (
 )
 
 // RefreshTokenRequest is the input to RequestRefreshToken.
+//
+// Deprecated: fapigo/client refreshes the wallet's tokens:
+// client.RefreshTokenRequest, for client.PublicClient.RefreshTokens or
+// client.Client.RefreshTokens. It stays, with RequestRefreshToken, for
+// direct callers until a later release removes it.
 type RefreshTokenRequest struct {
 	// RefreshToken is REQUIRED: the one a Token Response gave.
 	RefreshToken fapi.Secret
@@ -40,6 +45,12 @@ type RefreshTokenRequest struct {
 // token endpoint (a Wallet Attestation) refreshes through fapigo/client
 // instead. A refused refresh token is a *Error with Code
 // "invalid_grant".
+//
+// Deprecated: fapigo/client refreshes the wallet's tokens, with the
+// same DPoP proofs and nonce handling: client.PublicClient.RefreshTokens
+// for a public client, client.Client.RefreshTokens for one that
+// authenticates, as walletflow uses them. This method stays for direct
+// callers until a later release removes it.
 func (w *Wallet) RequestRefreshToken(ctx context.Context, endpoint fapi.URL, req RefreshTokenRequest) (PreAuthorizedCodeTokenResult, error) {
 	if req.RefreshToken.Reveal() == "" {
 		return PreAuthorizedCodeTokenResult{}, errors.New("wallet: request refresh token: refresh_token is required")
@@ -67,6 +78,12 @@ func (w *Wallet) RequestRefreshToken(ctx context.Context, endpoint fapi.URL, req
 // "refresh_token" or "access_token", or "" for none. A 200 response
 // means the token is no longer valid, whether or not the server knew it
 // (§2.2); any other is a *Error.
+//
+// Deprecated: fapigo/client revokes the wallet's tokens:
+// client.PublicClient.RevokeToken for a public client,
+// client.Client.RevokeToken for one that authenticates, as walletflow
+// uses them. This method stays for direct callers until a later release
+// removes it.
 func (w *Wallet) RevokeToken(ctx context.Context, endpoint fapi.URL, token fapi.Secret, tokenTypeHint string) error {
 	if token.Reveal() == "" {
 		return errors.New("wallet: revoke token: token is required")
@@ -90,6 +107,12 @@ func (w *Wallet) RevokeToken(ctx context.Context, endpoint fapi.URL, token fapi.
 // doesn't require them). Anyone holding a Bearer token can use it: keep
 // it only where §13.10 asks, "in a secure manner". Requests go through
 // Dependencies.HTTP.
+//
+// Deprecated: fapigo/client presents the wallet's tokens, a Bearer one
+// included: client.PublicClient.ProtectedResource, under
+// client.BearerTokensAccepted, sends a Bearer token set with no proof,
+// over fapigo/client's hardened transport, as walletflow uses it. This
+// method stays for direct callers until a later release removes it.
 func (w *Wallet) BearerResourceClient(accessToken fapi.Secret) ProtectedResourceClient {
 	return bearerResourceClient{w: w, token: accessToken.Reveal()}
 }

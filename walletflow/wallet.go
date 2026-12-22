@@ -686,9 +686,12 @@ type Wallet struct {
 	// systemClock is whether deps.Clock is the system's (Dependencies.Clock
 	// was nil), which fapigo/client requires under production assurance.
 	systemClock bool
-	// tokenNonces are the DPoP nonces authorization servers handed the
-	// wallet's public clients (publicClient), per server.
-	tokenNonces client.DPoPNonceCache
+	// nonces are the DPoP nonces authorization servers and Credential
+	// Issuers' protected endpoints handed the wallet's public clients
+	// (publicClient, resourceClient): fapigo/client keeps a server's
+	// apart from each resource origin's, and they're kept across
+	// issuances.
+	nonces client.DPoPNonceCache
 	// resuming are the authorizations ResumeIssuance is completing, by
 	// state: a second resume of one redirect waits for none.
 	resuming map[string]bool
@@ -856,7 +859,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		cfg:              cfg, deps: deps, core: core, deferred: map[string]*Deferred{}, settled: map[string]bool{}, liveKeys: map[string]int{}, resuming: map[string]bool{},
 		openGrants: map[string]bool{}, grantLocks: map[string]*grantLock{}, systemClock: systemClock,
 		statusCache: deps.StatusCache, statusHTTP: statusHTTP(cfg, deps.HTTP),
-		tokenNonces: client.NewInMemoryDPoPNonceCache(),
+		nonces: client.NewInMemoryDPoPNonceCache(),
 	}
 	if w.statusCache == nil {
 		w.statusCache = statuslist.NewCache(statuslist.CacheOptions{Clock: deps.Clock})

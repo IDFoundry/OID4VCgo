@@ -45,9 +45,12 @@ authentication: a Credential Issuer pairs `issuer` with a
 (`issuer/authorization_server.go`'s recipe) and verifies the Credential
 Endpoint's access tokens with `fapigo/resource` (`issuer/fapiresource`,
 or `issuer/resource_verifier.go`'s recipe for a handler of your own);
-a Wallet drives the Authorization Code Flow with `fapigo/client`. The one
-grant FAPIgo doesn't cover, the Pre-Authorized Code Flow, is implemented
-here (`issuer.ExchangePreAuthorizedCode`, `wallet.RequestPreAuthorizedCodeToken`).
+a Wallet drives the Authorization Code Flow with `fapigo/client`. The
+Pre-Authorized Code Flow's server side is implemented here
+(`issuer.ExchangePreAuthorizedCode`); its client side has been
+`fapigo/client`'s since FAPIgo v0.96.0 (`client.Client.ExchangePreAuthorizedCode`,
+`client.PublicClient`), which `walletflow` drives for every grant, and
+the `wallet` package's own `RequestPreAuthorizedCodeToken` is deprecated.
 `go.mod` requires a tagged FAPIgo release; a bump that passes on a
 breaking or security change of FAPIgo's is itself a `fix(deps)!:`.
 
@@ -909,9 +912,8 @@ changes whether *every* bullet below is `(done)`.
   can't encrypt to doesn't use either up.
   `ExchangePreAuthorizedCode` (done) implements the Pre-Authorized Code
   Flow's own Token Request/Response (§6.1/§6.2) — the one grant type
-  entirely outside `fapigo/server`'s scope, the same way it's outside
-  `fapigo/client`'s (see `wallet.RequestPreAuthorizedCodeToken`'s own
-  doc comment for the client-side half of that same boundary), so this
+  entirely outside `fapigo/server`'s scope (its client side has been
+  `fapigo/client`'s since FAPIgo v0.96.0), so this
   is genuinely new code rather than a wrapper. It consumes a
   `PreAuthorizedCodeRecord` via a new `Dependencies.PreAuthorizedCodes`
   (single-use, the same shape `NonceStore` already establishes), checks
@@ -943,8 +945,8 @@ changes whether *every* bullet below is `(done)`.
   (`internal/dpop`, with its own `DPoPReplay` and `DPoPNonces`); that
   separate record let one proof be used at both grants. The DPoP nonce
   challenge surfaced a real wire-format bug in
-  `wallet.RequestPreAuthorizedCodeToken`'s own retry logic — see the
-  `wallet` bullet below.
+  `wallet.RequestPreAuthorizedCodeToken`'s own retry logic (that
+  sender is deprecated now) — see the `wallet` bullet below.
   `NewError` builds an `*Error` for a caller's own handler to return
   (e.g. `credential_request_denied`), and `issuertest` holds contract
   tests for a caller's own implementation of each store interface.
@@ -1006,14 +1008,15 @@ changes whether *every* bullet below is `(done)`.
   is §8.2's own alternative to `CredentialConfigurationID` — exactly
   one of the two may be set — for presenting a
   `credential_identifier` a prior Token Response's own
-  `authorization_details` (RFC 9396 §6.2) granted; for the
-  Pre-Authorized Code Flow, `RequestPreAuthorizedCodeToken`'s own
-  `PreAuthorizedCodeTokenResult.AuthorizationDetails` parses that
-  parameter out (`issuer.ExchangePreAuthorizedCode`'s own
-  counterpart, see the `issuer` bullet above); for the Authorization
-  Code Flow, parsing it out of whatever `fapigo/client` returns is the
-  caller's own job, the same split this package already draws for
-  acquiring that token in the first place. This closes the loop a
+  `authorization_details` (RFC 9396 §6.2) granted; for either flow,
+  parsing it out of the raw `TokenSet.AuthorizationDetails`
+  `fapigo/client` returns is the caller's own job (`walletflow` does
+  it), the same split this package already draws for acquiring that
+  token in the first place; the deprecated
+  `RequestPreAuthorizedCodeToken`'s own
+  `PreAuthorizedCodeTokenResult.AuthorizationDetails` parsed it out
+  itself (`issuer.ExchangePreAuthorizedCode`'s own counterpart, see
+  the `issuer` bullet above). This closes the loop a
   same-session `issuer`-side PR left open (client-side support was
   its own explicitly flagged follow-up) — proven with a genuine
   mint-then-consume round trip, not just each side's own unit tests,
@@ -1097,14 +1100,19 @@ changes whether *every* bullet below is `(done)`.
   repeatable, matching §11's own idempotency requirement, so there is
   nothing here to track as "already sent" — a `NotificationHandler`-style
   callback belongs to `issuer`'s own side, not a Wallet's.
-  `RequestPreAuthorizedCodeToken` implements the Pre-Authorized Code
-  Flow's own Token Request/Response (§6.1/§6.2) directly, rather than
-  through `fapigo/client`: that grant type
-  (`urn:ietf:params:oauth:grant-type:pre-authorized_code`) is entirely
-  outside `fapigo/client`'s own scope (OID4VCI-specific, not a FAPI 2.0
-  or base OAuth 2.0 grant), and `fapigo/client` exposes no generic
-  DPoP-signed Token Request primitive for a grant type it doesn't itself
-  implement. It builds the RFC 9449 DPoP proof itself via the new
+  `RequestPreAuthorizedCodeToken`, `RequestRefreshToken`, `RevokeToken`,
+  `DPoPResourceClient` and `BearerResourceClient` are the package's own
+  token stack, deprecated: they predate FAPIgo v0.96.0, whose
+  `client.Client.ExchangePreAuthorizedCode` and `client.PublicClient`
+  redeem the Pre-Authorized Code Flow's own Token Request (§6.1/§6.2),
+  refresh and revoke, and whose `ProtectedResource` presents the token
+  (a Bearer one under `client.BearerTokensAccepted`); `walletflow`
+  drives every grant through them, and the stack stays for direct
+  callers until a later release removes it. Before that,
+  `RequestPreAuthorizedCodeToken` implemented the request directly,
+  since that grant type
+  (`urn:ietf:params:oauth:grant-type:pre-authorized_code`) was outside
+  `fapigo/client`'s scope. It builds the RFC 9449 DPoP proof itself via
   `GenerateDPoPProof`, reusing the same `internal/jose`/`internal/jwk`
   primitives `GenerateProof` already relies on, and retries exactly once
   on a DPoP nonce challenge — the same one-retry behavior

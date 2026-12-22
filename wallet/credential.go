@@ -14,16 +14,18 @@ import (
 
 // ProtectedResourceClient performs a sender-constrained request to a
 // protected resource with an already-obtained access token —
-// satisfied directly by fapigo/client's own
-// (*client.Client).ProtectedResource(tokens).Do, which signs a fresh
-// DPoP proof per request (retrying once on a DPoP nonce challenge,
-// RFC 9449 §9) or, under mTLS sender-constraining, sets a plain Bearer
-// header — see that method's own doc comment. Defined here as a
-// narrow interface, rather than importing *client.ResourceClient by
-// name, so this package doesn't need fapigo/client's own TokenSet/
-// Client machinery just to be called or tested; acquiring the access
-// token this Do bound to is entirely the caller's job (see the package
-// doc comment for what's not covered yet).
+// satisfied directly by fapigo/client's own *client.ResourceClient,
+// from (*client.Client).ProtectedResource(tokens) or
+// (*client.PublicClient).ProtectedResource(tokens), whose Do signs a
+// fresh DPoP proof per request (retrying once on a DPoP nonce
+// challenge, RFC 9449 §9) or, for a Bearer token set or under mTLS
+// sender-constraining, sets a plain Bearer header — see that method's
+// own doc comment. Defined here as a narrow interface, rather than
+// importing *client.ResourceClient by name, so this package doesn't
+// need fapigo/client's own TokenSet/Client machinery just to be called
+// or tested; acquiring the access token this Do bound to is entirely
+// the caller's job (see the package doc comment for what's not covered
+// yet).
 type ProtectedResourceClient interface {
 	Do(ctx context.Context, req *http.Request) (*http.Response, error)
 }

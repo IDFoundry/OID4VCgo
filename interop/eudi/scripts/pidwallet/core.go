@@ -34,7 +34,10 @@ type issuance struct {
 	offer    oid4vci.CredentialOffer
 	metadata oid4vci.Metadata
 	configID string
-	resource wallet.ProtectedResourceClient
+	// resource presents the DPoP-bound access token to the issuer's
+	// protected endpoints: fapigo/client's, from the client that
+	// obtained it.
+	resource *client.ResourceClient
 	holders  []*ecdsa.PrivateKey
 }
 
@@ -271,9 +274,11 @@ func (s *issuance) requestCredential(ctx context.Context, res *result) ([]oid4vc
 		res.fail("nonce", err)
 		return nil, err
 	}
-	if user, ok := s.resource.(wallet.DPoPNonceUser); ok && nonce.DPoPNonce != "" {
+	if nonce.DPoPNonce != "" {
+		// §7.2: a DPoP nonce the Nonce Response carries is for the
+		// Credential Request, which then needn't be challenged first.
 		endpoint := s.metadata.CredentialEndpoint.URL()
-		user.UseDPoPNonce(ctx, &endpoint, nonce.DPoPNonce)
+		s.resource.UseDPoPNonce(ctx, &endpoint, nonce.DPoPNonce)
 	}
 	req, err := s.credentialRequest(ctx, nonce.CNonce)
 	if err != nil {

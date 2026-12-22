@@ -804,6 +804,18 @@ func (e *Env) RevokeGrants() {
 	}
 }
 
+// UnbindGrants binds every public client's refresh token issued so far
+// (Options.AnonymousRefresh) to no DPoP key, as an Authorization Server
+// that issued it to a token request carrying no proof would have: a
+// refresh then redeems it with a proof from any key, or none, where one
+// bound to the key of the token request that obtained it (RFC 9449 §5)
+// takes only that key's.
+func (e *Env) UnbindGrants() {
+	if e.public != nil {
+		e.public.unbind()
+	}
+}
+
 func (e *Env) Revoke() {
 	e.mu.Lock()
 	for i := range e.revoked {

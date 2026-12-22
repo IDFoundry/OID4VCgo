@@ -133,8 +133,11 @@ type Issuance struct {
 	sessions *sessionStore
 	// resumed is set for an issuance ResumeIssuance rebuilt: its client
 	// completes the authorization from the callback alone.
-	resumed  bool
-	resource wallet.ProtectedResourceClient
+	resumed bool
+	// resource presents the access token to the issuer's protected
+	// endpoints: fapigo/client's, from the client that obtained the
+	// token (newClient's, or a publicClient).
+	resource *client.ResourceClient
 	// accessToken and its expiry, if the Token Response gave one, are
 	// kept with each deferred credential.
 	accessToken     fapi.Secret
@@ -558,7 +561,7 @@ func (s *Issuance) RedeemPreAuthorizedCode(ctx context.Context, txCode string) e
 	if err != nil {
 		return fmt.Errorf("walletflow: %w", err)
 	}
-	token, err := s.redeemPlanned(ctx, plan, txCode)
+	token, resource, err := s.redeemPlanned(ctx, plan, txCode)
 	if err != nil && txCode != "" && invalidGrant(err) {
 		return fmt.Errorf("walletflow: token: %w: %w", ErrTxCodeRefused, err)
 	}
@@ -577,7 +580,7 @@ func (s *Issuance) RedeemPreAuthorizedCode(ctx context.Context, txCode string) e
 		s.step = stepClosed
 		return fmt.Errorf("walletflow: token response: %w", err)
 	}
-	s.resource = s.w.resourceClient(token.AccessToken, s.tokenType, s.dpopKey)
+	s.resource = resource
 	s.accessToken = token.AccessToken
 	if s.w.cfg.RequestRefresh {
 		// An Authorization Server may issue a refresh token for this
@@ -596,8 +599,11 @@ func (s *Issuance) RedeemPreAuthorizedCode(ctx context.Context, txCode string) e
 // authorization server through fapigo/client: as the client that
 // authenticates with a Wallet Attestation, where the server takes one,
 // and otherwise as a public client. The token is for the offer's
-// Credential Issuer (RFC 8707), as in the authorization code flow.
-func (s *Issuance) redeemPlanned(ctx context.Context, plan wallet.PreAuthorizedCodePlan, txCode string) (client.TokenSet, error) {
+// Credential Issuer (RFC 8707), as in the authorization code flow. It
+// returns the tokens with the same client's resource client, which
+// presents the access token as its type says: with DPoP proofs from the
+// key the token request bound it to, or as a Bearer token.
+func (s *Issuance) redeemPlanned(ctx context.Context, plan wallet.PreAuthorizedCodePlan, txCode string) (client.TokenSet, *client.ResourceClient, error) {
 	req := client.PreAuthorizedCodeRequest{
 		PreAuthorizedCode: fapi.NewSecret(plan.PreAuthorizedCode),
 		HasTxCode:         s.details.TxCode != nil, TxCode: fapi.NewSecret(txCode),
@@ -606,29 +612,37 @@ func (s *Issuance) redeemPlanned(ctx context.Context, plan wallet.PreAuthorizedC
 	if s.auth == clientAuthAttestation {
 		if s.client == nil {
 			if err := s.newClient(ctx, plan.AuthorizationServer, false); err != nil {
-				return client.TokenSet{}, err
+				return client.TokenSet{}, nil, err
 			}
 		}
-		return s.client.ExchangePreAuthorizedCode(ctx, req)
+		tokens, err := s.client.ExchangePreAuthorizedCode(ctx, req)
+		if err != nil {
+			return client.TokenSet{}, nil, err
+		}
+		return tokens, s.client.ProtectedResource(tokens), nil
 	}
 	if s.dpopKey == nil {
 		var err error
 		if s.dpopKey, err = s.w.newDPoPKey(ctx); err != nil {
-			return client.TokenSet{}, err
+			return client.TokenSet{}, nil, err
 		}
 	}
 	asMeta := s.asMeta
 	if s.asMetaFor != plan.AuthorizationServer {
 		var err error
 		if asMeta, err = s.w.core.FetchAuthorizationServerMetadata(ctx, plan.AuthorizationServer); err != nil {
-			return client.TokenSet{}, fmt.Errorf("walletflow: authorization server metadata: %w", err)
+			return client.TokenSet{}, nil, fmt.Errorf("walletflow: authorization server metadata: %w", err)
 		}
 	}
 	public, err := s.w.publicClient(asMeta, s.dpopKey)
 	if err != nil {
-		return client.TokenSet{}, err
+		return client.TokenSet{}, nil, err
 	}
-	return public.ExchangePreAuthorizedCode(ctx, req)
+	tokens, err := public.ExchangePreAuthorizedCode(ctx, req)
+	if err != nil {
+		return client.TokenSet{}, nil, err
+	}
+	return tokens, public.ProtectedResource(tokens), nil
 }
 
 // tokensRefused reports whether err is fapigo/client refusing a
@@ -647,16 +661,43 @@ func tokensRefused(err error) bool {
 // publicClient is the fapigo/client PublicClient for the authorization
 // server asMeta describes, signing DPoP proofs with dpopKey: what a
 // pre-authorized code redeemed with no client authentication, and its
-// refresh token, go through. It takes whichever token type the server
-// issues: the wallet decides whether a Bearer one is taken (tokenType),
-// so one is refused with ErrBearerAccessToken, or under ProfileHAIP
-// ErrProfileViolation, as for every other token. Its DPoP nonces are
-// kept across issuances, per authorization server.
+// refresh token, go through, and what then presents the access token
+// to the issuer's protected endpoints (client.PublicClient.ProtectedResource).
+// It takes whichever token type the server issues: the wallet decides
+// whether a Bearer one is taken (tokenType, acceptBearer) before any
+// request presents it, so one is refused with ErrBearerAccessToken, or
+// under ProfileHAIP ErrProfileViolation, as for every other token. Its
+// DPoP nonces are kept across issuances, per authorization server and
+// per resource origin (nonces).
 func (w *Wallet) publicClient(asMeta wallet.AuthorizationServerMetadata, dpopKey Key) (*client.PublicClient, error) {
 	issuer, endpoints, err := asMeta.TokenClientEndpoints(w.urlOptions()...)
 	if err != nil {
 		return nil, fmt.Errorf("walletflow: authorization server metadata: %w", err)
 	}
+	return w.newPublicClient(issuer, endpoints, dpopKey)
+}
+
+// resourceClient presents tokens, obtained by an earlier process, to the
+// protected endpoints of the Credential Issuer metadata describes — a
+// deferred credential polled after a restart — with DPoP proofs from
+// dpopKey, the key the token request presented, or as a Bearer token,
+// as tokens' type says. fapigo/client makes a resource client only from
+// a PublicClient, which is bound to an authorization server: a request
+// to a protected endpoint never names that server, and which one issued
+// the token isn't kept with a deferred credential, so this client names
+// the Credential Issuer as its server and token endpoint, and redeems
+// nothing there.
+func (w *Wallet) resourceClient(metadata oid4vci.Metadata, dpopKey Key, tokens client.TokenSet) (*client.ResourceClient, error) {
+	public, err := w.newPublicClient(metadata.CredentialIssuer, client.Endpoints{Token: metadata.CredentialIssuer}, dpopKey)
+	if err != nil {
+		return nil, err
+	}
+	return public.ProtectedResource(tokens), nil
+}
+
+// newPublicClient is publicClient for the authorization server issuer
+// names, with endpoints, signing DPoP proofs with dpopKey.
+func (w *Wallet) newPublicClient(issuer fapi.URL, endpoints client.Endpoints, dpopKey Key) (*client.PublicClient, error) {
 	var custody []keys.CustodyOption
 	if c, ok := w.deps.Keys.(keys.KeyCustodyAssurance); ok {
 		custody = append(custody, keys.DeclareCustody(c.KeyCustody()))
@@ -675,7 +716,7 @@ func (w *Wallet) publicClient(asMeta wallet.AuthorizationServerMetadata, dpopKey
 	}, client.PublicClientDependencies{
 		Keys: km, HTTP: w.deps.HTTP,
 		Clock: clientClock{now: w.deps.Clock.Now, system: w.systemClock}, Random: w.deps.Random,
-		DPoPNonceCache: w.tokenNonces,
+		DPoPNonceCache: w.nonces,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("walletflow: public client: %w", err)
@@ -702,15 +743,6 @@ func checkTxCode(want *oid4vci.TxCode, got string) error {
 		return errors.New("walletflow: the PIN must be digits")
 	}
 	return nil
-}
-
-// resourceClient presents accessToken, of tokenType, to the issuer's
-// protected endpoints: DPoP-bound to dpopKey, or as a Bearer token.
-func (w *Wallet) resourceClient(accessToken fapi.Secret, tokenType string, dpopKey Key) wallet.ProtectedResourceClient {
-	if tokenType == wallet.TokenTypeBearer {
-		return w.core.BearerResourceClient(accessToken)
-	}
-	return w.core.DPoPResourceClient(accessToken, dpopKey)
 }
 
 func (w *Wallet) urlOptions() []fapi.URLOption {
@@ -1182,9 +1214,10 @@ func (s *Issuance) proofs(ctx context.Context, plan proofPlan) ([]Key, wallet.Cr
 		nonce = n.CNonce
 		// §7.2: a DPoP nonce the Nonce Response carries is for the
 		// Credential Request, which then needn't be challenged first.
-		if user, ok := s.resource.(wallet.DPoPNonceUser); ok && n.DPoPNonce != "" {
+		// Nothing for a Bearer token, which no proof accompanies.
+		if n.DPoPNonce != "" {
 			endpoint := s.metadata.CredentialEndpoint.URL()
-			user.UseDPoPNonce(ctx, &endpoint, n.DPoPNonce)
+			s.resource.UseDPoPNonce(ctx, &endpoint, n.DPoPNonce)
 		}
 	}
 	switch plan {
@@ -1379,7 +1412,11 @@ func (s *Issuance) deferred(ctx context.Context, configID, identifier string, ho
 	p.Format, p.VCT, p.DocType = conf.Format, conf.VCT, conf.DocType
 	if s.tokenType == wallet.TokenTypeBearer {
 		p.TokenType = wallet.TokenTypeBearer
-	} else {
+	}
+	if s.dpopKey != nil {
+		// Kept with a Bearer access token too: the key the token request
+		// presented builds the client that presents the token after a
+		// restart (Deferred.prepare), though no proof accompanies it.
 		p.DPoPKeyID = s.dpopKey.ID()
 	}
 	d, err := s.keepDeferred(ctx, p, s.metadata, s.resource, requestEnc, responseEnc)
@@ -1430,7 +1467,7 @@ var errInvalidCredential = errors.New("is invalid")
 type issued struct {
 	issuer     string
 	metadata   oid4vci.Metadata
-	resource   wallet.ProtectedResourceClient
+	resource   *client.ResourceClient
 	configID   string
 	identifier string
 	holders    []Key

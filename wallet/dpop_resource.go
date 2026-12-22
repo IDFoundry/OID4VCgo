@@ -32,6 +32,15 @@ import (
 // body must be replayable (req.GetBody set, as
 // http.NewRequestWithContext does for a *bytes.Reader). Requests go
 // through Dependencies.HTTP.
+//
+// Deprecated: fapigo/client presents the wallet's tokens, with the same
+// proofs, nonce handling and retry: client.PublicClient.ProtectedResource
+// for a token a public client obtained, client.Client.ProtectedResource
+// for an authenticating client's, each with the client's own DPoP key,
+// as walletflow uses them; a *client.ResourceClient is a
+// ProtectedResourceClient, and takes a Nonce Response's DPoP nonce
+// through its UseDPoPNonce. This method stays for direct callers until
+// a later release removes it.
 func (w *Wallet) DPoPResourceClient(accessToken fapi.Secret, dpopKey crypto.Signer) ProtectedResourceClient {
 	return &dpopResourceClient{w: w, token: accessToken.Reveal(), key: dpopKey, nonces: client.NewInMemoryDPoPNonceCache()}
 }

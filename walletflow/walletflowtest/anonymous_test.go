@@ -6,22 +6,54 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"encoding/json"
 	"testing"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
 	"go.idfoundry.dev/fapigo/fapihttp"
+	"go.idfoundry.dev/fapigo/keys"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
 
+// newPublicClient is a fapigo/client PublicClient for the Authorization
+// Server asMeta describes, signing DPoP proofs with dpopKey and taking
+// only DPoP-bound tokens: what redeems a pre-authorized code with no
+// client authentication, and then presents the access token.
+func newPublicClient(t *testing.T, env *walletflowtest.Env, asMeta wallet.AuthorizationServerMetadata, dpopKey crypto.Signer) *client.PublicClient {
+	t.Helper()
+	issuer, endpoints, err := asMeta.TokenClientEndpoints(fapi.AllowLoopbackHTTP())
+	if err != nil {
+		t.Fatal(err)
+	}
+	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
+		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpopKey)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, err := client.NewPublicClient(client.PublicClientConfig{
+		Issuer: issuer, TokenEndpoint: endpoints.Token, RevocationEndpoint: endpoints.Revocation,
+		DPoPAlgorithm: fapi.ES256, BearerTokens: client.BearerTokensRefused,
+		Limits:    client.Limits{HTTPTimeout: 10 * time.Second, MaxHTTPResponseBytes: 1 << 20},
+		Assurance: client.AssuranceDevelopment,
+	}, client.PublicClientDependencies{Keys: km, HTTP: env.HTTP, Clock: client.SystemClock{}, Random: rand.Reader})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return public
+}
+
 // An Anonymous issuer is one a wallet provisions from as OpenID4VCI 1.0
 // allows outside HAIP: its pre-authorized code is redeemed with only a
 // DPoP proof, no client authentication, and its credentials requested
-// with jwt proofs, no key attestation. This is the wallet package's own
-// sequence for it, with or without a nonce endpoint.
+// with jwt proofs, no key attestation. This is the sequence for it with
+// the wallet package and fapigo/client's PublicClient, as walletflow
+// drives them, with or without a nonce endpoint.
 func TestAnonymous(t *testing.T) {
 	for _, noNonce := range []bool{false, true} {
 		env, err := walletflowtest.New(walletflowtest.Options{Anonymous: true, NoNonceEndpoint: noNonce})
@@ -70,17 +102,18 @@ func TestAnonymous(t *testing.T) {
 		if asMeta.AuthorizationEndpoint != "" || asMeta.PushedAuthorizationRequestEndpoint != "" {
 			t.Errorf("authorization endpoints %q, %q; want none", asMeta.AuthorizationEndpoint, asMeta.PushedAuthorizationRequestEndpoint)
 		}
-		tokenEndpoint, err := fapi.ParseEndpointURL(asMeta.TokenEndpoint, fapi.AllowLoopbackHTTP())
-		if err != nil {
-			t.Fatal(err)
-		}
 
 		dpopKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		token, err := w.RequestPreAuthorizedCodeToken(ctx, tokenEndpoint, wallet.PreAuthorizedCodeTokenRequest{
-			PreAuthorizedCode: plan.PreAuthorizedCode, DPoPKey: dpopKey,
-		})
+		public := newPublicClient(t, env, asMeta, dpopKey)
+		token, err := public.ExchangePreAuthorizedCode(ctx, client.PreAuthorizedCodeRequest{PreAuthorizedCode: fapi.NewSecret(plan.PreAuthorizedCode)})
 		if err != nil {
 			t.Fatalf("anonymous token request: %v", err)
+		}
+		var details []oid4vci.AuthorizationDetail
+		if len(token.AuthorizationDetails) > 0 {
+			if err := json.Unmarshal(token.AuthorizationDetails, &details); err != nil {
+				t.Fatal(err)
+			}
 		}
 		var nonce string
 		if metadata.NonceEndpoint != nil {
@@ -92,12 +125,12 @@ func TestAnonymous(t *testing.T) {
 		}
 		holder, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 		req := wallet.CredentialRequest{Keys: []crypto.Signer{holder}, CredentialIssuer: offer.CredentialIssuer, Nonce: nonce}
-		if len(token.AuthorizationDetails) == 1 && len(token.AuthorizationDetails[0].CredentialIdentifiers) > 0 {
-			req.CredentialIdentifier = token.AuthorizationDetails[0].CredentialIdentifiers[0]
+		if len(details) == 1 && len(details[0].CredentialIdentifiers) > 0 {
+			req.CredentialIdentifier = details[0].CredentialIdentifiers[0]
 		} else {
 			req.CredentialConfigurationID = walletflowtest.MdocConfigurationID
 		}
-		result, err := w.RequestCredential(ctx, w.DPoPResourceClient(token.AccessToken, dpopKey), metadata.CredentialEndpoint, req)
+		result, err := w.RequestCredential(ctx, public.ProtectedResource(token), metadata.CredentialEndpoint, req)
 		if err != nil || len(result.Credentials) != 1 {
 			t.Fatalf("RequestCredential = %+v, %v", result, err)
 		}

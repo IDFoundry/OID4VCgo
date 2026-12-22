@@ -186,3 +186,15 @@ func (p *publicTokens) revokeAll() {
 	defer p.mu.Unlock()
 	clear(p.grants)
 }
+
+// unbind binds every public client's refresh token to no DPoP key, as
+// one issued to a token request carrying no proof would be: a refresh
+// then presents a proof from any key, or none.
+func (p *publicTokens) unbind() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for refresh, g := range p.grants {
+		g.thumbprint = ""
+		p.grants[refresh] = g
+	}
+}

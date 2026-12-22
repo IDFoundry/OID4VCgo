@@ -185,13 +185,14 @@ type Dependencies struct {
 	// HTTP performs this Wallet's own unauthenticated calls: the Nonce
 	// Endpoint (wrapped in a fapihttp.Client, see Config.Fetch, for
 	// SSRF/size/redirect hardening), a by-reference Credential Offer's
-	// fetch (same wrapping), and the pre-authorized_code Token Request
-	// (§6.1) — called directly, unwrapped, since that request's own
-	// DPoP proof header has no equivalent in fapihttp.Client's fixed
-	// GET/POST shapes. It does not perform Credential Endpoint calls
-	// itself — see RequestCredential's own ProtectedResourceClient
-	// parameter for why that one is sender-constrained per request,
-	// not a Dependencies-level HTTP client.
+	// fetch (same wrapping), and the deprecated token requests
+	// (RequestPreAuthorizedCodeToken, RequestRefreshToken, RevokeToken)
+	// — called directly, unwrapped, since their DPoP proof header has
+	// no equivalent in fapihttp.Client's fixed GET/POST shapes. It does
+	// not perform Credential Endpoint calls itself — see
+	// RequestCredential's own ProtectedResourceClient parameter for why
+	// that one is sender-constrained per request, not a
+	// Dependencies-level HTTP client.
 	//
 	// nil (recommended) means fapihttp's hardened client
 	// (fapihttp.NewClient): it dials only public addresses, unless
@@ -214,7 +215,7 @@ type Dependencies struct {
 
 	// Random is the source of cryptographically secure randomness for
 	// a DPoP proof's own jti claim (RFC 9449 §4.2) — required only for
-	// RequestPreAuthorizedCodeToken and GenerateDPoPProof. Under
+	// GenerateDPoPProof and the deprecated token requests. Under
 	// AssuranceProduction it must be crypto/rand.Reader, which nil
 	// then means, as issuer and verifier require.
 	Random io.Reader

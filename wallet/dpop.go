@@ -27,13 +27,14 @@ const dpopJTIEntropyBytes = 16
 // request: header {typ: "dpop+jwt", jwk: signer's own public key},
 // body {jti, htm, htu, iat[, nonce][, ath]}.
 //
-// RequestPreAuthorizedCodeToken calls this for its own Token Request,
-// where ath is always "" (§4.3: ath is only meaningful "in conjunction
-// with the presentation of an access token", which doesn't exist yet
-// at the token endpoint), and DPoPResourceClient for each request
-// presenting the token, with ath set to DPoPAccessTokenHash(token).
-// It's exported for a caller building sender-constrained requests of
-// its own.
+// The deprecated RequestPreAuthorizedCodeToken calls this for its own
+// Token Request, where ath is always "" (§4.3: ath is only meaningful
+// "in conjunction with the presentation of an access token", which
+// doesn't exist yet at the token endpoint), and the deprecated
+// DPoPResourceClient for each request presenting the token, with ath
+// set to DPoPAccessTokenHash(token); fapigo/client builds the proofs of
+// its own requests. It's exported for a caller building
+// sender-constrained requests of its own.
 //
 // It refuses an htu that isn't a URL whose path is in normal form: one
 // with a "." or ".." segment or a percent-encoded unreserved character

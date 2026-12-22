@@ -309,10 +309,10 @@ type VerifiedTokenRequest struct {
 // ExchangePreAuthorizedCode implements the Pre-Authorized Code Flow's
 // own Token Request/Response (§6.1/§6.2) — the one OAuth 2.0 grant
 // type entirely outside fapigo/server's own scope (it's OID4VCI-specific,
-// not a FAPI 2.0 or base OAuth 2.0 grant), the same way it's outside
-// fapigo/client's; see wallet.RequestPreAuthorizedCodeToken's own doc
-// comment for that boundary's client-side half, which this method is
-// the server-side counterpart to.
+// not a FAPI 2.0 or base OAuth 2.0 grant). Its client-side counterpart
+// is fapigo/client's: client.Client.ExchangePreAuthorizedCode for a
+// Wallet that authenticates, client.PublicClient.ExchangePreAuthorizedCode
+// for one that doesn't.
 //
 // It takes the Token Request's DPoP key from req.Verified, which the
 // Authorization Server verified, and redeems req.PreAuthorizedCode via

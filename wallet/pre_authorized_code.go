@@ -38,6 +38,12 @@ const maxTokenResponseBytes = 1 << 16
 // (§6.1), but HAIP 1.0 §4.4.1 requires it: set ClientAttestation to
 // authenticate with the Wallet Attestation, as fapigo/client does for
 // the Authorization Code Flow.
+//
+// Deprecated: fapigo/client redeems the code: client.PreAuthorizedCodeRequest,
+// for client.Client.ExchangePreAuthorizedCode or
+// client.PublicClient.ExchangePreAuthorizedCode. It stays, with
+// RequestPreAuthorizedCodeToken, for direct callers until a later
+// release removes it.
 type PreAuthorizedCodeTokenRequest struct {
 	// PreAuthorizedCode is REQUIRED — a resolved Credential Offer's own
 	// Grants.PreAuthorizedCode.PreAuthorizedCode.
@@ -105,6 +111,11 @@ type PreAuthorizedCodeTokenRequest struct {
 // attempt. Scope the source and its bound instance key to one Credential
 // Issuer (HAIP 1.0 §4.4.1). FAPIgo's *client.Client implements this
 // interface and [AttestationChallengeObserver].
+//
+// Deprecated: a client.Client authenticates its own
+// ExchangePreAuthorizedCode with its Dependencies.Attestation, so no
+// source is handed around. It stays, with RequestPreAuthorizedCodeToken,
+// for direct callers until a later release removes it.
 type ClientAttestationSource interface {
 	ClientAttestationHeaders(ctx context.Context) (attestation, pop string, err error)
 }
@@ -119,6 +130,11 @@ type ClientAttestationSource interface {
 // use_attestation_challenge (§6.1). A source that isn't one gets no
 // Challenge, and that error is returned as it is.
 // fapigo/client's *client.Client is one.
+//
+// Deprecated: a client.Client takes the Challenge for its own
+// ExchangePreAuthorizedCode itself. It stays, with
+// RequestPreAuthorizedCodeToken, for direct callers until a later
+// release removes it.
 type AttestationChallengeObserver interface {
 	ClientAttestationSource
 	ObserveAttestationChallenge(header http.Header)
@@ -126,6 +142,12 @@ type AttestationChallengeObserver interface {
 
 // PreAuthorizedCodeTokenResult is returned by a successful
 // RequestPreAuthorizedCodeToken.
+//
+// Deprecated: fapigo/client's client.TokenSet is what its
+// ExchangePreAuthorizedCode and RefreshTokens return, its
+// AuthorizationDetails the Token Response's raw parameter. It stays,
+// with RequestPreAuthorizedCodeToken and RequestRefreshToken, for
+// direct callers until a later release removes it.
 type PreAuthorizedCodeTokenResult struct {
 	// AccessToken is bound to PreAuthorizedCodeTokenRequest.DPoPKey's
 	// own public key — see that field's own doc comment.
@@ -174,9 +196,8 @@ type tokenResponseBody struct {
 // token endpoint of the Authorization Server PlanPreAuthorizedCode
 // chose: the code and PIN go to endpoint, and a server the issuer's
 // metadata doesn't list could redeem them itself. It builds a DPoP
-// proof for this one request (see GenerateDPoPProof's own doc comment
-// for why this package builds it directly here, rather than through
-// fapigo/client), POSTs a form-encoded Token Request to endpoint via
+// proof for this one request (GenerateDPoPProof), POSTs a form-encoded
+// Token Request to endpoint via
 // Dependencies.HTTP, and retries exactly once if the Authorization
 // Server challenges with a fresh DPoP nonce (RFC 9449 §8's own
 // Authorization-Server-side nonce-challenge: HTTP 400, a JSON body
@@ -192,6 +213,16 @@ type tokenResponseBody struct {
 // when the server answers use_attestation_challenge with a Challenge.
 // A non-200 response (after those retries, if any) is returned as a
 // *Error.
+//
+// Deprecated: fapigo/client redeems a pre-authorized code, with the
+// same DPoP proof, nonce and attestation challenge handling:
+// client.Client.ExchangePreAuthorizedCode for a wallet authenticating
+// with a Wallet Attestation (its Dependencies.Attestation), and
+// client.PublicClient.ExchangePreAuthorizedCode for one that
+// authenticates no client, as walletflow uses them; their
+// ProtectedResource then presents the token. Its refusals are a
+// *client.Error, not a *Error. This method stays for direct callers
+// until a later release removes it.
 func (w *Wallet) RequestPreAuthorizedCodeToken(
 	ctx context.Context, endpoint fapi.URL, req PreAuthorizedCodeTokenRequest,
 ) (PreAuthorizedCodeTokenResult, error) {
