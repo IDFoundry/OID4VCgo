@@ -86,18 +86,11 @@ class GattClientWritesTest {
     }
 
     @Test
-    fun retriesOnGattConnectionCongestedAndSucceeds() = runTest {
+    fun takesCongestedChunkAsSentAndBacksOffBeforeTheNext() = runTest {
         var clock = 1_000L
         val pauses = mutableListOf<Long>()
         val sent = mutableListOf<ByteArray>()
-        val statuses = ArrayDeque(
-            listOf(
-                BluetoothGatt.GATT_CONNECTION_CONGESTED,
-                BluetoothGatt.GATT_CONNECTION_CONGESTED,
-                BluetoothGatt.GATT_SUCCESS,
-                BluetoothGatt.GATT_SUCCESS,
-            ),
-        )
+        val statuses = ArrayDeque(listOf(BluetoothGatt.GATT_CONNECTION_CONGESTED, BluetoothGatt.GATT_SUCCESS))
         val writer = GattClientWrites(
             paceMs = 15L,
             now = { clock },
@@ -114,9 +107,61 @@ class GattClientWritesTest {
             },
         )
 
-        // Two congestion backoffs (25, 50 ms) for chunk 0, then 14 ms pacing before chunk 1.
-        assertEquals(listOf(25L, 50L, 14L), pauses)
-        assertEquals(listOf(10, 10, 10, 20), sent.map { it[1].toInt() })
+        // Chunk 0 went out once: 143 means L2CAP took it and congested. The
+        // congestion backoff, not the 14 ms pacing remainder, precedes chunk 1.
+        assertEquals(listOf(10, 20), sent.map { it[1].toInt() })
+        assertEquals(listOf(GattClientWrites.CONGESTION_BACKOFF_MS), pauses)
+        assertTrue(statuses.isEmpty())
+    }
+
+    @Test
+    fun backsOffAfterCongestionOnModernAndroidToo() = runTest {
+        var clock = 1_000L
+        val pauses = mutableListOf<Long>()
+        val sent = mutableListOf<ByteArray>()
+        val statuses = ArrayDeque(
+            listOf(BluetoothGatt.GATT_CONNECTION_CONGESTED, BluetoothGatt.GATT_SUCCESS, BluetoothGatt.GATT_SUCCESS),
+        )
+        val writer = GattClientWrites(
+            paceMs = 0L,
+            now = { clock },
+            pause = { pauses += it; clock += it },
+        )
+
+        writer.sendChunks(
+            chunks = listOf(byteArrayOf(1, 1), byteArrayOf(1, 2), byteArrayOf(0, 3)),
+            checkReady = {},
+            enqueue = { sent += it; GattWriteEnqueue.Queued },
+            awaitStatus = { statuses.removeFirst() },
+        )
+
+        // One backoff after the congested chunk; the unpaced chunks after it run back-to-back.
+        assertEquals(listOf(1, 2, 3), sent.map { it[1].toInt() })
+        assertEquals(listOf(GattClientWrites.CONGESTION_BACKOFF_MS), pauses)
+    }
+
+    @Test
+    fun doesNotRepeatASingleWriteReportedCongested() = runTest {
+        val pauses = mutableListOf<Long>()
+        var attempts = 0
+        val writer = GattClientWrites(
+            paceMs = 0L,
+            pause = { pauses += it },
+        )
+
+        writer.writeOne(
+            value = byteArrayOf(GattCharacteristics.STATE_START),
+            checkReady = {},
+            enqueue = {
+                attempts++
+                GattWriteEnqueue.Queued
+            },
+            awaitStatus = { BluetoothGatt.GATT_CONNECTION_CONGESTED },
+        )
+
+        // A second State 0x01 would be a second message to the server.
+        assertEquals(1, attempts)
+        assertTrue(pauses.isEmpty())
     }
 
     @Test
@@ -214,7 +259,7 @@ class GattClientWritesTest {
     }
 
     @Test
-    fun throwsAfterExhaustingCongestedOrBusyRetries() = runTest {
+    fun throwsAfterExhaustingBusyRetries() = runTest {
         val pauses = mutableListOf<Long>()
         var attempts = 0
         val writer = GattClientWrites(
@@ -223,25 +268,6 @@ class GattClientWritesTest {
             pause = { pauses += it },
         )
 
-        try {
-            writer.writeOne(
-                value = byteArrayOf(1),
-                checkReady = {},
-                enqueue = {
-                    attempts++
-                    GattWriteEnqueue.Queued
-                },
-                awaitStatus = { BluetoothGatt.GATT_CONNECTION_CONGESTED },
-            )
-            fail("expected congestion failure")
-        } catch (e: ProximityTransportException) {
-            assertEquals("writing failed (${BluetoothGatt.GATT_CONNECTION_CONGESTED})", e.message)
-        }
-        assertEquals(3, attempts)
-        assertEquals(listOf(25L, 50L), pauses)
-
-        pauses.clear()
-        attempts = 0
         try {
             writer.writeOne(
                 value = byteArrayOf(1),
@@ -261,8 +287,9 @@ class GattClientWritesTest {
     }
 
     @Test
-    fun stopsImmediatelyWhenBluetoothTurnsOffDuringCongestion() = runTest {
+    fun stopsBeforeBackingOffWhenBluetoothTurnsOffOnACongestedChunk() = runTest {
         val pauses = mutableListOf<Long>()
+        val sent = mutableListOf<ByteArray>()
         var bluetoothOff = false
         val writer = GattClientWrites(
             paceMs = 15L,
@@ -270,12 +297,12 @@ class GattClientWritesTest {
         )
 
         try {
-            writer.writeOne(
-                value = byteArrayOf(1),
+            writer.sendChunks(
+                chunks = listOf(byteArrayOf(1, 1), byteArrayOf(0, 2)),
                 checkReady = {
                     if (bluetoothOff) throw ProximityTransportException(BLUETOOTH_OFF, bluetoothUnavailable = true)
                 },
-                enqueue = { GattWriteEnqueue.Queued },
+                enqueue = { sent += it; GattWriteEnqueue.Queued },
                 awaitStatus = {
                     bluetoothOff = true
                     BluetoothGatt.GATT_CONNECTION_CONGESTED
@@ -285,6 +312,7 @@ class GattClientWritesTest {
         } catch (e: ProximityTransportException) {
             assertTrue(e.bluetoothUnavailable)
         }
+        assertEquals(1, sent.size)
         assertTrue(pauses.isEmpty())
     }
 }
