@@ -393,6 +393,12 @@ public final class ProximityPresentation: @unchecked Sendable {
     private var task: Task<Void, Never>?
     /// Set once the transport is closed, after the final state.
     private let closed = Signal()
+    /// Whether the reader sent a message, or disconnected, while the
+    /// response was being built or sent. The reader can send nothing but
+    /// a termination then, and Go, busy with respond, classifies the
+    /// message only afterwards, as "session closed": its arrival is what
+    /// tells. `respond` reports it, as it does the transport's failures.
+    private let readerEndedWhileResponding = Locked(initialState: false)
 
     /// The QR code to show: "mdoc:" and the device engagement.
     public let qrCode: String
@@ -456,6 +462,7 @@ public final class ProximityPresentation: @unchecked Sendable {
             while !state.isFinal {
                 do {
                     let next = try await withTimeout(timeouts.idleSeconds) { try await self.transport.receive() }
+                    if case .responding = state { readerEndedWhileResponding.withLock { $0 = true } }
                     _ = try await handleMessage(next)
                 } catch is ProximityTimeout {
                     if case .requestReceived = state {
@@ -465,7 +472,11 @@ public final class ProximityPresentation: @unchecked Sendable {
                 }
             }
         } catch let e as ProximityTransportError {
-            if case .responding = state { return } // respond reports it
+            if case .responding = state {
+                // respond reports it.
+                if e.peerEnded { readerEndedWhileResponding.withLock { $0 = true } }
+                return
+            }
             finish(e.peerEnded ? .readerEnded : .failed(ProximityError(e)))
         } catch let e as ProximityError {
             await sendTermination()
@@ -502,6 +513,8 @@ public final class ProximityPresentation: @unchecked Sendable {
         transport.commit()
         if let send = event.send { try await transport.send(send) }
         if event.event == "ended" {
+            // respond reports it (readerEndedWhileResponding).
+            if case .responding = state { return event.event }
             finish(event.reason == "reader_ended" ? .readerEnded : .failed(WalletError(text: event.error ?? "[protocol] the session failed")))
         }
         return event.event
@@ -545,6 +558,11 @@ public final class ProximityPresentation: @unchecked Sendable {
     ///   was sent: the state is `.requestReceived` again.
     /// - A `ProximityError`: the response couldn't be delivered, and the
     ///   state is `.failed` with it.
+    /// - A `ProximityError` with reason `.connectionLost` because the
+    ///   reader ended the session, or disconnected, while the response
+    ///   was being built: nothing was sent, and the state is
+    ///   `.readerEnded`. The caller's cancellation at that point leaves
+    ///   `.readerEnded` too.
     /// - A `CancellationError` while the response was being sent: the
     ///   reader may hold part of it, so the state is `.cancelled`.
     /// - A `WalletError` with code `.internalError` from sending: the
@@ -574,6 +592,15 @@ public final class ProximityPresentation: @unchecked Sendable {
             }
             answer = try decode(RespondedJSON.self, json)
         } catch {
+            // Nothing was sent: the reader ended the session meanwhile
+            // (Go's respond found its session over), a refusal of Go's, or
+            // the caller's own cancellation before Go's respond returned.
+            if readerEndedWhileResponding.withLock({ $0 }) {
+                finish(.readerEnded)
+                if error is CancellationError { throw error }
+                throw ProximityError(.connectionLost, "the reader ended the session")
+            }
+            // The request stands.
             broadcast.update(.requestReceived(request)) { if case .responding = $0 { true } else { false } }
             throw error
         }
@@ -582,9 +609,22 @@ public final class ProximityPresentation: @unchecked Sendable {
         if ending.withLock({ $0 }) != nil {
             throw WalletError(code: .cancelled, message: "the session was cancelled")
         }
+        // The reader ended the session while the response was being
+        // built: it isn't sent. Go's session is over, so the request
+        // can't stand.
+        if readerEndedWhileResponding.withLock({ $0 }) {
+            finish(.readerEnded)
+            throw ProximityError(.connectionLost, "the reader ended the session before the response was sent")
+        }
         do {
             try await transport.send(answer.send)
         } catch let e as ProximityTransportError {
+            // A reader that ended the session while the response was
+            // being built has gone: as before sending.
+            if e.peerEnded, readerEndedWhileResponding.withLock({ $0 }) {
+                finish(.readerEnded)
+                throw ProximityError(.connectionLost, "the reader ended the session before the response was sent")
+            }
             let error = ProximityError(e)
             finish(.failed(error))
             throw error

@@ -1929,6 +1929,28 @@ Decisions taken 2026-10-06 (tracked in [#482](https://github.com/IDFoundry/OID4V
   `ProximityException`, not as the caller's cancellation. Any other
   error from sending ends it as `Failed`. The KDoc of `respond` lists what it
   throws and the state each leaves.
+- **A reader that ends the session while the holder responds leaves
+  `ReaderEnded`, and its termination after the response doesn't fail
+  it:** the receive loop runs on through `Responding`, so a reader
+  message there went to Go, whose "ended" event ended the session,
+  racing `respond`. After the response, a reader's termination (the
+  NFC data retrieval reader always answers the response with one, over
+  the last APDUs; a BLE reader may send status 20) can reach the loop
+  before `respond` has recorded the response sent, while Go's session
+  is already over: Go classified it as "session closed" and the session
+  ended as `Failed` instead of `Presented` (the flaky
+  `combinedEngagementRoundTrips`, in its NFC data retrieval rounds).
+  Before the response, Go is busy with `respond`, which holds its
+  session, and classified the message only afterwards, as "session
+  closed" too: the session ended as `Failed`, or the send to the
+  departed reader failed it. Now a message, or a disconnection, while
+  `Responding` is noted, since the reader can send nothing but a
+  termination then, and `respond` reports the outcome, as it does the
+  transport's failures: the response sent, `Presented`; before it was
+  sent, nothing is sent, the state is `ReaderEnded`, and `respond`
+  throws `ConnectionLost`. Swift mirrors it. Instrumented and XCTest
+  cases hold the holder key's signature, or the response's send, to put
+  a termination in each window.
 
 ### Phase 10 findings: the iOS SDK
 
