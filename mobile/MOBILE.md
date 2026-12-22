@@ -1890,6 +1890,28 @@ Decisions taken 2026-10-06 (tracked in [#482](https://github.com/IDFoundry/OID4V
   and the session stays `Presented`. In a GATT client, a device that
   stops answering mid-setup now costs one attempt, as a disconnecting
   one does.
+- **The GATT client paces its writes before Android 13, and never
+  repeats a chunk:** below API 33, `onCharacteristicWrite` for a write
+  without response fires when Bluedroid queues the packet, not when the
+  controller sends it, so 512-byte chunks written back-to-back filled
+  its L2CAP queue: an LG G6 on Android 9 sending a 169 KB response to a
+  Multipaz reader stalled after a few chunks, the next write was never
+  confirmed, and the session failed 5 s later. `GattClientWrites` now
+  starts consecutive chunks of one message at least 15 ms apart below
+  API 33 (Android 13+ stays unpaced), queues a write again, after a
+  short backoff and up to
+  six times, when the stack reports it busy (`false` before API 33,
+  `ERROR_GATT_WRITE_REQUEST_BUSY` from it: nothing was queued), and
+  asks for `CONNECTION_PRIORITY_HIGH` for the session. A callback
+  status of 143 (`GATT_CONNECTION_CONGESTED`) is not a dropped write:
+  Bluedroid reports it when L2CAP accepted the Write Command and the
+  channel congested on it (a write refused while congested fails with
+  129, `GATT_INTERNAL_ERROR`). Chunks carry no sequence numbers
+  (§8.3.3.1.1.6), so writing that chunk again would corrupt the message
+  on the other side; it counts as sent, and the next chunk waits 50 ms
+  for the channel to drain. Host tests cover the pacing, the busy
+  retries and the congestion backoff; the iOS client already waits for
+  `canSendWriteWithoutResponse` and needs none of this.
 - **`respond` never leaves the session in `Responding`:** it handled
   only the transport's own error from sending, so anything else left
   the state there, where the idle timeout doesn't run and `decline`
