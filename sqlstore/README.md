@@ -327,8 +327,7 @@ Installing sqlstore v0.32.0 alone selects root v0.107.2-0.20261221233539-94d052e
 the pre-release commit that typed the clocks, as listed below. Use the
 paired command above for the v0.108.0 root, whose `walletflow` runs
 keyless grants through `fapigo/client`. The SQL module on `main`
-requires root v0.107.2-0.20261221233539-94d052e69976, a commit v0.108.0
-includes.
+requires root v0.108.0.
 
 ```sh
 go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.32.0
