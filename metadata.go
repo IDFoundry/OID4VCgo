@@ -1,6 +1,7 @@
 package oid4vci
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -337,9 +338,27 @@ type JWK struct {
 // (RFC 7518 §6). An unsupported public key type can occur alongside a usable
 // recipient key in an issuer's set.
 func (k *JWK) UnmarshalJSON(data []byte) error {
+	if err := refusePrivateJWK(data); err != nil {
+		return err
+	}
+	return k.decodePublic(data)
+}
+
+// decodePublic decodes the members k has, each of its own JSON type.
+func (k *JWK) decodePublic(data []byte) error {
 	type publicFields JWK
+	var wire publicFields
+	if err := strictjson.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	*k = JWK(wire)
+	return nil
+}
+
+// refusePrivateJWK refuses a JWK with a private or symmetric key
+// parameter (RFC 7518 §6), whatever its value and its key type.
+func refusePrivateJWK(data []byte) error {
 	var wire struct {
-		publicFields
 		D   json.RawMessage `json:"d"`
 		P   json.RawMessage `json:"p"`
 		Q   json.RawMessage `json:"q"`
@@ -356,7 +375,6 @@ func (k *JWK) UnmarshalJSON(data []byte) error {
 		wire.DQ != nil || wire.QI != nil || wire.Oth != nil || wire.K != nil {
 		return fmt.Errorf("oid4vci: encryption metadata JWK contains private key material")
 	}
-	*k = JWK(wire.publicFields)
 	return nil
 }
 
@@ -403,6 +421,43 @@ func NewEncryptionJWK(pub crypto.PublicKey, kid string, alg JWEAlg) (JWK, error)
 // JSON array of keys).
 type JWKSet struct {
 	Keys []JWK `json:"keys"`
+}
+
+// UnmarshalJSON decodes a JWK Set, leaving out each entry that isn't a
+// JWK this package can read: one that isn't a JSON object, or that has
+// a member of another JSON type than JWK's. RFC 7517 §5 has a consumer
+// ignore the keys of a set that it doesn't understand, so an issuer can
+// publish a key of a kind this package doesn't know beside one a Wallet
+// can use. An entry that is read stays in Keys whether or not it's a
+// usable key: PublicKey says. The set still fails to decode when it
+// isn't a {"keys": [...]} object, and when any entry carries private
+// key material, which public metadata never does.
+func (s *JWKSet) UnmarshalJSON(data []byte) error {
+	var wire struct {
+		Keys []json.RawMessage `json:"keys"`
+	}
+	if err := strictjson.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	var keys []JWK
+	if wire.Keys != nil {
+		keys = make([]JWK, 0, len(wire.Keys))
+	}
+	for _, raw := range wire.Keys {
+		if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
+			continue
+		}
+		if err := refusePrivateJWK(raw); err != nil {
+			return err
+		}
+		var key JWK
+		if key.decodePublic(raw) != nil {
+			continue
+		}
+		keys = append(keys, key)
+	}
+	s.Keys = keys
+	return nil
 }
 
 // RequestEncryptionMetadata is Metadata's own "credential_request_encryption"

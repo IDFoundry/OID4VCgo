@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/testjwk"
 )
 
 // A key for another algorithm than ECDH-ES isn't encrypted to, even
@@ -40,6 +41,42 @@ func TestSelectResponseEncryptionKey_Alg(t *testing.T) {
 	}
 	if _, _, err := selectResponseEncryptionKey([]json.RawMessage{entry("kw", "ECDH-ES+A256KW")}); err == nil {
 		t.Error("encrypted to a key-wrap key")
+	}
+}
+
+// A Verifier's client_metadata.jwks may list keys and entries the
+// Wallet can't use before the one it can (RFC 7517 §5): the response is
+// encrypted to that one, and only a set with none is refused.
+func TestResponseEncryption_UnusableKeysInTheSet(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := jwk.Marshal(&key.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	usable, _ := json.Marshal(map[string]any{"kty": pub.Kty, "crv": pub.Crv, "x": pub.X, "y": pub.Y, "kid": "recipient", "use": "enc", "alg": "ECDH-ES"})
+	clientMetadata := func(keys []json.RawMessage) json.RawMessage {
+		raw, err := json.Marshal(map[string]any{"jwks": map[string]any{"keys": keys}, "encrypted_response_enc_values_supported": []string{"A256GCM"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	var unreadable []json.RawMessage
+	for _, raw := range testjwk.Unreadable() {
+		unreadable = append(unreadable, raw)
+	}
+	for _, use := range []string{"sig", "enc", ""} {
+		others := append(testjwk.Unusable(use), unreadable...)
+		got, kid, enc, err := responseEncryption(clientMetadata(append(others, usable)))
+		if err != nil || kid != "recipient" || enc != "A256GCM" || !key.PublicKey.Equal(got) {
+			t.Errorf("use %q: encrypts to %q with %q, %v; want the usable key", use, kid, enc, err)
+		}
+		if _, _, _, err := responseEncryption(clientMetadata(others)); err == nil {
+			t.Errorf("use %q: a set with no usable key was accepted", use)
+		}
 	}
 }
 
