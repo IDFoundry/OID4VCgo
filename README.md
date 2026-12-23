@@ -74,7 +74,8 @@ overrides of FAPI 2.0.
 > separate `mobile` module are implemented and tested. The OpenID4VCI
 > and OpenID4VP conformance jobs run daily on `main` and on demand in GitLab.
 > Before merging a release, maintainers run both jobs on the current head
-> of the release merge request. The [conformance guide](conformance/README.md#oidf-certification)
+> of the release merge request, and no version is tagged until both have
+> passed on its code. The [conformance guide](conformance/README.md#oidf-certification)
 > explains how. The OpenID4VP wallet harness also runs
 > on merge requests and in scheduled interop pipelines against [polaris-oid4vp](conformance/README.md#interop-with-polaris-oid4vp),
 > an independent verifier, with negative controls the OIDF suite lacks;

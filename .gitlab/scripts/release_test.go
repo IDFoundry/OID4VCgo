@@ -10,6 +10,9 @@ import (
 	"testing"
 )
 
+// The jobs of a pipeline in which both conformance suites passed.
+const conformancePassed = `[{"name":"conformance-oid4vci","stage":"test","status":"success"},{"name":"conformance-oid4vp","stage":"test","status":"success"}]`
+
 func TestPublishVerifiesTagAndRelease(t *testing.T) {
 	const ref = "1234567890abcdef1234567890abcdef12345678"
 	const tag = "sqlstore/v1.2.3"
@@ -39,6 +42,10 @@ func TestPublishVerifiesTagAndRelease(t *testing.T) {
 					body = tc.release
 				case "GET /projects/1/repository/tags/sqlstore%2Fv1.2.3":
 					body = tc.tag
+				case "GET /projects/1/pipelines":
+					body = `[{"id":7,"status":"success","source":"web"}]`
+				case "GET /projects/1/pipelines/7/jobs":
+					body = conformancePassed
 				case "POST /projects/1/releases":
 					posts++
 					var request map[string]string
@@ -126,9 +133,17 @@ func TestPublishRequiresGreenPipelineOnTheReleaseCommit(t *testing.T) {
 						return
 					}
 					fmt.Fprintf(w, `{"commit":{"id":%q}}`, ref)
+				case "/projects/1/pipelines/99/jobs":
+					fmt.Fprint(w, conformancePassed)
 				case "/projects/1/pipelines":
 					if r.Header.Get("JOB-TOKEN") != "" {
 						t.Error("the pipelines were read with the job token")
+					}
+					// The conformance suites' pipelines are listed on any
+					// ref, once the push pipeline has passed.
+					if q := r.URL.Query(); q.Get("sha") == ref && !q.Has("ref") {
+						fmt.Fprint(w, `[{"id":99,"status":"success","source":"web"}]`)
+						return
 					}
 					if q := r.URL.Query(); q.Get("sha") != ref || q.Get("ref") != "main" {
 						t.Errorf("pipelines listed for %s", r.URL.RawQuery)
@@ -191,6 +206,7 @@ func TestReleaseRetriesUseEachComponentsMainCommit(t *testing.T) {
 	write("sqlstore/CHANGELOG.md", "## [1.1] SQL release")
 	doGit("add", ".")
 	doGit("commit", "-m", "chore: initialize versions")
+	initial := doGit("rev-parse", "HEAD")
 	doGit("switch", "-c", "release-root")
 	write(".release-manifest.json", `{"oid4vcgo":"1.1","sqlstore":"1.0"}`)
 	doGit("commit", "-am", "chore: release root")
@@ -247,10 +263,23 @@ func TestReleaseRetriesUseEachComponentsMainCommit(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/projects/1/pipelines":
+			// The conformance suites passed on main before the root
+			// release merged: the commit both releases share their code with.
+			if q := r.URL.Query(); !q.Has("ref") {
+				if q.Get("sha") == initial {
+					fmt.Fprint(w, `[{"id":6,"status":"success","source":"web"}]`)
+				} else {
+					fmt.Fprint(w, `[]`)
+				}
+				return
+			}
 			if q := r.URL.Query(); (q.Get("sha") != root && q.Get("sha") != sql) || q.Get("ref") != "main" {
 				t.Errorf("pipelines listed for %s", r.URL.RawQuery)
 			}
 			fmt.Fprint(w, `[{"id":5,"status":"failed","source":"push"}]`)
+			return
+		case "/projects/1/pipelines/6/jobs":
+			fmt.Fprint(w, conformancePassed)
 			return
 		case "/projects/1/pipelines/5/jobs":
 			fmt.Fprint(w, `[{"name":"test","stage":"test","status":"success"},{"name":"release","stage":"release","status":"failed"}]`)
@@ -300,5 +329,206 @@ func TestLocalDryRunPreviewsUncommittedNotes(t *testing.T) {
 	}
 	if err := run(true); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPublishRequiresConformanceOnTheReleaseCode(t *testing.T) {
+	const ref = "1234567890abcdef1234567890abcdef12345678"
+	const before = "abcdefabcdefabcdefabcdefabcdefabcdefabcd" // main before the release merged
+	const tag = "v1.2.3"
+	jobs := func(statuses ...string) string {
+		var all []string
+		for i := 0; i+1 < len(statuses); i += 2 {
+			all = append(all, fmt.Sprintf(`{"name":%q,"stage":"test","status":%q}`, statuses[i], statuses[i+1]))
+		}
+		return "[" + strings.Join(all, ",") + "]"
+	}
+	const vci, vp = "conformance-oid4vci", "conformance-oid4vp"
+	const pushOnly = `[{"id":9,"status":"running","source":"push"}]`
+	push := jobs("test", "success", "release", "running")
+	for _, tc := range []struct {
+		name     string
+		released bool
+		// The API's answers: each commit's pipelines, newest first (none
+		// is HTTP 500), and each pipeline's jobs (none is HTTP 500).
+		pipelines map[string]string
+		jobs      map[string]string
+		published bool
+		wantError string
+	}{
+		{"passed on the release commit", false,
+			map[string]string{ref: `[{"id":9},{"id":7},{"id":1}]`},
+			map[string]string{"9": push, "7": jobs(vci, "success", vp, "success", "conformance-newer-suite", "failed")},
+			true, ""},
+		{"passed before the release merged", false,
+			map[string]string{ref: pushOnly, before: `[{"id":7}]`},
+			map[string]string{"9": push, "7": conformancePassed},
+			true, ""},
+		{"each suite passed in a pipeline of its own", false,
+			map[string]string{ref: `[{"id":8},{"id":7}]`},
+			map[string]string{"8": jobs(vci, "success", vp, "failed"), "7": jobs(vci, "failed", vp, "success")},
+			true, ""},
+		{"a suite failed", false,
+			map[string]string{ref: pushOnly, before: `[{"id":7}]`},
+			map[string]string{"9": push, "7": jobs(vci, "success", vp, "failed")},
+			false, "no passing run of conformance-oid4vp on the code of " + ref + " (looked at " + ref + ", " + before + ")"},
+		{"a suite still running", false,
+			map[string]string{ref: `[{"id":7}]`, before: `[]`},
+			map[string]string{"7": jobs(vci, "running", vp, "success")},
+			false, "no passing run of conformance-oid4vci on"},
+		{"the suites never ran", false,
+			map[string]string{ref: pushOnly, before: `[{"id":3,"source":"schedule"}]`},
+			map[string]string{"9": push, "3": jobs("fuzz", "success")},
+			false, "no passing run of conformance-oid4vci and conformance-oid4vp on"},
+		{"already released", true, nil, nil, false, ""},
+		{"pipelines unavailable", false, nil, nil, false, "HTTP 500"},
+		{"jobs unavailable", false, map[string]string{ref: `[{"id":7}]`}, nil, false, "HTTP 500"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			posts := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost {
+					posts++
+					w.WriteHeader(http.StatusCreated)
+					fmt.Fprintf(w, `{"commit":{"id":%q}}`, ref)
+					return
+				}
+				if r.URL.Path == "/projects/1/releases/"+tag || r.URL.Path == "/projects/1/repository/tags/"+tag {
+					if !tc.released {
+						http.NotFound(w, r)
+						return
+					}
+					fmt.Fprintf(w, `{"commit":{"id":%q}}`, ref)
+					return
+				}
+				if tc.released {
+					t.Errorf("unexpected request %s for a version already released", r.URL)
+				}
+				if r.Header.Get("JOB-TOKEN") != "" {
+					t.Error("the pipelines were read with the job token")
+				}
+				var body string
+				var found bool
+				if r.URL.Path == "/projects/1/pipelines" {
+					if r.URL.Query().Has("ref") {
+						t.Errorf("the conformance pipelines were listed for one ref: %s", r.URL.RawQuery)
+					}
+					body, found = tc.pipelines[r.URL.Query().Get("sha")]
+				} else if id, ok := strings.CutPrefix(r.URL.Path, "/projects/1/pipelines/"); ok {
+					body, found = tc.jobs[strings.TrimSuffix(id, "/jobs")]
+				}
+				if !found {
+					http.Error(w, "down", http.StatusInternalServerError)
+					return
+				}
+				fmt.Fprint(w, body)
+			}))
+			defer srv.Close()
+			api := gitlabAPI{base: srv.URL, project: "1", token: "job", commit: ref, branch: "main", client: srv.Client(),
+				sameCode: func(revision string) ([]string, error) { return []string{revision, before}, nil }}
+			err := api.publish(tag, ref, "release notes")
+			if (err == nil) != (tc.wantError == "") || (err != nil && !strings.Contains(err.Error(), tc.wantError)) {
+				t.Errorf("publish returned %v, want an error containing %q", err, tc.wantError)
+			}
+			if (posts == 1) != tc.published {
+				t.Errorf("publish created the release %d times, want published %v", posts, tc.published)
+			}
+		})
+	}
+}
+
+func TestSameCodeCommits(t *testing.T) {
+	t.Chdir(t.TempDir())
+	doGit := func(args ...string) string {
+		t.Helper()
+		out, err := git(args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	write := func(path, contents string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A release merge request as release-prep.sh and its review leave it,
+	// merged into main; code also changes the code when it's set.
+	release := func(version, code string) (merge, branch string) {
+		t.Helper()
+		doGit("switch", "-c", "release-"+version)
+		write(".release-manifest.json", `{"oid4vcgo":"`+version+`"}`)
+		for _, path := range []string{"CHANGELOG.md", "UPGRADING.md", "sqlstore/CHANGELOG.md", "sqlstore/README.md"} {
+			write(path, version)
+		}
+		if code != "" {
+			write("code.go", code)
+		}
+		doGit("add", ".")
+		doGit("commit", "-m", "chore: release "+version)
+		branch = doGit("rev-parse", "HEAD")
+		doGit("switch", "main")
+		doGit("merge", "--no-ff", "release-"+version, "-m", "merge the release of "+version)
+		return doGit("rev-parse", "HEAD"), branch
+	}
+	same := func(revision string, want ...string) {
+		t.Helper()
+		got, err := sameCodeCommits(revision)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) == 0 || got[0] != revision {
+			t.Fatalf("the commits with the code of %s don't start with it: %v", revision, got)
+		}
+		wanted := map[string]bool{revision: true}
+		for _, commit := range want {
+			wanted[commit] = true
+		}
+		for _, commit := range got {
+			if !wanted[commit] {
+				t.Errorf("%s counted as having the code of %s", commit, revision)
+			}
+			delete(wanted, commit)
+		}
+		for commit := range wanted {
+			t.Errorf("%s not counted as having the code of %s", commit, revision)
+		}
+	}
+	doGit("init", "-b", "main")
+	doGit("config", "user.name", "Release test")
+	doGit("config", "user.email", "release@example.test")
+	doGit("config", "commit.gpgsign", "false")
+	if err := os.Mkdir("sqlstore", 0700); err != nil {
+		t.Fatal(err)
+	}
+	write("code.go", "package one")
+	doGit("add", ".")
+	doGit("commit", "-m", "feat: the first code")
+	write("code.go", "package two")
+	doGit("commit", "-am", "fix: the code the release has")
+	before := doGit("rev-parse", "HEAD")
+
+	// The release commit, its branch's head and main before the merge have
+	// one code; the commit before them another.
+	merge, branch := release("1.1", "")
+	same(merge, branch, before)
+
+	// A release branch that also changed code: only its head has the
+	// release's code, and main before the merge (the last release) doesn't.
+	merge2, branch2 := release("1.2", "package three")
+	same(merge2, branch2)
+
+	for paths, want := range map[string]bool{
+		"":                 true,
+		"CHANGELOG.md\x00": true,
+		".release-manifest.json\x00UPGRADING.md\x00sqlstore/CHANGELOG.md\x00sqlstore/README.md\x00": true,
+		"CHANGELOG.md\x00code.go\x00": false,
+		"docs/CHANGELOG.md\x00":       false,
+		"README.md\x00":               false,
+	} {
+		if got := onlyReleaseFiles(paths); got != want {
+			t.Errorf("onlyReleaseFiles(%q) = %v, want %v", paths, got, want)
+		}
 	}
 }
