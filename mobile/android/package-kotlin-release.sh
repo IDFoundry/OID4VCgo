@@ -2,8 +2,9 @@
 # Lays out a release of the OID4VCWallet Kotlin library for its package
 # repository, whose releases carry it: builds the release AAR (never the
 # mobiletest build), packages the library — the AAR with the Kotlin API
-# and the Go library, and its sources jar — into ASSET_DIR for the
-# release, and mirrors the
+# and the Go library, and its sources jar, with the Maven package's POM
+# and Gradle module metadata where there's a Maven registry — into
+# ASSET_DIR for the release, and mirrors the
 # Kotlin sources and writes the README into the checkout. Before that it
 # builds an app on the AAR as the README tells app developers to: the
 # file, and the dependencies it lists.
@@ -199,6 +200,11 @@ if [ "${COMPARE_ANDROID_BUILD:-}" = 1 ]; then
 fi
 
 cp "$LIBRARY" "$SOURCES" "$ASSETS/"
+# The Maven package's metadata names the libraries an app's build then
+# fetches: the release carries it too, for its checksums and signatures.
+if [ -n "$MAVEN_REPO" ]; then
+	cp "$OUT/oid4vcwallet-$VERSION.pom" "$MODULE" "$ASSETS/"
+fi
 
 rm -rf "$PKG/sources"
 mkdir -p "$PKG/sources"
@@ -236,7 +242,13 @@ dependencies {
 \`\`\`
 
 The registry's AAR is [the release]($RELEASE)'s, and any module can
-depend on it. To check it, or to use the file instead, download
+depend on it. So are its POM and Gradle module metadata
+(\`oid4vcwallet-$VERSION.pom\`, \`oid4vcwallet-$VERSION.module\`), which
+name the libraries your build fetches: the release's \`SHA256SUMS\`
+lists all three, for Gradle's
+[dependency verification](https://docs.gradle.org/current/userguide/dependency_verification.html)
+to pin, and each has a Sigstore bundle there. To check the AAR, or to
+use the file instead, download
 \`oid4vcwallet-$VERSION.aar\` from the release (and
 \`oid4vcwallet-$VERSION-sources.jar\`) into your app module's \`libs/\`,
 and add it with the libraries it uses:

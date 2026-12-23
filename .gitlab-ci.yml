@@ -648,6 +648,9 @@ mobile-android:
     # The library as its release publishes it (from GitLab), and an app
     # built on its AAR as the README says.
     - mkdir -p .cache/kotlin-pkg && SKIP_AAR_BUILD=1 OID4VC_WALLET_HOST=gitlab mobile/android/package-kotlin-release.sh 0.0.0-ci "$CI_PROJECT_DIR/.cache/kotlin-pkg" "$CI_PROJECT_DIR/.cache/kotlin-assets"
+    # The release signs the Maven package's POM and module metadata with
+    # the archives: they are among its assets.
+    - test -s .cache/kotlin-assets/oid4vcwallet-0.0.0-ci.pom && test -s .cache/kotlin-assets/oid4vcwallet-0.0.0-ci.module
 
 # Both SDKs drive the same independent issuer and verifier. Use a fresh
 # fixture for each run; the peer checks the holder binding and disclosure.
@@ -925,7 +928,7 @@ wallet-swift-release-publish:
         # rerun verifies the published bundle instead of signing again.
         command -v python3 >/dev/null || { apt-get update -qq && apt-get install -y -qq --no-install-recommends python3; }
         python3 .gitlab/scripts/wallet-inventory.py --verify "$B/assets/Mobile.xcframework.zip" "$V"
-        for f in Mobile.xcframework.zip Mobile.xcframework.zip.cdx.json; do
+        for f in Mobile.xcframework.zip Mobile.xcframework.zip.cdx.json SHA256SUMS; do
           bundle_url="$CI_API_V4_URL/projects/${WALLET_PROJECT/\//%2F}/packages/generic/OID4VCWallet/$V/$f.sigstore.json"
           if [ "$DRY" = 1 ] || ! curl --proto '=https' --proto-redir '=https' -fsSLo "$B/assets/$f.sigstore.json" "$bundle_url"; then
             ./cosign sign-blob --yes --identity-token "$SIGSTORE_ID_TOKEN" --bundle "$B/assets/$f.sigstore.json" "$B/assets/$f"
@@ -1123,7 +1126,7 @@ wallet-kotlin-release-build:
           mobile/android/package-kotlin-release.sh "$V" wallet-kotlin "$RUNNER_TEMP/assets" | tee "$RUNNER_TEMP/summary.txt"
         python3 .gitlab/scripts/wallet-inventory.py "$RUNNER_TEMP/assets/oid4vcwallet-$V.aar" "$V"
         python3 .gitlab/scripts/wallet-inventory.py --verify "$RUNNER_TEMP/assets/oid4vcwallet-$V.aar" "$V"
-        (cd "$RUNNER_TEMP/assets" && sha256sum "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar" "oid4vcwallet-$V.aar.cdx.json" | tee SHA256SUMS)
+        (cd "$RUNNER_TEMP/assets" && sha256sum "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar" "oid4vcwallet-$V.aar.cdx.json" "oid4vcwallet-$V.pom" "oid4vcwallet-$V.module" | tee SHA256SUMS)
         # What's new since the previous release, before anything is
         # published, so a failure here publishes nothing.
         prev=$(go run ./.gitlab/scripts/walletrelease previous-commit -project "$WALLET_PROJECT")
@@ -1223,7 +1226,10 @@ wallet-kotlin-release-publish:
         chmod +x cosign
         command -v python3 >/dev/null || { apt-get update -qq && apt-get install -y -qq --no-install-recommends python3; }
         python3 .gitlab/scripts/wallet-inventory.py --verify "$B/assets/oid4vcwallet-$V.aar" "$V"
-        for f in "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar" "oid4vcwallet-$V.aar.cdx.json"; do
+        # The Maven package's POM and module metadata name the libraries
+        # an app's build fetches, and SHA256SUMS lists every file: each is
+        # signed as the archives are.
+        for f in "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar" "oid4vcwallet-$V.aar.cdx.json" "oid4vcwallet-$V.pom" "oid4vcwallet-$V.module" SHA256SUMS; do
           # Each signature differs, and the registry keeps the first: a
           # rerun verifies the published bundle instead of signing again.
           bundle_url="$CI_API_V4_URL/projects/${WALLET_PROJECT/\//%2F}/packages/generic/OID4VCWallet/$V/$f.sigstore.json"
@@ -1234,7 +1240,10 @@ wallet-kotlin-release-publish:
             --certificate-identity "$SIGNER_IDENTITY" --certificate-oidc-issuer https://gitlab.com "$B/assets/$f"
         done
 
-        for f in "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar"; do
+        # The Maven registry gets the files signed here, and no other.
+        [ "$(ls "$B/maven" | LC_ALL=C sort | tr '\n' ' ')" = "oid4vcwallet-$V-sources.jar oid4vcwallet-$V.aar oid4vcwallet-$V.module oid4vcwallet-$V.pom " ] \
+          || { echo "unexpected files for the Maven registry: $(ls "$B/maven")" >&2; exit 1; }
+        for f in "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar" "oid4vcwallet-$V.pom" "oid4vcwallet-$V.module"; do
           cmp "$B/maven/$f" "$B/assets/$f"
         done
 
@@ -1262,6 +1271,7 @@ wallet-kotlin-release-publish:
             echo
             echo "Check a download with \`sha256sum -c SHA256SUMS\`, and its signature with its Sigstore bundle:"
             echo "\`cosign verify-blob oid4vcwallet-$V.aar --bundle oid4vcwallet-$V.aar.sigstore.json --certificate-identity $SIGNER_IDENTITY --certificate-oidc-issuer https://gitlab.com\`."
+            echo "\`SHA256SUMS\` lists the Maven package's POM and Gradle module metadata too, and has a bundle of its own, \`SHA256SUMS.sigstore.json\`."
             echo
             cat "$B/whats-new.md"
           } > "$RUNNER_TEMP/notes.md"

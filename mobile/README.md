@@ -261,13 +261,15 @@ checks above and both native ProtocolSoup jobs to pass on the release commit.
 It waits for approval in the `mobile-release` environment, whose
 `WALLET_KOTLIN_TOKEN` (the package repository's project access token)
 only it sees. It checks the staged files against the build, signs the
-AAR and the sources jar with Sigstore (keyless, as this pipeline on
-`main`) and verifies the signatures, and commits the files to the
-package repository. It checks the Maven package carries the signed AAR
-and sources jar, uploads it to the package repository's Maven registry
-(which refuses to replace a file), and downloads it back, as an app's
-build does, from the group's Maven endpoint. Then it uploads the AAR, the sources jar, their
-`SHA256SUMS` and their Sigstore bundles to the generic package
+AAR, the sources jar, the Maven package's POM and Gradle module
+metadata, the inventory and their `SHA256SUMS` with Sigstore (keyless,
+as this pipeline on `main`) and verifies the signatures, and commits
+the files to the package repository. It checks the Maven package is the
+signed AAR, sources jar, POM and module metadata and nothing else,
+uploads it to the package repository's Maven registry (which refuses to
+replace a file), and downloads it back, as an app's build does, from
+the group's Maven endpoint. Then it uploads the signed files,
+`SHA256SUMS` and the Sigstore bundles to the generic package
 registry, creates the tagged release linking them, and checks that the
 published files are the ones it built. CI runs the same script on every
 change, without publishing.
@@ -359,10 +361,11 @@ on the release commit. It
 waits for approval in the `mobile-release` environment, whose
 `WALLET_SWIFT_TOKEN` (the package
 repository's project access token) only it sees. It checks the staged
-files against the build, signs the framework with Sigstore (keyless, as
-this pipeline on `main`) and verifies the signature, and commits the
-package to the package repository. It uploads the framework, its
-`SHA256SUMS` and the Sigstore bundle to the generic package registry,
+files against the build, signs the framework, its inventory and their
+`SHA256SUMS` with Sigstore (keyless, as this pipeline on `main`) and
+verifies the signatures, and commits the package to the package
+repository. It uploads the framework, the inventory, `SHA256SUMS` and
+the Sigstore bundles to the generic package registry,
 which refuses to replace a published file, creates the tagged release
 linking them, and checks that the published files are the ones it
 built. CI runs the same script on every change, without publishing.

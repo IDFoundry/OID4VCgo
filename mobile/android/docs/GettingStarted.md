@@ -49,6 +49,14 @@ cosign verify-blob --bundle "oid4vcwallet-$VERSION.aar.sigstore.json" \
   "oid4vcwallet-$VERSION.aar"
 ```
 
+The registry's POM and Gradle module metadata
+(`oid4vcwallet-<version>.pom`, `oid4vcwallet-<version>.module`) name the
+libraries your build fetches for the AAR. The release carries both, with
+a Sigstore bundle each, and its `SHA256SUMS` (signed too, as
+`SHA256SUMS.sigstore.json`) lists them beside the AAR: pin all three by
+those SHA-256s with Gradle's
+[dependency verification](https://docs.gradle.org/current/userguide/dependency_verification.html).
+
 To use the file, add it with the libraries and versions listed in the
 release README.
 

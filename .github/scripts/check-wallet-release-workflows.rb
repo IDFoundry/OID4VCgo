@@ -150,6 +150,9 @@ end
   source = script.index('[ "$SOURCE_SHA" = "$CI_COMMIT_SHA" ]')
   validate(source && sign && check && release && source < sign && sign < check && check < release, ".gitlab-ci.yml",
            "check the source commit before signing and verify the #{want[:signed]}'s signature before publication")
+  # SHA256SUMS lists the release's files, and is signed with them.
+  signed = script[/for f in ([^;]+); do\n\s+(?:#[^\n]*\n\s+)*bundle_url=/, 1].to_s
+  validate(signed.split.last == "SHA256SUMS", ".gitlab-ci.yml", "the #{platform} release must sign its SHA256SUMS")
   if platform == "kotlin"
     # The Maven package carries the signed files, so it's uploaded only
     # after they're checked, and before the release.
@@ -157,6 +160,15 @@ end
     same = script.index('cmp "$B/maven/$f" "$B/assets/$f"')
     validate(maven && same && check < same && same < maven && maven < release, ".gitlab-ci.yml",
              "compare the Maven package with the signed files before uploading it, and upload it before the release")
+    # Its POM and module metadata are signed and compared too, and
+    # nothing else is uploaded with them.
+    metadata = ['"oid4vcwallet-$V.pom"', '"oid4vcwallet-$V.module"']
+    compared = script[/for f in ([^;]+); do\n\s+cmp "\$B\/maven\/\$f"/, 1].to_s
+    only = script.index("unexpected files for the Maven registry")
+    validate(metadata.all? { |f| signed.include?(f) && compared.include?(f) } && only && only < maven, ".gitlab-ci.yml",
+             "sign the Maven package's POM and module metadata, compare them, and upload no other file")
+    validate(build.fetch("script").join("\n").match?(/sha256sum [^|\n]*"oid4vcwallet-\$V\.pom" "oid4vcwallet-\$V\.module" \| tee SHA256SUMS/), ".gitlab-ci.yml",
+             "list the Maven package's POM and module metadata in SHA256SUMS")
   end
   want[:docs].each do |doc|
     commands = File.read(doc).gsub(/\\\s*\n\s*/, " ").scan(/cosign verify-blob [^\n`]+/)
