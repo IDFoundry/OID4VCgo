@@ -10,7 +10,7 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
-## Unreleased
+## v0.108.0 → v0.109.0
 
 ### FAPIgo v0.99.0 after v0.108.0
 
