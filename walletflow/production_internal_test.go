@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/x509"
+	"errors"
 	"runtime"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 
+	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/client"
 	"go.idfoundry.dev/fapigo/keys"
 
@@ -126,6 +128,51 @@ func TestProductionAssurance(t *testing.T) {
 	}
 	if err := w.checkAuthorizationCode(); err == nil {
 		t.Error("checkAuthorizationCode passed without a RedirectURI")
+	}
+}
+
+// At production assurance, the client that presents a stored access token
+// builds for a DPoP-bound one with its key and for a Bearer one with
+// none, and is refused when the two disagree: a DPoP-bound token never
+// goes without a proof, nor a Bearer one the wallet hasn't agreed to. It
+// refuses an endpoint on a loopback host before sending anything.
+func TestProductionResourceClient(t *testing.T) {
+	ctx := context.Background()
+	w := productionWallet(t, Dependencies{
+		Keys: durableKeyStore{NewMemoryKeyStore()}, Credentials: NewMemoryCredentialStore(),
+		Provider: attestingProvider{}, Authorizations: durableAuthorizations{NewMemoryAuthorizationStore()},
+	})
+	key, err := newKey(ctx, w.deps.Keys, KeyPurposeDPoP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loopback, err := fapi.ParseEndpointURL("https://localhost/deferred")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		key       Key
+		tokenType string
+		refused   bool
+	}{
+		"DPoP-bound":                      {key: key, tokenType: wallet.TokenTypeDPoP},
+		"stored before the type was kept": {key: key},
+		"Bearer":                          {tokenType: wallet.TokenTypeBearer},
+		"DPoP-bound without its key":      {tokenType: wallet.TokenTypeDPoP, refused: true},
+		"Bearer with a key":               {key: key, tokenType: wallet.TokenTypeBearer, refused: true},
+	} {
+		resource, err := w.resourceClient(c.key, client.TokenSet{AccessToken: fapi.NewSecret("at-1"), TokenType: c.tokenType})
+		if (err != nil) != c.refused {
+			t.Errorf("%s: resourceClient = %v, want refused %v", name, err, c.refused)
+		}
+		if err != nil {
+			continue
+		}
+		_, err = w.core.RequestDeferredCredential(ctx, resource, loopback, wallet.DeferredCredentialRequest{TransactionID: "tx-1"})
+		var refused *client.Error
+		if !errors.As(err, &refused) || refused.Code() != client.ErrorInvalidRequest {
+			t.Errorf("%s: a request to a loopback host = %v, want %s", name, err, client.ErrorInvalidRequest)
+		}
 	}
 }
 

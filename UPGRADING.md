@@ -35,6 +35,24 @@ neither of which OID4VCgo uses. Code that uses them directly follows
 FAPIgo's UPGRADING.md (v0.98.0 and v0.99.0), which also covers the
 change above in full.
 
+### Stored access tokens after v0.108.0
+
+`walletflow` polls a deferred credential after a restart through FAPIgo
+v0.99.0's `client.NewResourceClient`, which presents a stored access
+token without a client for the authorization server that issued it, and
+needs no DPoP key for a Bearer one. A `PendingDeferred` for a Bearer
+access token therefore no longer keeps the DPoP key of its token request
+(`DPoPKeyID` is empty, as before v0.108.0), and polling one no longer
+makes a key. Nothing needs changing: a record v0.108.0 stored is polled
+without its key, which is deleted when the credential settles unless a
+refresh grant uses it too.
+
+Code that presents a stored access token of its own through the `wallet`
+package's deprecated `DPoPResourceClient` or `BearerResourceClient`, and
+no longer has the client that obtained it, moves to
+`client.NewResourceClient`, whose documentation has an example polling a
+deferred credential.
+
 ## v0.107.1 → v0.108.0
 
 ### Keyless grants through fapigo/client

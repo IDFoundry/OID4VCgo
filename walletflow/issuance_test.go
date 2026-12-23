@@ -382,8 +382,7 @@ func TestDeferred_BearerTokenRefusedAfterARestart(t *testing.T) {
 	if err != nil || len(kept) != 1 {
 		t.Fatalf("stored = %+v, %v", kept, err)
 	}
-	// As a wallet taking Bearer tokens kept one before the DPoP key was
-	// kept with it too.
+	// As a wallet taking Bearer tokens keeps one.
 	kept[0].TokenType, kept[0].DPoPKeyID = wallet.TokenTypeBearer, ""
 	if err := store.PutDeferred(ctx, kept[0]); err != nil {
 		t.Fatal(err)
@@ -399,6 +398,47 @@ func TestDeferred_BearerTokenRefusedAfterARestart(t *testing.T) {
 	}
 	if left, _ := relaunched.Deferred(ctx); len(left) != 1 {
 		t.Errorf("%d pending; want it kept", len(left))
+	}
+}
+
+// A deferred credential's DPoP-bound access token is presented only with
+// the key it's bound to: when that key is gone, or the record names
+// none, the credential isn't polled after a restart. No other key is
+// made for it, and it stays pending.
+func TestDeferred_DPoPKeyMissingAfterARestart(t *testing.T) {
+	ctx := context.Background()
+	for _, named := range []bool{true, false} {
+		f := newFixture(t, walletflowtest.Options{Defer: true})
+		store := walletflow.NewMemoryDeferredStore()
+		deferUntilClosed(t, f, store, walletflow.GrantAuthorizationCode)
+		kept, err := store.ListDeferred(ctx)
+		if err != nil || len(kept) != 1 || kept[0].DPoPKeyID == "" {
+			t.Fatalf("stored = %+v, %v; want its DPoP key named", kept, err)
+		}
+		if err := f.keys.DeleteKey(ctx, kept[0].DPoPKeyID); err != nil {
+			t.Fatal(err)
+		}
+		if !named {
+			kept[0].DPoPKeyID = ""
+			if err := store.PutDeferred(ctx, kept[0]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		relaunched := f.newWalletWith(t, store)
+		pending, err := relaunched.Deferred(ctx)
+		if err != nil || len(pending) != 1 {
+			t.Fatalf("named %v: Deferred = %v, %v", named, pending, err)
+		}
+		f.env.Decide(true)
+		if stored, err := pending[0].Poll(ctx); stored != nil || !errors.Is(err, walletflow.ErrNotFound) {
+			t.Errorf("named %v: Poll = %v, %v; want ErrNotFound for its DPoP key", named, stored, err)
+		}
+		if f.keys.Len() != 1 {
+			t.Errorf("named %v: keys held = %d, want the holder key", named, f.keys.Len())
+		}
+		if left, _ := relaunched.Deferred(ctx); len(left) != 1 {
+			t.Errorf("named %v: %d pending; want it kept", named, len(left))
+		}
 	}
 }
 

@@ -688,9 +688,9 @@ type Wallet struct {
 	systemClock bool
 	// nonces are the DPoP nonces authorization servers and Credential
 	// Issuers' protected endpoints handed the wallet's public clients
-	// (publicClient, resourceClient): fapigo/client keeps a server's
-	// apart from each resource origin's, and they're kept across
-	// issuances.
+	// (publicClient) and those that present a stored token
+	// (resourceClient): fapigo/client keeps a server's apart from each
+	// resource origin's, and they're kept across issuances.
 	nonces client.DPoPNonceCache
 	// resuming are the authorizations ResumeIssuance is completing, by
 	// state: a second resume of one redirect waits for none.

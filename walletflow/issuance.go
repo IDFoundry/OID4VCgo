@@ -674,39 +674,9 @@ func (w *Wallet) publicClient(asMeta wallet.AuthorizationServerMetadata, dpopKey
 	if err != nil {
 		return nil, fmt.Errorf("walletflow: authorization server metadata: %w", err)
 	}
-	return w.newPublicClient(issuer, endpoints, dpopKey)
-}
-
-// resourceClient presents tokens, obtained by an earlier process, to the
-// protected endpoints of the Credential Issuer metadata describes — a
-// deferred credential polled after a restart — with DPoP proofs from
-// dpopKey, the key the token request presented, or as a Bearer token,
-// as tokens' type says. fapigo/client makes a resource client only from
-// a PublicClient, which is bound to an authorization server: a request
-// to a protected endpoint never names that server, and which one issued
-// the token isn't kept with a deferred credential, so this client names
-// the Credential Issuer as its server and token endpoint, and redeems
-// nothing there.
-func (w *Wallet) resourceClient(metadata oid4vci.Metadata, dpopKey Key, tokens client.TokenSet) (*client.ResourceClient, error) {
-	public, err := w.newPublicClient(metadata.CredentialIssuer, client.Endpoints{Token: metadata.CredentialIssuer}, dpopKey)
+	km, err := w.dpopKeyManager(dpopKey)
 	if err != nil {
 		return nil, err
-	}
-	return public.ProtectedResource(tokens), nil
-}
-
-// newPublicClient is publicClient for the authorization server issuer
-// names, with endpoints, signing DPoP proofs with dpopKey.
-func (w *Wallet) newPublicClient(issuer fapi.URL, endpoints client.Endpoints, dpopKey Key) (*client.PublicClient, error) {
-	var custody []keys.CustodyOption
-	if c, ok := w.deps.Keys.(keys.KeyCustodyAssurance); ok {
-		custody = append(custody, keys.DeclareCustody(c.KeyCustody()))
-	}
-	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
-		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpopKey)},
-	}, custody...)
-	if err != nil {
-		return nil, fmt.Errorf("walletflow: key manager: %w", err)
 	}
 	public, err := client.NewPublicClient(client.PublicClientConfig{
 		Issuer: issuer, TokenEndpoint: endpoints.Token, RevocationEndpoint: endpoints.Revocation,
@@ -722,6 +692,57 @@ func (w *Wallet) newPublicClient(issuer fapi.URL, endpoints client.Endpoints, dp
 		return nil, fmt.Errorf("walletflow: public client: %w", err)
 	}
 	return public, nil
+}
+
+// resourceClient presents a stored access token to the protected
+// endpoints of the Credential Issuer it's for: a deferred credential's,
+// polled after a restart, when the client that obtained the token is
+// gone and nothing kept says which authorization server issued it. Each
+// request carries a DPoP proof from dpopKey, the key the token is bound
+// to. dpopKey is nil for a Bearer token, which is bound to no key and
+// goes without a proof: the caller has checked that the wallet takes one
+// (acceptBearer).
+func (w *Wallet) resourceClient(dpopKey Key, tokens client.TokenSet) (*client.ResourceClient, error) {
+	cfg := client.ResourceClientConfig{
+		BearerTokens: client.BearerTokensAccepted,
+		Limits:       client.Limits{MaxClockSkew: 10 * time.Second, HTTPTimeout: httpTimeout, MaxHTTPResponseBytes: maxResponseBytes},
+		Assurance:    w.cfg.clientAssurance(),
+	}
+	deps := client.ResourceClientDependencies{
+		HTTP:  w.deps.HTTP,
+		Clock: clientClock{now: w.deps.Clock.Now, system: w.systemClock}, Random: w.deps.Random,
+		DPoPNonceCache: w.nonces,
+	}
+	if dpopKey != nil {
+		km, err := w.dpopKeyManager(dpopKey)
+		if err != nil {
+			return nil, err
+		}
+		// Bound to dpopKey, so never sent without a proof from it.
+		cfg.BearerTokens, cfg.DPoPAlgorithm, deps.Keys = client.BearerTokensRefused, fapi.ES256, km
+	}
+	resource, err := client.NewResourceClient(cfg, deps, tokens)
+	if err != nil {
+		return nil, fmt.Errorf("walletflow: resource client: %w", err)
+	}
+	return resource, nil
+}
+
+// dpopKeyManager signs DPoP proofs with dpopKey, declaring the custody
+// the KeyStore does, which fapigo/client requires under production
+// assurance.
+func (w *Wallet) dpopKeyManager(dpopKey Key) (keys.KeyManager, error) {
+	var custody []keys.CustodyOption
+	if c, ok := w.deps.Keys.(keys.KeyCustodyAssurance); ok {
+		custody = append(custody, keys.DeclareCustody(c.KeyCustody()))
+	}
+	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
+		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpopKey)},
+	}, custody...)
+	if err != nil {
+		return nil, fmt.Errorf("walletflow: key manager: %w", err)
+	}
+	return km, nil
 }
 
 // checkTxCode checks the PIN against what the offer asked for
@@ -1412,11 +1433,7 @@ func (s *Issuance) deferred(ctx context.Context, configID, identifier string, ho
 	p.Format, p.VCT, p.DocType = conf.Format, conf.VCT, conf.DocType
 	if s.tokenType == wallet.TokenTypeBearer {
 		p.TokenType = wallet.TokenTypeBearer
-	}
-	if s.dpopKey != nil {
-		// Kept with a Bearer access token too: the key the token request
-		// presented builds the client that presents the token after a
-		// restart (Deferred.prepare), though no proof accompanies it.
+	} else {
 		p.DPoPKeyID = s.dpopKey.ID()
 	}
 	d, err := s.keepDeferred(ctx, p, s.metadata, s.resource, requestEnc, responseEnc)

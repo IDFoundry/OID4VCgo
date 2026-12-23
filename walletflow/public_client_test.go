@@ -31,70 +31,91 @@ func (f fixture) bearerWalletWith(t *testing.T, deferred walletflow.DeferredStor
 }
 
 // A deferred credential obtained with a Bearer access token is kept
-// with the DPoP key its token request presented, and polled after a
-// restart with the token alone, through fapigo/client: a wallet that
-// takes Bearer tokens receives it, and the key goes with the pending
-// record. A record a wallet kept before the key was kept with it polls
-// the same way, with a fresh key, recorded with it.
+// without a DPoP key, and polled after a restart with the token alone: a
+// wallet that takes Bearer tokens receives it, and makes no key to poll
+// with. One OID4VCgo v0.108.0 kept names the DPoP key its token request
+// presented: it's polled the same way, that key found or not, and the
+// key goes with the pending record.
 func TestDeferred_BearerTokenPolledAfterARestart(t *testing.T) {
-	for _, legacy := range []bool{false, true} {
-		f := newFixture(t, walletflowtest.Options{Anonymous: true, BearerTokens: true, Defer: true})
-		ctx := context.Background()
-		store := walletflow.NewMemoryDeferredStore()
-		w := f.bearerWalletWith(t, store)
-		s, err := w.StartIssuance(ctx, f.env.PreAuthorizedOffer(t, "", walletflowtest.MdocConfigurationID))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := s.RedeemPreAuthorizedCode(ctx, ""); err != nil {
-			t.Fatal(err)
-		}
-		result, err := s.RequestCredentials(ctx)
-		if err != nil || len(result.Deferred) != 1 {
-			t.Fatalf("legacy %v: RequestCredentials = %+v, %v", legacy, result, err)
-		}
-		if err := s.Close(ctx); err != nil {
-			t.Fatal(err)
-		}
-		kept, err := store.ListDeferred(ctx)
-		if err != nil || len(kept) != 1 || kept[0].TokenType != wallet.TokenTypeBearer || kept[0].DPoPKeyID == "" {
-			t.Fatalf("legacy %v: stored = %+v, %v; want a Bearer record keeping its DPoP key", legacy, kept, err)
-		}
-		if f.keys.Len() != 2 {
-			t.Errorf("legacy %v: keys held after Close = %d, want the DPoP and holder keys", legacy, f.keys.Len())
-		}
-		if legacy {
-			// As a wallet kept one before the key was kept with it.
-			if err := f.keys.DeleteKey(ctx, kept[0].DPoPKeyID); err != nil {
+	for name, dpopKeyID := range map[string]func(t *testing.T, f fixture) string{
+		"kept without a key": nil,
+		"kept with a key": func(t *testing.T, f fixture) string {
+			t.Helper()
+			key, err := f.keys.NewKey(context.Background(), walletflow.KeyPurposeDPoP)
+			if err != nil {
 				t.Fatal(err)
 			}
-			kept[0].DPoPKeyID = ""
-			if err := store.PutDeferred(ctx, kept[0]); err != nil {
-				t.Fatal(err)
-			}
-		}
+			return key.ID()
+		},
+		"kept with a key since lost": func(*testing.T, fixture) string { return "lost" },
+	} {
+		t.Run(name, func(t *testing.T) { pollBearerAfterARestart(t, dpopKeyID) })
+	}
+}
 
-		relaunched := f.bearerWalletWith(t, store)
-		pending, err := relaunched.Deferred(ctx)
-		if err != nil || len(pending) != 1 {
-			t.Fatalf("legacy %v: Deferred after a restart = %v, %v", legacy, pending, err)
+// pollBearerAfterARestart polls a deferred credential kept with a Bearer
+// access token, whose record names the DPoP key dpopKeyID returns when
+// it's set, from a new wallet over the same stores.
+func pollBearerAfterARestart(t *testing.T, dpopKeyID func(*testing.T, fixture) string) {
+	f := newFixture(t, walletflowtest.Options{Anonymous: true, BearerTokens: true, Defer: true})
+	ctx := context.Background()
+	store := walletflow.NewMemoryDeferredStore()
+	s, err := f.bearerWalletWith(t, store).StartIssuance(ctx, f.env.PreAuthorizedOffer(t, "", walletflowtest.MdocConfigurationID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RedeemPreAuthorizedCode(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.RequestCredentials(ctx)
+	if err != nil || len(result.Deferred) != 1 {
+		t.Fatalf("RequestCredentials = %+v, %v", result, err)
+	}
+	if err := s.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := store.ListDeferred(ctx)
+	if err != nil || len(kept) != 1 || kept[0].TokenType != wallet.TokenTypeBearer || kept[0].DPoPKeyID != "" {
+		t.Fatalf("stored = %+v, %v; want a Bearer record with no DPoP key", kept, err)
+	}
+	if f.keys.Len() != 1 {
+		t.Errorf("keys held after Close = %d, want the holder key", f.keys.Len())
+	}
+	// The wallet that received it polls on, though the DPoP key of its
+	// token request is gone.
+	if stored, err := result.Deferred[0].Poll(ctx); stored != nil || err != nil {
+		t.Fatalf("Poll after Close = %v, %v", stored, err)
+	}
+	if dpopKeyID != nil {
+		kept[0].DPoPKeyID = dpopKeyID(t, f)
+		if err := store.PutDeferred(ctx, kept[0]); err != nil {
+			t.Fatal(err)
 		}
-		if stored, err := pending[0].Poll(ctx); stored != nil || err != nil {
-			t.Fatalf("legacy %v: Poll before a decision = %v, %v", legacy, stored, err)
-		}
-		if kept, _ := store.ListDeferred(ctx); len(kept) != 1 || kept[0].DPoPKeyID == "" {
-			t.Errorf("legacy %v: polled record = %+v; want its DPoP key recorded", legacy, kept)
-		}
-		f.env.Decide(true)
-		waitCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		stored, err := pending[0].Wait(waitCtx)
-		cancel()
-		if err != nil || stored.DocType != walletflowtest.DocType {
-			t.Fatalf("legacy %v: Wait = %+v, %v", legacy, stored, err)
-		}
-		if f.keys.Len() != 1 {
-			t.Errorf("legacy %v: keys held = %d, want the credential's holder key", legacy, f.keys.Len())
-		}
+	}
+	held := f.keys.Len()
+
+	pending, err := f.bearerWalletWith(t, store).Deferred(ctx)
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("Deferred after a restart = %v, %v", pending, err)
+	}
+	if stored, err := pending[0].Poll(ctx); stored != nil || err != nil {
+		t.Fatalf("Poll before a decision = %v, %v", stored, err)
+	}
+	if polled, err := store.ListDeferred(ctx); err != nil || len(polled) != 1 || polled[0].DPoPKeyID != kept[0].DPoPKeyID {
+		t.Errorf("polled record = %+v, %v; want its DPoP key ID still %q", polled, err, kept[0].DPoPKeyID)
+	}
+	if f.keys.Len() != held {
+		t.Errorf("keys held after a poll = %d, want the %d before it", f.keys.Len(), held)
+	}
+	f.env.Decide(true)
+	waitCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	stored, err := pending[0].Wait(waitCtx)
+	if err != nil || stored.DocType != walletflowtest.DocType {
+		t.Fatalf("Wait = %+v, %v", stored, err)
+	}
+	if f.keys.Len() != 1 {
+		t.Errorf("keys held = %d, want the credential's holder key", f.keys.Len())
 	}
 }
 
