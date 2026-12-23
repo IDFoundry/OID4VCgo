@@ -38,7 +38,8 @@
 #   SCHEDULE=conformance  the OIDF conformance suites (also run by hand
 #                         on main before merging a release)
 #   SCHEDULE=interop      the interop suites against their pinned versions
-#   SCHEDULE=interop-latest  the same against each counterpart's latest
+#   SCHEDULE=interop-latest  the same against each counterpart's latest,
+#                         on GitLab's hosted runners (see .interop)
 #   SCHEDULE=wallet-swift-release  a Swift package release (by hand, on
 #                         main: see wallet-swift-release-build)
 #   SCHEDULE=wallet-kotlin-release  a Kotlin library release (by hand,
@@ -52,6 +53,16 @@ workflow:
     # A merge request runs a merge request pipeline; its source branch
     # doesn't also run a branch pipeline for the same commit.
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # The interop suites against versions no pin names (the weekly run of
+    # each counterpart's latest, and a version picked by hand) run on
+    # GitLab's hosted runners, not the group's own, but for the two EUDI
+    # services: see .interop, whose before_script checks the same
+    # variables.
+    - if: ($CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web" || $SCHEDULE) && ($SCHEDULE == "interop-latest" || $WALTID_TAG || $EUDIPLO_TAG || $PROTOCOLSOUP_REF_INPUT || $POLARIS_REF || $VERIFIER_IMAGE || $PID_ISSUER_IMAGE || $MULTIPAZ_VERSION || $CREDO_VERSION)
+      variables:
+        INTEROP_RUNNER: saas-linux-medium-arm64
+      auto_cancel:
+        on_new_commit: none
     # Scheduled and manually started suites (conformance before a
     # release, say) run to the end even when main moves on.
     - if: $CI_PIPELINE_SOURCE == "schedule"
@@ -94,6 +105,10 @@ variables:
   GOMODCACHE: /cache/protected-$CI_COMMIT_REF_PROTECTED/go/mod
   GOCACHE: /cache/protected-$CI_COMMIT_REF_PROTECTED/go/build
   GOWORK: "off"
+  # The interop jobs' runner: the group's own dind runner, except where
+  # workflow:rules names a hosted one (a rule of the job's own can't: a
+  # job's tags expand the pipeline's variables, not its rules').
+  INTEROP_RUNNER: idfoundry-linux-dind
   GOLANGCI_LINT_VERSION: v2.15.0
   # The scanner only (go run verifies it against the checksum database);
   # the vulnerability database it reads is always current. Raise by hand.
@@ -1473,10 +1488,11 @@ conformance-newer-suite:
 # 127.0.0.1 and host-gateway behave as on a plain Linux host.
 #
 # These jobs run other parties' code: the conformance suite, and the
-# interop counterparts, their newest releases weekly. So their caches are
-# their own (.private-caches), not the runner's /cache that main's jobs
-# read, and they drop the job's credentials before fetching that code
-# (.drop-credentials).
+# interop counterparts. So their caches are their own (.private-caches),
+# not the runner's /cache that main's jobs read, and they drop the job's
+# credentials before fetching that code (.drop-credentials). What runs
+# here is pinned, by commit or digest: the counterparts' newest releases
+# run on GitLab's hosted runners instead (.interop).
 #
 # after_script runs in a new container, without the job's Docker daemon
 # (which goes, with everything it ran, when the job ends): what needs
@@ -1643,15 +1659,37 @@ polaris-mdoc-vectors:
 # PROTOCOLSOUP_REF_INPUT, POLARIS_REF, VERIFIER_IMAGE, PID_ISSUER_IMAGE,
 # MULTIPAZ_VERSION or CREDO_VERSION, as GitHub's dispatch inputs did.
 #
-# Like the conformance jobs they run on the dind runner (.dind). Each
-# keeps its work files under interop-work/ as artifacts (public, for 14
-# days): those matching INTEROP_KEEP (find -name patterns), its logs and
-# the result files its script writes, never the run's throwaway keys,
+# Like the conformance jobs they run on the dind runner (.dind), from
+# the pinned versions. A version no pin names (SCHEDULE=interop-latest,
+# or one of the variables above) is code nobody here has read, in a
+# privileged container: those pipelines run on GitLab's hosted arm64
+# runners (workflow:rules sets INTEROP_RUNNER), whose virtual machine
+# is the job's own and goes when it ends, so nothing such a release
+# does outlasts its job or reaches the runner main's jobs use. The job
+# checks it before anything is fetched: a job with such a version on
+# one of the group's own runners (a merge request pipeline started with
+# one of the variables, say) fails. A hosted runner gives the job's
+# container no volume for Docker's storage, and the daemon can't keep it
+# on the container's own overlay filesystem, so it goes under the builds
+# directory, which is the virtual machine's disk.
+#
+# The EUDI Verifier Endpoint and PID Issuer are the exception
+# (INTEROP_AMD64_IMAGES): their images are published for amd64 alone,
+# which the group's runner runs, and the hosted arm64 runners don't
+# (their emulation fails the images' JVMs). The job's image (.dind) is
+# built for arm64 alone, so the hosted amd64 runners can't take them
+# either. Those four jobs stay on the group's runner whatever version
+# they test, until that image is built for amd64 too.
+#
+# Each job keeps its work files under interop-work/ as artifacts (public,
+# for 14 days): those matching INTEROP_KEEP (find -name patterns), its
+# logs and the result files its script writes, never the run's throwaway keys,
 # which its configuration files carry (the issuer's and verifiers'
 # configs, setup-issuer's issuer-files/, the attesters' JWKs); keep_work
 # drops a kept file that holds one.
 .interop:
   extends: .dind
+  tags: [$INTEROP_RUNNER]
   stage: test
   allow_failure: true
   timeout: 40m
@@ -1668,6 +1706,20 @@ polaris-mdoc-vectors:
     INTEROP_KEEP: "*.log"
   before_script:
     - !reference [.drop-credentials, script]
+    # The variables workflow:rules names, and the runners it keeps them
+    # from: the group's own, whose tags all start with idfoundry-.
+    - |
+      case "$CI_RUNNER_TAGS" in
+        *idfoundry-*)
+          if [ -z "${INTEROP_AMD64_IMAGES:-}" ] && { [ "$SCHEDULE" = "interop-latest" ] || [ -n "${WALTID_TAG:-}${EUDIPLO_TAG:-}${PROTOCOLSOUP_REF_INPUT:-}${POLARIS_REF:-}${VERIFIER_IMAGE:-}${PID_ISSUER_IMAGE:-}${MULTIPAZ_VERSION:-}${CREDO_VERSION:-}" ]; }; then
+            echo "A counterpart version no pin names runs on GitLab's hosted runners only: start a pipeline with SCHEDULE=interop and the version's variable."
+            # Nothing of an earlier job's is left for the artifacts.
+            rm -rf "$CI_PROJECT_DIR/interop-work"
+            exit 1
+          fi ;;
+        *)
+          export DOCKERD_ARGS="--data-root=$CI_BUILDS_DIR/docker-data ${DOCKERD_ARGS:-}" ;;
+      esac
     - ci-dockerd-start
     - unset GOWORK
     - go version
@@ -1866,7 +1918,10 @@ interop-protocolsoup:
 # production assurance, in a container on interop/prodnet.sh's network.
 .interop-eudi-verifier:
   extends: .interop
+  # An amd64 image: on the group's runner always (see .interop).
+  tags: [idfoundry-linux-dind]
   variables:
+    INTEROP_AMD64_IMAGES: "1"
     INTEROP_KEEP: "*.log *.txt result-*.json"
   script:
     - |
@@ -1920,7 +1975,10 @@ interop-eudi-issuer:
 # Its -production job runs the wallet at production assurance.
 .interop-eudi-pid-issuer:
   extends: [.interop, .jdk]
+  # amd64 images: on the group's runner always (see .interop).
+  tags: [idfoundry-linux-dind]
   variables:
+    INTEROP_AMD64_IMAGES: "1"
     INTEROP_KEEP: "*.log result-*.json"
   script:
     - !reference [.jdk, script]

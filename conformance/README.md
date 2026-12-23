@@ -301,7 +301,13 @@ to a reviewed commit (polaris-oid4vp 1.2.0), since its verifier runs
 from source on the runner (a read-only token, no secrets). Move the pin
 only after reading the change. The weekly run tests polaris-id's `main`
 instead, unreviewed, to show a break before the pin moves, and opens an
-`interop-polaris-latest` issue when it fails. A run takes about a
+`interop-polaris-latest` issue when it fails. Like the other suites'
+runs of a version no pin names (the weekly run of a counterpart's
+latest, or a version picked by hand), it runs on a GitLab-hosted runner,
+whose virtual machine is discarded with the job, not on the project's
+own. The EUDI Verifier Endpoint's and PID Issuer's runs are the
+exception: their images are built for amd64 alone, which those hosted
+runners can't run, so they stay on the project's runner. A run takes about a
 minute.
 
 ## Interop with the EUDI reference verifier
