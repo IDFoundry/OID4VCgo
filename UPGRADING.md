@@ -10,6 +10,49 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
+## Unreleased
+
+### FAPIgo v0.99.0 after v0.108.0
+
+OID4VCgo now requires FAPIgo v0.99.0, and FAPIgo SQL v0.16.1 in
+`sqlstore`. OID4VCgo's own API is unchanged. Of the breaking changes
+since FAPIgo v0.97.0, one reaches an OID4VCgo deployment:
+
+- **A production wallet refuses a credential endpoint on a loopback
+  host before it sends anything.** Outside `Config.Development`, a
+  request from `walletflow` to a Credential Issuer's Credential,
+  Deferred Credential or Notification Endpoint on `localhost`, a name
+  under `.localhost` or a loopback address fails with a `*client.Error`
+  whose code is `client.ErrorInvalidRequest`, over https too. A request
+  to a loopback address already failed, when the wallet tried to
+  connect; what's new is a `localhost` name that your resolver maps to
+  another address. Give that issuer another name, and run a loopback
+  test issuer with `Config.Development`.
+
+FAPIgo v0.98.0's other breaking changes are to JWKS key sources
+(`keys.NewJWKSIssuerKeySource`) and OpenID Federation Trust Anchors,
+neither of which OID4VCgo uses. Code that uses them directly follows
+FAPIgo's UPGRADING.md (v0.98.0 and v0.99.0), which also covers the
+change above in full.
+
+### Stored access tokens after v0.108.0
+
+`walletflow` polls a deferred credential after a restart through FAPIgo
+v0.99.0's `client.NewResourceClient`, which presents a stored access
+token without a client for the authorization server that issued it, and
+needs no DPoP key for a Bearer one. A `PendingDeferred` for a Bearer
+access token therefore no longer keeps the DPoP key of its token request
+(`DPoPKeyID` is empty, as before v0.108.0), and polling one no longer
+makes a key. Nothing needs changing: a record v0.108.0 stored is polled
+without its key, which is deleted when the credential settles unless a
+refresh grant uses it too.
+
+Code that presents a stored access token of its own through the `wallet`
+package's deprecated `DPoPResourceClient` or `BearerResourceClient`, and
+no longer has the client that obtained it, moves to
+`client.NewResourceClient`, whose documentation has an example polling a
+deferred credential.
+
 ## v0.107.1 → v0.108.0
 
 ### Keyless grants through fapigo/client

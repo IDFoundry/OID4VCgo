@@ -488,11 +488,11 @@ and credential_identifier, the transaction ID, the access token and its expiry, 
 and every copy's holder key ID, the interval, when it was deferred,
 and the grant it came from and the credential it replaces, if any. The access token is
 bound to the DPoP key, which never leaves the KeyStore — unless the
-record has `"token_type": "Bearer"`: a Bearer token, usable by whoever
-holds it (the record keeps the `dpop_key_id` of the token request that
-obtained it all the same; one written before that was kept has none),
-which is why the store must keep these
-records under the platform's data protection (OpenID4VCI 1.0 §13.10). A store keeps
+record has `"token_type": "Bearer"` and no DPoP key: a Bearer token,
+usable by whoever holds it, which is why the store must keep these
+records under the platform's data protection (OpenID4VCI 1.0 §13.10). (A
+Bearer record written by OID4VCWallet 0.55.0 names a DPoP key all the
+same, which polling doesn't use.) A store keeps
 these records like any other; `List` returns them too, and Go tells them
 apart.
 

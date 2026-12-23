@@ -1107,8 +1107,11 @@ changes whether *every* bullet below is `(done)`.
   redeem the Pre-Authorized Code Flow's own Token Request (§6.1/§6.2),
   refresh and revoke, and whose `ProtectedResource` presents the token
   (a Bearer one under `client.BearerTokensAccepted`); `walletflow`
-  drives every grant through them, and the stack stays for direct
-  callers until a later release removes it. Before that,
+  drives every grant through them, and polls a deferred credential after
+  a restart through FAPIgo v0.99.0's `client.NewResourceClient`, which
+  needs only the stored token and the DPoP key it's bound to, if any.
+  The stack stays for direct callers until a later release removes it.
+  Before that,
   `RequestPreAuthorizedCodeToken` implemented the request directly,
   since that grant type
   (`urn:ietf:params:oauth:grant-type:pre-authorized_code`) was outside
