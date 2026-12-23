@@ -1591,7 +1591,8 @@ conformance-newer-suite:
       fi
 
 # The conformance and interop suites run on the privileged dind runner
-# (tag idfoundry-linux-dind), whose image (idfoundry/ci-images) adds
+# (tag idfoundry-linux-dind), whose image (idfoundry/ci-images, built
+# for arm64 and amd64 under the one digest) adds
 # Docker, Node and build tools to the pinned Go image. Each job starts
 # its own Docker daemon in its container (ci-dockerd-start), so the
 # suites' containers, networks and fixed ports are the job's own, and
@@ -1611,7 +1612,7 @@ conformance-newer-suite:
 .dind:
   extends: .private-caches
   tags: [idfoundry-linux-dind]
-  image: registry.gitlab.com/idfoundry/ci-images/dind@sha256:c6d43449e8bba070c693df7dee9aa585282833b658ed852b860f2849ca01cf08
+  image: registry.gitlab.com/idfoundry/ci-images/dind@sha256:5b938cf9edbd26e3cbb00a92024b40c091ad37af1c418b7a12751aa5b24d0587
 
 # From here on without the job token (before_script and script run in one
 # shell, so the unset holds; the registry, dependency proxy and clone URL
