@@ -81,8 +81,9 @@ validate(cache_mode(scorecard, analysis) == "none", "scorecard", "disable cache 
   end
 end
 # The GitLab releases: the build job has no token or shared cache, the
-# publish job is the protected environment's and requires the build and
-# native checks from the same pipeline. Each consumer check pins the
+# publish job is the protected environment's and requires the build, a
+# second build of the Go library that matches it, and the native checks
+# from the same pipeline. Each consumer check pins the
 # signer the publish job verifies. The Kotlin
 # Maven package is the signed files'.
 gitlab = YAML.safe_load_file(".gitlab-ci.yml", aliases: true, permitted_classes: [], permitted_symbols: [])
@@ -116,9 +117,20 @@ end
   build, publish = gitlab.fetch_values("#{name}-build", "#{name}-publish")
   validate(build["environment"].nil? && !build.to_s.include?(want[:token]) && build["cache"] == [], ".gitlab-ci.yml",
            "#{name}-build must run without the token or a shared cache")
-  needs = ["#{name}-build", *want[:checks].map { |check| {"job" => check, "artifacts" => false} }]
+  needs = ["#{name}-build", *["#{name}-rebuild", *want[:checks]].map { |check| {"job" => check, "artifacts" => false} }]
   validate(publish.dig("environment", "name") == "mobile-release" && publish["needs"] == needs,
-           ".gitlab-ci.yml", "#{name}-publish must require the build and all native checks in the same pipeline")
+           ".gitlab-ci.yml", "#{name}-publish must require the build, its second build and all native checks in the same pipeline")
+  # The second build compares its own Go library with the listing the
+  # release build recorded, from a checkout and caches of its own.
+  rebuild = gitlab.fetch("#{name}-rebuild")
+  listing = "mobile/build-listing.sh #{platform == "swift" ? "apple" : "android"}"
+  recorded = build.fetch("script").join("\n")
+  compared = rebuild.fetch("script").join("\n")
+  validate(rebuild["needs"] == ["#{name}-build"] && rebuild["cache"] == [] &&
+           recorded.match?(/#{Regexp.escape(listing)}.*\| tee "\$RUNNER_TEMP\/wallet-release\/go-library\.txt"/) &&
+           compared.include?(listing) && compared.include?('diff "$B/go-library.txt"') &&
+           compared.include?('[ "$(cat "$B/source-sha")" = "$(git rev-parse HEAD)" ]'),
+           ".gitlab-ci.yml", "#{name}-rebuild must build the release commit again, without a shared cache, and compare it with the release build")
   main_release = %($SCHEDULE == "#{name}" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule")
   docs_var = "WALLET_#{platform.upcase}_DOCS_ONLY"
   docs = gitlab.fetch("#{name}-docs")
@@ -131,7 +143,7 @@ end
     validate(build.fetch("script").include?(["mobile-ios", "script"]), ".gitlab-ci.yml",
              "the Swift build must run the iOS checks")
   end
-  [*want[:checks], "#{name}-build"].each do |check|
+  [*want[:checks], "#{name}-build", "#{name}-rebuild"].each do |check|
     job = gitlab.fetch(check)
     rule = job.fetch("rules").find { |r| r.is_a?(Hash) && r["if"].to_s.include?(%($SCHEDULE == "#{name}")) }
     validate(rule && rule.fetch("when", job.fetch("when", "on_success")) == "on_success" &&
@@ -167,7 +179,7 @@ end
     only = script.index("unexpected files for the Maven registry")
     validate(metadata.all? { |f| signed.include?(f) && compared.include?(f) } && only && only < maven, ".gitlab-ci.yml",
              "sign the Maven package's POM and module metadata, compare them, and upload no other file")
-    validate(build.fetch("script").join("\n").match?(/sha256sum [^|\n]*"oid4vcwallet-\$V\.pom" "oid4vcwallet-\$V\.module" \| tee SHA256SUMS/), ".gitlab-ci.yml",
+    validate(recorded.match?(/sha256sum [^|\n]*"oid4vcwallet-\$V\.pom" "oid4vcwallet-\$V\.module" \| tee SHA256SUMS/), ".gitlab-ci.yml",
              "list the Maven package's POM and module metadata in SHA256SUMS")
   end
   want[:docs].each do |doc|

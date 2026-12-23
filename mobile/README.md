@@ -256,7 +256,13 @@ which:
    repository, and writes its README with those libraries: edit the
    README in the script, not in the package repository
 
-`wallet-kotlin-release-publish` requires the build, the three native
+`wallet-kotlin-release-rebuild` then builds the Go library (the gomobile
+AAR) a second time, on another hosted runner, from a checkout and caches
+of its own, and compares the two builds file for file
+([Rebuild the Go library](#rebuild-the-go-library)).
+
+`wallet-kotlin-release-publish` requires the build, the second build to
+match it, the three native
 checks above and both native ProtocolSoup jobs to pass on the release commit.
 It waits for approval in the `mobile-release` environment, whose
 `WALLET_KOTLIN_TOKEN` (the package repository's project access token)
@@ -320,6 +326,54 @@ methods, so Kotlin code compiled against a release before it must be
 rebuilt, though calls passing `reader` and `documents` compile as they
 are; each release's notes say when a rebuild is needed.
 
+### Rebuild the Go library
+
+The Go library in a release (the gomobile AAR inside the Kotlin
+library, and the Swift package's `Mobile.xcframework`) is the same bytes
+from any build of its source commit with the same toolchain. The build
+scripts remove what would otherwise differ from one build to the next:
+
+- gomobile records the checkout's absolute path in the library, so
+  `build-aar.sh` and `build-xcframework.sh` build through the path
+  `OID4VC_SOURCE_ROOT` names when it is set (a symbolic link to the
+  checkout; `source-root.sh`). The release jobs set it to
+  `/tmp/oid4vcgo-source`. One build at a time can use a path.
+- gomobile gives each framework the build's time as its version:
+  `build-xcframework.sh` writes the commit's time instead.
+- Apple's `ar` gives each static library's index the build's time, which
+  Go's build ID then carries too: `build-xcframework.sh` builds with
+  `ZERO_AR_DATE` set.
+- The XCFramework's manifest lists its frameworks in the order their
+  builds finished: `build-xcframework.sh` sorts them.
+
+`build-listing.sh android` and `build-listing.sh apple` list what a
+build holds: each file's SHA-256, whether it is executable, and its
+path. Each release pipeline builds twice, on two hosted runners, and
+publishes only when the two listings are equal; the
+`wallet-kotlin-release-rebuild` and `wallet-swift-release-rebuild` job
+logs show the release's listing. That shows the build doesn't depend on
+the machine it ran on, and catches one machine's build being altered. It
+doesn't check the toolchain, which both builds download from the same
+places against the same checksums.
+
+To compare a build of your own, check out the release's source commit
+and use the release jobs' toolchain (`.gitlab-ci.yml`: Go from
+`mobile/go.mod`, and the pinned NDK and JDK on Linux for Android, or the
+hosted runner image's Xcode for Apple):
+
+```sh
+OID4VC_SOURCE_ROOT=/tmp/oid4vcgo-source ./build-xcframework.sh
+./build-listing.sh apple > mine.txt
+ditto -x -k Mobile.xcframework.zip published
+./build-listing.sh apple published/Mobile.xcframework > theirs.txt
+diff mine.txt theirs.txt
+```
+
+Another Xcode, NDK or JDK compiles the C and Java parts differently, so
+their files then differ. The Apple libraries also record the numeric
+user and group that built them: 501 and 20 on the hosted runners, a
+Mac's first user.
+
 ## Publishing the Swift package
 
 Integrators add the package from
@@ -355,9 +409,14 @@ credentials. It runs `mobile-ios`'s checks on the release commit, then
    README, whose example is `ios/ReadmeExample.swift`: edit the README
    there, not in the package repository
 
+`wallet-swift-release-rebuild` then builds the framework a second time,
+on another hosted runner, from a checkout and caches of its own, and
+compares it file for file with the framework in the release's zip
+([Rebuild the Go library](#rebuild-the-go-library)).
+
 `wallet-swift-release-publish` requires the build (which runs the iOS
-checks), both Android test jobs and both native ProtocolSoup jobs to pass
-on the release commit. It
+checks), the second build to match it, both Android test jobs and both
+native ProtocolSoup jobs to pass on the release commit. It
 waits for approval in the `mobile-release` environment, whose
 `WALLET_SWIFT_TOKEN` (the package
 repository's project access token) only it sees. It checks the staged

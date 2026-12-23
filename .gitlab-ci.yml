@@ -477,6 +477,8 @@ mobile-ios:
         -only-testing:OID4VCWalletTests/HttpWalletProviderTests/testChallengeAnswerValidation -quiet)
     # The demo wallet app links the shipping build, without TestEnv.
     - mobile/build-xcframework.sh
+    # What the release pipeline compares between its two builds.
+    - mobile/build-listing.sh apple
     # Built for iOS, the package is checked against its own minimum,
     # iOS 15: swift test checks only macOS 13, and the demo app targets
     # later iOS.
@@ -632,6 +634,8 @@ mobile-android:
     - .gitlab/scripts/android-emulator.sh stop
     # What an app ships: the release build, without TestEnv.
     - mobile/build-aar.sh
+    # What the release pipeline compares between its two builds.
+    - mobile/build-listing.sh android
     # Android lint fails on its errors: an API above minSdk 26 called
     # unguarded, or a wrong constant.
     - |
@@ -789,11 +793,14 @@ wallet-swift-release-build:
   # A new checkout keeps source and tool caches isolated from other builds.
   # The release notes use the full history.
   cache: []
-  variables:
+  variables: &swift_release_build_variables
     GIT_STRATEGY: clone
     GIT_DEPTH: 0
     GOMODCACHE: $CI_PROJECT_DIR/.release-go/mod
     GOCACHE: $CI_PROJECT_DIR/.release-go/build
+    # The path the framework's Go library is built through, and carries
+    # (mobile/source-root.sh): wallet-swift-release-rebuild's too.
+    OID4VC_SOURCE_ROOT: /tmp/oid4vcgo-source
   script:
     - |
       set -euo pipefail
@@ -827,6 +834,12 @@ wallet-swift-release-build:
         python3 .gitlab/scripts/wallet-inventory.py "$RUNNER_TEMP/assets/Mobile.xcframework.zip" "$V"
         python3 .gitlab/scripts/wallet-inventory.py --verify "$RUNNER_TEMP/assets/Mobile.xcframework.zip" "$V"
         (cd "$RUNNER_TEMP/assets" && shasum -a 256 Mobile.xcframework.zip Mobile.xcframework.zip.cdx.json | tee SHA256SUMS)
+        # What the framework in the zip holds, for
+        # wallet-swift-release-rebuild to compare its own build with.
+        unzipped="$(mktemp -d)"
+        ditto -x -k "$RUNNER_TEMP/assets/Mobile.xcframework.zip" "$unzipped"
+        mobile/build-listing.sh apple "$unzipped/Mobile.xcframework" | tee "$RUNNER_TEMP/wallet-release/go-library.txt"
+        rm -rf "$unzipped"
         # What's new since the previous release, before anything is
         # published, so a failure here publishes nothing.
         prev=$(go run ./.gitlab/scripts/walletrelease previous-commit -project "$WALLET_PROJECT")
@@ -853,6 +866,39 @@ wallet-swift-release-build:
     expire_in: 1 week
     paths: [.release/wallet-release/]
 
+# The release's framework, built a second time: on another virtual
+# machine, from a checkout and caches of its own, with the same Go and
+# the runner image's Xcode. Its listing (mobile/build-listing.sh) must
+# equal that of the framework in the release's zip, file for file, or
+# nothing is published: a build that depends on the machine it ran on,
+# or one machine's build altered, fails here. It is not a check of the
+# toolchain, which both builds take from the same places. The zip itself
+# isn't compared: it records its files' times.
+wallet-swift-release-rebuild:
+  stage: test
+  extends: [.macos-go, .wallet-swift-release]
+  rules:
+    - *swift_binary_release
+  needs: [wallet-swift-release-build]
+  timeout: 45m
+  cache: []
+  variables: *swift_release_build_variables
+  script:
+    - |
+      set -euo pipefail
+      B="$RUNNER_TEMP/wallet-release"
+      [ "$(cat "$B/source-sha")" = "$(git rev-parse HEAD)" ] || { echo "the release was built from $(cat "$B/source-sha"), not this checkout" >&2; exit 1; }
+      for module in . mobile; do (cd "$module" && go mod download && go mod verify); done
+      git diff --exit-code -- go.mod go.sum mobile/go.mod mobile/go.sum
+      mobile/build-xcframework.sh
+      mobile/build-listing.sh apple > "$CI_PROJECT_DIR/.release/go-library-rebuilt.txt"
+      if ! diff "$B/go-library.txt" "$CI_PROJECT_DIR/.release/go-library-rebuilt.txt"; then
+        echo "The framework built here differs from the release's (above: the release's lines, then this build's)." >&2
+        exit 1
+      fi
+      echo "The framework built here is the release's, file for file:"
+      cat "$B/go-library.txt"
+
 wallet-swift-release-publish:
   stage: release
   extends: [.wallet-swift-release]
@@ -861,6 +907,8 @@ wallet-swift-release-publish:
     - if: $SCHEDULE == "wallet-swift-release" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule" && $WALLET_SWIFT_DOCS_ONLY != "1"
   needs:
     - wallet-swift-release-build
+    - job: wallet-swift-release-rebuild
+      artifacts: false
     - job: protocolsoup-native-ios
       artifacts: false
     - job: protocolsoup-native-android
@@ -1049,16 +1097,15 @@ wallet-swift-release-docs:
     WALLET_PROJECT: idfoundry/oid4vcgo-wallet-kotlin
     RUNNER_TEMP: $CI_PROJECT_DIR/.release
 
-wallet-kotlin-release-build:
-  stage: test
-  extends: [.wallet-kotlin-release]
+# The Kotlin release's toolchain, for the job that builds it and the job
+# that builds its Go library again: a new checkout with caches of its
+# own, the JDKs and the Android command-line tools checked against their
+# SHA-256s, and the SDK packages sdkmanager installs. Both build the Go
+# library through one path (mobile/source-root.sh), which the library
+# carries, so that the two builds can be the same bytes.
+.android-release-toolchain:
   tags: [saas-linux-medium-amd64]
-  # A dry run builds on any branch; the publish job runs on main only.
-  rules:
-    - if: $SCHEDULE == "wallet-kotlin-release" && $CI_PIPELINE_SOURCE != "schedule" && ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $WALLET_KOTLIN_DRY_RUN == "1")
-  timeout: 60m
   # A new checkout isolates the Go, Gradle and Android caches below.
-  cache: []
   variables:
     GIT_STRATEGY: clone
     GIT_DEPTH: 0
@@ -1066,6 +1113,7 @@ wallet-kotlin-release-build:
     GOCACHE: $CI_PROJECT_DIR/.release-go/build
     GRADLE_USER_HOME: $CI_PROJECT_DIR/.release-gradle
     ANDROID_HOME: $CI_PROJECT_DIR/.release-android-sdk
+    OID4VC_SOURCE_ROOT: /tmp/oid4vcgo-source
     # Temurin 21 runs Gradle; 17 is the build's toolchain. Google's
     # repository lists the command-line tools' SHA-1,
     # 004febf4fc1c08a429c3a8bb9811ce5b48c69652.
@@ -1078,23 +1126,6 @@ wallet-kotlin-release-build:
     NDK_VERSION: "30.0.16248370"
   script:
     - |
-      set -euo pipefail
-      V="${WALLET_KOTLIN_VERSION:?set WALLET_KOTLIN_VERSION}"
-      DOCS_ONLY="${WALLET_KOTLIN_DOCS_ONLY:-}"
-      rm -rf "$RUNNER_TEMP" && mkdir -p "$RUNNER_TEMP/wallet-release"
-      if [ "$DOCS_ONLY" = 1 ]; then
-        # The API reference of the latest release only, as latest/ is
-        # rewritten too, from the commit on main it was built from.
-        sha=$(go run ./.gitlab/scripts/walletrelease latest-commit -project "$WALLET_PROJECT" -version "$V")
-        git merge-base --is-ancestor "$sha" HEAD || { echo "$sha isn't on main" >&2; exit 1; }
-        git checkout -q "$sha"
-      else
-        go run ./.gitlab/scripts/walletrelease check-new -project "$WALLET_PROJECT" -version "$V"
-      fi
-      git rev-parse HEAD > "$RUNNER_TEMP/wallet-release/source-sha"
-      for module in . mobile; do (cd "$module" && go mod download && go mod verify); done
-      git diff --exit-code -- go.mod go.sum mobile/go.mod mobile/go.sum
-
       # The JDKs and the Android command-line tools, checked against
       # their SHA-256s; sdkmanager installs the rest.
       apt-get update -qq && apt-get install -y -qq --no-install-recommends unzip python3 >/dev/null
@@ -1113,6 +1144,34 @@ wallet-kotlin-release-build:
       { yes || true; } | sdkmanager "platform-tools" "platforms;android-37.0" "ndk;$NDK_VERSION" >/dev/null
       { yes || true; } | sdkmanager --licenses >/dev/null 2>&1 || true
 
+wallet-kotlin-release-build:
+  stage: test
+  extends: [.wallet-kotlin-release, .android-release-toolchain]
+  # A dry run builds on any branch; the publish job runs on main only.
+  rules:
+    - if: $SCHEDULE == "wallet-kotlin-release" && $CI_PIPELINE_SOURCE != "schedule" && ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $WALLET_KOTLIN_DRY_RUN == "1")
+  timeout: 60m
+  cache: []
+  script:
+    - |
+      set -euo pipefail
+      V="${WALLET_KOTLIN_VERSION:?set WALLET_KOTLIN_VERSION}"
+      DOCS_ONLY="${WALLET_KOTLIN_DOCS_ONLY:-}"
+      rm -rf "$RUNNER_TEMP" && mkdir -p "$RUNNER_TEMP/wallet-release"
+      if [ "$DOCS_ONLY" = 1 ]; then
+        # The API reference of the latest release only, as latest/ is
+        # rewritten too, from the commit on main it was built from.
+        sha=$(go run ./.gitlab/scripts/walletrelease latest-commit -project "$WALLET_PROJECT" -version "$V")
+        git merge-base --is-ancestor "$sha" HEAD || { echo "$sha isn't on main" >&2; exit 1; }
+        git checkout -q "$sha"
+      else
+        go run ./.gitlab/scripts/walletrelease check-new -project "$WALLET_PROJECT" -version "$V"
+      fi
+      git rev-parse HEAD > "$RUNNER_TEMP/wallet-release/source-sha"
+      for module in . mobile; do (cd "$module" && go mod download && go mod verify); done
+      git diff --exit-code -- go.mod go.sum mobile/go.mod mobile/go.sum
+    - !reference [.android-release-toolchain, script]
+    - |
       if [ "$DOCS_ONLY" = 1 ]; then
         # The guides' examples compile against the release AAR.
         mobile/build-aar.sh
@@ -1127,6 +1186,9 @@ wallet-kotlin-release-build:
         python3 .gitlab/scripts/wallet-inventory.py "$RUNNER_TEMP/assets/oid4vcwallet-$V.aar" "$V"
         python3 .gitlab/scripts/wallet-inventory.py --verify "$RUNNER_TEMP/assets/oid4vcwallet-$V.aar" "$V"
         (cd "$RUNNER_TEMP/assets" && sha256sum "oid4vcwallet-$V.aar" "oid4vcwallet-$V-sources.jar" "oid4vcwallet-$V.aar.cdx.json" "oid4vcwallet-$V.pom" "oid4vcwallet-$V.module" | tee SHA256SUMS)
+        # What the Go library holds, for wallet-kotlin-release-rebuild
+        # to compare its own build with.
+        mobile/build-listing.sh android | tee "$RUNNER_TEMP/wallet-release/go-library.txt"
         # What's new since the previous release, before anything is
         # published, so a failure here publishes nothing.
         prev=$(go run ./.gitlab/scripts/walletrelease previous-commit -project "$WALLET_PROJECT")
@@ -1151,6 +1213,40 @@ wallet-kotlin-release-build:
     expire_in: 1 week
     paths: [.release/wallet-release/]
 
+# The release's Go library (the gomobile AAR, which holds the compiled
+# library for each ABI and its Java bindings), built a second time: on
+# another virtual machine, from a checkout and caches of its own, with
+# the same pinned toolchain. Its listing (mobile/build-listing.sh) must
+# equal the release build's, file for file, or nothing is published: a
+# build that depends on the machine it ran on, or one machine's build
+# altered, fails here. It is not a check of the toolchain, which both
+# builds download from the same places against the same checksums.
+wallet-kotlin-release-rebuild:
+  stage: test
+  extends: [.wallet-kotlin-release, .android-release-toolchain]
+  rules:
+    - *kotlin_binary_release
+  needs: [wallet-kotlin-release-build]
+  timeout: 45m
+  cache: []
+  script:
+    - |
+      set -euo pipefail
+      B="$RUNNER_TEMP/wallet-release"
+      [ "$(cat "$B/source-sha")" = "$(git rev-parse HEAD)" ] || { echo "the release was built from $(cat "$B/source-sha"), not this checkout" >&2; exit 1; }
+      for module in . mobile; do (cd "$module" && go mod download && go mod verify); done
+      git diff --exit-code -- go.mod go.sum mobile/go.mod mobile/go.sum
+    - !reference [.android-release-toolchain, script]
+    - |
+      mobile/build-aar.sh
+      mobile/build-listing.sh android > "$CI_PROJECT_DIR/.release/go-library-rebuilt.txt"
+      if ! diff "$B/go-library.txt" "$CI_PROJECT_DIR/.release/go-library-rebuilt.txt"; then
+        echo "The Go library built here differs from the release build's (above: the release build's lines, then this build's)." >&2
+        exit 1
+      fi
+      echo "The Go library built here is the release build's, file for file:"
+      cat "$B/go-library.txt"
+
 wallet-kotlin-release-publish:
   stage: release
   extends: [.wallet-kotlin-release]
@@ -1159,6 +1255,8 @@ wallet-kotlin-release-publish:
     - if: $SCHEDULE == "wallet-kotlin-release" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule" && $WALLET_KOTLIN_DOCS_ONLY != "1"
   needs:
     - wallet-kotlin-release-build
+    - job: wallet-kotlin-release-rebuild
+      artifacts: false
     - job: protocolsoup-native-ios
       artifacts: false
     - job: protocolsoup-native-android
