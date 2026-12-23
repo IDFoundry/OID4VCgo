@@ -56,12 +56,11 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     # The interop suites against versions no pin names (the weekly run of
     # each counterpart's latest, and a version picked by hand) run on
-    # GitLab's hosted runners, not the group's own, but for the two EUDI
-    # services: see .interop, whose before_script checks the same
-    # variables.
+    # GitLab's hosted runners, not the group's own: see .interop, whose
+    # before_script checks the same variables.
     - if: ($CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web" || $SCHEDULE) && ($SCHEDULE == "interop-latest" || $WALTID_TAG || $EUDIPLO_TAG || $PROTOCOLSOUP_REF_INPUT || $POLARIS_REF || $VERIFIER_IMAGE || $PID_ISSUER_IMAGE || $MULTIPAZ_VERSION || $CREDO_VERSION)
       variables:
-        INTEROP_RUNNER: saas-linux-medium-arm64
+        INTEROP_RUNNER: saas-linux-medium-amd64
       auto_cancel:
         on_new_commit: none
     # Scheduled and manually started suites (conformance before a
@@ -1778,24 +1777,19 @@ polaris-mdoc-vectors:
 # Like the conformance jobs they run on the dind runner (.dind), from
 # the pinned versions. A version no pin names (SCHEDULE=interop-latest,
 # or one of the variables above) is code nobody here has read, in a
-# privileged container: those pipelines run on GitLab's hosted arm64
+# privileged container: those pipelines run on GitLab's hosted amd64
 # runners (workflow:rules sets INTEROP_RUNNER), whose virtual machine
 # is the job's own and goes when it ends, so nothing such a release
 # does outlasts its job or reaches the runner main's jobs use. The job
 # checks it before anything is fetched: a job with such a version on
 # one of the group's own runners (a merge request pipeline started with
-# one of the variables, say) fails. A hosted runner gives the job's
-# container no volume for Docker's storage, and the daemon can't keep it
-# on the container's own overlay filesystem, so it goes under the builds
-# directory, which is the virtual machine's disk.
-#
-# The EUDI Verifier Endpoint and PID Issuer are the exception
-# (INTEROP_AMD64_IMAGES): their images are published for amd64 alone,
-# which the group's runner runs, and the hosted arm64 runners don't
-# (their emulation fails the images' JVMs). The job's image (.dind) is
-# built for arm64 alone, so the hosted amd64 runners can't take them
-# either. Those four jobs stay on the group's runner whatever version
-# they test, until that image is built for amd64 too.
+# one of the variables, say) fails. The jobs' image is built for both
+# architectures, and its ci-dockerd-start keeps the daemon's data under
+# the builds directory on a hosted runner, which gives the job no
+# volume for it. The hosted runners are amd64 ones because the EUDI
+# Verifier Endpoint and PID Issuer are published for amd64 alone: the
+# group's arm64 runner runs them under emulation, and the hosted arm64
+# runners' emulation fails their JVMs.
 #
 # Each job keeps its work files under interop-work/ as artifacts (public,
 # for 14 days): those matching INTEROP_KEEP (find -name patterns), its
@@ -1827,14 +1821,12 @@ polaris-mdoc-vectors:
     - |
       case "$CI_RUNNER_TAGS" in
         *idfoundry-*)
-          if [ -z "${INTEROP_AMD64_IMAGES:-}" ] && { [ "$SCHEDULE" = "interop-latest" ] || [ -n "${WALTID_TAG:-}${EUDIPLO_TAG:-}${PROTOCOLSOUP_REF_INPUT:-}${POLARIS_REF:-}${VERIFIER_IMAGE:-}${PID_ISSUER_IMAGE:-}${MULTIPAZ_VERSION:-}${CREDO_VERSION:-}" ]; }; then
+          if [ "$SCHEDULE" = "interop-latest" ] || [ -n "${WALTID_TAG:-}${EUDIPLO_TAG:-}${PROTOCOLSOUP_REF_INPUT:-}${POLARIS_REF:-}${VERIFIER_IMAGE:-}${PID_ISSUER_IMAGE:-}${MULTIPAZ_VERSION:-}${CREDO_VERSION:-}" ]; then
             echo "A counterpart version no pin names runs on GitLab's hosted runners only: start a pipeline with SCHEDULE=interop and the version's variable."
             # Nothing of an earlier job's is left for the artifacts.
             rm -rf "$CI_PROJECT_DIR/interop-work"
             exit 1
           fi ;;
-        *)
-          export DOCKERD_ARGS="--data-root=$CI_BUILDS_DIR/docker-data ${DOCKERD_ARGS:-}" ;;
       esac
     - ci-dockerd-start
     - unset GOWORK
@@ -2034,10 +2026,7 @@ interop-protocolsoup:
 # production assurance, in a container on interop/prodnet.sh's network.
 .interop-eudi-verifier:
   extends: .interop
-  # An amd64 image: on the group's runner always (see .interop).
-  tags: [idfoundry-linux-dind]
   variables:
-    INTEROP_AMD64_IMAGES: "1"
     INTEROP_KEEP: "*.log *.txt result-*.json"
   script:
     - |
@@ -2091,10 +2080,7 @@ interop-eudi-issuer:
 # Its -production job runs the wallet at production assurance.
 .interop-eudi-pid-issuer:
   extends: [.interop, .jdk]
-  # amd64 images: on the group's runner always (see .interop).
-  tags: [idfoundry-linux-dind]
   variables:
-    INTEROP_AMD64_IMAGES: "1"
     INTEROP_KEEP: "*.log result-*.json"
   script:
     - !reference [.jdk, script]
