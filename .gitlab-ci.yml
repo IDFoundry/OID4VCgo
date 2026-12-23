@@ -36,7 +36,8 @@
 #   SCHEDULE=nightly      the govulncheck jobs
 #   SCHEDULE=fuzz         the fuzz shards
 #   SCHEDULE=conformance  the OIDF conformance suites (also run by hand
-#                         on main before merging a release)
+#                         before merging a release: the release job
+#                         requires them to have passed on its code)
 #   SCHEDULE=interop      the interop suites against their pinned versions
 #   SCHEDULE=interop-latest  the same against each counterpart's latest
 #   SCHEDULE=wallet-swift-release  a Swift package release (by hand, on
@@ -1427,7 +1428,9 @@ fuzz:
 # conformance/scripts/run-oid4vci.sh and run-oid4vp.sh drive, against a
 # freshly started suite. SCHEDULE=conformance only: daily, and by hand on
 # main before a release merges (Build > Pipelines > Run pipeline, or
-# glab ci run -b main --variables SCHEDULE:conformance).
+# glab ci run -b main --variables SCHEDULE:conformance). The release job
+# tags a version only once conformance-oid4vci and conformance-oid4vp
+# have passed on its code.
 #
 # Runs the pinned suite release only (conformance/scripts/
 # suite-release.env names the tag and commit, suite-pinned.override.yml
@@ -1578,6 +1581,10 @@ conformance-oid4vp:
 # every push to main and does nothing when there's nothing new; a later
 # pipeline finishes a release an earlier one didn't make only if the
 # release commit's own pipeline passed everything before this stage.
+# Releases a version only if both conformance suites have passed on its
+# code: in a SCHEDULE=conformance pipeline of the release commit, or of a
+# commit that differs from it in the release's own files alone (main
+# before the merge, or the release branch's head).
 # Authenticates with CI_JOB_TOKEN only, reading pipelines from the
 # public API.
 release:

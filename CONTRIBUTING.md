@@ -165,13 +165,26 @@ Releases go through a merge request like any other change:
    marked for review. Local preparation prints the description file and
    the command to open the merge request with it.
 3. Review the changelog sections (edit them in the merge request if
-   needed: a change that repeats a breaking-change note, say) and merge
-   it. Update `sqlstore/README.md`'s version table in the same merge
-   request when `sqlstore` releases.
-4. The `release` job in that `main` pipeline, once everything else has
+   needed: a change that repeats a breaking-change note, say). Update
+   `sqlstore/README.md`'s version table in the same merge request when
+   `sqlstore` releases.
+4. Run both OIDF conformance suites on the merge request's head, or on
+   `main` as it is before the merge (a pipeline with the variable
+   `SCHEDULE` set to `conformance`: see
+   [conformance/README.md](conformance/README.md#oidf-certification)),
+   and merge once `conformance-oid4vci` and `conformance-oid4vp` have
+   both passed.
+5. The `release` job in that `main` pipeline, once everything else has
    passed, tags the merge commit that introduced each component version
    and creates its GitLab release from the `CHANGELOG.md` section
-   (`.gitlab/scripts/release.go`). A retry checks each tag and release
+   (`.gitlab/scripts/release.go`). It releases a version only if both
+   conformance suites have passed on its code: on the merge commit, or
+   on a commit that differs from it in the release's own files alone
+   (`.release-manifest.json`, the two `CHANGELOG.md`s, `UPGRADING.md`
+   and `sqlstore/README.md`), as the merge request's head and `main`
+   before the merge do. Without such a run the job fails and names the
+   commits it looked at; run the suites on one of them and retry the
+   job. A retry checks each tag and release
    against that component’s original commit. A later `main` pipeline
    finishes a release an earlier one didn't make (its `release` job
    failed, say) only if the release commit's own push pipeline passed

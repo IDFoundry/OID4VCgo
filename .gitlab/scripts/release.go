@@ -12,6 +12,11 @@
 // public API. It authenticates with the job's own CI_JOB_TOKEN: no stored
 // token.
 //
+// No version is tagged before both OIDF conformance suites have passed on
+// its code: on the release commit, or on a commit that differs from it in
+// the release's own files alone (main before the merge, or the release
+// branch's head, where the suites run before a release merges).
+//
 // Usage (from the repository root): go run .gitlab/scripts/release.go [-dry-run]
 package main
 
@@ -62,12 +67,13 @@ func run(dryRun bool) error {
 	}
 
 	api := gitlabAPI{
-		base:    os.Getenv("CI_API_V4_URL"),
-		project: os.Getenv("CI_PROJECT_ID"),
-		token:   os.Getenv("CI_JOB_TOKEN"),
-		commit:  os.Getenv("CI_COMMIT_SHA"),
-		branch:  os.Getenv("CI_COMMIT_BRANCH"),
-		client:  &http.Client{Timeout: 30 * time.Second},
+		base:     os.Getenv("CI_API_V4_URL"),
+		project:  os.Getenv("CI_PROJECT_ID"),
+		token:    os.Getenv("CI_JOB_TOKEN"),
+		commit:   os.Getenv("CI_COMMIT_SHA"),
+		branch:   os.Getenv("CI_COMMIT_BRANCH"),
+		sameCode: sameCodeCommits,
+		client:   &http.Client{Timeout: 30 * time.Second},
 	}
 	ref := api.commit
 	if !dryRun && (api.base == "" || api.project == "" || api.token == "" || ref == "" || api.branch == "") {
@@ -150,6 +156,58 @@ func versionCommit(history []string, component, version string) (string, error) 
 	return revision, nil
 }
 
+// The files a release merge request changes: those release-prep.sh writes,
+// and sqlstore's version table. A commit whose tree differs from a release
+// commit's in these alone has the release's code.
+var releaseFiles = map[string]bool{
+	".release-manifest.json": true,
+	"CHANGELOG.md":           true,
+	"UPGRADING.md":           true,
+	"sqlstore/CHANGELOG.md":  true,
+	"sqlstore/README.md":     true,
+}
+
+// How far back sameCodeCommits looks: the release branch's head and main
+// before the merge are a release commit's parents.
+const sameCodeDepth = 20
+
+// sameCodeCommits lists revision, then those of its nearest ancestors whose
+// tree differs from its own in the release files alone.
+func sameCodeCommits(revision string) ([]string, error) {
+	out, err := git("rev-list", fmt.Sprintf("--max-count=%d", sameCodeDepth), revision)
+	if err != nil {
+		return nil, err
+	}
+	var commits []string
+	for _, commit := range strings.Fields(string(out)) {
+		if commit != revision {
+			changed, err := git("diff", "--name-only", "--no-renames", "-z", commit, revision)
+			if err != nil {
+				return nil, err
+			}
+			if !onlyReleaseFiles(string(changed)) {
+				continue
+			}
+		}
+		commits = append(commits, commit)
+	}
+	if len(commits) == 0 || commits[0] != revision {
+		return nil, fmt.Errorf("git rev-list %s doesn't start with it", revision)
+	}
+	return commits, nil
+}
+
+// onlyReleaseFiles reports whether each of the NUL-terminated paths is a
+// release file.
+func onlyReleaseFiles(paths string) bool {
+	for _, path := range strings.Split(strings.TrimSuffix(paths, "\x00"), "\x00") {
+		if path != "" && !releaseFiles[path] {
+			return false
+		}
+	}
+	return true
+}
+
 func manifestHistory(ref string) ([]string, error) {
 	shallow, err := git("rev-parse", "--is-shallow-repository")
 	if err != nil {
@@ -200,7 +258,11 @@ type gitlabAPI struct {
 	// introduced is released only once that commit's own pipeline on the
 	// branch has passed (requireGreenPipeline).
 	commit, branch string
-	client         *http.Client
+	// The commits with a release commit's code, itself first, on any of
+	// which the conformance suites may have passed (requireConformance).
+	// Unset, a release commit stands alone.
+	sameCode func(revision string) ([]string, error)
+	client   *http.Client
 }
 
 func (a gitlabAPI) releaseURL(tag string) string {
@@ -291,6 +353,9 @@ func (a gitlabAPI) publish(tag, ref, notes string) error {
 			return err
 		}
 	}
+	if err := a.requireConformance(ref); err != nil {
+		return err
+	}
 	// GitLab uses ref only when creating a new tag. Check the POST response
 	// as well, since a tag could have appeared after the lookup.
 	status, body, err := a.do(http.MethodPost, a.releaseURL(""), map[string]string{
@@ -369,6 +434,64 @@ func (a gitlabAPI) requireGreenPipeline(revision string) error {
 	}
 	return fmt.Errorf("the pipeline of %s (%s, %s) has not passed: %s; not released until it does (retry its failed jobs, and it releases, or prepare a new version)",
 		revision, push.WebURL, push.Status, strings.Join(notPassed, ", "))
+}
+
+// The jobs of a SCHEDULE=conformance pipeline that run the OIDF conformance
+// suites.
+var conformanceJobs = []string{"conformance-oid4vci", "conformance-oid4vp"}
+
+// requireConformance requires each conformance suite to have passed on
+// revision's code: in a pipeline of revision itself, or of a commit that
+// differs from it in the release files alone, as main before the release
+// merged and the release branch's head do. The suites run in pipelines of
+// their own (SCHEDULE=conformance), so the release commit's push pipeline
+// doesn't show them. Each suite counts by its own job, whatever else its
+// pipeline ran, and on any ref: the commit decides what was tested. Read
+// from the public API, as requireGreenPipeline reads.
+func (a gitlabAPI) requireConformance(revision string) error {
+	commits := []string{revision}
+	if a.sameCode != nil {
+		var err error
+		if commits, err = a.sameCode(revision); err != nil {
+			return fmt.Errorf("listing the commits with the code of %s: %w", revision, err)
+		}
+	}
+	passed := map[string]bool{}
+	for _, commit := range commits {
+		u := fmt.Sprintf("%s/projects/%s/pipelines?sha=%s&order_by=id&sort=desc&per_page=100",
+			a.base, url.PathEscape(a.project), url.QueryEscape(commit))
+		var pipelines []pipeline
+		if err := a.getPublic(u, &pipelines); err != nil {
+			return fmt.Errorf("listing the pipelines of %s: %w", commit, err)
+		}
+		for _, p := range pipelines {
+			jobs, err := a.pipelineJobs(p.ID)
+			if err != nil {
+				return fmt.Errorf("listing the jobs of pipeline %d: %w", p.ID, err)
+			}
+			for _, j := range jobs {
+				if j.Status == "success" {
+					passed[j.Name] = true
+				}
+			}
+			if missingJobs(passed) == nil {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("no passing run of %s on the code of %s (looked at %s); not released until there is one: run the conformance suites on one of those commits (a pipeline with SCHEDULE=conformance), then retry this job",
+		strings.Join(missingJobs(passed), " and "), revision, strings.Join(commits, ", "))
+}
+
+// missingJobs lists the conformance jobs not among passed.
+func missingJobs(passed map[string]bool) []string {
+	var missing []string
+	for _, name := range conformanceJobs {
+		if !passed[name] {
+			missing = append(missing, name)
+		}
+	}
+	return missing
 }
 
 // pipelineJobs lists the pipeline's jobs (the latest attempt of each).

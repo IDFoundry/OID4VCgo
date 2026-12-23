@@ -48,8 +48,11 @@ merge request's source branch, and set the variable `SCHEDULE` to
 `conformance`. From the CLI, use
 `glab ci run --branch <release-branch> --variables-env SCHEDULE:conformance`.
 Check that `conformance-oid4vci` and `conformance-oid4vp` both passed on
-the merge request's current commit before merging it. Each job records
-the suite version and per-role results. See the [GitLab job definitions](../.gitlab-ci.yml).
+the merge request's current commit before merging it. The `release` job
+checks the same: it tags a version only once both jobs have passed on
+the release commit, or on a commit that differs from it in the release's
+own files alone (the merge request's head, or `main` before the merge).
+Each job records the suite version and per-role results. See the [GitLab job definitions](../.gitlab-ci.yml).
 
 The certified binaries run at development assurance:
 `cmd/conformance-issuer` builds its `issuer` and FAPIgo `server` with
