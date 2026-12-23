@@ -19,8 +19,13 @@
 # versions go.mod pins (tool directives), built into build/bin.
 # Needs the Android SDK (ANDROID_HOME) with an NDK. Other arguments go to
 # gomobile bind.
+#
+# OID4VC_SOURCE_ROOT builds through a fixed path, so that another build
+# of the same commit, with the same Go, NDK and JDK, is the same bytes
+# (source-root.sh).
 set -eu
 cd "$(dirname "$0")"
+. ./source-root.sh
 : "${ANDROID_HOME:=${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
 export ANDROID_HOME
 go build -o build/bin/ golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
