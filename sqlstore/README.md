@@ -327,7 +327,7 @@ Installing sqlstore v0.33.0 alone selects root v0.108.0, as listed
 below, with the FAPIgo v0.99.0 that sqlstore requires. Use the paired
 command above for the v0.109.0 root, whose `walletflow` polls a stored
 deferred credential through FAPIgo's `client.NewResourceClient`. The SQL
-module on `main` requires root v0.108.0.
+module on `main` requires root v0.109.0.
 
 ```sh
 go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.33.0
