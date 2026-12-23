@@ -109,10 +109,12 @@ func (w *Wallet) RevokeToken(ctx context.Context, endpoint fapi.URL, token fapi.
 // Dependencies.HTTP.
 //
 // Deprecated: fapigo/client presents the wallet's tokens, a Bearer one
-// included: client.PublicClient.ProtectedResource, under
-// client.BearerTokensAccepted, sends a Bearer token set with no proof,
-// over fapigo/client's hardened transport, as walletflow uses it. This
-// method stays for direct callers until a later release removes it.
+// included: client.PublicClient.ProtectedResource, or
+// client.NewResourceClient for a stored token whose client is gone, as
+// after a restart. Under client.BearerTokensAccepted, each sends a
+// Bearer token with no proof, over fapigo/client's hardened transport,
+// as walletflow uses them. This method stays for direct callers until a
+// later release removes it.
 func (w *Wallet) BearerResourceClient(accessToken fapi.Secret) ProtectedResourceClient {
 	return bearerResourceClient{w: w, token: accessToken.Reveal()}
 }

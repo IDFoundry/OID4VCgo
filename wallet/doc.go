@@ -66,7 +66,9 @@
 // Endpoints, as the ProtectedResourceClient RequestCredential,
 // RequestDeferredCredential and RequestNotification take; a Nonce
 // Response's DPoP nonce (NonceResult.DPoPNonce) goes to its
-// UseDPoPNonce. walletflow drives every grant that way. This package's
+// UseDPoPNonce. client.NewResourceClient presents a stored access token
+// once that client is gone, to poll for a deferred credential after a
+// restart, say. walletflow drives every grant that way. This package's
 // own RequestPreAuthorizedCodeToken, RequestRefreshToken, RevokeToken,
 // DPoPResourceClient, BearerResourceClient and DPoPNonceUser predate
 // FAPIgo v0.96.0's support for the grant, and are deprecated: the
