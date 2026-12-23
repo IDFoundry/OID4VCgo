@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.33.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.32.0...sqlstore/v0.33.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** OID4VCgo requires FAPIgo v0.99.0. A production wallet refuses a request to a Credential Issuer endpoint on a loopback host before it sends anything, a localhost name mapped to another address included. See UPGRADING.md.
+
+
+### Bug Fixes
+
+* **sqlstore:** require the released root v0.108.0 ([7893ce1](https://gitlab.com/idfoundry/oid4vcgo/-/commit/7893ce1557e5b9aafc3c4b402d593d31c88cc316))
+* **deps:** pin FAPIgo v0.99.0 and FAPIgo SQL v0.16.1 ([176ce52](https://gitlab.com/idfoundry/oid4vcgo/-/commit/176ce52c155fee0e5b9da3d34832094232c2bb2e))
+
 ## [0.32.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.31.0...sqlstore/v0.32.0) (2026-12-22)
 
 
