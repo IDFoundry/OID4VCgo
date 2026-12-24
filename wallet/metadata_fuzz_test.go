@@ -21,6 +21,11 @@ func FuzzDecodeMetadata(f *testing.F) {
 		`"credential_request_encryption":{"jwks":{"keys":[{"kty":"EC","crv":"P-256","x":"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU","y":"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0","use":"enc"}]},"enc_values_supported":["A256GCM","A128GCM"]},` +
 		`"credential_response_encryption":{"alg_values_supported":["ECDH-ES"],"enc_values_supported":["A128GCM"]}}`))
 	f.Add([]byte(`{"credential_issuer":"https://issuer.example","credential_endpoint":"https://issuer.example/credential","credential_configurations_supported":{}}`))
+	// A key set of an unknown key type, an entry that isn't a key, and a
+	// usable key.
+	f.Add([]byte(`{"credential_issuer":"https://issuer.example","credential_endpoint":"https://issuer.example/credential","credential_configurations_supported":{},` +
+		`"credential_request_encryption":{"jwks":{"keys":[{"kty":"AKP","alg":"ML-DSA-9999","kid":"pq","pub":"AA"},{"kty":"FUTURE","x":7},7,` +
+		`{"kty":"EC","crv":"P-256","x":"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU","y":"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0","use":"enc"}]},"enc_values_supported":["A256GCM"],"encryption_required":true}}`))
 	f.Add([]byte(`{"credential_response_encryption":{"alg_values_supported":[],"enc_values_supported":[]}}`))
 
 	f.Fuzz(func(t *testing.T, data []byte) {

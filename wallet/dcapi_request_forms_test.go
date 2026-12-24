@@ -9,11 +9,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
+	"go.idfoundry.dev/oid4vcgo/internal/testjwk"
 	"go.idfoundry.dev/oid4vcgo/internal/testverify"
 	"go.idfoundry.dev/oid4vcgo/verifier"
 	"go.idfoundry.dev/oid4vcgo/wallet"
@@ -207,6 +209,68 @@ func TestParseDCAPIRequestData_MultiSigned(t *testing.T) {
 				t.Fatalf("ClientID %q, want %q", req.ClientID, f.built.ClientID)
 			}
 			f.answer(t, req)
+		})
+	}
+}
+
+// A multi-signed request may carry, before the signature the Wallet
+// trusts, signatures it can't check at all: for an algorithm it
+// doesn't know, or naming their key some other way than an x5c chain.
+// Each is skipped like one that doesn't verify.
+func TestParseDCAPIRequestData_MultiSignedUnusableSignatures(t *testing.T) {
+	f := newDCAPIForms(t)
+	encode := func(header map[string]any) string {
+		raw, err := json.Marshal(header)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return base64.RawURLEncoding.EncodeToString(raw)
+	}
+	x5c := []string{base64.StdEncoding.EncodeToString(f.cert.Raw)}
+	headers := map[string]map[string]any{
+		"an algorithm of a later standard": {"alg": "ML-DSA-44", "typ": "oauth-authz-req+jwt", "client_id": x509Hash(f.cert), "x5c": x5c},
+		"a made-up algorithm":              {"alg": "OIDF-CONFORMANCE-UNSUPPORTED", "typ": "oauth-authz-req+jwt", "client_id": x509Hash(f.cert), "x5c": x5c},
+		"an x5c that isn't certificates":   {"alg": "ES256", "typ": "oauth-authz-req+jwt", "client_id": x509Hash(f.cert), "x5c": []string{"AAAA"}},
+		"no key":                           {"alg": "ES256", "typ": "oauth-authz-req+jwt", "client_id": x509Hash(f.cert)},
+	}
+	for i, key := range testjwk.Unusable("sig") {
+		headers[fmt.Sprintf("unusable jwk %d", i)] = map[string]any{"alg": "ES256", "typ": "oauth-authz-req+jwt", "client_id": x509Hash(f.cert), "jwk": key}
+	}
+	for name, header := range headers {
+		t.Run(name, func(t *testing.T) {
+			var data struct {
+				Request struct {
+					Payload    string              `json:"payload"`
+					Signatures []map[string]string `json:"signatures"`
+				} `json:"request"`
+			}
+			if err := json.Unmarshal(f.multiSigned(t, nil, signer{key: f.key, cert: f.cert}), &data); err != nil {
+				t.Fatal(err)
+			}
+			unusable := map[string]string{"protected": encode(header), "signature": base64.RawURLEncoding.EncodeToString(make([]byte, 64))}
+			trusted := data.Request.Signatures
+			parse := func(signatures ...map[string]string) (wallet.AuthorizationRequest, error) {
+				data.Request.Signatures = signatures
+				raw, err := json.Marshal(data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
+					Protocol: wallet.DCAPIProtocolMultiSigned, Data: raw, Origin: testDCAPIOrigin, VerifierTrust: f.trust,
+				})
+			}
+			// It names the trusted Verifier's certificate, where it
+			// names one: it authenticates nothing on its own.
+			if _, err := parse(unusable); err == nil || !strings.Contains(err.Error(), "no signature verifies") {
+				t.Fatalf("alone: err = %v, want no signature to verify", err)
+			}
+			req, err := parse(append([]map[string]string{unusable}, trusted...)...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if req.ClientID != f.built.ClientID || !req.VerifierCertificate.Equal(f.cert) {
+				t.Fatalf("ClientID %q, want %q", req.ClientID, f.built.ClientID)
+			}
 		})
 	}
 }
