@@ -497,7 +497,8 @@ final class DemoWalletUITests: XCTestCase {
 
     /// Sharing in person: the Present tab shows the QR code at once where
     /// there's Bluetooth, and on the Simulator — which has none — says so,
-    /// with nothing shared.
+    /// with nothing shared. Where it shows one, Cancel ends the session
+    /// and Done shows the next code.
     @MainActor
     func testShareInPerson() async throws {
         let offer = try await Self.fetch("offer", query: [URLQueryItem(name: "pin", value: "493536"), URLQueryItem(name: "mdoc", value: "1")],
@@ -521,6 +522,12 @@ final class DemoWalletUITests: XCTestCase {
             XCTAssertTrue(outcome.label.contains("Bluetooth"), outcome.label)
         } else {
             XCTAssertTrue(qr.exists, "neither the QR code nor an outcome")
+            app.buttons["in-person-cancel"].tap()
+            XCTAssertTrue(outcome.waitForExistence(timeout: 10), "no outcome after Cancel")
+            XCTAssertEqual(outcome.label, "Cancelled.")
+            XCTAssertFalse(app.buttons["in-person-cancel"].exists, "Cancel offered once the session is over")
+            app.buttons["in-person-done"].tap()
+            XCTAssertTrue(qr.waitForExistence(timeout: 20), "no new QR code after Done")
         }
         app.tabBars.buttons["Wallet"].tap()
         XCTAssertTrue(app.buttons["scan"].waitForExistence(timeout: 10), "back on the wallet")

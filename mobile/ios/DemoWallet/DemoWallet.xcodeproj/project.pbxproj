@@ -26,6 +26,7 @@
 		9A303E5D746609E1C33972E1 /* DocumentProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 566D007D21AD457BADD1FA8C /* DocumentProvider.swift */; };
 		AC3CAD4811E7514903B0EE9D /* RequestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42F15B7F320A9C336CC7CBDC /* RequestView.swift */; };
 		C02517FB98677D16EA5E9C4F /* DemoWalletApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5F16C5C0BD25AEB7DAFC75E /* DemoWalletApp.swift */; };
+		CFBA313BB3BDF1DDBC79D2FE /* InPersonCancelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EC0A0B32D15F0E5AFA1DA6B /* InPersonCancelTests.swift */; };
 		DD51A0DDC2F2873B44E1AB43 /* WalletModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 727FF1B0EB18E15552480967 /* WalletModel.swift */; };
 		E15EA4D8FB252FB673BE4FCD /* InPerson.swift in Sources */ = {isa = PBXBuildFile; fileRef = F292551970CC3EDAA1E075E4 /* InPerson.swift */; };
 		E50E0D87D6C92E1DC93F8EF6 /* DemoConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53476392F3D2B71F29355950 /* DemoConfiguration.swift */; };
@@ -91,6 +92,7 @@
 		727FF1B0EB18E15552480967 /* WalletModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletModel.swift; sourceTree = "<group>"; };
 		79295F2DA87108CEC198C9A8 /* QRCode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRCode.swift; sourceTree = "<group>"; };
 		7D97405F0E07310B8A204CF1 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		7EC0A0B32D15F0E5AFA1DA6B /* InPersonCancelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InPersonCancelTests.swift; sourceTree = "<group>"; };
 		819D7D3167D5646D27BE809E /* DemoWalletUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoWalletUITests.swift; sourceTree = "<group>"; };
 		8DD7E31109ADF78893A8C16D /* DemoWalletTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DemoWalletTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		975D3A5777574C44881B4A60 /* OID4VCWallet */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OID4VCWallet; path = ../OID4VCWallet; sourceTree = SOURCE_ROOT; };
@@ -146,6 +148,7 @@
 			isa = PBXGroup;
 			children = (
 				350C73794B311F2BB1266332 /* BoundedImagesTests.swift */,
+				7EC0A0B32D15F0E5AFA1DA6B /* InPersonCancelTests.swift */,
 				6530A4490018FE2D1A353CC1 /* InstanceKeyProofTests.swift */,
 				2AFFCD3CFCF56E0310DC8DD0 /* QRCodeTests.swift */,
 				EC129286F943E2B76BA1FC50 /* ReaderSignatureLabelTests.swift */,
@@ -390,6 +393,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5E60F5A86802823A73C2F455 /* BoundedImagesTests.swift in Sources */,
+				CFBA313BB3BDF1DDBC79D2FE /* InPersonCancelTests.swift in Sources */,
 				947EC0EDDBD9F7B9BC632B0D /* InstanceKeyProofTests.swift in Sources */,
 				8DD8D2D0F238F9CE3210FE0B /* QRCodeTests.swift in Sources */,
 				6E53D3C4AB6A5ABE13582248 /* ReaderSignatureLabelTests.swift in Sources */,

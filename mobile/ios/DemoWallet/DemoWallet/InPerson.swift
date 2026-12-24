@@ -170,6 +170,19 @@ final class InPersonModel {
         Task { await p.decline() }
     }
 
+    /// Whether the holder can still cancel a session in `state`: it isn't
+    /// over. The QR code shown, a reader connected, its request on screen
+    /// and the response being sent all count.
+    static func canCancel(_ state: ProximityPresentation.State?) -> Bool {
+        !(state?.isFinal ?? false)
+    }
+
+    /// Ends the session now, whatever it was doing. It ends as cancelled,
+    /// which the Present tab shows with Done.
+    func cancelSharing() {
+        presentation?.cancel()
+    }
+
     func closeSharing() {
         presentation?.cancel()
         if let presentation { closing = presentation }
@@ -290,7 +303,8 @@ final class InPersonModel {
 
 /// The Present tab: the QR code, the reader's request, and the outcome;
 /// with no session, why not, and Try again. RootView starts a session on
-/// opening the tab and ends it on leaving; Done starts the next.
+/// opening the tab and ends it on leaving; Done starts the next. Cancel,
+/// in the toolbar while a session is under way, ends it as cancelled.
 struct InPersonView: View {
     @Environment(WalletModel.self) private var model
     @Environment(InPersonModel.self) private var inPerson
@@ -320,6 +334,11 @@ struct InPersonView: View {
             }
             .navigationTitle("Share in person")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if inPerson.presentation != nil, InPersonModel.canCancel(inPerson.state) {
+                    Button("Cancel") { inPerson.cancelSharing() }.accessibilityIdentifier("in-person-cancel")
+                }
+            }
         }
     }
 
