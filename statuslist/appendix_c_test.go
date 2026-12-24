@@ -45,7 +45,7 @@ func TestAppendixC(t *testing.T) {
 			if err := cbor.Unmarshal(wire, &c); err != nil {
 				t.Fatal(err)
 			}
-			if got := fromCWTStatusList(c); got != v.JSON {
+			if fromCWTStatusList(c) != v.JSON {
 				t.Fatal("CBOR and JSON list contents differ")
 			}
 			// The vector supplies the compressed bytes. DEFLATE encoders can

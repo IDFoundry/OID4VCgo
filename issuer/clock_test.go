@@ -44,7 +44,8 @@ func TestDependenciesClock_DrivesOfferExpiry(t *testing.T) {
 		// The one record stored, under its derived key.
 		var record issuer.CredentialOfferRecord
 		offers.mu.Lock()
-		for _, record = range offers.records {
+		for _, stored := range offers.records {
+			record = stored
 		}
 		offers.mu.Unlock()
 		want := at.Add(cfg.Limits.CredentialOfferLifetime)

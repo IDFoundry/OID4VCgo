@@ -171,18 +171,18 @@ func TestStaticLogoDashed(t *testing.T) {
 			if name == "zigzag" {
 				region = img.Bounds()
 			}
-			var opaque, clear int
+			var opaque, transparent int
 			for y := region.Min.Y; y < region.Max.Y; y++ {
 				for x := region.Min.X; x < region.Max.X; x++ {
 					if color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA).A > 0 {
 						opaque++
 					} else {
-						clear++
+						transparent++
 					}
 				}
 			}
-			if opaque == 0 || clear == 0 {
-				t.Fatalf("%d opaque and %d clear pixels along the stroke", opaque, clear)
+			if opaque == 0 || transparent == 0 {
+				t.Fatalf("%d opaque and %d clear pixels along the stroke", opaque, transparent)
 			}
 		})
 	}

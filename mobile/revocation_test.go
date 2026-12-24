@@ -411,7 +411,7 @@ func TestCRLImportBounds(t *testing.T) {
 				if err := set(input); code(err) != CodeInvalidInput {
 					t.Fatalf("replacement: %v", err)
 				}
-				if got := store.pem(); got != valid {
+				if store.pem() != valid {
 					t.Fatal("lost last accepted list")
 				}
 			}
@@ -433,7 +433,7 @@ func TestCRLImportBounds(t *testing.T) {
 	if err := w.SetCRLs(aggregate); code(err) != CodeInvalidInput {
 		t.Fatalf("aggregate DER: %v", err)
 	}
-	if got := store.pem(); got != one {
+	if store.pem() != one {
 		t.Fatal("failed aggregate import changed the active set")
 	}
 	if _, err := newCRLSet(store.pem(), caPEM, cfg); err != nil {

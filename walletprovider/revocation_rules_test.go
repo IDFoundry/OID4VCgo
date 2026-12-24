@@ -184,9 +184,9 @@ func TestProductionStatusStorage(t *testing.T) {
 			d.StatusIndices = struct{ *statuslist.MemoryIndexStore }{&statuslist.MemoryIndexStore{}}
 		},
 	} {
-		copy := deps
-		change(&copy)
-		if _, err := walletprovider.New(cfg, copy); err == nil || !strings.Contains(err.Error(), name) {
+		changed := deps
+		change(&changed)
+		if _, err := walletprovider.New(cfg, changed); err == nil || !strings.Contains(err.Error(), name) {
 			t.Fatalf("volatile %s: %v", name, err)
 		}
 	}
