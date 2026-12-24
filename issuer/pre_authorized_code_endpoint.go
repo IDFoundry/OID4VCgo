@@ -573,6 +573,12 @@ func (iss *Issuer) preAuthorizedBinding(req ExchangePreAuthorizedCodeRequest) (V
 	return *v, nil
 }
 
+// unknownPreAuthorizedCode is the Token Error's description for a
+// pre-authorized_code that is unknown, spent, or another Credential
+// Issuer's or Authorization Server's: one text, so that the reply
+// doesn't say which.
+const unknownPreAuthorizedCode = "pre-authorized_code is unknown or already used"
+
 // consumePreAuthorizedCode redeems req's pre-authorized_code against
 // PreAuthorizedCodes, with accept checking its record before it's
 // consumed, turning a wrong tx_code, too many wrong tx_code attempts,
@@ -593,11 +599,11 @@ func (iss *Issuer) consumePreAuthorizedCode(ctx context.Context, req ExchangePre
 		if !iss.owns(r.Owner) {
 			// The key is bound to this Issuer, so only a store that
 			// changed or dropped Owner gets here.
-			refused = newError(ErrorInvalidGrant, 400, "pre-authorized_code is unknown or already used", errors.New("the code's record isn't this Credential Issuer's"))
+			refused = newError(ErrorInvalidGrant, 400, unknownPreAuthorizedCode, errors.New("the code's record isn't this Credential Issuer's"))
 			return refused
 		}
 		if iss.authorizationServerID(r.AuthorizationServer) != iss.authorizationServerID(req.Verified.AuthorizationServer) {
-			refused = newError(ErrorInvalidGrant, http.StatusBadRequest, "pre-authorized_code is unknown or already used", nil)
+			refused = newError(ErrorInvalidGrant, http.StatusBadRequest, unknownPreAuthorizedCode, nil)
 			return refused
 		}
 		refused = accept(r)
@@ -641,7 +647,7 @@ func (iss *Issuer) consumePreAuthorizedCode(ctx context.Context, req ExchangePre
 			return PreAuthorizedCodeRecord{}, newError(ErrorInvalidGrant, 400, "tx_code does not match", err)
 		}
 		if errors.Is(err, ErrPreAuthorizedCodeUnknown) {
-			return PreAuthorizedCodeRecord{}, newError(ErrorInvalidGrant, 400, "pre-authorized_code is unknown or already used", err)
+			return PreAuthorizedCodeRecord{}, newError(ErrorInvalidGrant, 400, unknownPreAuthorizedCode, err)
 		}
 		return PreAuthorizedCodeRecord{}, fmt.Errorf("issuer: exchange pre-authorized code: dependencies.pre_authorized_codes: %w", err)
 	}

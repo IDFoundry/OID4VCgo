@@ -138,6 +138,13 @@ func svgLogoURI(opaque string) (string, error) {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(img), nil
 }
 
+// The stroke attributes whose numbers are lengths (lengthAttribute).
+const (
+	svgStrokeWidth      = "stroke-width"
+	svgStrokeDasharray  = "stroke-dasharray"
+	svgStrokeDashoffset = "stroke-dashoffset"
+)
+
 var svgNumber = regexp.MustCompile(`[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?`)
 var localPaint = regexp.MustCompile(`^url\(#[a-zA-Z_][a-zA-Z0-9._-]*\)$`)
 
@@ -159,8 +166,8 @@ func staticAttribute(a xml.Attr) bool {
 	switch a.Name.Local {
 	case "id", "version", "viewBox", "width", "height", "preserveAspectRatio", "d", "points",
 		"x", "y", "rx", "ry", "r", "cx", "cy", "x1", "x2", "y1", "y2", "fx", "fy", "offset",
-		"fill", "fill-opacity", "fill-rule", "opacity", "stroke", "stroke-width", "stroke-opacity",
-		"stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset",
+		"fill", "fill-opacity", "fill-rule", "opacity", "stroke", svgStrokeWidth, "stroke-opacity",
+		"stroke-linecap", "stroke-linejoin", "stroke-miterlimit", svgStrokeDasharray, svgStrokeDashoffset,
 		"stop-color", "stop-opacity", "gradientUnits", "spreadMethod", "transform", "gradientTransform":
 		return !strings.Contains(strings.ToLower(a.Value), "url(") || localPaint.MatchString(a.Value)
 	}
@@ -170,7 +177,7 @@ func staticAttribute(a xml.Attr) bool {
 func geometryAttribute(name string) bool {
 	switch name {
 	case "viewBox", "width", "height", "d", "points", "x", "y", "rx", "ry", "r", "cx", "cy", "x1", "x2", "y1", "y2", "fx", "fy", "offset",
-		"fill-opacity", "opacity", "stroke-width", "stroke-opacity", "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset", "stop-opacity", "transform", "gradientTransform":
+		"fill-opacity", "opacity", svgStrokeWidth, "stroke-opacity", "stroke-miterlimit", svgStrokeDasharray, svgStrokeDashoffset, "stop-opacity", "transform", "gradientTransform":
 		return true
 	}
 	return false
@@ -184,7 +191,7 @@ func geometryAttribute(name string) bool {
 func lengthAttribute(name string) bool {
 	switch name {
 	case "width", "height", "d", "points", "x", "y", "rx", "ry", "r", "cx", "cy", "x1", "x2", "y1", "y2", "fx", "fy",
-		"stroke-width", "stroke-dasharray", "stroke-dashoffset":
+		svgStrokeWidth, svgStrokeDasharray, svgStrokeDashoffset:
 		return true
 	}
 	return false
@@ -266,7 +273,7 @@ func (s *svgLimits) start(el xml.StartElement) error {
 			if math.Abs(n) > limit {
 				return errSVGLogoGeometry
 			}
-			if a.Name.Local == "stroke-dasharray" && n != 0 && n < s.reach/svgMinDashFraction {
+			if a.Name.Local == svgStrokeDasharray && n != 0 && n < s.reach/svgMinDashFraction {
 				return errSVGLogoDashes
 			}
 		}
