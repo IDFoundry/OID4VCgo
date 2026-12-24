@@ -530,16 +530,15 @@ mobile-ios:
 
 # The Android jobs' runner: the group's own Apple-silicon Mac, a shell
 # executor, whose emulator runs arm64 images with the Hypervisor
-# framework's acceleration. Go, the JDKs (21 runs Gradle; 17 is the
-# build's toolchain), the Android command-line tools and the platform
-# tools (adb), which sdkmanager offers only at their latest, come from
-# their publishers, checked against these SHA-256s (Google's repository
-# lists SHA-1s: the command-line tools' is
-# 5b48dd166df0f8c1fd468a2420f1b763df069a9c, and the platform tools'
-# d48920e2650321710b4d15d3acd9e277d59cd55b); sdkmanager installs the
-# rest. All of it, the AVDs and the Go and Gradle caches stay in the
-# build directory's .cache, kept between jobs, apart from the Mac's own
-# user's SDK and emulators. That directory serves every ref, so they are
+# framework's acceleration. Go and the JDKs (21 runs Gradle; 17 is the
+# build's toolchain) come from their publishers, checked against these
+# SHA-256s, and each Android SDK package from Google's repository,
+# checked against the SHA-256 .gitlab/scripts/android-sdk.sh records
+# for it: the emulator and its system images too, and nothing by
+# sdkmanager. Gradle is told to fetch no SDK package itself. All of it,
+# the AVDs and the Go and Gradle caches stay in the build directory's
+# .cache, kept between jobs, apart from the Mac's own user's SDK and
+# emulators. That directory serves every ref, so they are
 # kept apart by whether the ref is protected, as the Linux runner's
 # /cache is (see GOMODCACHE): jobs on main, the releases' checks among
 # them, don't run a toolchain or SDK, or read a cache, that a merge
@@ -566,18 +565,15 @@ mobile-ios:
     JDK21_SHA256: 48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14
     JDK17_URL: https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_mac_hotspot_17.0.21.1_2.tar.gz
     JDK17_SHA256: 2a88ccb044a8fb00957be93245da6357c11b55717511509d147cbcc5d93b2109
-    CMDLINE_TOOLS_URL: https://dl.google.com/android/repository/commandlinetools-mac_arm64-17093898_latest.zip
-    CMDLINE_TOOLS_SHA256: ad8b5eb52d4c3138caa7cc23533d6ac2fb2768276c4c2ccf903965e89a39bb9a
-    # The platform tools' version, and its darwin archive's SHA-256;
-    # raise them with .android-release-toolchain's.
-    PLATFORM_TOOLS_VERSION: "37.0.3"
-    PLATFORM_TOOLS_SHA256: df21339b9371fef9b19264404338dc686f59a88a1dce634b963da344909001d6
+    # The NDK, one of android-sdk.sh's packages; raise it with
+    # .android-release-toolchain's.
     NDK_VERSION: "30.0.16248370"
     TOOLS: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/tools
     GOMODCACHE: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/go/mod
     GOCACHE: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/go/build
     GRADLE_USER_HOME: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/gradle
-    ANDROID_HOME: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/android-sdk
+    # android-sdk.sh's SDK, holding its packages and nothing else.
+    ANDROID_HOME: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/sdk
     ANDROID_USER_HOME: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/android-user
     ANDROID_EMULATOR_HOME: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/android-user
     ANDROID_AVD_HOME: $CI_PROJECT_DIR/.cache/protected-$CI_COMMIT_REF_PROTECTED/avd
@@ -595,27 +591,21 @@ mobile-ios:
         esac
         rm "$TOOLS/$1.download" && echo "$3" > "$TOOLS/$1.sha256"
       }
-      mkdir -p "$TOOLS" "$ANDROID_HOME/cmdline-tools" "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME" "$GRADLE_USER_HOME"
+      mkdir -p "$TOOLS" "$ANDROID_HOME" "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME" "$GRADLE_USER_HOME"
       install_tool go "https://go.dev/dl/go$GO_VERSION.darwin-arm64.tar.gz" "$GO_SHA256" 1
       install_tool jdk21 "$JDK21_URL" "$JDK21_SHA256" 3
       install_tool jdk17 "$JDK17_URL" "$JDK17_SHA256" 3
-      install_tool cmdline-tools "$CMDLINE_TOOLS_URL" "$CMDLINE_TOOLS_SHA256"
-      rm -rf "$ANDROID_HOME/cmdline-tools/latest" && cp -R "$TOOLS/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
-      install_tool platform-tools "https://dl.google.com/android/repository/platform-tools_r$PLATFORM_TOOLS_VERSION-darwin.zip" "$PLATFORM_TOOLS_SHA256"
-      # Into the SDK, where Gradle looks for adb, and only when the pin
-      # moves: copying it for every job would take adb from under one
-      # already running.
-      if [ "$(cat "$ANDROID_HOME/platform-tools/.sha256" 2>/dev/null)" != "$PLATFORM_TOOLS_SHA256" ]; then
-        rm -rf "$ANDROID_HOME/platform-tools" && cp -R "$TOOLS/platform-tools" "$ANDROID_HOME/platform-tools"
-        echo "$PLATFORM_TOOLS_SHA256" > "$ANDROID_HOME/platform-tools/.sha256"
-      fi
+    # What earlier versions of this job kept here: an SDK that
+    # sdkmanager filled, and the tools copied into it.
+    - rm -rf "$(dirname "$ANDROID_HOME")/android-sdk" "$TOOLS/cmdline-tools" "$TOOLS/cmdline-tools.sha256" "$TOOLS/platform-tools" "$TOOLS/platform-tools.sha256"
     - export JAVA_HOME="$TOOLS/jdk21" PATH="$TOOLS/jdk21/bin:$TOOLS/go/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-    # The build's Java 17 toolchain, and no other.
-    - printf 'org.gradle.java.installations.paths=%s\norg.gradle.java.installations.auto-detect=false\norg.gradle.java.installations.auto-download=false\n' "$TOOLS/jdk17" > "$GRADLE_USER_HOME/gradle.properties"
-    - '{ yes || true; } | sdkmanager "emulator" "platforms;android-37.0" "ndk;$NDK_VERSION" >/dev/null'
-    - go version && java -version 2>&1 | head -1 && emulator -version | head -1
-    # The adb on PATH is the pinned one.
-    - adb --version | grep "^Version $PLATFORM_TOOLS_VERSION-"
+    # The build's Java 17 toolchain, and no other; and no SDK package
+    # but android-sdk.sh's.
+    - printf 'org.gradle.java.installations.paths=%s\norg.gradle.java.installations.auto-detect=false\norg.gradle.java.installations.auto-download=false\nandroid.builder.sdkDownload=false\n' "$TOOLS/jdk17" > "$GRADLE_USER_HOME/gradle.properties"
+    # The command-line tools are here for avdmanager. Each job's
+    # emulator script installs its system image.
+    - .gitlab/scripts/android-sdk.sh cmdline-tools/latest platform-tools emulator platforms/android-37.0 build-tools/36.0.0 "ndk/$NDK_VERSION"
+    - go version && java -version 2>&1 | head -1 && adb --version | sed -n 2p && emulator -version | head -1
   after_script:
     - export PATH="$ANDROID_HOME/platform-tools:$PATH"
     - .gitlab/scripts/android-emulator.sh stop
@@ -1151,9 +1141,10 @@ wallet-swift-release-docs:
 
 # The Kotlin release's toolchain, for the job that builds it and the job
 # that builds its Go library again: a new checkout with caches of its
-# own, the JDKs, the Android command-line tools and the platform tools
-# checked against their SHA-256s, and the SDK packages sdkmanager
-# installs. Both build the Go library through one path
+# own, the JDKs checked against their SHA-256s, and each Android SDK
+# package against the one .gitlab/scripts/android-sdk.sh records for
+# it. Nothing is installed by sdkmanager, and Gradle is told to fetch
+# no SDK package itself. Both build the Go library through one path
 # (mobile/source-root.sh), which the library carries, so that the two
 # builds can be the same bytes.
 .android-release-toolchain:
@@ -1167,46 +1158,31 @@ wallet-swift-release-docs:
     GRADLE_USER_HOME: $CI_PROJECT_DIR/.release-gradle
     ANDROID_HOME: $CI_PROJECT_DIR/.release-android-sdk
     OID4VC_SOURCE_ROOT: /tmp/oid4vcgo-source
-    # Temurin 21 runs Gradle; 17 is the build's toolchain. Google's
-    # repository lists the command-line tools' SHA-1,
-    # 004febf4fc1c08a429c3a8bb9811ce5b48c69652.
+    # Temurin 21 runs Gradle; 17 is the build's toolchain.
     JDK21_URL: https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz
     JDK21_SHA256: bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e
     JDK17_URL: https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz
     JDK17_SHA256: 0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4
-    CMDLINE_TOOLS_URL: https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip
-    CMDLINE_TOOLS_SHA256: c71a5ad028f8cd0ed744b0876beb0007f93d082a7ba3e215685bb2b6420da9d3
-    # The platform tools (adb), which sdkmanager offers only at their
-    # latest: this version's linux archive, whose SHA-1 the repository
-    # lists as e1579b288a7ae4e9bc28dedec6a154d78b3c04ed. Raise them with
+    # The NDK, one of android-sdk.sh's packages; raise it with
     # .android-mac's.
-    PLATFORM_TOOLS_VERSION: "37.0.3"
-    PLATFORM_TOOLS_SHA256: 214548146cadb2ca3508143d8a1d4be4c59de5bb837253e3ede89ed74cf450d1
     NDK_VERSION: "30.0.16248370"
   script:
     - |
-      # The JDKs, the Android command-line tools and the platform
-      # tools, checked against their SHA-256s; sdkmanager installs the
-      # rest.
+      # The JDKs, checked against their SHA-256s, and the SDK packages
+      # the build uses, which android-sdk.sh checks against its own.
       apt-get update -qq && apt-get install -y -qq --no-install-recommends unzip python3 >/dev/null
       T="$CI_PROJECT_DIR/.release-tools"
-      rm -rf "$T" && mkdir -p "$T/jdk21" "$T/jdk17" "$ANDROID_HOME/cmdline-tools" "$GRADLE_USER_HOME"
+      rm -rf "$T" && mkdir -p "$T/jdk21" "$T/jdk17" "$ANDROID_HOME" "$GRADLE_USER_HOME"
       curl -fsSLo "$T/jdk21.tgz" "$JDK21_URL" && echo "$JDK21_SHA256  $T/jdk21.tgz" | sha256sum -c -
       curl -fsSLo "$T/jdk17.tgz" "$JDK17_URL" && echo "$JDK17_SHA256  $T/jdk17.tgz" | sha256sum -c -
-      curl -fsSLo "$T/tools.zip" "$CMDLINE_TOOLS_URL" && echo "$CMDLINE_TOOLS_SHA256  $T/tools.zip" | sha256sum -c -
-      curl -fsSLo "$T/platform-tools.zip" "https://dl.google.com/android/repository/platform-tools_r$PLATFORM_TOOLS_VERSION-linux.zip" && echo "$PLATFORM_TOOLS_SHA256  $T/platform-tools.zip" | sha256sum -c -
       tar -xzf "$T/jdk21.tgz" -C "$T/jdk21" --strip-components=1
       tar -xzf "$T/jdk17.tgz" -C "$T/jdk17" --strip-components=1
-      unzip -q "$T/tools.zip" -d "$ANDROID_HOME/cmdline-tools" && mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
-      unzip -q "$T/platform-tools.zip" -d "$ANDROID_HOME"
-      rm "$T/jdk21.tgz" "$T/jdk17.tgz" "$T/tools.zip" "$T/platform-tools.zip"
-      export JAVA_HOME="$T/jdk21" PATH="$T/jdk21/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
-      printf 'org.gradle.java.installations.paths=%s\norg.gradle.java.installations.auto-detect=false\norg.gradle.java.installations.auto-download=false\n' "$T/jdk17" > "$GRADLE_USER_HOME/gradle.properties"
-      # yes is cut off when sdkmanager exits: not a failure.
-      { yes || true; } | sdkmanager "platforms;android-37.0" "ndk;$NDK_VERSION" >/dev/null
-      { yes || true; } | sdkmanager --licenses >/dev/null 2>&1 || true
-      # The adb on PATH is the pinned one.
-      adb --version | grep "^Version $PLATFORM_TOOLS_VERSION-"
+      rm "$T/jdk21.tgz" "$T/jdk17.tgz"
+      export JAVA_HOME="$T/jdk21" PATH="$T/jdk21/bin:$PATH"
+      # The build's Java 17 toolchain, and no other; and no SDK package
+      # but android-sdk.sh's.
+      printf 'org.gradle.java.installations.paths=%s\norg.gradle.java.installations.auto-detect=false\norg.gradle.java.installations.auto-download=false\nandroid.builder.sdkDownload=false\n' "$T/jdk17" > "$GRADLE_USER_HOME/gradle.properties"
+      .gitlab/scripts/android-sdk.sh platform-tools platforms/android-37.0 build-tools/36.0.0 "ndk/$NDK_VERSION"
 
 wallet-kotlin-release-build:
   stage: test

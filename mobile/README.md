@@ -358,8 +358,9 @@ places against the same checksums.
 
 To compare a build of your own, check out the release's source commit
 and use the release jobs' toolchain (`.gitlab-ci.yml`: Go from
-`mobile/go.mod`, and the pinned NDK and JDK on Linux for Android, or the
-pinned Xcode for Apple, which a release's inventory records as
+`mobile/go.mod`, and on Linux for Android the pinned JDK and the SDK
+packages `.gitlab/scripts/android-sdk.sh` installs, the NDK among them,
+or the pinned Xcode for Apple, which a release's inventory records as
 `oid4vcgo:xcode.version`):
 
 ```sh

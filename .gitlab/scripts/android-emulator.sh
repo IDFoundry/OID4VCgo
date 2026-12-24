@@ -16,10 +16,9 @@ port="${serial#emulator-}"
 case "${1:-}" in
 start)
 	api="${2:?the API level}"
-	image="system-images;android-$api;google_apis;arm64-v8a"
-	# yes is cut off when sdkmanager exits: not a failure.
-	{ yes || true; } | sdkmanager "$image" >/dev/null
-	{ echo no || true; } | avdmanager create avd -n "ci$api" -k "$image" --force >/dev/null
+	"$(dirname "$0")/android-sdk.sh" "system-images/android-$api/google_apis/arm64-v8a"
+	# avdmanager asks whether to make a custom hardware profile.
+	{ echo no || true; } | avdmanager create avd -n "ci$api" -k "system-images;android-$api;google_apis;arm64-v8a" --force >/dev/null
 	emulator -accel-check
 	emulator -avd "ci$api" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot \
 		-gpu swiftshader_indirect -memory 4096 -cores 4 >emulator.log 2>&1 &
