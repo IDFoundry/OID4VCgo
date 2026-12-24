@@ -68,7 +68,8 @@ class Peer:
     def __init__(self, work, port):
         self.work = work
         self.base = f"https://localhost:{port}"
-        self.http = build_opener(ProxyHandler({}), HTTPSHandler(context=ssl.create_default_context(cafile=work / "ca.pem")))
+        context = ssl.create_default_context(cafile=work / "ca.pem")
+        self.http = build_opener(ProxyHandler({}), HTTPSHandler(context=context))
 
     def call(self, path, payload=None):
         body = None if payload is None else json.dumps(payload).encode()

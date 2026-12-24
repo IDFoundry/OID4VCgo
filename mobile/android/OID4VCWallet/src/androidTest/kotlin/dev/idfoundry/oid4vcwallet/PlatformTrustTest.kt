@@ -1,5 +1,6 @@
 package dev.idfoundry.oid4vcwallet
 
+import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.idfoundry.oid4vcwallet.gomobile.mobile.Mobile
@@ -89,7 +90,9 @@ class PlatformTrustTest {
         val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
             init(store, charArrayOf())
         }
-        val tls = SSLContext.getInstance("TLS").apply { init(managers.keyManagers, null, null) }
+        // TLS 1.3 is API 29's.
+        val protocol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) "TLSv1.3" else "TLSv1.2"
+        val tls = SSLContext.getInstance(protocol).apply { init(managers.keyManagers, null, null) }
         (tls.serverSocketFactory.createServerSocket(0) as SSLServerSocket).use { server ->
             val received = AtomicInteger()
             val worker = thread(isDaemon = true) {
