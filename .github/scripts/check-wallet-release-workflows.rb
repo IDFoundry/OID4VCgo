@@ -86,7 +86,8 @@ end
 # from the same pipeline. Each consumer check pins the
 # signer the publish job verifies. The Kotlin
 # Maven package is the signed files'.
-gitlab = YAML.safe_load_file(".gitlab-ci.yml", aliases: true, permitted_classes: [], permitted_symbols: [])
+GITLAB_CI = ".gitlab-ci.yml"
+gitlab = YAML.safe_load_file(GITLAB_CI, aliases: true, permitted_classes: [], permitted_symbols: [])
 android = %w[mobile-android mobile-android-api26]
 peers = %w[protocolsoup-native-ios protocolsoup-native-android]
 # The mobile Go job checks this directory list against go list -deps.
@@ -115,11 +116,11 @@ end
 }.each do |platform, want|
   name = "wallet-#{platform}-release"
   build, publish = gitlab.fetch_values("#{name}-build", "#{name}-publish")
-  validate(build["environment"].nil? && !build.to_s.include?(want[:token]) && build["cache"] == [], ".gitlab-ci.yml",
+  validate(build["environment"].nil? && !build.to_s.include?(want[:token]) && build["cache"] == [], GITLAB_CI,
            "#{name}-build must run without the token or a shared cache")
   needs = ["#{name}-build", *["#{name}-rebuild", *want[:checks]].map { |check| {"job" => check, "artifacts" => false} }]
   validate(publish.dig("environment", "name") == "mobile-release" && publish["needs"] == needs,
-           ".gitlab-ci.yml", "#{name}-publish must require the build, its second build and all native checks in the same pipeline")
+           GITLAB_CI, "#{name}-publish must require the build, its second build and all native checks in the same pipeline")
   # The second build compares its own Go library with the listing the
   # release build recorded, from a checkout and caches of its own.
   rebuild = gitlab.fetch("#{name}-rebuild")
@@ -130,17 +131,17 @@ end
            recorded.match?(/#{Regexp.escape(listing)}.*\| tee "\$RUNNER_TEMP\/wallet-release\/go-library\.txt"/) &&
            compared.include?(listing) && compared.include?('diff "$B/go-library.txt"') &&
            compared.include?('[ "$(cat "$B/source-sha")" = "$(git rev-parse HEAD)" ]'),
-           ".gitlab-ci.yml", "#{name}-rebuild must build the release commit again, without a shared cache, and compare it with the release build")
+           GITLAB_CI, "#{name}-rebuild must build the release commit again, without a shared cache, and compare it with the release build")
   main_release = %($SCHEDULE == "#{name}" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule")
   docs_var = "WALLET_#{platform.upcase}_DOCS_ONLY"
   docs = gitlab.fetch("#{name}-docs")
   validate(publish["rules"] == [{"if" => main_release + %( && $#{docs_var} != "1")}] &&
            docs["rules"] == [{"if" => main_release + %( && $#{docs_var} == "1")}] &&
            docs["extends"] == "#{name}-publish" && docs["needs"] == ["#{name}-build"] &&
-           docs["before_script"] == ["export #{docs_var}=1"], ".gitlab-ci.yml",
+           docs["before_script"] == ["export #{docs_var}=1"], GITLAB_CI,
            "only a documentation repair on main may use the build alone")
   if platform == "swift"
-    validate(build.fetch("script").include?(["mobile-ios", "script"]), ".gitlab-ci.yml",
+    validate(build.fetch("script").include?(["mobile-ios", "script"]), GITLAB_CI,
              "the Swift build must run the iOS checks")
   end
   [*want[:checks], "#{name}-build", "#{name}-rebuild"].each do |check|
@@ -148,38 +149,38 @@ end
     rule = job.fetch("rules").find { |r| r.is_a?(Hash) && r["if"].to_s.include?(%($SCHEDULE == "#{name}")) }
     validate(rule && rule.fetch("when", job.fetch("when", "on_success")) == "on_success" &&
              !rule.fetch("allow_failure", job["allow_failure"]),
-             ".gitlab-ci.yml", "#{check} must run automatically and require success for #{name}")
-    validate(job["environment"].nil? && !job.to_s.include?(want[:token]), ".gitlab-ci.yml",
+             GITLAB_CI, "#{check} must run automatically and require success for #{name}")
+    validate(job["environment"].nil? && !job.to_s.include?(want[:token]), GITLAB_CI,
              "#{check} must run without the publishing token")
   end
   signer = publish.dig("variables", "SIGNER_IDENTITY")
-  validate(signer == "https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main", ".gitlab-ci.yml",
+  validate(signer == "https://gitlab.com/idfoundry/oid4vcgo//.gitlab-ci.yml@refs/heads/main", GITLAB_CI,
            "the #{platform} release's signer must be this file's pipelines on main")
   script = publish.fetch("script").join("\n")
   sign = script.index("cosign sign-blob")
   check = script.index("cosign verify-blob")
   release = script.index("walletrelease publish")
   source = script.index('[ "$SOURCE_SHA" = "$CI_COMMIT_SHA" ]')
-  validate(source && sign && check && release && source < sign && sign < check && check < release, ".gitlab-ci.yml",
+  validate(source && sign && check && release && source < sign && sign < check && check < release, GITLAB_CI,
            "check the source commit before signing and verify the #{want[:signed]}'s signature before publication")
   # SHA256SUMS lists the release's files, and is signed with them.
   signed = script[/for f in ([^;]+); do\n\s+(?:#[^\n]*\n\s+)*bundle_url=/, 1].to_s
-  validate(signed.split.last == "SHA256SUMS", ".gitlab-ci.yml", "the #{platform} release must sign its SHA256SUMS")
+  validate(signed.split.last == "SHA256SUMS", GITLAB_CI, "the #{platform} release must sign its SHA256SUMS")
   if platform == "kotlin"
     # The Maven package carries the signed files, so it's uploaded only
     # after they're checked, and before the release.
     maven = script.index("walletrelease maven")
     same = script.index('cmp "$B/maven/$f" "$B/assets/$f"')
-    validate(maven && same && check < same && same < maven && maven < release, ".gitlab-ci.yml",
+    validate(maven && same && check < same && same < maven && maven < release, GITLAB_CI,
              "compare the Maven package with the signed files before uploading it, and upload it before the release")
     # Its POM and module metadata are signed and compared too, and
     # nothing else is uploaded with them.
     metadata = ['"oid4vcwallet-$V.pom"', '"oid4vcwallet-$V.module"']
     compared = script[/for f in ([^;]+); do\n\s+cmp "\$B\/maven\/\$f"/, 1].to_s
     only = script.index("unexpected files for the Maven registry")
-    validate(metadata.all? { |f| signed.include?(f) && compared.include?(f) } && only && only < maven, ".gitlab-ci.yml",
+    validate(metadata.all? { |f| signed.include?(f) && compared.include?(f) } && only && only < maven, GITLAB_CI,
              "sign the Maven package's POM and module metadata, compare them, and upload no other file")
-    validate(recorded.match?(/sha256sum [^|\n]*"oid4vcwallet-\$V\.pom" "oid4vcwallet-\$V\.module" \| tee SHA256SUMS/), ".gitlab-ci.yml",
+    validate(recorded.match?(/sha256sum [^|\n]*"oid4vcwallet-\$V\.pom" "oid4vcwallet-\$V\.module" \| tee SHA256SUMS/), GITLAB_CI,
              "list the Maven package's POM and module metadata in SHA256SUMS")
   end
   want[:docs].each do |doc|
