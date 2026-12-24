@@ -398,7 +398,8 @@ public final class ProximityPresentation: @unchecked Sendable {
     /// a termination then, and Go, busy with respond, classifies the
     /// message only afterwards, as "session closed": its arrival is what
     /// tells. `respond` reports it, as it does the transport's failures.
-    private let readerEndedWhileResponding = Locked(initialState: false)
+    /// The tests read it, to let a response go only once it is set.
+    let readerEndedWhileResponding = Locked(initialState: false)
 
     /// The QR code to show: "mdoc:" and the device engagement.
     public let qrCode: String

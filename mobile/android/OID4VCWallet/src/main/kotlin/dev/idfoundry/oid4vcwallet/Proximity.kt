@@ -404,8 +404,10 @@ public class ProximityPresentation internal constructor(
      * a termination then, and Go, busy with respond, classifies the
      * message only afterwards, as "session closed": its arrival is what
      * tells. [respond] reports it, as it does the transport's failures.
+     * The tests read it, to let a response go only once it is set.
      */
-    @Volatile private var readerEndedWhileResponding = false
+    @Volatile internal var readerEndedWhileResponding = false
+        private set
 
     init {
         runner.start()
