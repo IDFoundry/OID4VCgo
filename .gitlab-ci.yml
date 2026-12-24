@@ -373,10 +373,23 @@ mobile:
 # GitLab's hosted macOS runners (Apple M1, a fresh VM each job), with
 # Go installed from go.dev and checked against its SHA-256, and an
 # unlocked keychain for the Keychain key store.
+#
+# A job chooses the image by name alone: GitLab changes what it holds
+# with each of its own releases, and keeps no earlier one to go back to.
+# So these jobs name the Xcode they build with, whose compiler, linker
+# and SDKs make the framework, and fail when the image no longer has
+# exactly that one. macOS itself can't be chosen: each job's log records
+# its version.
 .macos-go:
   tags: [saas-macos-medium-m1]
   image: macos-26-xcode-26
   variables:
+    # The Xcode to build with, and what its xcodebuild -version prints,
+    # on one line (a release's inventory records it as xcode.version).
+    # Move them together, by hand, after reading what the image holds:
+    # https://gitlab-org.gitlab.io/ci-cd/shared-runners/images/macos-image-inventory/macos-26-xcode-26/
+    DEVELOPER_DIR: /Applications/Xcode-26.4.1.app/Contents/Developer
+    XCODE: Xcode 26.4.1 Build version 17E202
     # mobile/go.mod's go directive, and go.dev's SHA-256 of its
     # darwin-arm64 archive; raise them together.
     GO_VERSION: "1.27.5"
@@ -393,6 +406,13 @@ mobile:
       files: [mobile/go.sum]
     paths: [.cache/go/mod]
   before_script:
+    - |
+      found="$(xcodebuild -version 2>&1 | tr '\n' ' ' || true)"
+      if [ "${found% }" != "$XCODE" ]; then
+        echo "The runner image's Xcode at $DEVELOPER_DIR is \"${found% }\", not \"$XCODE\": see .macos-go in .gitlab-ci.yml" >&2
+        exit 1
+      fi
+    - echo "$XCODE on macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion))"
     - curl --proto '=https' --proto-redir '=https' -fsSLo "$CI_BUILDS_DIR/go.tgz" "https://go.dev/dl/go$GO_VERSION.darwin-arm64.tar.gz"
     - echo "$GO_SHA256  $CI_BUILDS_DIR/go.tgz" | shasum -a 256 -c -
     - rm -rf "$HOME/sdk/go" && mkdir -p "$HOME/sdk" && tar -C "$HOME/sdk" -xzf "$CI_BUILDS_DIR/go.tgz" && rm "$CI_BUILDS_DIR/go.tgz"
@@ -884,7 +904,7 @@ wallet-swift-release-build:
 
 # The release's framework, built a second time: on another virtual
 # machine, from a checkout and caches of its own, with the same Go and
-# the runner image's Xcode. Its listing (mobile/build-listing.sh) must
+# the same Xcode (.macos-go). Its listing (mobile/build-listing.sh) must
 # equal that of the framework in the release's zip, file for file, or
 # nothing is published: a build that depends on the machine it ran on,
 # or one machine's build altered, fails here. It is not a check of the
