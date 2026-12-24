@@ -598,6 +598,11 @@ mobile-ios:
     # What earlier versions of this job kept here: an SDK that
     # sdkmanager filled, and the tools copied into it.
     - rm -rf "$(dirname "$ANDROID_HOME")/android-sdk" "$TOOLS/cmdline-tools" "$TOOLS/cmdline-tools.sha256" "$TOOLS/platform-tools" "$TOOLS/platform-tools.sha256"
+    # A Gradle daemon outlives its job by up to three hours, and goes on
+    # using the SDK it first saw, whatever a later job installs or
+    # removes. So this job stops any that an earlier job left in this
+    # Gradle home, and starts its own.
+    - pkill -f "$GRADLE_USER_HOME/wrapper/dists/.*GradleDaemon" && echo "stopped an earlier job's Gradle daemon" || true
     - export JAVA_HOME="$TOOLS/jdk21" PATH="$TOOLS/jdk21/bin:$TOOLS/go/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
     # The build's Java 17 toolchain, and no other; and no SDK package
     # but android-sdk.sh's.
