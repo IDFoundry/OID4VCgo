@@ -173,6 +173,7 @@ private fun InPersonScaffold(
     title: String,
     onBack: (() -> Unit)?,
     bottomBar: @Composable () -> Unit = {},
+    actions: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     onBack?.let { BackHandler(onBack = it) }
@@ -183,6 +184,7 @@ private fun InPersonScaffold(
                 navigationIcon = {
                     onBack?.let { IconButton(it, Modifier.testTag("in-person-back")) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }
                 },
+                actions = { actions() },
             )
         },
         bottomBar = bottomBar,
@@ -192,6 +194,8 @@ private fun InPersonScaffold(
 /**
  * The holder's side, in the Present tab: the QR code, the reader's
  * request, and the outcome; with no session, why not, and Try again.
+ * Cancel, in the top bar while a session is under way, ends it as
+ * Cancelled.
  */
 @Composable
 fun InPersonScreen(model: WalletModel, bottomBar: @Composable () -> Unit, onLeave: () -> Unit, start: () -> Unit) {
@@ -201,7 +205,10 @@ fun InPersonScreen(model: WalletModel, bottomBar: @Composable () -> Unit, onLeav
     }
     val state = model.inPersonState
     BackHandler(onBack = onLeave)
-    InPersonScaffold("Share in person", onBack = null, bottomBar = bottomBar) {
+    InPersonScaffold(
+        "Share in person", onBack = null, bottomBar = bottomBar,
+        actions = { if (model.inPerson != null) InPersonCancel(state, onCancel = { model.cancelInPerson() }) },
+    ) {
         if (model.inPerson != null) model.notice?.let {
             Text(it, Modifier.padding(16.dp).testTag("in-person-notice"), color = Color(0xFFE65100))
         }
@@ -220,6 +227,16 @@ fun InPersonScreen(model: WalletModel, bottomBar: @Composable () -> Unit, onLeav
             else -> InPersonOutcome(state, onDone = { model.closeInPerson() })
         }
     }
+}
+
+/**
+ * The holder's Cancel, while a session in [state] isn't over: its QR
+ * code or tap offered, a reader connected, its request shown, or the
+ * response being sent. Once it is over there's Done instead.
+ */
+@Composable
+internal fun InPersonCancel(state: ProximityPresentation.State?, onCancel: () -> Unit) {
+    if (state?.isFinal != true) TextButton(onCancel, Modifier.testTag("in-person-cancel")) { Text("Cancel") }
 }
 
 /** No session: Bluetooth off, no permission, or nothing to share. */

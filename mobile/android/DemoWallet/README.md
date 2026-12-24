@@ -208,7 +208,8 @@ Over the Kotlin library's `startProximityPresentation` and
 
 **Share in person, the Present tab:** it asks for the nearby devices
 permission the first time, then shows a QR code at once, and a new one
-after each session; leaving the tab ends the session. A reader that scans it
+after each session; leaving the tab ends the session, and so does
+"Cancel", at the top until the session is over. A reader that scans it
 connects over Bluetooth, and the app shows:
 - who is asking: the reader's name and whether it's verified, its
   certificate chain on "Reader certificate";

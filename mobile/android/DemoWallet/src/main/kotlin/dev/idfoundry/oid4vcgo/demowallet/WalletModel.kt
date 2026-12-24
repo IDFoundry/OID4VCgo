@@ -1138,6 +1138,11 @@ class WalletModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { p.decline() }
     }
 
+    /** Ends the in-person session now, whatever it was doing: it ends as Cancelled, which the screen shows with Done. */
+    fun cancelInPerson() {
+        inPerson?.cancel()
+    }
+
     /** Leaves the in-person screen, ending the session if it's still going. */
     fun closeInPerson() {
         armingJob?.cancel()

@@ -125,7 +125,8 @@ lists are refreshed. Receive it again for one the new signer signs.
 
 **Share in person, the Present tab:** it shows a QR code at once (iOS
 asks for Bluetooth the first time), and a new one after each session;
-leaving the tab ends the session. A reader that scans it connects over
+leaving the tab ends the session, and so does "Cancel", at the top until
+the session is over. A reader that scans it connects over
 Bluetooth, and the app shows who is asking (the reader's name, whether
 it's verified, and its certificate chain under "Reader certificate") and
 what, element by element, marking those the reader says it will keep.
