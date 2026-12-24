@@ -84,8 +84,11 @@ if unzip -l "$WORK/go.jar" | grep -q TestEnv; then
 fi
 
 # The library and its sources jar, as Gradle publishes them; the POM
-# says which libraries an app needs beside the file.
-./gradlew -q --console=plain --dependency-verification strict :OID4VCWallet:writeReleaseRuntimeModules :OID4VCWallet:publishReleasePublicationToReleaseRepository \
+# says which libraries an app needs beside the file. Gradle runs quietly
+# here and below, and with --stacktrace: that prints nothing when a
+# build passes, and when one fails, the causes behind the task Gradle
+# names, which -q alone leaves out.
+./gradlew -q --console=plain --stacktrace --dependency-verification strict :OID4VCWallet:writeReleaseRuntimeModules :OID4VCWallet:publishReleasePublicationToReleaseRepository \
 	-Poid4vc.version="$VERSION" -Poid4vc.publishTo="$WORK/maven"
 OUT="$WORK/maven/dev/idfoundry/oid4vcwallet/$VERSION"
 LIBRARY="$OUT/oid4vcwallet-$VERSION.aar"
@@ -141,7 +144,7 @@ import dev.idfoundry.oid4vcwallet.OID4VC
 fun abi(): Int = OID4VC.abiVersion
 EOF
 cp local.properties "$APP/" 2>/dev/null || true
-(cd "$APP" && ./gradlew -q --console=plain --dependency-verification strict :app:assembleDebug)
+(cd "$APP" && ./gradlew -q --console=plain --stacktrace --dependency-verification strict :app:assembleDebug)
 check_apk() {
 	for abi in arm64-v8a armeabi-v7a x86_64 x86; do
 		unzip -l "$APP/app/build/outputs/apk/debug/app-debug.apk" | grep -q "lib/$abi/libgojni.so" || { echo "the app has no Go library for $abi ($1)" >&2; exit 1; }
@@ -181,7 +184,7 @@ dependencies {
 }
 EOF
 	python3 ../../.gitlab/scripts/wallet-consumer-checksums.py "$APP/gradle/verification-metadata.xml" "$VERSION" "$LIBRARY" "$OUT/oid4vcwallet-$VERSION.pom" "$MODULE"
-	(cd "$APP" && ./gradlew -q --console=plain --dependency-verification strict :app:assembleDebug)
+	(cd "$APP" && ./gradlew -q --console=plain --stacktrace --dependency-verification strict :app:assembleDebug)
 	check_apk "the Maven package"
 	if [ -n "${MAVEN_DIR:-}" ]; then
 		mkdir -p "$MAVEN_DIR"
@@ -190,7 +193,7 @@ EOF
 fi
 
 if [ "${COMPARE_ANDROID_BUILD:-}" = 1 ]; then
-	./gradlew -q --console=plain --no-build-cache --rerun-tasks --dependency-verification strict \
+	./gradlew -q --console=plain --stacktrace --no-build-cache --rerun-tasks --dependency-verification strict \
 		:OID4VCWallet:clean :OID4VCWallet:writeReleaseRuntimeModules :OID4VCWallet:publishReleasePublicationToReleaseRepository \
 		-Poid4vc.version="$VERSION" -Poid4vc.publishTo="$WORK/repeat"
 	for file in "oid4vcwallet-$VERSION.aar" "oid4vcwallet-$VERSION-sources.jar"; do
