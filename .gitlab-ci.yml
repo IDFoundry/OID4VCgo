@@ -1501,6 +1501,11 @@ govulncheck:
 # project is still bound to the GitHub repository. Skips, passing, while
 # SONAR_TOKEN is unset; scope that variable to the coverage-upload
 # environment (Settings > CI/CD > Variables) so no other job gets it.
+#
+# The scan waits for SonarCloud's verdict and fails on a red quality
+# gate. With allow_failure that is a warning on main's pipeline, the one
+# place here that a red gate shows: it holds up nothing, the release job
+# included.
 sonar:
   stage: report
   needs:
@@ -1526,7 +1531,8 @@ sonar:
     SONAR_HOST_URL: https://sonarcloud.io
   script:
     - if [ -z "${SONAR_TOKEN:-}" ]; then echo "SONAR_TOKEN is unset, skipping the scan"; exit 0; fi
-    - sonar-scanner
+    # The timeout is for SonarCloud to process the report, in seconds.
+    - sonar-scanner -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=600
 
 # Native Go fuzzing (go test -fuzz) of every FuzzXxx target in the four
 # modules, found at run time, for FUZZTIME each, split across the shards
