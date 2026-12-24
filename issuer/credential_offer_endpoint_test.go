@@ -93,7 +93,7 @@ func TestCredentialOfferIDFromRequest(t *testing.T) {
 		"/tenant/offers/" + ref + "?view=wallet",
 		fmt.Sprintf("/tenant/offers/%%%02X%s", ref[0], ref[1:]),
 	} {
-		if id := iss.CredentialOfferIDFromRequest(httptest.NewRequest(http.MethodGet, path, nil)); id != result.OfferID() {
+		if iss.CredentialOfferIDFromRequest(httptest.NewRequest(http.MethodGet, path, nil)) != result.OfferID() {
 			t.Error("fetch and creation have different logging identifiers")
 		}
 	}
@@ -102,7 +102,7 @@ func TestCredentialOfferIDFromRequest(t *testing.T) {
 		"/tenant/offers/invalid", "/tenant/offers/" + result.OfferID(), "/tenant/offers/" + ref[:42] + "B",
 		"/tenant/offers/" + ref[:42] + "%2F", "/tenant%2Foffers/" + ref,
 	} {
-		if id := iss.CredentialOfferIDFromRequest(httptest.NewRequest(http.MethodGet, path, nil)); id != "" {
+		if iss.CredentialOfferIDFromRequest(httptest.NewRequest(http.MethodGet, path, nil)) != "" {
 			t.Error("reported a logging identifier for a different or malformed path")
 		}
 	}
@@ -111,7 +111,7 @@ func TestCredentialOfferIDFromRequest(t *testing.T) {
 	otherStore := validDependencies(t)
 	otherStore.CredentialOffers = newFakeCredentialOfferStore()
 	atRoot := newTestIssuer(t, cfg, otherStore)
-	if id := atRoot.CredentialOfferIDFromRequest(httptest.NewRequest(http.MethodGet, "/"+ref, nil)); id != result.OfferID() {
+	if atRoot.CredentialOfferIDFromRequest(httptest.NewRequest(http.MethodGet, "/"+ref, nil)) != result.OfferID() {
 		t.Error("root endpoint could not correlate a request without a stored offer")
 	}
 	withoutEndpoint := validConfig(t)

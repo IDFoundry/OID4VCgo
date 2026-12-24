@@ -69,7 +69,7 @@ func TestWallet_AcceptMDLSignerWithoutEKU(t *testing.T) {
 // accept_mdl_signer_without_eku asks otherwise.
 func TestProximityReader_AcceptMDLSignerWithoutEKU(t *testing.T) {
 	noEKU, mdl, _ := documentSignerCerts(t)
-	if policy := readerDocumentSignerPolicy(proximityReaderConfig{}); policy != nil {
+	if readerDocumentSignerPolicy(proximityReaderConfig{}) != nil {
 		t.Error("default: policy set; want proximity's default")
 	}
 	ocsp := ekuCert(t, []x509.ExtKeyUsage{x509.ExtKeyUsageOCSPSigning}, []asn1.ObjectIdentifier{mdoc.MDLDocumentSignerEKU})

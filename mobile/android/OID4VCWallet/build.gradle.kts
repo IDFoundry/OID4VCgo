@@ -52,6 +52,8 @@ abstract class WriteRuntimeModules : DefaultTask() {
 }
 
 tasks.register<WriteRuntimeModules>("writeReleaseRuntimeModules") {
+    group = "reporting"
+    description = "Lists the modules on the release runtime classpath, for the release's inventory."
     modules.set(configurations.named("releaseRuntimeClasspath").flatMap { it.incoming.artifacts.resolvedArtifacts }.map { artifacts ->
         artifacts.mapNotNull { it.id.componentIdentifier as? ModuleComponentIdentifier }
             .map { "${it.group}:${it.module}:${it.version}" }.distinct().sorted()

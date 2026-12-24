@@ -39,7 +39,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.security.MessageDigest
 import java.time.Instant
 import kotlinx.serialization.json.Json as KJson
 
@@ -253,7 +252,7 @@ public object DigitalCredentials {
             }
         }.getOrNull()
         return signatures.orEmpty().map { signature ->
-            MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+            sha256(signature.toByteArray())
                 .joinToString(":") { "%02X".format(java.util.Locale.ROOT, it) }
         }
     }
@@ -269,15 +268,15 @@ public object DigitalCredentials {
         return flags and ApplicationInfo.FLAG_SYSTEM != 0
     }
 
-    private fun signedWith(pm: PackageManager, packageName: String, sha256: ByteArray): Boolean {
+    private fun signedWith(pm: PackageManager, packageName: String, certificateSHA256: ByteArray): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            return pm.hasSigningCertificate(packageName, sha256, PackageManager.CERT_INPUT_SHA256)
+            return pm.hasSigningCertificate(packageName, certificateSHA256, PackageManager.CERT_INPUT_SHA256)
         }
         @Suppress("DEPRECATION")
         val signatures = runCatching { pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures }.getOrNull() ?: return false
         // An app signed by several keys isn't the one key's.
         val only = signatures.singleOrNull() ?: return false
-        return MessageDigest.getInstance("SHA-256").digest(only.toByteArray()).contentEquals(sha256)
+        return sha256(only.toByteArray()).contentEquals(certificateSHA256)
     }
 
     /** A certificate fingerprint written as colon-separated hex, as bytes. */
@@ -377,7 +376,7 @@ public object DigitalCredentials {
      */
     internal fun appOrigin(certificate: ByteArray?): String? {
         if (certificate == null || certificate.isEmpty()) return null
-        val hash = MessageDigest.getInstance("SHA-256").digest(certificate)
+        val hash = sha256(certificate)
         return "android:apk-key-hash:" + Base64.encodeToString(hash, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     }
 

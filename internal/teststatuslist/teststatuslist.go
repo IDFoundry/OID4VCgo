@@ -37,6 +37,8 @@ func NewSigner(t testing.TB) Signer {
 	return Signer{CA: ca, Key: key, Chain: []*x509.Certificate{leaf}}
 }
 
+const contentType = "Content-Type"
+
 // Variant is how a token departs from a well-formed one.
 type Variant int
 
@@ -106,7 +108,7 @@ func (s Signer) ServeValues(t testing.TB, values ...uint8) (string, *http.Client
 	}
 	var body atomic.Pointer[[]byte]
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", statuslist.CWTTokenMediaType)
+		w.Header().Set(contentType, statuslist.CWTTokenMediaType)
 		_, _ = w.Write(*body.Load())
 	}))
 	t.Cleanup(srv.Close)
@@ -144,11 +146,11 @@ func (s Signer) ServeLists(t testing.TB, v Variant, revoked ...[]byte) (statusUR
 	var status, identifiers atomic.Pointer[[]byte]
 	mux := http.NewServeMux()
 	mux.HandleFunc("/statuslists/1", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", statuslist.CWTTokenMediaType)
+		w.Header().Set(contentType, statuslist.CWTTokenMediaType)
 		_, _ = w.Write(*status.Load())
 	})
 	mux.HandleFunc("/identifierlists/1", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", identifierlist.MediaType)
+		w.Header().Set(contentType, identifierlist.MediaType)
 		_, _ = w.Write(*identifiers.Load())
 	})
 	srv := httptest.NewTLSServer(mux)

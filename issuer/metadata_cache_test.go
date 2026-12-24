@@ -94,7 +94,7 @@ func TestMetadataRefreshBackoffAndRecovery(t *testing.T) {
 		if origin.Context().Err() != nil || origin.Context().Value(requestID{}) != "first" || origin.Body != http.NoBody {
 			t.Fatal("signer failure lost the originating request context or retained its body")
 		}
-		if got := fetchSignedMetadata(t.Context(), h).Body.String(); got != original {
+		if fetchSignedMetadata(t.Context(), h).Body.String() != original {
 			t.Fatal("failed refresh replaced the usable signed copy")
 		}
 		time.Sleep(2 * time.Second)

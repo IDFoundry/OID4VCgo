@@ -322,7 +322,7 @@ func (t *Transactions) handlePageAnswer(ctx context.Context, id, browserBinding 
 	if err != nil {
 		return TransactionView{}, storeFault(err)
 	}
-	t.audit(ctx, "verifier.presentation", id, true)
+	t.audit(ctx, auditPresentation, id, true)
 	return view, nil
 }
 

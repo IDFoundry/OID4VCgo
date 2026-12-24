@@ -195,7 +195,10 @@ final class SessionTests: XCTestCase {
         }
         struct Fixture: Decodable {
             let config: WalletConfiguration
-            let offer, request, otherRequest, otherRoot: String
+            let offer: String
+            let request: String
+            let otherRequest: String
+            let otherRoot: String
         }
         let fixture = try JSONDecoder().decode(Fixture.self, from: XCTUnwrap(Data(base64Encoded: encoded)))
         let keys = keyStore()

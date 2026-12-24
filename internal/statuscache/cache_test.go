@@ -328,7 +328,7 @@ func TestCheck_OlderTokenRefused(t *testing.T) {
 	var fetches atomic.Int32
 	fetch := func(context.Context) ([]byte, error) { fetches.Add(1); return []byte(time.Now().String()), nil }
 	t1 := now.Unix()
-	check := func(uri string, iat int64, ttl *int64, exp *int64) error {
+	check := func(uri string, iat int64, ttl, exp *int64) error {
 		t.Helper()
 		var n counter
 		v := Verified{Iat: iat, TTL: ttl, Exp: exp, Memo: "memo"}

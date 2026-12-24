@@ -68,7 +68,7 @@ func TestDCAPIRequest_BoundsAsksPerPage(t *testing.T) {
 	a.mu.Lock()
 	held := len(a.byTx)
 	a.mu.Unlock()
-	if want := 2 + 2*maxDCAPIAsks; held != want {
+	if held != 2+2*maxDCAPIAsks {
 		t.Fatalf("the page holds %d requests, want its cross- and same-device ones and %d pairs", held, maxDCAPIAsks)
 	}
 }

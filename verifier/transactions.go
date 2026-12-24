@@ -1204,7 +1204,7 @@ func (t *Transactions) HandleResponse(ctx context.Context, responseJWE string) (
 	if err != nil {
 		return Answered{}, storeFault(err)
 	}
-	t.audit(ctx, "verifier.presentation", id, true)
+	t.audit(ctx, auditPresentation, id, true)
 	answered := Answered{ID: id}
 	if tx.SameDevice {
 		answered.RedirectURI = withQuery(t.cfg.RedirectURI, "response_code", code)
@@ -1272,7 +1272,7 @@ func (t *Transactions) walletErrorRedirect(ctx context.Context, tx Transaction, 
 	}
 	codeHash := hashToken(code)
 	if t.checkPending(tx) == nil {
-		t.audit(ctx, "verifier.presentation", tx.ID, false)
+		t.audit(ctx, auditPresentation, tx.ID, false)
 		if t.cfg.OnRefused != nil {
 			t.cfg.OnRefused(ctx, tx.ID, walletErr)
 		}
@@ -1437,7 +1437,7 @@ func (t *Transactions) handleUnencryptedError(ctx context.Context, code, state s
 // recordFailure notes why a pending answer was refused. The write is best
 // effort so a store failure is reported separately from the original refusal.
 func (t *Transactions) recordFailure(ctx context.Context, id string, cause error) {
-	t.audit(ctx, "verifier.presentation", id, false)
+	t.audit(ctx, auditPresentation, id, false)
 	if t.cfg.OnRefused != nil {
 		t.cfg.OnRefused(ctx, id, cause)
 	}
@@ -1740,6 +1740,11 @@ func (t *Transactions) checkPending(tx Transaction) error {
 func (t *Transactions) clock() oid4vci.Clock { return cmp.Or(t.cfg.Verify.Clock, t.v.clock()) }
 
 func (t *Transactions) now() time.Time { return clocks.Now(t.clock()) }
+
+// auditPresentation is the audit operation for an answer to a
+// presentation request, accepted or refused: the one recorded from
+// more than one place.
+const auditPresentation = "verifier.presentation"
 
 // audit records operation on the transaction id through cfg.Audit, the
 // transaction's pseudonym standing for id (audittrail.Emit).

@@ -62,6 +62,9 @@ type EvidenceVerifier struct {
 	Verifier *Verifier
 }
 
+// noVerifier is ErrConfig's text for an EvidenceVerifier without one.
+const noVerifier = "EvidenceVerifier has no Verifier"
+
 var (
 	_ walletprovider.EvidenceRechecker  = EvidenceVerifier{}
 	_ walletprovider.ConfigurationCheck = EvidenceVerifier{}
@@ -79,7 +82,7 @@ func (e EvidenceVerifier) CheckConfiguration(assurance walletprovider.AssuranceL
 		return nil
 	}
 	if e.Verifier == nil {
-		return fail(ErrConfig, "EvidenceVerifier has no Verifier")
+		return fail(ErrConfig, noVerifier)
 	}
 	if e.Verifier.AllowDevelopment {
 		return fail(ErrConfig, "the Verifier sets AllowDevelopment, which walletprovider.AssuranceProduction refuses")
@@ -90,7 +93,7 @@ func (e EvidenceVerifier) CheckConfiguration(assurance walletprovider.AssuranceL
 // Verify implements walletprovider.EvidenceVerifier.
 func (e EvidenceVerifier) Verify(_ context.Context, in walletprovider.EvidenceInput) (walletprovider.VerifiedEvidence, error) {
 	if e.Verifier == nil {
-		return walletprovider.VerifiedEvidence{}, fail(ErrConfig, "EvidenceVerifier has no Verifier")
+		return walletprovider.VerifiedEvidence{}, fail(ErrConfig, noVerifier)
 	}
 	hash, err := ClientDataHash(in.Purpose, base64.RawURLEncoding.EncodeToString(in.Challenge), in.Keys)
 	if err != nil {
@@ -174,7 +177,7 @@ func (e EvidenceVerifier) Verify(_ context.Context, in walletprovider.EvidenceIn
 // for an instance key (VerifiedEvidence.Facts is empty) to recheck.
 func (e EvidenceVerifier) Recheck(_ context.Context, in walletprovider.Instance) error {
 	if e.Verifier == nil {
-		return fail(ErrConfig, "EvidenceVerifier has no Verifier")
+		return fail(ErrConfig, noVerifier)
 	}
 	if err := e.Verifier.checkApps(); err != nil {
 		return err
