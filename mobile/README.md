@@ -359,7 +359,8 @@ places against the same checksums.
 To compare a build of your own, check out the release's source commit
 and use the release jobs' toolchain (`.gitlab-ci.yml`: Go from
 `mobile/go.mod`, and the pinned NDK and JDK on Linux for Android, or the
-hosted runner image's Xcode for Apple):
+pinned Xcode for Apple, which a release's inventory records as
+`oid4vcgo:xcode.version`):
 
 ```sh
 OID4VC_SOURCE_ROOT=/tmp/oid4vcgo-source ./build-xcframework.sh
