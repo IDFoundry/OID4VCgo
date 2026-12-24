@@ -819,12 +819,10 @@ final class ProximityTests: XCTestCase {
         let s = try await setup(holderKeys: waiting)
         defer { s.env.close() }
         let (holderEnd, readerEnd) = PipeTransport.pair()
-        let watched = WatchedTransport(holderEnd)
-        let holder = try s.wallet.startProximityPresentation(timeouts: timeouts) { _ in watched }
+        let holder = try s.wallet.startProximityPresentation(timeouts: timeouts) { _ in holderEnd }
         let reader = try s.reader.start(qrCode: holder.qrCode, docType: Self.docType,
                                         elements: [Self.namespace: ["family_name", "given_name"]], timeouts: timeouts) { _ in readerEnd }
         _ = try await request(holder)
-        let before = watched.receives
         waiting.arm()
         let mdocID = s.mdocID
         let elements = [MdocPresentation.Element(namespace: Self.namespace, identifier: "family_name", retain: false)]
@@ -834,8 +832,14 @@ final class ProximityTests: XCTestCase {
         let r = try await final(reader.states) { $0.isFinal }
         guard case .cancelled = r else { return XCTFail("reader: \(r)") }
         // The termination reached the holder's loop, which hands it to Go
-        // once respond lets go of Go's session.
-        try await watched.receives(moreThan: before)
+        // once respond lets go of Go's session. The loop records the
+        // arrival a step after the transport hands the message over: a
+        // key that signed within that step would have respond send.
+        let deadline = Date().addingTimeInterval(10)
+        while !holder.readerEndedWhileResponding.withLock({ $0 }) {
+            guard Date() < deadline else { return XCTFail("the holder never recorded its reader ending") }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
         waiting.release()
         do {
             _ = try await responding.value

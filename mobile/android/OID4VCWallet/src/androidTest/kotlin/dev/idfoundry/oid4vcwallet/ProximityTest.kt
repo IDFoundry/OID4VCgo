@@ -964,11 +964,9 @@ class ProximityTest {
         }
         val s = setup(holderKeys = waiting)
         val (holderEnd, readerEnd) = PipeTransport.pair()
-        val watched = WatchedTransport(holderEnd)
-        val holder = s.wallet.startProximityPresentation(timeouts, watched)
+        val holder = s.wallet.startProximityPresentation(timeouts, holderEnd)
         val reader = s.reader.startWith(holder.qrCode, DOC_TYPE, mapOf(NAMESPACE to listOf("family_name", "given_name")), timeouts, readerEnd)
         awaitRequest(holder)
-        watched.drainReceived()
         arm.set(true)
         val responding = async(Dispatchers.Default) {
             runCatching { holder.respond(0, s.mdocID, listOf(MdocPresentation.Element(NAMESPACE, "family_name"))) }
@@ -977,8 +975,10 @@ class ProximityTest {
         reader.cancel()
         assertEquals(ProximityReaderSession.State.Cancelled, awaitFinal(reader.state) { it.isFinal })
         // The termination reached the holder's loop, which hands it to Go
-        // once respond lets go of Go's session.
-        withTimeout(10.seconds) { watched.received.receive() }
+        // once respond lets go of Go's session. The loop records the
+        // arrival a step after the transport hands the message over: a
+        // key that signed within that step would have respond send.
+        withTimeout(10.seconds) { while (!holder.readerEndedWhileResponding) delay(5) }
         released.countDown()
         val thrown = responding.await().exceptionOrNull()
         assertTrue("respond threw $thrown", thrown is ProximityException && thrown.reason == ProximityException.Reason.ConnectionLost)
