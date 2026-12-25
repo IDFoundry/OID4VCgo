@@ -327,7 +327,7 @@ Installing sqlstore v0.33.1 alone selects root v0.109.0, as listed
 below, with the FAPIgo v0.99.1 that sqlstore requires. Use the paired
 command above for the v0.109.1 root, which skips an unreadable key in a
 Credential Issuer's request encryption set where v0.109.0 refuses the
-issuer's metadata. The SQL module on `main` requires root v0.109.0.
+issuer's metadata. The SQL module on `main` requires root v0.109.1.
 
 ```sh
 go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.33.1
