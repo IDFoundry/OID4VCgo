@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.109.1](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.109.0...v0.109.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **oid4vci:** skip an unreadable key in an issuer's request encryption set ([4209d59](https://gitlab.com/idfoundry/oid4vcgo/-/commit/4209d5914566d8e21568e8fe70da6cd2611b44b2))
+* **sqlstore:** require the released root v0.109.0 ([755d39d](https://gitlab.com/idfoundry/oid4vcgo/-/commit/755d39d58c97f7a798da3ea8c48b5499969c0d55))
+* **deps:** pin FAPIgo v0.99.1 and FAPIgo SQL v0.17.0 ([e5384f5](https://gitlab.com/idfoundry/oid4vcgo/-/commit/e5384f5386554dc18c045294221c8b68bd939e36))
+
 ## [0.109.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.108.0...v0.109.0) (2026-12-23)
 
 
