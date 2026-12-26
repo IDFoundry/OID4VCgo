@@ -3,6 +3,7 @@ package walletflow_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -321,6 +322,52 @@ func TestRefreshCredential_PreAuthorizedCode(t *testing.T) {
 	f.env.RevokeGrants()
 	if _, _, err := w.RefreshCredential(ctx, c.ID); !errors.Is(err, walletflow.ErrReissueRequired) {
 		t.Errorf("after the grant was revoked: %v, want ErrReissueRequired", err)
+	}
+}
+
+// An Authorization Server may issue a refresh token nobody asked for. In
+// the authorization code grant too, a wallet without RequestRefresh
+// discards it: no grant is kept, so nothing of the issuance outlives it
+// but the credential and its copies' keys.
+func TestIssuance_DiscardsAnUnrequestedRefreshToken(t *testing.T) {
+	const unrequested = "a refresh token nobody asked for"
+	ctx := context.Background()
+	for _, requestRefresh := range []bool{false, true} {
+		t.Run(fmt.Sprintf("RequestRefresh %t", requestRefresh), func(t *testing.T) {
+			f := newFixture(t, walletflowtest.Options{BatchSize: 2})
+			httpClient := *f.env.HTTP
+			httpClient.Transport = editedTokens{f.env.HTTP.Transport, func(token map[string]any) { token["refresh_token"] = unrequested }}
+			grants := walletflow.NewMemoryGrantStore()
+			w, err := walletflow.New(walletflow.Config{
+				ClientID: walletflowtest.ClientID, RedirectURI: walletflowtest.RedirectURI, CredentialIssuers: []string{f.env.IssuerURL},
+				IssuerRoots: f.env.IssuerRoots, Development: true, RequestRefresh: requestRefresh,
+			}, walletflow.Dependencies{Keys: f.keys, Credentials: f.store, Provider: f.env.Provider, HTTP: &httpClient, Grants: grants})
+			if err != nil {
+				t.Fatal(err)
+			}
+			held := receive(t, f, w, walletflowtest.SDJWTConfigurationID)
+			if len(held) != 1 {
+				t.Fatalf("credentials = %d, want 1", len(held))
+			}
+			kept, err := grants.ListGrants(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if requestRefresh {
+				// The token reached the wallet: asked for, it's kept, with
+				// the instance key.
+				if len(kept) != 1 || kept[0].RefreshToken.Reveal() != unrequested || held[0].GrantID != kept[0].ID || f.keys.Len() != 3 {
+					t.Fatalf("GrantID %q, %d grants, %d keys; want the grant and its instance key kept", held[0].GrantID, len(kept), f.keys.Len())
+				}
+				return
+			}
+			if held[0].GrantID != "" || len(kept) != 0 || f.keys.Len() != 2 {
+				t.Errorf("GrantID %q, %d grants, %d keys; want no grant and only the copies' keys", held[0].GrantID, len(kept), f.keys.Len())
+			}
+			if _, _, err := w.RefreshCredential(ctx, held[0].ID); !errors.Is(err, walletflow.ErrReissueRequired) {
+				t.Errorf("RefreshCredential = %v, want ErrReissueRequired", err)
+			}
+		})
 	}
 }
 

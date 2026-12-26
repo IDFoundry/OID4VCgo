@@ -507,7 +507,9 @@ func (s *Issuance) CompleteAuthorization(ctx context.Context, redirect string) e
 		}
 		s.resource = s.client.ProtectedResource(r.Tokens)
 		s.accessToken = r.Tokens.AccessToken
-		if r.Tokens.HasRefreshToken {
+		if s.w.cfg.RequestRefresh && r.Tokens.HasRefreshToken {
+			// Without RequestRefresh, a refresh token the server issues
+			// anyway is discarded, as the pre-authorized code's is.
 			s.refreshToken = r.Tokens.RefreshToken
 		}
 		if r.Tokens.HasExpiresIn {
