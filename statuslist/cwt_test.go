@@ -75,7 +75,7 @@ func TestVerifyTokenCWTRejectsExpired(t *testing.T) {
 	}
 }
 
-// A CWT's typ is a media type, matched case-insensitively in ASCII; another is
+// A text typ is a media type, matched case-insensitively in ASCII; another is
 // refused, as is a ttl that isn't positive (draft-14 §5.2).
 func TestVerifyTokenCWT_TypAndTTL(t *testing.T) {
 	key := testKey(t)
@@ -109,6 +109,7 @@ func TestVerifyTokenCWT_TypAndTTL(t *testing.T) {
 	}{
 		"typ in another case": {sign("Application/StatusList+CWT", nil), true},
 		"another typ":         {sign("not-a-statuslist+cwt", nil), false},
+		"numeric string":      {sign("279", nil), false},
 		// Case-insensitive in ASCII alone (RFC 6838 §4.2): "ſ" (U+017F)
 		// folds to "s" in Unicode, not here.
 		"typ with a long s": {sign("application/\u017ftatuslist+cwt", nil), false},
@@ -117,6 +118,40 @@ func TestVerifyTokenCWT_TypAndTTL(t *testing.T) {
 	} {
 		if _, err := VerifyTokenCWT(tc.token, &key.PublicKey, cose.ES256, VerifyOptions{UnboundSigner: AnyListSigner}); (err == nil) != tc.ok {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestVerifyTokenCWT_ContentFormat(t *testing.T) {
+	key := testKey(t)
+	raw, err := cbor.Marshal(map[int]any{
+		cwtClaimSub:        "https://example.com/statuslists/1",
+		cwtClaimIat:        time.Now().Unix(),
+		cwtClaimStatusList: cwtStatusList{Bits: Bits1, Lst: []byte{0}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	format := cose.Headers{TypContentFormat: new(uint16(279))}
+	for name, tc := range map[string]struct {
+		protected, unprotected cose.Headers
+		ok                     bool
+	}{
+		"registered":   {format, cose.Headers{}, true},
+		"other":        {cose.Headers{TypContentFormat: new(uint16(278))}, cose.Headers{}, false},
+		"zero":         {cose.Headers{TypContentFormat: new(uint16(0))}, cose.Headers{}, false},
+		"unprotected":  {cose.Headers{}, format, false},
+		"both buckets": {cose.Headers{Typ: CWTTokenMediaType}, format, false},
+	} {
+		tagged, err := cose.SignTagged(cose.ES256, key, tc.protected, tc.unprotected, raw, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for form, token := range map[string][]byte{"tagged": tagged, "untagged": tagged[1:]} {
+			_, err := VerifyTokenCWT(token, &key.PublicKey, cose.ES256, VerifyOptions{UnboundSigner: AnyListSigner})
+			if (err == nil) != tc.ok {
+				t.Errorf("%s %s: %v, want success %t", name, form, err, tc.ok)
+			}
 		}
 	}
 }

@@ -9,10 +9,9 @@
 // VerifyToken, StatusListRef.Claim/ParseStatusClaim, built on
 // internal/jose) and CWT/COSE (§5.2, §6.3 — IssueTokenCWT,
 // VerifyTokenCWT, StatusListRef.CWTStatusClaim/ParseCWTStatusClaim,
-// built on internal/cose). The CWT profile's own claim keys for ttl,
-// status_list and status (65534/65533/65535) are still "TBD (requested
-// assignment)" in the IANA CWT Claims Registry as of the draft version
-// this targets — see cwt.go's own comment.
+// built on internal/cose). CWT issuance uses the protected media type
+// "application/statuslist+cwt". Verification also accepts its registered
+// CoAP Content-Format ID 279 in that protected header.
 //
 // # Issuing
 //
