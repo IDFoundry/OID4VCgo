@@ -506,6 +506,7 @@ mobile-ios:
       device=$(xcrun simctl list devices available --json | jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
       (cd mobile/ios/OID4VCWallet && OID4VC_TEST_FRAMEWORK=1 xcodebuild test -scheme OID4VCWallet -destination "id=$device" \
         -parallel-testing-enabled NO -only-testing:OID4VCWalletTests/FileCredentialStoreTests \
+        -only-testing:OID4VCWalletTests/KeychainAccessPolicyTests \
         -only-testing:OID4VCWalletTests/ProximityTests/testReassemblyAtMessageLimitAndReset \
         -only-testing:OID4VCWalletTests/BleCandidatesTests/testSingleCandidateMessageLimit \
         -only-testing:OID4VCWalletTests/HttpWalletProviderTests/testWalletAttestationAnswerBinding \
