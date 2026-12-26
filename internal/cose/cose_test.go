@@ -80,9 +80,17 @@ func TestSignVerifyWithTyp(t *testing.T) {
 	}
 }
 
-func TestHeadersFromMapRejectsNonStringTyp(t *testing.T) {
-	if _, err := headersFromMap(map[int]interface{}{labelTyp: 123}); err == nil {
-		t.Errorf("headersFromMap accepted a non-string typ header")
+func TestHeadersFromMapTypContentFormat(t *testing.T) {
+	for _, id := range []uint64{0, 279, 65535} {
+		h, err := headersFromMap(map[int]any{labelTyp: id})
+		if err != nil || h.Typ != "" || h.TypContentFormat == nil || uint64(*h.TypContentFormat) != id {
+			t.Errorf("typ %d: got %+v, %v", id, h, err)
+		}
+	}
+	for _, typ := range []any{int64(-1), uint64(65536), uint64(65536 + 279), 279.0, []byte("279"), nil} {
+		if _, err := headersFromMap(map[int]any{labelTyp: typ}); err == nil {
+			t.Errorf("headersFromMap accepted typ %#v", typ)
+		}
 	}
 }
 

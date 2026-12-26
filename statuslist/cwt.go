@@ -16,16 +16,15 @@ import (
 )
 
 // CWTTokenMediaType is the media type a Status List Token in CWT format
-// is served and requested as, and its COSE protected "typ" header
-// value (label 16, RFC 9596) — draft-14 §5.2.
+// is served and requested as, and the protected COSE "typ" value
+// used when issuing one (label 16, RFC 9596).
 const CWTTokenMediaType = "application/statuslist+cwt" //nolint:gosec // a content-type/typ value, not a credential
 
-// CWT claim keys (draft-14 §5.2, §6.3). sub/iat/exp are RFC 8392's
-// standard CWT claims; ttl/statusList/status are this draft's own —
-// "TBD (requested assignment ...)" in the IANA CWT Claims Registry as
-// of this draft (§14.3.1), not yet a finalized registration. Update
-// these if IANA assigns different values before this package is relied
-// on in production.
+// IANA CoAP Content-Formats registers application/statuslist+cwt as 279.
+// Draft-14 §5.2 permits this ID in place of the media type.
+const cwtContentFormat = 279
+
+// CWT claim keys from the IANA CWT Claims Registry (draft-14 §5.2, §6.3).
 const (
 	cwtClaimIss        = 1
 	cwtClaimSub        = 2
@@ -38,8 +37,7 @@ const (
 )
 
 // CWTClaimStatus is §6.3's CWT claim key for a Referenced Token's
-// "status" claim ("TBD (requested assignment 65535)" — see the note
-// above). Exported since a Referenced Token's own CWT claims set is
+// "status" claim. Exported since a Referenced Token's own CWT claims set is
 // built by its issuer (a future credential/mdoc or OID4VP CWT-format
 // consumer), not by this package — StatusListRef.CWTStatusClaim gives
 // that caller the claim's value; they assign it under this key
@@ -149,10 +147,13 @@ func verifyTokenCWT(token []byte, pub crypto.PublicKey, alg oid4vci.COSEAlg, opt
 	if err != nil {
 		return parsedClaims{}, fmt.Errorf("statuslist: verify CWT signature: %w", err)
 	}
-	// A media type, compared case-insensitively in ASCII alone (RFC 6838
-	// §4.2).
-	if !jose.EqualFoldASCII(protected.Typ, CWTTokenMediaType) {
-		return parsedClaims{}, fmt.Errorf("statuslist: CWT typ is %q, want %q", protected.Typ, CWTTokenMediaType)
+	// Only the text form is case-insensitive in ASCII (RFC 6838 §4.2).
+	if id := protected.TypContentFormat; id != nil {
+		if *id != cwtContentFormat {
+			return parsedClaims{}, fmt.Errorf("statuslist: CWT typ is %d, want %d", *id, cwtContentFormat)
+		}
+	} else if !jose.EqualFoldASCII(protected.Typ, CWTTokenMediaType) {
+		return parsedClaims{}, fmt.Errorf("statuslist: CWT typ is %q, want %q or %d", protected.Typ, CWTTokenMediaType, cwtContentFormat)
 	}
 	return parseChecked(raw, parseCWTPayload, opts)
 }

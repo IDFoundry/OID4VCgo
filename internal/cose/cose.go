@@ -87,12 +87,11 @@ type Headers struct {
 	// KID is header label 4, or nil if absent.
 	KID []byte
 
-	// Typ is header label 16 (RFC 9596), a content-type string
-	// identifying the type of the signed payload — e.g.
-	// "application/statuslist+cwt". Empty if absent. RFC 9596 also
-	// permits an integer CoAP Content-Format ID; this package only
-	// models the text-string form.
-	Typ string
+	// Typ and TypContentFormat are the two forms of label 16 (RFC 9596).
+	// Decoding sets only the form present. When signing, a non-empty
+	// media type takes precedence over the CoAP Content-Format ID.
+	Typ              string
+	TypContentFormat *uint16
 
 	// X5Chain is header label 33 (RFC 9360 §2): the signer's
 	// certificate followed by any intermediates, leaf first. nil if
@@ -111,6 +110,8 @@ func (h Headers) toMap() map[int]interface{} {
 	}
 	if h.Typ != "" {
 		m[labelTyp] = h.Typ
+	} else if h.TypContentFormat != nil {
+		m[labelTyp] = *h.TypContentFormat
 	}
 	switch len(h.X5Chain) {
 	case 0:
@@ -146,11 +147,17 @@ func headersFromMap(m map[int]interface{}) (Headers, error) {
 		h.KID = b
 	}
 	if v, ok := m[labelTyp]; ok {
-		s, ok := v.(string)
-		if !ok {
-			return Headers{}, errors.New("cose: typ header is not a text string")
+		switch typ := v.(type) {
+		case string:
+			h.Typ = typ
+		case uint64:
+			if typ > math.MaxUint16 {
+				return Headers{}, errors.New("cose: typ exceeds the CoAP Content-Format range")
+			}
+			h.TypContentFormat = new(uint16(typ))
+		default:
+			return Headers{}, errors.New("cose: typ header must be a text string or a CoAP Content-Format ID")
 		}
-		h.Typ = s
 	}
 	if v, ok := m[labelX5Chain]; ok {
 		chain, err := x5ChainFromValue(v)
