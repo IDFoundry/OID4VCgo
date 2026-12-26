@@ -171,23 +171,43 @@ func (k JWK) PublicKey() (crypto.PublicKey, error) {
 }
 
 // ParsePublicKey decodes raw (a JSON-encoded JWK) into a crypto.PublicKey.
-// raw must be a public key: one carrying a private key ("d") is refused,
+// raw must be a public key. Private and symmetric key members are refused,
 // since wherever a public JWK is expected — a proof or DPoP header, a
 // cnf claim, an encryption key — a private member means the key has
 // been disclosed (OID4VCI 1.0 Appendix F.4, RFC 9449 §4.3, RFC 7800
 // §3.2).
 func ParsePublicKey(raw []byte) (crypto.PublicKey, error) {
-	var key struct {
-		JWK
-		Private json.RawMessage `json:"d"`
-	}
-	if err := strictjson.Unmarshal(raw, &key); err != nil {
-		return nil, fmt.Errorf("jwk: unmarshal: %w", err)
-	}
-	if key.Private != nil {
-		return nil, fmt.Errorf("jwk: a public key was expected, but the JWK carries a private key member")
+	key, err := decodePublicJWK(raw)
+	if err != nil {
+		return nil, err
 	}
 	return key.PublicKey()
+}
+
+// decodePublicJWK checks the original JSON before decoding the public
+// point. Reject private parameters even for another key type (RFC 7518
+// §§6.2–6.4, RFC 9964 §4). RawMessage distinguishes absence from null.
+func decodePublicJWK(raw []byte) (JWK, error) {
+	var key struct {
+		JWK
+		D    json.RawMessage `json:"d"`
+		P    json.RawMessage `json:"p"`
+		Q    json.RawMessage `json:"q"`
+		DP   json.RawMessage `json:"dp"`
+		DQ   json.RawMessage `json:"dq"`
+		QI   json.RawMessage `json:"qi"`
+		Oth  json.RawMessage `json:"oth"`
+		K    json.RawMessage `json:"k"`
+		Priv json.RawMessage `json:"priv"`
+	}
+	if err := strictjson.Unmarshal(raw, &key); err != nil {
+		return JWK{}, fmt.Errorf("jwk: unmarshal: %w", err)
+	}
+	if key.D != nil || key.P != nil || key.Q != nil || key.DP != nil || key.DQ != nil ||
+		key.QI != nil || key.Oth != nil || key.K != nil || key.Priv != nil {
+		return JWK{}, fmt.Errorf("jwk: a public key was expected, but the JWK carries a private key member")
+	}
+	return key.JWK, nil
 }
 
 // PublicOnly is PublicKey for a JWK that must be public: one carrying a
@@ -200,21 +220,16 @@ func (k JWK) PublicOnly() (crypto.PublicKey, error) {
 }
 
 // Matches reports whether raw (a JSON-encoded JWK) encodes the same
-// public key as pub. raw carrying a private key ("d") is an error, as
-// for ParsePublicKey.
+// public key as pub. Like ParsePublicKey, it rejects any private or
+// symmetric key member in the input.
 func Matches(raw []byte, pub crypto.PublicKey) (bool, error) {
 	candidate, err := Marshal(pub)
 	if err != nil {
 		return false, err
 	}
-	var want JWK
-	if err := strictjson.Unmarshal(raw, &want); err != nil {
-		return false, fmt.Errorf("jwk: unmarshal: %w", err)
-	}
-	// A JWK naming the key it's compared with must be public, as
-	// ParsePublicKey's must: one carrying "d" has disclosed its key.
-	if want.D != "" {
-		return false, fmt.Errorf("jwk: a public key was expected, but the JWK carries a private key")
+	want, err := decodePublicJWK(raw)
+	if err != nil {
+		return false, err
 	}
 	// Compared as re-encoded from the parsed key: the same key can be
 	// written in more than one base64url form.
