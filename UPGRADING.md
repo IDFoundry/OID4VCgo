@@ -49,6 +49,17 @@ credentials and finish or transfer pending transactions. Lost records
 cannot be recovered by upgrading. `Config.UnsealedStores` affects sealing
 only. Development and presentation-only wallets can still use memory stores.
 
+### Refresh tokens a wallet didn't ask for
+
+Without `Config.RequestRefresh` (`requestRefresh` in Swift and Kotlin), a
+wallet now discards a refresh token the Authorization Server issues in the
+authorization code grant, as the field's documentation says and as the
+pre-authorized code grant already did. It used to keep the token, so
+`RefreshCredential` worked for that credential. If you rely on that, set
+`RequestRefresh`: the wallet then asks for the `offline_access` scope, which
+the server must allow it. Credentials already stored with a refresh token
+can still be refreshed.
+
 ## v0.108.0 → v0.109.0
 
 ### FAPIgo v0.99.0 after v0.108.0
