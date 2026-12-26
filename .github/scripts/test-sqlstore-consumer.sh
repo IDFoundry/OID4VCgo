@@ -10,7 +10,7 @@ export GOWORK=off
 
 root=go.idfoundry.dev/oid4vcgo
 sql=$root/sqlstore
-minimum=v0.109.1
+minimum=v0.110.0
 
 # Load the full graph so a newer requirement in sqlstore wins over a lower
 # direct requirement added by the consumer.
