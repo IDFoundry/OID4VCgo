@@ -186,12 +186,16 @@ func (iss *Issuer) resolveKeyAttestationHeader(
 	return keys, nil
 }
 
-// appendUniqueKeys appends each of add to keys unless keys already has
-// it: a Wallet sending one jwt proof per attested key may repeat the
-// key attestation in each.
+// appendUniqueKeys coalesces attested keys across JWT proofs, since a
+// wallet can repeat a multi-key attestation in each proof. Keep a plain
+// proof's binding separate so checkDistinctKeys rejects an overlap in
+// either order. Otherwise a plain proof arriving first would silently
+// discard the later key's attestation evidence.
 func appendUniqueKeys(keys, add []resolvedKey) []resolvedKey {
 	for _, k := range add {
-		if !slices.ContainsFunc(keys, func(have resolvedKey) bool { return bytes.Equal(have.JWKRaw, k.JWKRaw) }) {
+		if !slices.ContainsFunc(keys, func(have resolvedKey) bool {
+			return have.KeyAttestation != "" && bytes.Equal(have.JWKRaw, k.JWKRaw)
+		}) {
 			keys = append(keys, k)
 		}
 	}

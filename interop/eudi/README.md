@@ -649,6 +649,16 @@ has the jwt proof type require a key attestation
 (`key_attestation.jwt_proof_requires_key_attestation`, HAIP 1.0
 §4.5.1's "jwt proof type using key_attestation"): the library adds a
 key attestation to a jwt proof only when the issuer requires one.
+
+For the two-key case, the EUDI wallet uses `JwtProofWithKeyAttestation`
+to send one JWT signed by the first key. That JWT carries an attestation
+for both keys. The driver verifies two credentials and checks that each
+is bound to a different requested key. This case exercises the single
+proof form. The issuer tests separately cover repeating the same
+attestation on each proof and mixing attested and plain proofs. A plain
+proof may add a distinct key where attestations are optional. Repeating
+an already attested key in a plain proof is refused in either order.
+
 `deferred` defers every request, and `dpop-nonces` has the
 Authorization Server and the Credential Issuer each require their own
 DPoP nonce.
