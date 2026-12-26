@@ -625,8 +625,7 @@ type Dependencies struct {
 	// redirect can complete one after a restart (ResumeIssuance). nil
 	// means a MemoryAuthorizationStore. Receiving with a RedirectURI at
 	// production assurance (Config.Development false) needs a Durable
-	// one, Keys that declare durable custody (keys.KeyCustodyAssurance),
-	// and Random left nil or crypto/rand.Reader.
+	// one.
 	Authorizations AuthorizationStore
 	// Grants keeps refresh grants (Config.RequestRefresh). nil means a
 	// MemoryGrantStore. Receiving credentials at production assurance
@@ -651,7 +650,8 @@ type Dependencies struct {
 	// Cache's it builds when StatusCache is nil.
 	Clock oid4vci.Clock
 	// Random is the source of identifiers and protocol randomness. nil
-	// means crypto/rand.
+	// means crypto/rand, the only one receiving credentials accepts
+	// outside Development.
 	Random io.Reader
 	// StatusCache keeps the status and identifier lists CheckStatus
 	// fetches (statuslist.Cache), and may be shared with other Wallets
@@ -1422,8 +1422,8 @@ func (w *Wallet) checkIssuance() error {
 // checkAuthorizationCode checks it once the grant is known.
 func (w *Wallet) checkProductionReceiving(redirect bool) error {
 	var errs []error
-	// Name every missing store together so even a bounded mobile error
-	// can identify all the roles served by the same platform store.
+	// Name everything missing first, and what provides it last, so a
+	// mobile error, cut at 300 runes, still names each store and Keys.
 	var missing []string
 	if !declaresDurability(w.deps.Credentials) {
 		missing = append(missing, "Durable Dependencies.Credentials")
@@ -1438,16 +1438,20 @@ func (w *Wallet) checkProductionReceiving(redirect bool) error {
 		missing = append(missing, "Durable Dependencies.Authorizations")
 	}
 	if len(missing) > 0 {
-		errs = append(errs, fmt.Errorf("walletflow: production issuance needs %s so records survive a restart (walletflow.DurableStore, as provided by go.idfoundry.dev/oid4vcgo/sqlstore)", strings.Join(missing, ", ")))
+		errs = append(errs, fmt.Errorf("walletflow: production issuance needs %s", strings.Join(missing, ", ")))
 	}
-	if !durableKeys(w.deps.Keys) {
-		errs = append(errs, errors.New("walletflow: receiving credentials in production needs Dependencies.Keys to declare durable custody (keys.KeyCustodyAssurance): go.idfoundry.dev/oid4vcgo/sqlstore provides such stores (DB.Keys)"))
+	keysDurable := durableKeys(w.deps.Keys)
+	if !keysDurable {
+		errs = append(errs, errors.New("walletflow: production issuance needs Dependencies.Keys to declare durable custody"))
 	}
 	if w.deps.Random != rand.Reader {
 		errs = append(errs, errors.New("walletflow: receiving credentials in production needs Dependencies.Random to be nil or crypto/rand.Reader"))
 	}
 	if !w.systemClock {
 		errs = append(errs, errors.New("walletflow: receiving credentials in production needs Dependencies.Clock to be nil, the system clock"))
+	}
+	if len(missing) > 0 || !keysDurable {
+		errs = append(errs, errors.New("walletflow: records and keys must survive a restart: a store declares it with walletflow.DurableStore, a KeyStore with keys.KeyCustodyAssurance, as go.idfoundry.dev/oid4vcgo/sqlstore's do once upgraded along with this module"))
 	}
 	return errors.Join(errs...)
 }
