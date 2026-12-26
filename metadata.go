@@ -356,23 +356,26 @@ func (k *JWK) decodePublic(data []byte) error {
 }
 
 // refusePrivateJWK refuses a JWK with a private or symmetric key
-// parameter (RFC 7518 §6), whatever its value and its key type.
+// parameter, whatever its value and its key type: every parameter that
+// IANA's JSON Web Key Parameters registry classes as private (RFC 7518
+// §6's, and "priv", an AKP key's).
 func refusePrivateJWK(data []byte) error {
 	var wire struct {
-		D   json.RawMessage `json:"d"`
-		P   json.RawMessage `json:"p"`
-		Q   json.RawMessage `json:"q"`
-		DP  json.RawMessage `json:"dp"`
-		DQ  json.RawMessage `json:"dq"`
-		QI  json.RawMessage `json:"qi"`
-		Oth json.RawMessage `json:"oth"`
-		K   json.RawMessage `json:"k"`
+		D    json.RawMessage `json:"d"`
+		P    json.RawMessage `json:"p"`
+		Q    json.RawMessage `json:"q"`
+		DP   json.RawMessage `json:"dp"`
+		DQ   json.RawMessage `json:"dq"`
+		QI   json.RawMessage `json:"qi"`
+		Oth  json.RawMessage `json:"oth"`
+		K    json.RawMessage `json:"k"`
+		Priv json.RawMessage `json:"priv"`
 	}
 	if err := strictjson.Unmarshal(data, &wire); err != nil {
 		return err
 	}
 	if wire.D != nil || wire.P != nil || wire.Q != nil || wire.DP != nil ||
-		wire.DQ != nil || wire.QI != nil || wire.Oth != nil || wire.K != nil {
+		wire.DQ != nil || wire.QI != nil || wire.Oth != nil || wire.K != nil || wire.Priv != nil {
 		return fmt.Errorf("oid4vci: encryption metadata JWK contains private key material")
 	}
 	return nil

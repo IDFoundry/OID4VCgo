@@ -2,6 +2,7 @@ package walletprovider
 
 import (
 	"bytes"
+	"crypto"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,6 +63,13 @@ type evidenceBody struct {
 // rest of the body.
 type wireJWK struct {
 	jwk.JWK
+	// Private takes jwk.JWK's "d" member in its place: a request's key
+	// is public, so the member is refused whatever it holds, an empty
+	// string or null too, as jwk.ParsePublicKey refuses it (public).
+	// The other private and symmetric key parameters have no field
+	// here, so decodeStrict refuses them as it does any unknown member.
+	Private json.RawMessage `json:"d,omitempty"`
+
 	Use     string   `json:"use,omitempty"`
 	KeyOps  []string `json:"key_ops,omitempty"`
 	Alg     string   `json:"alg,omitempty"`
@@ -71,6 +79,14 @@ type wireJWK struct {
 	X5T     string   `json:"x5t,omitempty"`
 	X5TS256 string   `json:"x5t#S256,omitempty"`
 	Ext     *bool    `json:"ext,omitempty"` // a Web Crypto export's
+}
+
+// public is k's public key. A key with a "d" member is refused.
+func (k wireJWK) public() (crypto.PublicKey, error) {
+	if k.Private != nil {
+		return nil, errors.New("walletprovider: a public key was expected, but the JWK carries a private key member")
+	}
+	return k.PublicKey()
 }
 
 type registerRequestBody struct {
