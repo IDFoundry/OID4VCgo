@@ -210,15 +210,6 @@ func decodePublicJWK(raw []byte) (JWK, error) {
 	return key.JWK, nil
 }
 
-// PublicOnly is PublicKey for a JWK that must be public: one carrying a
-// private key ("d") is refused, as ParsePublicKey refuses it.
-func (k JWK) PublicOnly() (crypto.PublicKey, error) {
-	if k.D != "" {
-		return nil, fmt.Errorf("jwk: a public key was expected, but the JWK carries a private key")
-	}
-	return k.PublicKey()
-}
-
 // Matches reports whether raw (a JSON-encoded JWK) encodes the same
 // public key as pub. Like ParsePublicKey, it rejects any private or
 // symmetric key member in the input.
