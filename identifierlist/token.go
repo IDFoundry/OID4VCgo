@@ -41,9 +41,9 @@ const MediaType = "application/identifierlist+cwt"
 const BareTyp = "identifierlist+cwt"
 
 // CWT claim keys: sub/exp/nbf/iat are RFC 8392's, ttl and status_list
-// are Token Status List's (draft-ietf-oauth-status-list: ttl "TBD
-// (requested assignment 65534)", status_list 65533), and
-// identifier_list is ISO/IEC 18013-5 §12.3.6.4's 65530.
+// are Token Status List's (draft-ietf-oauth-status-list), all from the
+// IANA CWT Claims Registry, and identifier_list is ISO/IEC 18013-5
+// §12.3.6.4's 65530.
 const (
 	cwtClaimSub            = 2
 	cwtClaimExp            = 4
