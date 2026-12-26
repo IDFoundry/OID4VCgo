@@ -172,6 +172,30 @@ func TestNewWallet_ProductionNeedsEachStoreDurable(t *testing.T) {
 	}
 }
 
+// With nothing durable, the one error names everything to fix, within
+// the length a mobile error is cut to.
+func TestNewWallet_NamesEveryStoreNotDurable(t *testing.T) {
+	ca, _ := testcert.CA(t, "issuer root")
+	prev := testHTTP.Swap(nil)
+	defer testHTTP.Store(prev)
+	cfg, _ := json.Marshal(map[string]any{
+		"client_id": "wallet", "redirect_uri": "com.example.wallet:/callback", "issuer_roots": pemOf("CERTIFICATE", ca.Raw),
+		"no_revocation_check": []string{"issuer", "status"}, "request_refresh": true,
+		"credential_issuers": []string{"https://issuer.example"}, "status_max_age_seconds": 86400,
+	})
+	creds := newGoCredentialStore()
+	creds.ephemeral = true
+	_, err := NewWallet(string(cfg), ephemeralKeys{newGoKeyStore()}, creds, nil)
+	if err == nil {
+		t.Fatal("accepted")
+	}
+	for _, name := range []string{"Credentials", "Deferred", "Grants", "Authorizations", "Keys"} {
+		if !strings.Contains(err.Error(), "Dependencies."+name) {
+			t.Errorf("the refusal doesn't name Dependencies.%s: %v", name, err)
+		}
+	}
+}
+
 // With neither redirect nor refresh, the mobile store must still persist
 // both kinds of issuance result.
 func TestNewWallet_PreAuthorizedNeedsDurableRecords(t *testing.T) {
