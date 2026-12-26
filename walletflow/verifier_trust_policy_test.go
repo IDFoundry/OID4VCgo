@@ -49,7 +49,7 @@ func TestProductionVerifierTrustPolicy(t *testing.T) {
 	policy := wallet.X5CVerifierRoots{Roots: pool, LeafPolicy: verifierCheck, Revocation: certrevocation.NoCheck{}}
 	wrapped := &recordingVerifierTrust{VerifierTrust: &recordingVerifierTrust{VerifierTrust: policy}}
 	roles := RoleSeparation{Issuer: true, Verifier: true}
-	deps := Dependencies{Keys: durableKeyStore{NewMemoryKeyStore()}, Credentials: NewMemoryCredentialStore(), Authorizations: durableAuthorizations{NewMemoryAuthorizationStore()}}
+	deps := productionDeps()
 	for _, trust := range []wallet.VerifierTrust{wrapped, managedVerifierTrust{policy}} {
 		cfg := declined(Config{IssuerRoots: pool, IssuerLeafPolicy: check, VerifierTrust: trust})
 		if _, err := New(cfg, deps); err == nil {

@@ -525,7 +525,8 @@ type Config struct {
 	//     Development, AllowedPrivateHosts names the private hosts it
 	//     may reach);
 	//   - skips the checks New makes at production assurance: Durable
-	//     Authorizations (and Grants, with RequestRefresh), Keys
+	//     Credentials and Deferred, Authorizations with a redirect,
+	//     Grants with RequestRefresh, Keys
 	//     declaring durable custody, stores that seal their records
 	//     (UnsealedStores), Random crypto/rand, roles' pools sharing no
 	//     anchor (or leaf policies), a revocation Checker for each role
@@ -551,8 +552,8 @@ type Config struct {
 	// protection, under which the mobile package's CredentialStore keeps
 	// them. Otherwise give the stores a Sealer
 	// (go.idfoundry.dev/oid4vcgo/sqlstore's Options.Sealer, from
-	// sealing.AESGCMSealer). walletflow's memory stores, the defaults,
-	// keep nothing at rest, so New takes them without it.
+	// sealing.AESGCMSealer). Memory stores keep nothing at rest.
+	// UnsealedStores leaves every durability requirement in force.
 	UnsealedStores bool
 
 	// TLSPins, if set, pins hosts' certificates (see TLSPins) on the
@@ -603,7 +604,8 @@ type Dependencies struct {
 	// Development it must declare it seals its records (sealing.Store),
 	// as Deferred, Grants and Authorizations must, unless
 	// Config.UnsealedStores accepts them; walletflow's memory stores
-	// needn't.
+	// needn't. To receive credentials outside Development, Credentials
+	// and Deferred must also implement DurableStore and return true.
 	Credentials CredentialStore
 	// Provider attests the wallet (Wallet Attestations) and its keys
 	// (Key Attestations), for issuers that require them: HAIP 1.0's,
@@ -616,11 +618,12 @@ type Dependencies struct {
 	// (Config.BatchSize).
 	Provider WalletProvider
 	// Deferred keeps pending deferred credentials, so they can be polled
-	// after a restart. nil means a MemoryDeferredStore.
+	// after a restart. nil means a MemoryDeferredStore, suitable only
+	// for Development or a wallet that does not receive credentials.
 	Deferred DeferredStore
 	// Authorizations keeps the authorizations in progress, so the
 	// redirect can complete one after a restart (ResumeIssuance). nil
-	// means a MemoryAuthorizationStore. Receiving credentials at
+	// means a MemoryAuthorizationStore. Receiving with a RedirectURI at
 	// production assurance (Config.Development false) needs a Durable
 	// one, Keys that declare durable custody (keys.KeyCustodyAssurance),
 	// and Random left nil or crypto/rand.Reader.
@@ -925,10 +928,7 @@ func (w *Wallet) checkReceivingAtNew() []error {
 	if w.cfg.Development || !w.cfg.receivesCredentials() {
 		return nil
 	}
-	errs := []error{w.checkProductionReceiving()}
-	if w.cfg.RedirectURI != "" && !w.deps.Authorizations.Durable() {
-		errs = append(errs, errDurableAuthorizations)
-	}
+	errs := []error{w.checkProductionReceiving(w.cfg.RedirectURI != "")}
 	if w.cfg.RedirectURI != "" && !nativeRedirectURI(w.cfg.RedirectURI) {
 		errs = append(errs, errors.New("walletflow: in production, Config.RedirectURI must be a private-use URI scheme, such as com.example.wallet:/callback, or loopback http to 127.0.0.1 or [::1] (RFC 8252 §7.1, §7.3): ResumeIssuance can't complete an authorization that redirects anywhere else once the app is relaunched"))
 	}
@@ -1413,17 +1413,32 @@ func (w *Wallet) checkIssuance() error {
 	if w.cfg.Development {
 		return nil
 	}
-	return w.checkProductionReceiving()
+	return w.checkProductionReceiving(false)
 }
 
 // checkProductionReceiving is what receiving credentials needs in
-// production: fapigo/client's production assurance, checked here first
-// to say what to change. It reports everything missing, joined
-// (errors.Join).
-func (w *Wallet) checkProductionReceiving() error {
+// production, including persistent storage and fapigo/client's production
+// assurance. New checks redirect storage up front. During issuance
+// checkAuthorizationCode checks it once the grant is known.
+func (w *Wallet) checkProductionReceiving(redirect bool) error {
 	var errs []error
+	// Name every missing store together so even a bounded mobile error
+	// can identify all the roles served by the same platform store.
+	var missing []string
+	if !declaresDurability(w.deps.Credentials) {
+		missing = append(missing, "Durable Dependencies.Credentials")
+	}
+	if !declaresDurability(w.deps.Deferred) {
+		missing = append(missing, "Durable Dependencies.Deferred")
+	}
 	if w.cfg.RequestRefresh && !w.deps.Grants.Durable() {
-		errs = append(errs, errors.New("walletflow: refreshing credentials in production needs a Durable Dependencies.Grants, so a refresh token survives a restart: go.idfoundry.dev/oid4vcgo/sqlstore provides such stores (DB.Grants)"))
+		missing = append(missing, "Durable Dependencies.Grants")
+	}
+	if redirect && !w.deps.Authorizations.Durable() {
+		missing = append(missing, "Durable Dependencies.Authorizations")
+	}
+	if len(missing) > 0 {
+		errs = append(errs, fmt.Errorf("walletflow: production issuance needs %s so records survive a restart (walletflow.DurableStore, as provided by go.idfoundry.dev/oid4vcgo/sqlstore)", strings.Join(missing, ", ")))
 	}
 	if !durableKeys(w.deps.Keys) {
 		errs = append(errs, errors.New("walletflow: receiving credentials in production needs Dependencies.Keys to declare durable custody (keys.KeyCustodyAssurance): go.idfoundry.dev/oid4vcgo/sqlstore provides such stores (DB.Keys)"))
@@ -1449,6 +1464,11 @@ func (w *Wallet) checkAuthorizationCode() error {
 		return errDurableAuthorizations
 	}
 	return nil
+}
+
+func declaresDurability(store any) bool {
+	d, ok := store.(DurableStore)
+	return ok && d.Durable()
 }
 
 // durableKeys reports whether ks declares it keeps its keys durably.

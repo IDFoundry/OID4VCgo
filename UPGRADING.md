@@ -10,6 +10,31 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
+## Unreleased
+
+### Durable storage for wallets receiving credentials
+
+`walletflow.New` now rejects a production wallet configured to receive
+credentials unless both `Dependencies.Credentials` and `Dependencies.Deferred`
+declare that their records survive a restart. This includes pre-authorized
+issuance without a redirect or refresh token. Leaving `Deferred` nil selects
+an in-memory store and fails this check.
+
+- **SQL stores** — Upgrade `go.idfoundry.dev/oid4vcgo/sqlstore` along with
+  the root module and supply `db.Credentials()` and `db.Deferred()`.
+  Existing databases need no schema change.
+- **Custom stores** — Implement `walletflow.DurableStore` on each concrete
+  store. Return true from `Durable() bool` only when successful writes
+  survive a restart. Forward the method through any wrappers. The
+  `CredentialStore` and `DeferredStore` interfaces retain their method sets.
+- **Mobile** — The existing `CredentialStore.Durable()` covers both kinds
+  of record. The supplied Swift and Kotlin file stores already report true.
+
+Before stopping a wallet that stores records in memory, migrate its issued
+credentials and finish or transfer pending transactions. Lost records
+cannot be recovered by upgrading. `Config.UnsealedStores` affects sealing
+only. Development and presentation-only wallets can still use memory stores.
+
 ## v0.108.0 → v0.109.0
 
 ### FAPIgo v0.99.0 after v0.108.0

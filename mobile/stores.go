@@ -58,9 +58,9 @@ type CredentialStore interface {
 	CompareAndSwap(id string, expected, record []byte) ([]byte, error)
 	// Durable reports whether records survive the app quitting.
 	// Receiving credentials needs a durable CredentialStore unless the
-	// wallet is configured for development: it also keeps the
-	// authorization in progress while the holder is at the issuer's
-	// pages.
+	// wallet is configured for development. The store holds issued
+	// credentials, pending deferred credentials, authorizations in
+	// progress and refresh grants.
 	Durable() bool
 }
 
@@ -373,6 +373,8 @@ type credentialStore struct{ cs CredentialStore }
 
 var _ walletflow.CredentialStore = credentialStore{}
 
+func (s credentialStore) Durable() bool { return s.cs.Durable() }
+
 func (s credentialStore) Put(_ context.Context, c walletflow.StoredCredential) error {
 	raw, err := encodeCredential(c)
 	if err != nil {
@@ -629,6 +631,8 @@ const deferredPrefix = "deferred-"
 type deferredStore struct{ cs CredentialStore }
 
 var _ walletflow.DeferredStore = deferredStore{}
+
+func (s deferredStore) Durable() bool { return s.cs.Durable() }
 
 func (s deferredStore) PutDeferred(_ context.Context, p walletflow.PendingDeferred) error {
 	r := deferredRecord{

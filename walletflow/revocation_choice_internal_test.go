@@ -60,7 +60,7 @@ const testIssuer = "https://issuer.example"
 const testStatusMaxAge = 24 * time.Hour
 
 func TestNew_RevocationChosen(t *testing.T) {
-	deps := redirectDeps()
+	deps := productionDeps()
 	pool := func(name string) *x509.CertPool {
 		ca, _ := testcert.CA(t, name)
 		p := x509.NewCertPool()
@@ -154,7 +154,7 @@ func TestNew_StatusAgeChosen(t *testing.T) {
 		"negative, Development": {receiving(true, MaxAge(-time.Hour)), "must be positive"},
 		"receiving nothing":     {Config{}, ""},
 	} {
-		_, err := New(tc.cfg, redirectDeps())
+		_, err := New(tc.cfg, productionDeps())
 		switch {
 		case tc.refuse == "" && err != nil:
 			t.Errorf("%s: New = %v, want it taken", name, err)

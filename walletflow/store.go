@@ -287,12 +287,22 @@ func (c StoredCredential) nextCopy(verifierHash string, now time.Time) (int, Cre
 	return best, copies[best]
 }
 
+// DurableStore reports whether records survive a process restart.
+// A production wallet that receives credentials requires its CredentialStore
+// and DeferredStore to implement DurableStore and return true. New checks
+// the declaration. The implementation must persist the records before a
+// successful write returns. Sealing records at rest is a separate property.
+type DurableStore interface {
+	Durable() bool
+}
+
 // CredentialStore holds the wallet's credentials. They carry personal
 // data: on a phone, keep them under the platform's data protection, and
 // elsewhere seal them. Outside Development, New refuses a store that
 // doesn't declare it seals its records (sealing.Store), unless
 // Config.UnsealedStores accepts it; MemoryCredentialStore keeps nothing
-// at rest, and needn't.
+// at rest, and needn't. Receiving credentials outside Development also
+// requires a DurableStore that returns true.
 //
 // Several Wallets — in several processes: an app and its extension, or
 // a server's replicas — may share one store. walletflow changes a stored
@@ -335,6 +345,9 @@ type MemoryCredentialStore struct {
 func NewMemoryCredentialStore() *MemoryCredentialStore {
 	return &MemoryCredentialStore{credentials: make(map[string]StoredCredential)}
 }
+
+// Durable reports that credentials are lost when the process exits.
+func (*MemoryCredentialStore) Durable() bool { return false }
 
 // Put implements CredentialStore.
 func (s *MemoryCredentialStore) Put(_ context.Context, c StoredCredential) error {

@@ -1971,12 +1971,13 @@ changes whether *every* bullet below is `(done)`.
   registration allows. Not an ecosystem's format (such as the EU's
   relying-party registration certificates).
 - **`walletflow`** (done) — a holder's wallet as sessions, over a
-  `KeyStore` and `CredentialStore` the app supplies, an optional
-  `WalletProvider`, and optional stores so deferred credentials, an
-  authorization in progress and refresh tokens survive a restart
-  (outside `Development`, the `CredentialStore` and these must seal
-  their records, unless `Config.UnsealedStores`, which the mobile
-  façade sets, its records kept by the platform's data protection):
+  `KeyStore` and `CredentialStore` the app supplies and an optional
+  `WalletProvider`. Production issuance requires durable keys, credentials
+  and deferred transactions, plus durable authorizations for redirects
+  and durable grants for refresh. Outside `Development`, record stores must
+  also seal persistent records unless `Config.UnsealedStores` is set,
+  as it is for mobile stores under platform data protection.
+  The wallet supports
   `StartIssuance` (both grants, deferred and batch issuance),
   `RefreshCredential`,
   `StartPresentation` (OpenID4VP links), and over the

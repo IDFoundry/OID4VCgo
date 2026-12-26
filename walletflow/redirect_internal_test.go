@@ -13,15 +13,6 @@ import (
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
-// redirectDeps are production-grade dependencies for building a Wallet
-// whose only question is its RedirectURI.
-func redirectDeps() Dependencies {
-	return Dependencies{
-		Keys: durableKeyStore{NewMemoryKeyStore()}, Credentials: NewMemoryCredentialStore(),
-		Provider: attestingProvider{}, Authorizations: durableAuthorizations{NewMemoryAuthorizationStore()},
-	}
-}
-
 // issuanceClient builds the fapigo/client an issuance of w's would, a
 // resumed one's or not.
 func issuanceClient(t testing.TB, w *Wallet, resumed bool) error {
@@ -67,7 +58,7 @@ func TestNew_RedirectURIForm(t *testing.T) {
 		"https://wallet.example/cb#x",
 	} {
 		for _, dev := range []bool{false, true} {
-			_, err := New(Config{ClientID: "wallet", RedirectURI: uri, CredentialIssuers: []string{"https://issuer.example"}, IssuerRoots: x509.NewCertPool(), Development: dev}, redirectDeps())
+			_, err := New(Config{ClientID: "wallet", RedirectURI: uri, CredentialIssuers: []string{"https://issuer.example"}, IssuerRoots: x509.NewCertPool(), Development: dev}, productionDeps())
 			if err == nil || !strings.Contains(err.Error(), "Config.RedirectURI") {
 				t.Errorf("New(RedirectURI %q, Development %v) = %v, want it refused", uri, dev, err)
 			}
@@ -75,7 +66,7 @@ func TestNew_RedirectURIForm(t *testing.T) {
 	}
 	// A wallet that doesn't receive credentials is refused too: the
 	// configuration is wrong whatever the wallet does with it.
-	if _, err := New(Config{ClientID: "wallet", RedirectURI: "myapp:/callback"}, redirectDeps()); err == nil {
+	if _, err := New(Config{ClientID: "wallet", RedirectURI: "myapp:/callback"}, productionDeps()); err == nil {
 		t.Error("New(RedirectURI myapp:/callback, no IssuerRoots) = nil error, want it refused")
 	}
 	// Both private-use forms fapigo/client takes: RFC 8252 §7.1's single
@@ -86,7 +77,7 @@ func TestNew_RedirectURIForm(t *testing.T) {
 			w, err := New(Config{
 				ClientID: "wallet", RedirectURI: uri, CredentialIssuers: []string{"https://issuer.example"}, IssuerRoots: x509.NewCertPool(), Development: dev,
 				IssuerRevocation: certrevocation.NoCheck{}, StatusRevocation: certrevocation.NoCheck{}, StatusAge: MaxAge(testStatusMaxAge),
-			}, redirectDeps())
+			}, productionDeps())
 			if err != nil {
 				t.Errorf("New(RedirectURI %q, Development %v) = %v, want it taken", uri, dev, err)
 				continue
@@ -98,10 +89,10 @@ func TestNew_RedirectURIForm(t *testing.T) {
 	}
 	// Development still takes localhost, as fapigo/client does below
 	// production assurance; production takes only the IP literals.
-	if _, err := New(Config{ClientID: "wallet", RedirectURI: "http://localhost/cb", Development: true}, redirectDeps()); err != nil {
+	if _, err := New(Config{ClientID: "wallet", RedirectURI: "http://localhost/cb", Development: true}, productionDeps()); err != nil {
 		t.Errorf("New(Development, http://localhost/cb) = %v, want it taken", err)
 	}
-	if _, err := New(Config{ClientID: "wallet", RedirectURI: "http://localhost/cb"}, redirectDeps()); err == nil {
+	if _, err := New(Config{ClientID: "wallet", RedirectURI: "http://localhost/cb"}, productionDeps()); err == nil {
 		t.Error("New(http://localhost/cb), not receiving, = nil error, want it refused")
 	}
 }
@@ -120,7 +111,7 @@ func FuzzNativeRedirect(f *testing.F) {
 		f.Add(s, true)
 	}
 	f.Fuzz(func(t *testing.T, uri string, dev bool) {
-		w, err := New(Config{ClientID: "wallet", RedirectURI: uri, CredentialIssuers: []string{"https://issuer.example"}, IssuerRoots: x509.NewCertPool(), Development: dev}, redirectDeps())
+		w, err := New(Config{ClientID: "wallet", RedirectURI: uri, CredentialIssuers: []string{"https://issuer.example"}, IssuerRoots: x509.NewCertPool(), Development: dev}, productionDeps())
 		if err != nil || uri == "" {
 			return
 		}

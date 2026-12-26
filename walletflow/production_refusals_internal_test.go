@@ -26,6 +26,7 @@ func TestProductionAssurance_ReportsEveryRefusal(t *testing.T) {
 	for _, want := range []string{
 		"Config.StatusAge", "Config.IssuerRevocation", "Config.StatusRevocation",
 		"durable custody", "sqlstore", "Durable Dependencies.Authorizations",
+		"Durable Dependencies.Credentials", "Durable Dependencies.Deferred",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal doesn't say %q:\n%v", want, err)
