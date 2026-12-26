@@ -22,13 +22,27 @@ an in-memory store and fails this check.
 
 - **SQL stores** — Upgrade `go.idfoundry.dev/oid4vcgo/sqlstore` along with
   the root module and supply `db.Credentials()` and `db.Deferred()`.
-  Existing databases need no schema change.
+  Upgrading the root module alone still builds, but `New` refuses the
+  older stores, which don't declare they're durable. Existing databases
+  need no schema change.
 - **Custom stores** — Implement `walletflow.DurableStore` on each concrete
   store. Return true from `Durable() bool` only when successful writes
   survive a restart. Forward the method through any wrappers. The
   `CredentialStore` and `DeferredStore` interfaces retain their method sets.
-- **Mobile** — The existing `CredentialStore.Durable()` covers both kinds
-  of record. The supplied Swift and Kotlin file stores already report true.
+- **One value for several stores** — `AuthorizationStore` and `GrantStore`
+  have the same `Durable() bool`, so a value you pass for several roles
+  answers for all of them: return true only when every role's records
+  survive. A struct embedding two of `walletflow`'s memory stores or
+  `sqlstore`'s stores may stop compiling (`ambiguous selector`), or no
+  longer implement `DurableStore`, as each embedded store now has a
+  `Durable` of its own. Declare one on the struct.
+- **Mobile** — The existing `CredentialStore.Durable()` (`isDurable` in
+  Swift and Kotlin) covers both kinds of record. The supplied file stores
+  already report true. A store of your own reports false unless it
+  overrides `isDurable`: return true once its records survive the app
+  quitting. Outside development, a wallet that receives credentials now
+  refuses one that reports false, `InMemoryCredentialStore` included,
+  even when it takes only pre-authorized offers.
 
 Before stopping a wallet that stores records in memory, migrate its issued
 credentials and finish or transfer pending transactions. Lost records

@@ -28,7 +28,8 @@ func ExampleNew() {
 	var (
 		issuerRoots, verifierRoots *x509.CertPool                // the ecosystem's trust anchors, one pool per role
 		keys                       walletflow.KeyStore           // hardware-backed, declaring durable custody
-		credentials                walletflow.CredentialStore    // durable, sealing its records
+		credentials                walletflow.CredentialStore    // durable (walletflow.DurableStore), sealing its records
+		deferred                   walletflow.DeferredStore      // durable and sealed too, whichever grant the offers have
 		authorizations             walletflow.AuthorizationStore // durable and sealed, so an authorization survives a suspension
 		provider                   walletflow.WalletProvider     // attests the wallet and its keys, for issuers that require it
 		issuerCRLs, verifierCRLs   *certrevocation.Refresher     // each role's CAs' CRLs (certrevocation.NewRefresher)
@@ -50,7 +51,7 @@ func ExampleNew() {
 		// code never goes to another.
 		CredentialIssuers: []string{"https://issuer.example.com"},
 		VerifierTrust:     wallet.X5CVerifierRoots{Roots: verifierRoots, Revocation: verifierCRLs.Checker()},
-	}, walletflow.Dependencies{Keys: keys, Credentials: credentials, Authorizations: authorizations, Provider: provider})
+	}, walletflow.Dependencies{Keys: keys, Credentials: credentials, Deferred: deferred, Authorizations: authorizations, Provider: provider})
 	if err != nil {
 		panic(err)
 	}

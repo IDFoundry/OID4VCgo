@@ -494,11 +494,12 @@ func expectCanceled(t *testing.T, call string, err error) {
 	}
 }
 
-// durableConsistent: Durable gives one answer, whatever is stored —
-// walletflow checks it once, at New.
+// durableConsistent: Durable gives one answer, whatever is stored:
+// walletflow checks it at New and as an issuance starts, not at each
+// write.
 func (c recordContract[T]) durableConsistent(t *testing.T, s recordStore[T]) {
 	if s.durable == nil {
-		t.Skip("the interface has no Durable")
+		t.Skip("the store doesn't implement walletflow.DurableStore: a production wallet that receives credentials refuses it")
 	}
 	before := s.durable()
 	c.mustPut(t, s, c.kind.full("rec-1", 1))
