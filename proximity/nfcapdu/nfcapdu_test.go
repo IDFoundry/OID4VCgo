@@ -559,6 +559,35 @@ func TestFieldLossEndsDataRetrieval(t *testing.T) {
 	}
 }
 
+func TestFieldLossAfterNDEFReselection(t *testing.T) {
+	h, _ := newDataHolder(t)
+	ok(t, h.Process(selectNDEF).Response)
+	if d := h.Deactivate(false, false); d.DataClosed {
+		t.Fatal("reading NDEF alone ended a data session")
+	}
+	ok(t, h.Process(SelectDataApplication()).Response)
+	wrapped, err := WrapDO53([]byte{1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := h.Process(concat([]byte{0, insEnvelope, 0, 0, byte(len(wrapped))}, wrapped, []byte{0}))
+	if !bytes.Equal(step.Message, []byte{1}) {
+		t.Fatalf("pending message = %X", step.Message)
+	}
+	ok(t, h.Process(selectNDEF).Response)
+	if d := h.Deactivate(true, false); !d.DataClosed || d.Cancel {
+		t.Errorf("field loss after NDEF reselection = %+v, want only DataClosed", d)
+	}
+	if _, err := h.Respond([]byte{2}); err == nil {
+		t.Error("accepted a late response after field loss")
+	}
+	if d := h.Deactivate(true, false); d.DataClosed {
+		t.Error("reported the same data session closed twice")
+	}
+	fresh, _ := newDataHolder(t)
+	ok(t, fresh.Process(SelectDataApplication()).Response)
+}
+
 func TestRefuseMessage(t *testing.T) {
 	h, _ := newDataHolder(t)
 	h.Process(SelectDataApplication())

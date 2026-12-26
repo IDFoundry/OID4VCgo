@@ -162,7 +162,9 @@ func (h *Holder) Deactivate(handoverCommitted, qrSelected bool) Deactivation {
 	default:
 		h.tag.deactivate(nil)
 	}
-	if h.dataSelected && h.data.selected && !h.data.closed {
+	// Selecting NDEF changes where Process routes commands. A data
+	// session opened earlier still ends when the field goes away.
+	if h.data != nil && h.data.selected && !h.data.closed {
 		h.data.close()
 		d.DataClosed = true
 	}
