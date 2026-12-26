@@ -91,6 +91,48 @@ func TestParsePublicKey_RejectsPrivateKey(t *testing.T) {
 	}
 }
 
+func TestPublicJWKPrivateMembers(t *testing.T) {
+	ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	okp, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pub := range []any{&ec.PublicKey, okp} {
+		key, err := Marshal(pub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		with := func(name, value string) []byte {
+			return []byte(string(raw[:len(raw)-1]) + `,"` + name + `":` + value + "}")
+		}
+		public := with("kid", `"public-key"`)
+		if _, err := ParsePublicKey(public); err != nil {
+			t.Errorf("%s public JWK: %v", key.Kty, err)
+		}
+		if match, err := Matches(public, pub); err != nil || !match {
+			t.Errorf("%s public JWK: match = %t, err = %v", key.Kty, match, err)
+		}
+		for _, name := range []string{"d", "p", "q", "dp", "dq", "qi", "oth", "k", "priv"} {
+			for _, value := range []string{`"AA"`, `""`, "null", "[]"} {
+				encoded := with(name, value)
+				if _, err := ParsePublicKey(encoded); err == nil {
+					t.Errorf("ParsePublicKey accepted %s with %s = %s", key.Kty, name, value)
+				}
+				if match, err := Matches(encoded, pub); err == nil || match {
+					t.Errorf("Matches failed to reject %s with %s = %s", key.Kty, name, value)
+				}
+			}
+		}
+	}
+}
+
 func TestMatches(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
