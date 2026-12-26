@@ -172,6 +172,28 @@ func TestNewWallet_ProductionNeedsEachStoreDurable(t *testing.T) {
 	}
 }
 
+// With neither redirect nor refresh, the mobile store must still persist
+// both kinds of issuance result.
+func TestNewWallet_PreAuthorizedNeedsDurableRecords(t *testing.T) {
+	ca, _ := testcert.CA(t, "issuer root")
+	prev := testHTTP.Swap(nil)
+	defer testHTTP.Store(prev)
+	cfg, _ := json.Marshal(map[string]any{
+		"issuer_roots":        pemOf("CERTIFICATE", ca.Raw),
+		"no_revocation_check": []string{"issuer", "status"},
+		"credential_issuers":  []string{"https://issuer.example"}, "status_max_age_seconds": 86400,
+	})
+	creds := newGoCredentialStore()
+	if _, err := NewWallet(string(cfg), newGoKeyStore(), creds, nil); err != nil {
+		t.Fatalf("durable store: %v", err)
+	}
+	creds.ephemeral = true
+	_, err := NewWallet(string(cfg), newGoKeyStore(), creds, nil)
+	if err == nil || !strings.Contains(err.Error(), "Dependencies.Credentials") || !strings.Contains(err.Error(), "Dependencies.Deferred") {
+		t.Errorf("ephemeral store: %v, want both receiving stores refused", err)
+	}
+}
+
 // crlWithoutNumber is a CRL from ca, signed with key, issued at
 // thisUpdate, with no CRL number (no extensions at all), which
 // x509.CreateRevocationList can't make.

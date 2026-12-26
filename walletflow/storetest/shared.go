@@ -89,8 +89,15 @@ var credentialKind = recordKind[walletflow.StoredCredential]{
 	minimal: func(id string) walletflow.StoredCredential { return walletflow.StoredCredential{ID: id} },
 }
 
+func durabilityCheck(store any) func() bool {
+	if d, ok := store.(walletflow.DurableStore); ok {
+		return d.Durable
+	}
+	return nil
+}
+
 func credentialHandle(s walletflow.CredentialStore) recordStore[walletflow.StoredCredential] {
-	return recordStore[walletflow.StoredCredential]{put: s.Put, get: s.Get, list: s.List, del: s.Delete, update: s.Update}
+	return recordStore[walletflow.StoredCredential]{put: s.Put, get: s.Get, list: s.List, del: s.Delete, update: s.Update, durable: durabilityCheck(s)}
 }
 
 // credentialUpdates change a credential's first copy, in place, as

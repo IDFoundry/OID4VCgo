@@ -150,10 +150,7 @@ func TestProduction_RefusesLoopbackHTTPServices(t *testing.T) {
 	w, err := New(declined(Config{
 		ClientID: "wallet", RedirectURI: "com.example.wallet:/cb",
 		IssuerRoots: x509.NewCertPool(), CredentialIssuers: []string{s.url},
-	}), Dependencies{
-		Keys: durableKeyStore{NewMemoryKeyStore()}, Credentials: NewMemoryCredentialStore(),
-		Provider: attestingProvider{}, Authorizations: durableAuthorizations{NewMemoryAuthorizationStore()},
-	})
+	}), productionDeps())
 	if err != nil {
 		t.Fatal(err)
 	}

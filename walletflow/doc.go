@@ -12,10 +12,10 @@
 //
 // The app supplies the platform: a KeyStore whose keys never leave it
 // (secure hardware on a phone: walletflow only asks a Key to sign a
-// digest), a CredentialStore, optionally a WalletProvider that attests
-// the wallet and its keys, and optionally a DeferredStore, an
-// AuthorizationStore and a GrantStore, so deferred credentials, an
-// authorization in progress and refresh tokens survive a restart
+// digest), a CredentialStore and optionally a WalletProvider that attests
+// the wallet and its keys. A DeferredStore, an AuthorizationStore and a
+// GrantStore let deferred credentials, an authorization in progress and
+// refresh tokens survive a restart
 // (Wallet.Deferred, Wallet.ResumeIssuance, Wallet.RefreshCredential).
 // walletflow/storetest holds contract tests for an app's own stores.
 // Several Wallets may share one set of stores — an app and its
@@ -30,13 +30,15 @@
 // keys (KeysInUse) only while no Wallet sharing the stores has an
 // issuance or refresh under way.
 // At production assurance, receiving credentials needs a KeyStore
-// declaring durable custody, and the authorization code grant a Durable
-// AuthorizationStore; and each of the CredentialStore, DeferredStore,
-// GrantStore and AuthorizationStore must declare it seals its records
+// declaring durable custody and both a CredentialStore and a DeferredStore
+// implementing DurableStore and returning true. A redirect also needs a
+// durable AuthorizationStore and RequestRefresh a durable GrantStore.
+// Each of the CredentialStore, DeferredStore, GrantStore and
+// AuthorizationStore must declare it seals its records
 // (sealing.Store, as sqlstore's do with a Sealer), unless
 // Config.UnsealedStores accepts them, as on a phone, whose data
-// protection keeps them. The memory stores keep nothing at rest, and
-// needn't. Config.RedirectURI is a private-use URI scheme in
+// protection keeps them. Memory stores keep nothing at rest and are
+// exempt only from sealing. Config.RedirectURI is a private-use URI scheme in
 // reverse.domain:/path form, such as com.example.wallet:/callback (RFC
 // 8252 §7.1), or with an authority, com.example.wallet://callback, or
 // loopback http (§7.3) — or, in Development only, https —

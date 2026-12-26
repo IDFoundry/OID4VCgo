@@ -92,7 +92,8 @@ type PendingDeferred struct {
 // token, and sealed as it is (sealing.Store): outside Development, New
 // refuses one that doesn't declare it seals its records, unless
 // Config.UnsealedStores accepts it. MemoryDeferredStore keeps them only
-// for the process's life, and nothing at rest.
+// for the process's life, and nothing at rest. Receiving credentials
+// outside Development also requires a DurableStore that returns true.
 type DeferredStore interface {
 	// PutDeferred stores p, replacing any with its ID.
 	PutDeferred(ctx context.Context, p PendingDeferred) error
@@ -114,6 +115,9 @@ type MemoryDeferredStore struct {
 func NewMemoryDeferredStore() *MemoryDeferredStore {
 	return &MemoryDeferredStore{pending: map[string]PendingDeferred{}}
 }
+
+// Durable reports that pending credentials are lost when the process exits.
+func (*MemoryDeferredStore) Durable() bool { return false }
 
 // PutDeferred implements DeferredStore.
 func (s *MemoryDeferredStore) PutDeferred(_ context.Context, p PendingDeferred) error {

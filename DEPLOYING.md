@@ -111,6 +111,12 @@ keep a signer directly certified by the old IACA for its outstanding documents.
   the [sqlstore README's version table](sqlstore/README.md#versions) for
   the migrations each sqlstore release expects,
   and the [rollback procedure](#rolling-back-a-sqlstore-deployment).
+- [ ] **Persist both wallet issuance outcomes.** Production wallets that
+  receive credentials need durable `Dependencies.Credentials` and
+  `Dependencies.Deferred`, even without redirects or refresh tokens.
+  Reopen the stores after a restart and verify that an issued credential
+  is available and a deferred transaction can still be polled.
+  `Config.UnsealedStores` leaves these checks in force.
 - [ ] **Seal records at rest.** Configure `Options.Sealer` for issuer,
   walletflow and Wallet Provider payloads. The verifier's
   `TransactionCodec` seals its response decryption key and verified claims.

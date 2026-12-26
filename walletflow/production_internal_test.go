@@ -35,12 +35,15 @@ type durableKeyStore struct{ *MemoryKeyStore }
 
 func (durableKeyStore) KeyCustody() keys.KeyCustody { return keys.KeyCustody{Durable: true} }
 
-// durableAuthorizations is a MemoryAuthorizationStore claiming to be
-// Durable and to seal its records, standing in for a persistent one.
-type durableAuthorizations struct{ *MemoryAuthorizationStore }
-
-func (durableAuthorizations) Durable() bool      { return true }
-func (durableAuthorizations) SealsRecords() bool { return true }
+// productionDeps supplies sealed, durable stores for production issuance.
+// A test that requests refresh must also supply a durable GrantStore.
+func productionDeps() Dependencies {
+	stores := newDBStores(true)
+	return Dependencies{
+		Keys: durableKeyStore{NewMemoryKeyStore()}, Credentials: stores, Deferred: stores,
+		Provider: attestingProvider{}, Authorizations: stores,
+	}
+}
 
 // attestingProvider is a WalletProvider the client never calls here.
 type attestingProvider struct{}
@@ -68,10 +71,7 @@ func productionWallet(t *testing.T, deps Dependencies) *Wallet {
 // refused, saying why, without them.
 func TestProductionAssurance(t *testing.T) {
 	ctx := context.Background()
-	durable := Dependencies{
-		Keys: durableKeyStore{NewMemoryKeyStore()}, Credentials: NewMemoryCredentialStore(),
-		Provider: attestingProvider{}, Authorizations: durableAuthorizations{NewMemoryAuthorizationStore()},
-	}
+	durable := productionDeps()
 	w := productionWallet(t, durable)
 	if err := w.checkIssuance(); err != nil {
 		t.Fatalf("checkIssuance: %v", err)
@@ -138,10 +138,7 @@ func TestProductionAssurance(t *testing.T) {
 // refuses an endpoint on a loopback host before sending anything.
 func TestProductionResourceClient(t *testing.T) {
 	ctx := context.Background()
-	w := productionWallet(t, Dependencies{
-		Keys: durableKeyStore{NewMemoryKeyStore()}, Credentials: NewMemoryCredentialStore(),
-		Provider: attestingProvider{}, Authorizations: durableAuthorizations{NewMemoryAuthorizationStore()},
-	})
+	w := productionWallet(t, productionDeps())
 	key, err := newKey(ctx, w.deps.Keys, KeyPurposeDPoP)
 	if err != nil {
 		t.Fatal(err)
@@ -186,10 +183,7 @@ func (durableGrants) SealsRecords() bool { return true }
 // At production assurance, asking for refresh tokens needs a durable
 // GrantStore: a refresh token kept only in memory is lost on a restart.
 func TestProductionAssurance_RefreshNeedsDurableGrants(t *testing.T) {
-	deps := Dependencies{
-		Keys: durableKeyStore{NewMemoryKeyStore()}, Credentials: NewMemoryCredentialStore(),
-		Provider: attestingProvider{}, Authorizations: durableAuthorizations{NewMemoryAuthorizationStore()},
-	}
+	deps := productionDeps()
 	cfg := declined(Config{ClientID: "wallet", RedirectURI: "com.example.wallet:/cb", IssuerRoots: x509.NewCertPool(), RequestRefresh: true})
 	if _, err := New(cfg, deps); err == nil || !strings.Contains(err.Error(), "Durable Dependencies.Grants") {
 		t.Errorf("with a memory GrantStore: New = %v", err)
@@ -222,12 +216,68 @@ func newDBStores(sealed bool) dbStores {
 func (dbStores) Durable() bool        { return true }
 func (s dbStores) SealsRecords() bool { return s.sealed }
 
+// Even a pre-authorized offer with no refresh grant can yield either
+// an issued credential or a pending transaction. Both must persist.
+func TestProductionAssurance_ReceivingNeedsDurableStores(t *testing.T) {
+	for _, redirect := range []string{"", "com.example.wallet:/cb"} {
+		cfg := declined(Config{ClientID: "wallet", RedirectURI: redirect, IssuerRoots: x509.NewCertPool()})
+		for name, tc := range map[string]struct {
+			change func(*Dependencies)
+			want   string
+		}{
+			"memory credentials":     {func(d *Dependencies) { d.Credentials = NewMemoryCredentialStore() }, "Credentials"},
+			"memory deferred":        {func(d *Dependencies) { d.Deferred = NewMemoryDeferredStore() }, "Deferred"},
+			"default deferred":       {func(d *Dependencies) { d.Deferred = nil }, "Deferred"},
+			"undeclared credentials": {func(d *Dependencies) { d.Credentials = struct{ CredentialStore }{d.Credentials} }, "Credentials"},
+			"undeclared deferred":    {func(d *Dependencies) { d.Deferred = struct{ DeferredStore }{d.Deferred} }, "Deferred"},
+		} {
+			deps := productionDeps()
+			tc.change(&deps)
+			for _, unsealed := range []bool{false, true} {
+				cfg.UnsealedStores = unsealed
+				_, err := New(cfg, deps)
+				if err == nil || !strings.Contains(err.Error(), "Durable Dependencies."+tc.want) {
+					t.Errorf("%s, redirect %q, UnsealedStores %t: New = %v", name, redirect, unsealed, err)
+				}
+			}
+		}
+	}
+	deps := productionDeps()
+	deps.Credentials, deps.Deferred = NewMemoryCredentialStore(), nil
+	cfg := declined(Config{IssuerRoots: x509.NewCertPool()})
+	if _, err := New(cfg, deps); err == nil || !strings.Contains(err.Error(), "Dependencies.Credentials") || !strings.Contains(err.Error(), "Dependencies.Deferred") {
+		t.Errorf("New = %v, want both non-durable stores reported", err)
+	}
+	cfg.Development = true
+	if _, err := New(cfg, deps); err != nil {
+		t.Errorf("development with memory stores: %v", err)
+	}
+}
+
+type changingStores struct {
+	dbStores
+	durable bool
+}
+
+func (s *changingStores) Durable() bool { return s.durable }
+
+func TestProductionAssurance_RechecksStoresAtIssuance(t *testing.T) {
+	deps := productionDeps()
+	stores := &changingStores{dbStores: newDBStores(true), durable: true}
+	deps.Credentials, deps.Deferred = stores, stores
+	w := productionWallet(t, deps)
+	stores.durable = false
+	if err := w.checkIssuance(); err == nil || !strings.Contains(err.Error(), "Dependencies.Credentials") || !strings.Contains(err.Error(), "Dependencies.Deferred") {
+		t.Errorf("checkIssuance = %v, want both non-durable stores reported", err)
+	}
+}
+
 // Outside Development, New refuses a store holding the holder's
 // credentials or tokens that doesn't declare it seals its records,
 // naming it and Config.UnsealedStores, whether the wallet receives
 // credentials or only presents them: each store may hold what an earlier
 // Config stored. It takes them with UnsealedStores, or in Development,
-// and takes walletflow's memory stores, which keep nothing at rest.
+// and takes walletflow's memory stores for presentation alone.
 func TestProductionAssurance_SealedStores(t *testing.T) {
 	sealed, unsealed := newDBStores(true), newDBStores(false)
 	durable := Dependencies{Keys: durableKeyStore{NewMemoryKeyStore()}, Credentials: sealed, Deferred: sealed, Grants: sealed, Authorizations: sealed}
@@ -262,8 +312,8 @@ func TestProductionAssurance_SealedStores(t *testing.T) {
 		}
 	}
 	memory := Dependencies{Keys: durableKeyStore{NewMemoryKeyStore()}, Credentials: NewMemoryCredentialStore(), Deferred: NewMemoryDeferredStore()}
-	if _, err := New(declined(Config{IssuerRoots: x509.NewCertPool()}), memory); err != nil {
-		t.Errorf("memory stores: New = %v", err)
+	if _, err := New(Config{}, memory); err != nil {
+		t.Errorf("presentation only with memory stores: New = %v", err)
 	}
 }
 
@@ -300,7 +350,7 @@ func testRoleSeparation() RoleSeparation {
 // policy on each: otherwise a Verifier's certificate could sign
 // credentials, or an issuer's pass for a Verifier.
 func TestNew_RoleSeparation(t *testing.T) {
-	deps := Dependencies{Keys: durableKeyStore{NewMemoryKeyStore()}, Credentials: NewMemoryCredentialStore(), Authorizations: durableAuthorizations{NewMemoryAuthorizationStore()}}
+	deps := productionDeps()
 	issuerCA, _ := testcert.CA(t, "issuer CA")
 	verifierCA, _ := testcert.CA(t, "verifier CA")
 	otherIssuerCA, _ := testcert.CA(t, "another issuer CA")
@@ -362,7 +412,7 @@ func TestNew_RoleSeparation(t *testing.T) {
 // narrows, mdoc.DefaultDocumentSignerPolicy among them, or one of them
 // on pools with nothing in common, is still accepted.
 func TestNew_RoleSeparationOptOuts(t *testing.T) {
-	deps := Dependencies{Keys: durableKeyStore{NewMemoryKeyStore()}, Credentials: NewMemoryCredentialStore(), Authorizations: durableAuthorizations{NewMemoryAuthorizationStore()}}
+	deps := productionDeps()
 	sharedCA, _ := testcert.CA(t, "shared CA")
 	otherCA, _ := testcert.CA(t, "other CA")
 	shared, other := x509.NewCertPool(), x509.NewCertPool()
@@ -440,7 +490,7 @@ func TestNew_RoleSeparationSystemPool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deps := Dependencies{Keys: durableKeyStore{NewMemoryKeyStore()}, Credentials: NewMemoryCredentialStore(), Authorizations: durableAuthorizations{NewMemoryAuthorizationStore()}}
+	deps := productionDeps()
 	verifierCA, _ := testcert.CA(t, "verifier CA")
 	verifiers := x509.NewCertPool()
 	verifiers.AddCert(verifierCA)
@@ -457,7 +507,7 @@ func TestNew_RoleSeparationSystemPool(t *testing.T) {
 // kind a resumed issuance's fapigo/client accepts at production
 // assurance: an https one would fail only once ResumeIssuance runs.
 func TestProductionRedirectURI(t *testing.T) {
-	deps := redirectDeps()
+	deps := productionDeps()
 	for uri, ok := range map[string]bool{
 		"com.example.wallet:/cb":    true,
 		"http://127.0.0.1/cb":       true,

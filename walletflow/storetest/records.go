@@ -25,7 +25,7 @@ func TestDeferredStoreContract(t *testing.T, factory func() walletflow.DeferredS
 		minimal: func(id string) walletflow.PendingDeferred { return walletflow.PendingDeferred{ID: id} },
 	}, func() recordStore[walletflow.PendingDeferred] {
 		s := factory()
-		return recordStore[walletflow.PendingDeferred]{put: s.PutDeferred, list: s.ListDeferred, del: s.DeleteDeferred}
+		return recordStore[walletflow.PendingDeferred]{put: s.PutDeferred, list: s.ListDeferred, del: s.DeleteDeferred, durable: durabilityCheck(s)}
 	})
 }
 

@@ -29,6 +29,37 @@ func forEachSealing(t *testing.T, fn func(t *testing.T, e *env)) {
 	})
 }
 
+func TestWalletReceivingStoresSurviveReopen(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "wallet.db")
+	opts := sqlstore.Options{Sealer: testSealer(t)}
+	d, raw := openSQLite(t, path, opts)
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !d.Credentials().Durable() || !d.Deferred().Durable() {
+		t.Fatal("both receiving stores must declare durability")
+	}
+	if err := d.Credentials().Put(ctx, walletflow.StoredCredential{ID: "issued", Credential: "credential"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Deferred().PutDeferred(ctx, walletflow.PendingDeferred{ID: "pending", AccessToken: fapi.NewSecret("token")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, _ := openSQLite(t, path, opts)
+	c, err := reopened.Credentials().Get(ctx, "issued")
+	if err != nil || c.Credential != "credential" {
+		t.Errorf("failed to restore issued credential: %v", err)
+	}
+	pending, err := reopened.Deferred().ListDeferred(ctx)
+	if err != nil || len(pending) != 1 || pending[0].ID != "pending" || pending[0].AccessToken.Reveal() != "token" {
+		t.Errorf("failed to restore pending credential and access token: %v", err)
+	}
+}
+
 func TestCredentialStoreContract(t *testing.T) {
 	forEachSealing(t, func(t *testing.T, e *env) {
 		storetest.TestCredentialStoreContract(t, func() walletflow.CredentialStore { return e.db().Credentials() })
