@@ -204,7 +204,7 @@ func (p *Provider) serveRegister(w http.ResponseWriter, r *http.Request) {
 	if !p.readJSON(w, r, &req) {
 		return
 	}
-	key, err := req.RegistrationKey.PublicOnly()
+	key, err := req.RegistrationKey.public()
 	if err != nil {
 		p.fail(r, w, errMalformed, fmt.Errorf("registration_key: %w", err))
 		return
@@ -228,7 +228,7 @@ func (p *Provider) serveWalletAttestation(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	key, err := req.InstanceKey.PublicOnly()
+	key, err := req.InstanceKey.public()
 	if err != nil {
 		p.fail(r, w, errMalformed, fmt.Errorf("instance_key: %w", err))
 		return
@@ -258,14 +258,14 @@ func (p *Provider) serveKeyAttestation(w http.ResponseWriter, r *http.Request) {
 		p.fail(r, w, errMalformed, fmt.Errorf("%d keys and %d pieces of evidence, more than %d", len(req.Keys), len(req.Evidence), p.cfg.Policy.maxKeys()))
 		return
 	}
-	instanceKey, err := req.InstanceKey.PublicOnly()
+	instanceKey, err := req.InstanceKey.public()
 	if err != nil {
 		p.fail(r, w, errMalformed, fmt.Errorf("instance_key: %w", err))
 		return
 	}
 	kr := KeyAttestationRequest{InstanceID: in.ID, InstanceKey: instanceKey, Challenge: req.Challenge, Nonce: req.Nonce}
 	for i, k := range req.Keys {
-		key, err := k.PublicOnly()
+		key, err := k.public()
 		if err != nil {
 			p.fail(r, w, errMalformed, fmt.Errorf("keys[%d]: %w", i, err))
 			return

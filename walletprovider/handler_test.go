@@ -244,6 +244,10 @@ func TestHandlerRefusesMalformedRequests(t *testing.T) {
 		{"oversized body", walletprovider.InstancesPath, `{"challenge":"` + strings.Repeat("a", walletprovider.MaxRequestBytes) + `"}`, "", http.StatusRequestEntityTooLarge},
 		{"private registration key", walletprovider.InstancesPath,
 			`{"challenge":"x","registration_key":{"kty":"EC","crv":"P-256","x":"x","y":"y","d":"d"},"evidence":{"kind":"fake","data":"e30"}}`, "", http.StatusBadRequest},
+		{"registration key with an empty d", walletprovider.InstancesPath,
+			`{"challenge":"x","registration_key":{"kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo","d":""},"evidence":{"kind":"fake","data":"e30"}}`, "", http.StatusBadRequest},
+		{"registration key with a null d", walletprovider.InstancesPath,
+			`{"challenge":"x","registration_key":{"kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo","d":null},"evidence":{"kind":"fake","data":"e30"}}`, "", http.StatusBadRequest},
 		{"evidence not base64url", walletprovider.InstancesPath,
 			`{"challenge":"x","registration_key":{"kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"},"evidence":{"kind":"fake","data":"e30="}}`, "", http.StatusBadRequest},
 		{"the old instance_key member", walletprovider.InstancesPath,
@@ -264,6 +268,15 @@ func TestHandlerRefusesMalformedRequests(t *testing.T) {
 			}
 		})
 	}
+	// The same registration without the "d" member gets past its key:
+	// what is refused next is its challenge, which nothing issued.
+	t.Run("public registration key", func(t *testing.T) {
+		_, body := rawPost(t, ts, walletprovider.InstancesPath,
+			`{"challenge":"x","registration_key":{"kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"},"evidence":{"kind":"fake","data":"e30"}}`, map[string]string{})
+		if code := errorCode(t, body); code == "invalid_request" {
+			t.Fatalf("the public key itself was refused: %s", body)
+		}
+	})
 	t.Run("wrong method", func(t *testing.T) {
 		resp, err := ts.Client().Get(ts.URL + walletprovider.ChallengePath)
 		if err != nil {
