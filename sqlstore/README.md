@@ -330,7 +330,7 @@ below, with the FAPIgo v0.99.1 that sqlstore requires. Use the paired
 command above for the v0.110.0 root. Its `walletflow` refuses a
 production wallet whose credential and deferred stores don't declare
 they're durable, which sqlstore's do from v0.33.2. The SQL module on
-`main` requires root v0.109.1.
+`main` requires root v0.110.0.
 
 ```sh
 go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.33.2
