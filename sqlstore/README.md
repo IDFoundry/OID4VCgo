@@ -318,21 +318,22 @@ and requires the root at `go.idfoundry.dev/oid4vcgo` (v0.99.0 or later).
 Releases up to v0.23.0 were published at `github.com/idfoundry/oid4vcgo/sqlstore`.
 [Module path change](../UPGRADING.md#new-module-paths-oid4vcgo-and-fapigo)
 
-To install the v0.109.1 root and v0.33.1 SQL releases together, use Go
+To install the v0.110.0 root and v0.33.2 SQL releases together, use Go
 1.27.5 or later and run
 
 ```sh
-go get go.idfoundry.dev/oid4vcgo@v0.109.1 go.idfoundry.dev/oid4vcgo/sqlstore@v0.33.1
+go get go.idfoundry.dev/oid4vcgo@v0.110.0 go.idfoundry.dev/oid4vcgo/sqlstore@v0.33.2
 ```
 
-Installing sqlstore v0.33.1 alone selects root v0.109.0, as listed
+Installing sqlstore v0.33.2 alone selects root v0.109.1, as listed
 below, with the FAPIgo v0.99.1 that sqlstore requires. Use the paired
-command above for the v0.109.1 root, which skips an unreadable key in a
-Credential Issuer's request encryption set where v0.109.0 refuses the
-issuer's metadata. The SQL module on `main` requires root v0.109.1.
+command above for the v0.110.0 root. Its `walletflow` refuses a
+production wallet whose credential and deferred stores don't declare
+they're durable, which sqlstore's do from v0.33.2. The SQL module on
+`main` requires root v0.109.1.
 
 ```sh
-go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.33.1
+go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.33.2
 ```
 
 Run OID4VCgo migrations through 0018, which adds the shared sealing budget
@@ -348,6 +349,7 @@ v0.21.0, select root v0.95.0 or later explicitly for that fix.
 
 | sqlstore | Released with | Requires oid4vcgo | Migrations |
 |---|---|---|---|
+| v0.33.2 | v0.110.0 | v0.109.1 | 0001–0018 |
 | v0.33.1 | v0.109.1 | v0.109.0 | 0001–0018 |
 | v0.33.0 | v0.109.0 | v0.108.0 | 0001–0018 |
 | v0.32.0 | v0.108.0 | v0.107.2-0.20261221233539-94d052e69976 | 0001–0018 |
