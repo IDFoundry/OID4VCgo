@@ -46,7 +46,15 @@ func TestPublicJWKHelpers(t *testing.T) {
 	if _, err := oid4vci.NewEncryptionJWK(&priv.PublicKey, "", oid4vci.ECDHES); err == nil {
 		t.Error("accepted an empty kid")
 	}
-	for _, member := range []string{`"d":"private"`, `"d":null`, `"D":""`, `"d":"","d":""`, `"k":null`, `"p":null`, `"oth":[]`, `"X":"duplicate"`} {
+	members := []string{`"D":""`, `"d":"","d":""`, `"X":"duplicate"`}
+	// Every private-class parameter of IANA's JSON Web Key Parameters
+	// registry, whatever it holds.
+	for _, name := range []string{"d", "p", "q", "dp", "dq", "qi", "oth", "k", "priv"} {
+		for _, value := range []string{`"private"`, `""`, "null", "[]"} {
+			members = append(members, `"`+name+`":`+value)
+		}
+	}
+	for _, member := range members {
 		input := string(wire[:len(wire)-1]) + "," + member + "}"
 		var decoded oid4vci.JWK
 		if err := json.Unmarshal([]byte(input), &decoded); err == nil {
