@@ -105,6 +105,10 @@ func TestRequestCredential_JWTProofKeyAttestation(t *testing.T) {
 		"no key_attestation where one is required": {proofs: func(_ credentialEndpointFixture, n string) []string {
 			return []string{buildJWTProof(t, a, testIssuer, n)}
 		}, code: issuer.ErrorInvalidProof},
+		"another proof's attestation cannot supply a required header": {proofs: func(f credentialEndpointFixture, n string) []string {
+			ka := keyAttestationForJWT(t, f.attestationSigner, n, false, &a.PublicKey, &b.PublicKey)
+			return []string{jwtProofWithKeyAttestation(t, a, n, ka), buildJWTProof(t, b, testIssuer, n)}
+		}, code: issuer.ErrorInvalidProof},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newCredentialEndpointFixture(t, required)
@@ -157,6 +161,61 @@ func TestRequestCredential_JWTProofKeyAttestationNotRequired(t *testing.T) {
 	n = f.issueNonce(t)
 	_, err = request(f, []string{jwtProofWithKeyAttestationFor(t, a, "https://other-issuer.example.com", n, keyAttestationForJWT(t, f.attestationSigner, n, false, &a.PublicKey))})
 	assertIssuerError(t, err, issuer.ErrorInvalidProof)
+}
+
+// Where key attestations are optional, a plain proof can supply a
+// different binding key. It must not duplicate one already supplied by
+// the attestation, regardless of proof order.
+func TestRequestCredential_MixedJWTProofBindingKeys(t *testing.T) {
+	a, b := testP256Key(t), testP256Key(t)
+	for _, tc := range []struct {
+		name                string
+		plainFirst, overlap bool
+	}{
+		{"disjoint, attested first", false, false},
+		{"disjoint, plain first", true, false},
+		{"overlap, attested first", false, true},
+		{"overlap, plain first", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCredentialEndpointFixture(t)
+			n := f.issueNonce(t)
+			keys := []crypto.PublicKey{&a.PublicKey}
+			if tc.overlap {
+				keys = append(keys, &b.PublicKey)
+			}
+			ka := keyAttestationForJWT(t, f.attestationSigner, n, false, keys...)
+			proofs := []string{jwtProofWithKeyAttestation(t, a, n, ka), buildJWTProof(t, b, testIssuer, n)}
+			if tc.plainFirst {
+				proofs[0], proofs[1] = proofs[1], proofs[0]
+			}
+			var evidence []bool
+			resp, err := f.iss.RequestCredential(t.Context(), issuer.AuthorizedRequest{
+				ClientIdentity: issuer.KnownClientID("test-client"), Scopes: []string{"identity_credential"},
+			}, issuer.CredentialRequest{
+				CredentialConfigurationID: testSDJWTConfigID,
+				Proofs:                    map[string][]string{oid4vci.ProofTypeJWT: proofs},
+				SDJWTClaims:               testSDJWTClaims(),
+				PerCredential: func(_ context.Context, instance *issuer.CredentialInstance) error {
+					evidence = append(evidence, instance.KeyAttestation() != nil)
+					return nil
+				},
+			})
+			if tc.overlap {
+				assertIssuerError(t, err, issuer.ErrorInvalidProof)
+				if len(evidence) != 0 {
+					t.Errorf("issuance hook ran for an overlapping batch")
+				}
+				return
+			}
+			if err != nil || len(resp.Credentials) != 2 {
+				t.Fatalf("issued %d credentials, %v, want two", len(resp.Credentials), err)
+			}
+			if len(evidence) != 2 || evidence[0] != !tc.plainFirst || evidence[1] != tc.plainFirst {
+				t.Errorf("key attestation evidence = %v, want only the attested key to carry evidence", evidence)
+			}
+		})
+	}
 }
 
 // batch_size bounds the keys a request resolves, not only its proofs:

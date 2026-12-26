@@ -56,8 +56,17 @@
 // AuthorizationDetails field for the latter's own authorization
 // source); a jwt-type proof's binding key may be conveyed as jwk, or as
 // kid/x5c when Dependencies.ProofBindingKeys is configured (see
-// ProofBindingKeyResolver's own doc comment). Encrypted Requests and
-// Responses (§10) are supported for both the Credential and Deferred
+// ProofBindingKeyResolver's own doc comment).
+//
+// For a batch with a verified multi-key attestation (HAIP §4.5.1), a
+// wallet can send one JWT proof carrying it or repeat it in a proof
+// per key. Each proof carrying it must be signed by an attested key.
+// Where key attestations are optional, a plain proof can add a distinct
+// binding key. This issuer rejects a plain proof for a key the attestation
+// already supplies, in either order. Where required, each JWT proof must
+// carry its own key_attestation header.
+//
+// Encrypted Requests and Responses (§10) are supported for both the Credential and Deferred
 // Credential Endpoints via DecryptRequestBody/EncryptResponseBody —
 // see their own doc comments, and Config.RequestEncryption/
 // Config.ResponseEncryption for how an issuer opts in (published in
