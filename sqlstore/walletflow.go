@@ -132,6 +132,9 @@ func (s *CredentialStore) Delete(ctx context.Context, id string) error {
 	return notFound("delete credential", id, err)
 }
 
+// Durable reports that the database retains credentials across restarts.
+func (s *CredentialStore) Durable() bool { return true }
+
 // SealsRecords implements sealing.Store, which walletflow requires
 // outside Development: whether the DB has a Sealer, which seals every
 // record the store writes.
@@ -325,6 +328,9 @@ func (s *DeferredStore) DeleteDeferred(ctx context.Context, id string) error {
 	_, err := s.t.remove(ctx, id)
 	return notFound("delete deferred credential", id, err)
 }
+
+// Durable reports that the database retains pending credentials across restarts.
+func (s *DeferredStore) Durable() bool { return true }
 
 // SealsRecords implements sealing.Store, as CredentialStore's does.
 func (s *DeferredStore) SealsRecords() bool { return s.t.d.sealer != nil }
