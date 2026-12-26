@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.110.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.109.1...v0.110.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **walletflow:** Production wallets receiving credentials must supply both Dependencies.Credentials and Dependencies.Deferred with Durable() returning true. Upgrade sqlstore alongside the root module and use DB.Credentials and DB.Deferred, or implement walletflow.DurableStore on both persistent stores. An omitted Deferred uses memory and fails production initialization.
+
+
+### Bug Fixes
+
+* **sqlstore:** require the released root v0.109.1 ([9d05139](https://gitlab.com/idfoundry/oid4vcgo/-/commit/9d051396a50f6ec343f783d52dc9c7632f7f161d))
+* **statuslist:** accept protected CWT Content-Format 279 ([d9a21fb](https://gitlab.com/idfoundry/oid4vcgo/-/commit/d9a21fbc4fe32b1e57fba1858e267447393a8232))
+* **jwk:** reject private members consistently in public keys ([4dd4078](https://gitlab.com/idfoundry/oid4vcgo/-/commit/4dd4078cf48419c7bb5e37dc3494347a702cd97b))
+* **issuer:** reject overlapping plain and attested keys in either order ([a25f182](https://gitlab.com/idfoundry/oid4vcgo/-/commit/a25f18209e2ab78fb7fb6c327a6fa3dfa3d2d1dd))
+* **nfcapdu:** close data sessions on field loss after NDEF reselection ([7624ab3](https://gitlab.com/idfoundry/oid4vcgo/-/commit/7624ab39af5cc7b65ba06f21786e1f26fb9fbff8))
+* **walletprovider:** refuse a "d" member in a request's key, whatever it holds ([0d22f92](https://gitlab.com/idfoundry/oid4vcgo/-/commit/0d22f923558f19196f5ecc326cbcab0a11523a80))
+* **oid4vci:** refuse a "priv" member in an encryption metadata key ([03b7b99](https://gitlab.com/idfoundry/oid4vcgo/-/commit/03b7b9968ff456a74312c89e22687699174a7dda))
+* **walletflow:** require durable stores for issued and deferred credentials ([54f1870](https://gitlab.com/idfoundry/oid4vcgo/-/commit/54f1870c8673965facbd0c604472dfe1cc602c4a))
+* **walletflow:** discard a refresh token RequestRefresh didn't ask for ([dc85d3e](https://gitlab.com/idfoundry/oid4vcgo/-/commit/dc85d3e17e28c13c60e949e5d8f93335d2ddf6f5))
+* **walletflow:** name every store production issuance needs before the remedy ([2be7372](https://gitlab.com/idfoundry/oid4vcgo/-/commit/2be7372ac4891dee451d25f19c36cbe02d0e88c8))
+
 ## [0.109.1](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.109.0...v0.109.1) (2026-12-25)
 
 

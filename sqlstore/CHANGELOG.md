@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.33.2](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.33.1...sqlstore/v0.33.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **sqlstore:** require the released root v0.109.1 ([9d05139](https://gitlab.com/idfoundry/oid4vcgo/-/commit/9d051396a50f6ec343f783d52dc9c7632f7f161d))
+* **sqlstore:** declare durable wallet credentials and deferred records ([0886965](https://gitlab.com/idfoundry/oid4vcgo/-/commit/08869650208cf2f069b3946164fd4252d0ea2f5a))
+
 ## [0.33.1](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.33.0...sqlstore/v0.33.1) (2026-12-25)
 
 

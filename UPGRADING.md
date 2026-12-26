@@ -10,7 +10,7 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
-## Unreleased
+## v0.109.1 → v0.110.0
 
 ### Durable storage for wallets receiving credentials
 
@@ -20,11 +20,11 @@ declare that their records survive a restart. This includes pre-authorized
 issuance without a redirect or refresh token. Leaving `Deferred` nil selects
 an in-memory store and fails this check.
 
-- **SQL stores** — Upgrade `go.idfoundry.dev/oid4vcgo/sqlstore` along with
-  the root module and supply `db.Credentials()` and `db.Deferred()`.
-  Upgrading the root module alone still builds, but `New` refuses the
-  older stores, which don't declare they're durable. Existing databases
-  need no schema change.
+- **SQL stores** — Upgrade `go.idfoundry.dev/oid4vcgo/sqlstore` to v0.33.2
+  or later along with the root module, and supply `db.Credentials()` and
+  `db.Deferred()`. Upgrading the root module alone still builds, but `New`
+  refuses the older stores, which don't declare they're durable. Existing
+  databases need no schema change.
 - **Custom stores** — Implement `walletflow.DurableStore` on each concrete
   store. Return true from `Durable() bool` only when successful writes
   survive a restart. Forward the method through any wrappers. The
