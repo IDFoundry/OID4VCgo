@@ -80,11 +80,40 @@ func TestSignVerifyWithTyp(t *testing.T) {
 	}
 }
 
+// Headers with both forms of typ sign the media type alone; with the
+// Content-Format ID alone, that.
+func TestSignTypPrecedence(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const mediaType = "application/statuslist+cwt"
+	for _, typ := range []string{mediaType, ""} {
+		sign1, err := Sign(ES256, key, Headers{Typ: typ, TypContentFormat: new(uint16(279))}, Headers{}, []byte("{}"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		protected, _, _, err := Verify(ES256, &key.PublicKey, sign1, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := protected.TypContentFormat
+		if protected.Typ != typ || (id == nil) != (typ != "") || (id != nil && *id != 279) {
+			t.Errorf("signed with Typ %q and Content-Format 279: got Typ %q, a Content-Format ID %t", typ, protected.Typ, id != nil)
+		}
+	}
+}
+
 func TestHeadersFromMapTypContentFormat(t *testing.T) {
 	for _, id := range []uint64{0, 279, 65535} {
 		h, err := headersFromMap(map[int]any{labelTyp: id})
-		if err != nil || h.Typ != "" || h.TypContentFormat == nil || uint64(*h.TypContentFormat) != id {
-			t.Errorf("typ %d: got %+v, %v", id, h, err)
+		switch {
+		case err != nil:
+			t.Errorf("typ %d: %v", id, err)
+		case h.Typ != "" || h.TypContentFormat == nil:
+			t.Errorf("typ %d: got Typ %q, a Content-Format ID %t; want the ID alone", id, h.Typ, h.TypContentFormat != nil)
+		case uint64(*h.TypContentFormat) != id:
+			t.Errorf("typ %d: got Content-Format ID %d", id, *h.TypContentFormat)
 		}
 	}
 	for _, typ := range []any{int64(-1), uint64(65536), uint64(65536 + 279), 279.0, []byte("279"), nil} {

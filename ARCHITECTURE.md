@@ -140,8 +140,9 @@ changes whether *every* bullet below is `(done)`.
   an mdoc reader verify (`AlgForKey` picks one from a key's curve), and
   HMAC256 ("HMAC 256/256") for MACing, same
   `Sign`/`Verify`/`DecodeUnverified` shape, but with COSE's
-  protected/unprotected header split (`Headers{Alg,KID,Typ,X5Chain}`)
-  instead of JOSE's single header object. Handles the untagged COSE_Sign1
+  protected/unprotected header split
+  (`Headers{Alg,KID,Typ,TypContentFormat,X5Chain}`) instead of JOSE's
+  single header object. Handles the untagged COSE_Sign1
   form (matching mdoc's own `IssuerAuth = COSE_Sign1` CDDL) via
   `Sign`/`Verify`/`DecodeUnverified`; `COSE_Sign1_Tagged`
   (`#6.18(COSE_Sign1)`, which `statuslist`'s CWT-format Status List Token
@@ -397,14 +398,12 @@ changes whether *every* bullet below is `(done)`.
   never handed out. `IndexStore.Delete` forgets a list retired for
   good, which no token in circulation names (`statuslisttest` checks
   a store of your own). The CWT profile's ttl/
-  status_list/status claim keys (65534/65533/65535) are still "TBD
-  (requested assignment)" in the IANA CWT Claims Registry as of the
-  draft version this targets — see `cwt.go`'s own comment, and update if
-  IANA finalizes different values before this package is relied on in
-  production. Tests include draft-14 §4.1's own known-answer bit-packing
-  vectors, its Appendix's 2^20-entry compressed vector, and (for the CWT
-  profile) draft-12's two tagged §5.2/§6.3 examples and draft-14's
-  untagged §5.2 example, decoded and checked field-by-field — not just
+  status_list/status claim keys (65534/65533/65535) are those in the
+  IANA CWT Claims Registry. Tests include draft-14 §4.1's own
+  known-answer bit-packing vectors, its Appendix's 2^20-entry compressed
+  vector, and (for the CWT profile) draft-12's two tagged §5.2/§6.3
+  examples and draft-14's untagged §5.2 example, decoded and checked
+  field-by-field — not just
   round-trip checks. The passport-vdc demo issues and checks real
   revocation with it (`examples/passport-vdc`'s README, "Revocation").
 - **`identifierlist`** (done) — ISO/IEC 18013-5 §12.3.6.4's identifier

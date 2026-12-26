@@ -111,7 +111,9 @@ func FuzzNativeRedirect(f *testing.F) {
 		f.Add(s, true)
 	}
 	f.Fuzz(func(t *testing.T, uri string, dev bool) {
-		w, err := New(Config{ClientID: "wallet", RedirectURI: uri, CredentialIssuers: []string{"https://issuer.example"}, IssuerRoots: x509.NewCertPool(), Development: dev}, productionDeps())
+		// declined, so that outside Development New refuses the redirect
+		// URI or nothing.
+		w, err := New(declined(Config{ClientID: "wallet", RedirectURI: uri, CredentialIssuers: []string{"https://issuer.example"}, IssuerRoots: x509.NewCertPool(), Development: dev}), productionDeps())
 		if err != nil || uri == "" {
 			return
 		}

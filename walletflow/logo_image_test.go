@@ -43,32 +43,31 @@ func zigzagLogo(box, extent float64, count int, style string) string {
 	return b.String()
 }
 
-// logoWithin is LogoImage(svg) and how long it took, failing the test
-// if it hasn't returned after patience rather than hanging the suite.
-func logoWithin(t *testing.T, svg string, patience time.Duration) (png []byte, took time.Duration, err error) {
+// logoWithin is LogoImage(svg), failing the test if it hasn't returned
+// after patience rather than hanging the suite.
+func logoWithin(t *testing.T, svg string, patience time.Duration) ([]byte, error) {
 	t.Helper()
 	type result struct {
 		png []byte
 		err error
 	}
 	done := make(chan result, 1)
-	start := time.Now()
 	go func() {
 		png, err := LogoImage([]byte(svg))
 		done <- result{png, err}
 	}()
 	select {
 	case r := <-done:
-		return r.png, time.Since(start), r.err
+		return r.png, r.err
 	case <-time.After(patience):
 		t.Fatalf("LogoImage still running after %s (%d bytes)", patience, len(svg))
-		return nil, patience, nil
+		return nil, nil
 	}
 }
 
 // quickest runs f, and again, twice at most, while it took longer than
 // limit, and returns how long the quickest run took. These tests bound
-// by the clock how long a logo may take, at many times what the work
+// by the clock how long a logo may take, with room over what the work
 // needs. A busy machine can still hold one run up for longer than that,
 // which says nothing about the logo; three runs in a row over the bound
 // do.
@@ -179,7 +178,7 @@ func TestStaticLogoDashed(t *testing.T) {
 				data []byte
 				err  error
 			)
-			took := quickest(logoRenderBudget/2, func() { data, _, err = logoWithin(t, svg, 5*time.Second) })
+			took := quickest(logoRenderBudget/2, func() { data, err = logoWithin(t, svg, 5*time.Second) })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -231,7 +230,7 @@ func TestStaticLogoLimits(t *testing.T) {
 		"relative path out of the viewBox":       `<svg viewBox="0 0 10 10"><path d="M0 0l30 0l30 0l30 0" fill="none" stroke="#000"/></svg>`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, _, err := logoWithin(t, data, 5*time.Second); err == nil {
+			if _, err := logoWithin(t, data, 5*time.Second); err == nil {
 				t.Fatal("accepted unsupported logo")
 			}
 		})
@@ -258,7 +257,7 @@ func TestStaticLogoHostileGeometryRefusedQuickly(t *testing.T) {
 				data []byte
 				err  error
 			)
-			took := quickest(logoRenderBudget/2, func() { data, _, err = logoWithin(t, svg, 5*time.Second) })
+			took := quickest(logoRenderBudget/2, func() { data, err = logoWithin(t, svg, 5*time.Second) })
 			if err == nil {
 				t.Fatalf("rendered %d bytes in %s", len(data), took)
 			}
@@ -310,7 +309,7 @@ func TestStaticLogoRenderBudget(t *testing.T) {
 	)
 	// The caller's wait is the budget plus its scheduling, generous
 	// here for a loaded test machine.
-	took := quickest(2*logoRenderBudget, func() { data, _, err = logoWithin(t, svg, 5*time.Second) })
+	took := quickest(2*logoRenderBudget, func() { data, err = logoWithin(t, svg, 5*time.Second) })
 	if err == nil {
 		t.Fatalf("rendered %d bytes in %s", len(data), took)
 	}

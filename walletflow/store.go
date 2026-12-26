@@ -292,7 +292,15 @@ func (c StoredCredential) nextCopy(verifierHash string, now time.Time) (int, Cre
 // and DeferredStore to implement DurableStore and return true. New checks
 // the declaration. The implementation must persist the records before a
 // successful write returns. Sealing records at rest is a separate property.
+//
+// AuthorizationStore and GrantStore have the same method, so one value
+// serving several of these roles gives one answer for all of them:
+// return true only when the records of every role survive. A struct
+// embedding a store, or a store's interface, takes that store's answer
+// for the others too, unless it declares its own Durable.
 type DurableStore interface {
+	// Durable reports whether every record the value keeps, in each role
+	// it serves, survives a restart.
 	Durable() bool
 }
 
