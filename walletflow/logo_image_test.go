@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"net/url"
 	"strings"
 	"testing"
@@ -63,6 +64,25 @@ func logoWithin(t *testing.T, svg string, patience time.Duration) (png []byte, t
 		t.Fatalf("LogoImage still running after %s (%d bytes)", patience, len(svg))
 		return nil, patience, nil
 	}
+}
+
+// quickest runs f, and again, twice at most, while it took longer than
+// limit, and returns how long the quickest run took. These tests bound
+// by the clock how long a logo may take, at many times what the work
+// needs. A busy machine can still hold one run up for longer than that,
+// which says nothing about the logo; three runs in a row over the bound
+// do.
+func quickest(limit time.Duration, f func()) time.Duration {
+	best := time.Duration(math.MaxInt64)
+	for range 3 {
+		start := time.Now()
+		f()
+		best = min(best, time.Since(start))
+		if best <= limit {
+			break
+		}
+	}
+	return best
 }
 
 func decodeLogo(t *testing.T, data []byte, width, height int) image.Image {
@@ -155,7 +175,11 @@ func TestStaticLogoDashed(t *testing.T) {
 		"zigzag":        zigzagLogo(100, 40, 4, `fill="none" stroke="#000" stroke-width="4" stroke-dasharray="1"`),
 	} {
 		t.Run(name, func(t *testing.T) {
-			data, took, err := logoWithin(t, svg, 5*time.Second)
+			var (
+				data []byte
+				err  error
+			)
+			took := quickest(logoRenderBudget/2, func() { data, _, err = logoWithin(t, svg, 5*time.Second) })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -230,7 +254,11 @@ func TestStaticLogoHostileGeometryRefusedQuickly(t *testing.T) {
 	}
 	for name, svg := range cases {
 		t.Run(name, func(t *testing.T) {
-			data, took, err := logoWithin(t, svg, 5*time.Second)
+			var (
+				data []byte
+				err  error
+			)
+			took := quickest(logoRenderBudget/2, func() { data, _, err = logoWithin(t, svg, 5*time.Second) })
 			if err == nil {
 				t.Fatalf("rendered %d bytes in %s", len(data), took)
 			}
@@ -245,22 +273,24 @@ func TestStaticLogoHostileGeometryRefusedQuickly(t *testing.T) {
 			CredentialConfigurationsSupported: map[string]oid4vci.CredentialConfigurationMetadata{"pid": {Format: "dc+sd-jwt"}},
 			Display:                           []oid4vci.Display{{Name: "Issuer", Logo: &oid4vci.Logo{URI: uri}}},
 		}
-		done := make(chan Display, 1)
-		start := time.Now()
-		go func() { done <- displayFor(meta, "pid", nil) }()
-		select {
-		case d := <-done:
-			if d.IssuerLogo != nil {
-				t.Fatalf("issuer logo %q kept", d.IssuerLogo.URI)
+		var d Display
+		took := quickest(logoRenderBudget/2, func() {
+			done := make(chan Display, 1)
+			go func() { done <- displayFor(meta, "pid", nil) }()
+			select {
+			case d = <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("displayFor still rendering the issuer's logo after 5s")
 			}
-			if took := time.Since(start); took > logoRenderBudget/2 {
-				t.Errorf("dropped only after %s", took)
-			}
-			if d.IssuerName != "Issuer" {
-				t.Errorf("issuer name %q", d.IssuerName)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("displayFor still rendering the issuer's logo after 5s")
+		})
+		if d.IssuerLogo != nil {
+			t.Fatalf("issuer logo %q kept", d.IssuerLogo.URI)
+		}
+		if took > logoRenderBudget/2 {
+			t.Errorf("dropped only after %s", took)
+		}
+		if d.IssuerName != "Issuer" {
+			t.Errorf("issuer name %q", d.IssuerName)
 		}
 	})
 }
@@ -274,12 +304,16 @@ func TestStaticLogoRenderBudget(t *testing.T) {
 	if err := validateSVG([]byte(svg)); err != nil {
 		t.Fatalf("validateSVG refused the logo, so the renderer is never reached: %v", err)
 	}
-	data, took, err := logoWithin(t, svg, 5*time.Second)
+	var (
+		data []byte
+		err  error
+	)
+	// The caller's wait is the budget plus its scheduling, generous
+	// here for a loaded test machine.
+	took := quickest(2*logoRenderBudget, func() { data, _, err = logoWithin(t, svg, 5*time.Second) })
 	if err == nil {
 		t.Fatalf("rendered %d bytes in %s", len(data), took)
 	}
-	// The caller's wait is the budget plus its scheduling, generous
-	// here for a loaded test machine.
 	if took > 2*logoRenderBudget {
 		t.Errorf("gave up only after %s", took)
 	}

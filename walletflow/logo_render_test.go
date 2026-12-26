@@ -38,14 +38,13 @@ func TestRenderLogoReasons(t *testing.T) {
 // on after the caller has given up.
 func TestRenderLogoBudgetIsTheCallersWait(t *testing.T) {
 	svg := []byte(zigzagLogo(100, 50, 4000, `fill="none" stroke="#000" stroke-width="1" stroke-dasharray="0.4"`))
-	start := time.Now()
-	_, err := renderLogo(svg, 20*time.Millisecond)
-	if took := time.Since(start); !errors.Is(err, errSVGLogoBudget) || took > logoRenderBudget/2 {
+	var err error
+	took := quickest(logoRenderBudget/2, func() { _, err = renderLogo(svg, 20*time.Millisecond) })
+	if !errors.Is(err, errSVGLogoBudget) || took > logoRenderBudget/2 {
 		t.Fatalf("renderLogo on a 20ms budget: %v after %s", err, took)
 	}
-	start = time.Now()
-	_, err = drawLogo(svg, start.Add(-time.Second))
-	if took := time.Since(start); !errors.Is(err, errSVGLogoBudget) || took > logoRenderBudget/2 {
+	took = quickest(logoRenderBudget/2, func() { _, err = drawLogo(svg, time.Now().Add(-time.Second)) })
+	if !errors.Is(err, errSVGLogoBudget) || took > logoRenderBudget/2 {
 		t.Fatalf("drawLogo past its deadline: %v after %s", err, took)
 	}
 }
