@@ -52,13 +52,23 @@ func TestIssuance_CredentialAuthorizationDetails(t *testing.T) {
 
 // grantedIdentifiers serves the fixture's normal token response with the
 // given credential identifiers for its SD-JWT configuration.
-type grantedIdentifiers struct {
-	http.RoundTripper
-	ids []string
+func grantedIdentifiers(next http.RoundTripper, ids []string) http.RoundTripper {
+	return editedTokens{next, func(token map[string]any) {
+		token["authorization_details"] = []oid4vci.AuthorizationDetail{{
+			Type: oid4vci.AuthorizationDetailsTypeOpenIDCredential, CredentialConfigurationID: walletflowtest.SDJWTConfigurationID, CredentialIdentifiers: ids,
+		}}
+	}}
 }
 
-func (g grantedIdentifiers) RoundTrip(req *http.Request) (*http.Response, error) {
-	resp, err := g.RoundTripper.RoundTrip(req)
+// editedTokens serves the fixture's successful token responses as edit
+// leaves them.
+type editedTokens struct {
+	http.RoundTripper
+	edit func(token map[string]any)
+}
+
+func (e editedTokens) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := e.RoundTripper.RoundTrip(req)
 	if err != nil || req.URL.Path != "/token" || resp.StatusCode != http.StatusOK {
 		return resp, err
 	}
@@ -68,9 +78,7 @@ func (g grantedIdentifiers) RoundTrip(req *http.Request) (*http.Response, error)
 	if err != nil {
 		return nil, err
 	}
-	token["authorization_details"] = []oid4vci.AuthorizationDetail{{
-		Type: oid4vci.AuthorizationDetailsTypeOpenIDCredential, CredentialConfigurationID: walletflowtest.SDJWTConfigurationID, CredentialIdentifiers: g.ids,
-	}}
+	e.edit(token)
 	body, err := json.Marshal(token)
 	if err != nil {
 		return nil, err
@@ -87,7 +95,7 @@ func (f fixture) serveOversizedGrant() *countingTransport {
 	}
 	httpClient := *f.env.HTTP
 	requests := &countingTransport{next: httpClient.Transport, path: "/credential"}
-	httpClient.Transport = grantedIdentifiers{requests, ids}
+	httpClient.Transport = grantedIdentifiers(requests, ids)
 	f.env.HTTP = &httpClient
 	return requests
 }
