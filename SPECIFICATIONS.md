@@ -117,6 +117,17 @@ List, in code and documentation, are those of the pinned drafts
 (draft-13 and draft-14), unless another draft is named alongside them.
 Later drafts renumber sections.
 
+As of 26 December 2026, the IETF lists [SD-JWT VC draft-28][sdjwtvc-track]
+and [Token Status List draft-22][statuslist-track] in the RFC Editor queue.
+The HAIP interoperability target remains draft-13 and draft-14 respectively.
+
+The [IANA CWT Claims registry][cwt-claims] assigns `status_list` (65533)
+and `ttl` (65534) to the Status List Token and `status` (65535) to the
+referenced token. The [CoAP Content-Formats registry][coap-formats]
+assigns 279 to `application/statuslist+cwt`. In a Status List CWT,
+draft-14 §5.2 permits either the media type string or that unsigned
+integer in the protected COSE `typ` header (label 16).
+
 For ISO/IEC 18013-5, cite the edition with the clause number. The first
 edition (2021) defines the mdoc format profiled by HAIP. The
 `credential/mdoc` package uses the second-edition CD ballot resolution
@@ -656,10 +667,14 @@ ARCHITECTURE.md for the package layout.
 [revocation]: https://www.rfc-editor.org/rfc/rfc7009.html
 [bearer]: https://www.rfc-editor.org/rfc/rfc6750.html
 [sdjwtvc]: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-sd-jwt-vc-13
+[sdjwtvc-track]: https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/
 [iso18013-5]: https://www.iso.org/standard/69084.html
 [iso18013-7]: https://www.iso.org/standard/91154.html
 [attclientauth]: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-attestation-based-client-auth-07
 [statuslist]: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-status-list-14
+[statuslist-track]: https://datatracker.ietf.org/doc/draft-ietf-oauth-status-list/
+[cwt-claims]: https://www.iana.org/assignments/cwt/cwt.xhtml#claims-registry
+[coap-formats]: https://www.iana.org/assignments/core-parameters/core-parameters.xhtml#content-formats
 [jws]: https://www.rfc-editor.org/rfc/rfc7515.html
 [jwe]: https://www.rfc-editor.org/rfc/rfc7516.html
 [jwk]: https://www.rfc-editor.org/rfc/rfc7517.html
