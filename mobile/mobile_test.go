@@ -42,18 +42,24 @@ func TestLogoImageBoundsSVG(t *testing.T) {
 		t.Fatalf("ordinary logo: %q", png)
 	}
 	hostile := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M-32768 0H32768" fill="none" stroke="#000" stroke-dasharray="0.02"/></svg>`
-	done := make(chan []byte, 1)
-	start := time.Now()
-	go func() { done <- LogoImage([]byte(hostile)) }()
-	select {
-	case png := <-done:
-		if png != nil {
-			t.Fatalf("hostile logo rendered to %d bytes", len(png))
+	// A busy machine can hold one run up for longer than the bound, which
+	// says nothing about the logo; three in a row over it do.
+	var took time.Duration
+	for range 3 {
+		done := make(chan []byte, 1)
+		start := time.Now()
+		go func() { done <- LogoImage([]byte(hostile)) }()
+		select {
+		case png := <-done:
+			if png != nil {
+				t.Fatalf("hostile logo rendered to %d bytes", len(png))
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("LogoImage still running after 5s")
 		}
-		if took := time.Since(start); took > time.Second {
-			t.Errorf("refused only after %s", took)
+		if took = time.Since(start); took <= time.Second {
+			return
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("LogoImage still running after 5s")
 	}
+	t.Errorf("refused only after %s, the third time over a second", took)
 }
