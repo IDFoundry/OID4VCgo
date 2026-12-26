@@ -29,7 +29,8 @@
 //   - walletflow.Dependencies: Credentials, Authorizations, Grants,
 //     Deferred and, with a Sealer, Keys. Keys declares durable custody.
 //     The other four report Durable and say whether they seal their
-//     records (sealing.Store, with the DB's Sealer).
+//     records (sealing.Store: with the DB's Sealer), as walletflow
+//     outside Development requires.
 //   - statuslist.Allocator's Store: StatusIndices, which records the
 //     Status List indices handed out to Referenced Tokens, and each
 //     one's status, durably and shared between every process using
