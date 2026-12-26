@@ -7,6 +7,40 @@ import XCTest
 final class KeychainAccessPolicyTests: XCTestCase {
     private typealias Options = KeychainKeyStore.Options
 
+    func testEnclaveAccessControlReachesPrivateKeyAttributes() throws {
+        let store = KeychainKeyStore(options: Options(holderAccessGroup: "TEAM.group"))
+        for purpose in KeyPurpose.allCases {
+            let attrs = try store.keyCreationAttributes(id: "test", purpose: purpose) as NSDictionary
+            XCTAssertEqual(attrs[kSecAttrTokenID] as? String, kSecAttrTokenIDSecureEnclave as String)
+            let privateAttrs = try XCTUnwrap(attrs[kSecPrivateKeyAttrs] as? NSDictionary)
+            XCTAssertEqual(privateAttrs[kSecAttrIsPermanent] as? Bool, true)
+            XCTAssertEqual(privateAttrs[kSecAttrAccessGroup] as? String, purpose == .holder ? "TEAM.group" : nil)
+            XCTAssertNil(privateAttrs[kSecAttrAccessible])
+            XCTAssertNil(attrs[kSecAttrAccessControl])
+            let access = try XCTUnwrap(privateAttrs[kSecAttrAccessControl])
+            XCTAssertEqual(CFGetTypeID(access as CFTypeRef), SecAccessControlGetTypeID())
+            let holder = purpose == .holder
+            let expected = try XCTUnwrap(SecAccessControlCreateWithFlags(
+                nil, holder ? kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly : kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+                holder ? [.privateKeyUsage, .userPresence] : [.privateKeyUsage], nil))
+            XCTAssertTrue(CFEqual(access as CFTypeRef, expected), "access control for \(purpose)")
+        }
+    }
+
+    func testSoftwareKeyWithoutPresenceUsesDirectAccessibility() throws {
+        let store = KeychainKeyStore(options: Options(secureEnclave: false, persistent: false, holderUserPresence: false))
+        let attrs = try store.keyCreationAttributes(id: "test", purpose: .holder) as NSDictionary
+        XCTAssertNil(attrs[kSecAttrTokenID])
+        let privateAttrs = try XCTUnwrap(attrs[kSecPrivateKeyAttrs] as? NSDictionary)
+        XCTAssertEqual(privateAttrs[kSecAttrIsPermanent] as? Bool, false)
+        XCTAssertNil(privateAttrs[kSecAttrAccessControl])
+        #if os(iOS)
+        XCTAssertEqual(privateAttrs[kSecAttrAccessible] as? String, kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+        #else
+        XCTAssertNil(privateAttrs[kSecAttrAccessible])
+        #endif
+    }
+
     func testDefaultHolderKeyNeedsPresenceAndAPasscode() {
         let policy = KeychainKeyStore.accessPolicy(purpose: .holder, options: Options())
         XCTAssertEqual(policy.flags, [.privateKeyUsage, .userPresence])

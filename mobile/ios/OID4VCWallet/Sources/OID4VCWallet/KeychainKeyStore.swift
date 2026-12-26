@@ -96,6 +96,23 @@ public final class KeychainKeyStore: KeyStore, KeyAgreement, @unchecked Sendable
 
     public func createKey(purpose: KeyPurpose) throws -> String {
         let id = UUID().uuidString
+        let attrs = try keyCreationAttributes(id: id, purpose: purpose)
+        var error: Unmanaged<CFError>?
+        guard let key = SecKeyCreateRandomKey(attrs, &error) else {
+            throw error!.takeRetainedValue() as Error
+        }
+        if !options.persistent {
+            lock.withLock {
+                ephemeral[id] = key
+                ephemeralPurposes[id] = purpose
+            }
+        }
+        return id
+    }
+
+    // Build the exact dictionary passed to Security separately so its
+    // private-key attributes can be checked without a Secure Enclave.
+    func keyCreationAttributes(id: String, purpose: KeyPurpose) throws -> CFDictionary {
         var privateAttrs: [String: Any] = [
             kSecAttrIsPermanent as String: options.persistent,
             kSecAttrApplicationTag as String: tag(id),
@@ -120,23 +137,7 @@ public final class KeychainKeyStore: KeyStore, KeyAgreement, @unchecked Sendable
         if options.secureEnclave {
             attrs[kSecAttrTokenID as String] = kSecAttrTokenIDSecureEnclave
         }
-        // Only holder keys can require user presence: instance and DPoP
-        // keys sign protocol messages silently (a Client Attestation PoP
-        // at PAR and the token endpoint, a DPoP proof on every protocol
-        // request), so prompting for them would interrupt each issuance
-        // several times. They're per issuance, this-device-only, and in
-        // the Secure Enclave by default.
-        var error: Unmanaged<CFError>?
-        guard let key = SecKeyCreateRandomKey(attrs as CFDictionary, &error) else {
-            throw error!.takeRetainedValue() as Error
-        }
-        if !options.persistent {
-            lock.withLock {
-                ephemeral[id] = key
-                ephemeralPurposes[id] = purpose
-            }
-        }
-        return id
+        return attrs as CFDictionary
     }
 
     public func publicKey(id: String) throws -> Data? {
@@ -393,6 +394,8 @@ public final class KeychainKeyStore: KeyStore, KeyAgreement, @unchecked Sendable
     /// always only on this device, only when unlocked. Only a holder key
     /// is made in `Options.holderAccessGroup`.
     static func accessPolicy(purpose: KeyPurpose, options: Options) -> AccessPolicy {
+        // Instance and DPoP keys sign protocol messages silently. Only
+        // a holder key can require user presence.
         var flags: SecAccessControlCreateFlags = []
         if options.secureEnclave {
             flags.insert(.privateKeyUsage)
