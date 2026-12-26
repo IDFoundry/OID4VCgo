@@ -180,9 +180,11 @@ public interface CredentialStore {
 
     /**
      * Whether records survive the app quitting. Receiving credentials
-     * needs a durable store unless the configuration is for development:
-     * it also keeps an authorization in progress while the holder is at
-     * the issuer's pages.
+     * needs a durable store unless the configuration is for development,
+     * pre-authorized offers included: it keeps the credentials, those an
+     * issuer has yet to issue, refresh tokens, and an authorization in
+     * progress while the holder is at the issuer's pages. The default is
+     * false: return true once a record written survives the app quitting.
      */
     public val isDurable: Boolean get() = false
 }
