@@ -1,6 +1,7 @@
 package statuslist
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -33,6 +34,9 @@ const recordSuffix = ".statuslist"
 // Android's external storage): NewDirCacheStore refuses one anyone can
 // write to. Give the Cache a CacheOptions.StoreKey too, kept elsewhere,
 // so that a record anyone else wrote is dropped (CacheStore).
+//
+// Its methods don't use their context: each works on local files alone,
+// and finishes what it started.
 type DirCacheStore struct {
 	dir      string
 	maxBytes int64
@@ -77,7 +81,7 @@ func (s *DirCacheStore) path(name string) (string, error) {
 }
 
 // Load implements CacheStore.
-func (s *DirCacheStore) Load(name string) ([]byte, error) {
+func (s *DirCacheStore) Load(ctx context.Context, name string) ([]byte, error) {
 	p, err := s.path(name)
 	if err != nil {
 		return nil, err
@@ -88,11 +92,11 @@ func (s *DirCacheStore) Load(name string) ([]byte, error) {
 	}
 	if errors.Is(err, errRecordTooLarge) {
 		// No record Save keeps is larger: someone else's.
-		return nil, s.Remove(name)
+		return nil, s.Remove(ctx, name)
 	}
 	if err == nil {
 		// Used: evicted after the records used less recently.
-		_ = s.Touch(name)
+		_ = s.Touch(ctx, name)
 	}
 	return data, err
 }
@@ -120,7 +124,7 @@ func readAtMost(p string, limit int64) ([]byte, error) {
 
 // Touch marks the record kept under name used now, so that it's
 // evicted after records used less recently; nil when none is kept.
-func (s *DirCacheStore) Touch(name string) error {
+func (s *DirCacheStore) Touch(_ context.Context, name string) error {
 	p, err := s.path(name)
 	if err != nil {
 		return err
@@ -134,13 +138,13 @@ func (s *DirCacheStore) Touch(name string) error {
 
 // Save implements CacheStore. A record larger than the store's bound
 // isn't kept.
-func (s *DirCacheStore) Save(name string, record []byte) error {
+func (s *DirCacheStore) Save(ctx context.Context, name string, record []byte) error {
 	p, err := s.path(name)
 	if err != nil {
 		return err
 	}
 	if int64(len(record)) > s.maxBytes {
-		return s.Remove(name)
+		return s.Remove(ctx, name)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -203,7 +207,7 @@ func (s *DirCacheStore) prune(keep string) error {
 }
 
 // Remove implements CacheStore.
-func (s *DirCacheStore) Remove(name string) error {
+func (s *DirCacheStore) Remove(_ context.Context, name string) error {
 	p, err := s.path(name)
 	if err != nil {
 		return err

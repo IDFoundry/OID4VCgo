@@ -10,6 +10,93 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
+## Unreleased
+
+These changes settle parts of the API before v1. None changes what is
+stored or sent. The last one stops reading records from before v0.94.0.
+
+### The wallet package's token requests after v0.111.0
+
+The token API of the `wallet` package, deprecated since v0.108.0, is
+removed: `Wallet.RequestPreAuthorizedCodeToken` (with
+`wallet.PreAuthorizedCodeTokenRequest`,
+`wallet.PreAuthorizedCodeTokenResult`, `wallet.ClientAttestationSource`
+and `wallet.AttestationChallengeObserver`), `Wallet.RequestRefreshToken`
+(with `wallet.RefreshTokenRequest`), `Wallet.RevokeToken`,
+`Wallet.DPoPResourceClient`, `Wallet.BearerResourceClient` and
+`wallet.DPoPNonceUser`. Use `fapigo/client`, as
+[Keyless grants through fapigo/client](#keyless-grants-through-fapigoclient)
+shows. An application that uses `walletflow` or the Swift and Kotlin
+libraries changes nothing.
+
+`wallet.EndpointToken` goes too, since no `*wallet.Error` comes from a
+token endpoint any more: an Authorization Server's refusal is a
+`*client.Error`.
+
+### Verifier trust takes a context after v0.111.0
+
+`wallet.VerifierTrust.VerifyVerifierChain` takes the context and the time
+to verify at, as `wallet.ContextVerifierTrust.VerifyVerifierChainContext`
+did:
+
+```go
+// Before
+VerifyVerifierChain(chain [][]byte) (*x509.Certificate, error)
+// After
+VerifyVerifierChain(ctx context.Context, chain [][]byte, now time.Time) (*x509.Certificate, error)
+```
+
+`wallet.ContextVerifierTrust` and the function
+`wallet.VerifyVerifierChainContext` are removed. If your trust
+implemented both methods, rename `VerifyVerifierChainContext` to
+`VerifyVerifierChain` and delete the old one. A decorator calls its
+delegate's `VerifyVerifierChain` with the context and time it was given.
+A zero time means the current time.
+
+### Status list cache stores take a context after v0.111.0
+
+The methods of `statuslist.CacheStore` take a context first, as those of
+`statuslist.CacheStoreContext` did, which is removed:
+
+```go
+// Before
+Load(name string) ([]byte, error)
+Save(name string, record []byte) error
+Remove(name string) error
+// After
+Load(ctx context.Context, name string) ([]byte, error)
+Save(ctx context.Context, name string, record []byte) error
+Remove(ctx context.Context, name string) error
+```
+
+If your store implemented `LoadContext`, `SaveContext` and
+`RemoveContext`, rename them. **Check an optional `Touch` too:** the
+compiler doesn't, and one without a context is no longer called. It is now
+`Touch(ctx context.Context, name string) error`, in place of `Touch` and
+`TouchContext`. `statuslist.DirCacheStore`'s methods changed the same way,
+and the records it keeps are unchanged.
+
+When the last check waiting for a store read gives up, the read's context
+ends, as before. A download that has begun is no longer stopped with it,
+so a check soon after joins it instead of starting again, as with
+`DirCacheStore`.
+
+### Credential offers stored before v0.94.0
+
+`issuer.LegacyOfferStorage` and `issuer.Dependencies.LegacyOfferStorage`
+are removed, with the reading and writing of the offers and pre-authorized
+codes that v0.93.0 and earlier stored. If you set it to nil already, or
+started on v0.94.0 or later, delete the field from your code if it names
+it, and nothing else changes.
+
+From v0.93.0 or earlier, upgrade to v0.111.0 first and follow
+[Credential Issuer after v0.93.0](#credential-issuer-after-v0930) to its
+last step. An offer still stored in the old format is otherwise answered
+as unknown.
+
+`issuertest.TestOfferStoreMigration` is removed with them. The store
+contract tests in the same package cover a store of your own.
+
 ## v0.110.0 → v0.111.0
 
 ### FAPIgo v0.102.0 after v0.110.0

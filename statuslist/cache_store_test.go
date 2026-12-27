@@ -56,15 +56,15 @@ func TestDirCacheStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Load("a"); got != nil || err != nil {
+	if got, err := s.Load(t.Context(), "a"); got != nil || err != nil {
 		t.Fatalf("Load of nothing = %q, %v", got, err)
 	}
 	for _, name := range []string{"", "../a", "a.b", `a\b`} {
-		if err := s.Save(name, []byte("x")); err == nil {
+		if err := s.Save(t.Context(), name, []byte("x")); err == nil {
 			t.Errorf("Save(%q) passed", name)
 		}
 	}
-	if err := s.Save("a", []byte("123456")); err != nil {
+	if err := s.Save(t.Context(), "a", []byte("123456")); err != nil {
 		t.Fatal(err)
 	}
 	// Older, so that it's pruned first.
@@ -72,13 +72,13 @@ func TestDirCacheStore(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(dir, "a"+recordSuffix), old, old); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Save("b", []byte("123456")); err != nil {
+	if err := s.Save(t.Context(), "b", []byte("123456")); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.Load("a"); got != nil {
+	if got, _ := s.Load(t.Context(), "a"); got != nil {
 		t.Errorf("a = %q, want it pruned to stay within 10 bytes", got)
 	}
-	if got, _ := s.Load("b"); string(got) != "123456" {
+	if got, _ := s.Load(t.Context(), "b"); string(got) != "123456" {
 		t.Errorf("b = %q", got)
 	}
 
@@ -88,7 +88,7 @@ func TestDirCacheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"p", "q"} {
-		if err := big.Save(name, []byte("123456")); err != nil {
+		if err := big.Save(t.Context(), name, []byte("123456")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -98,32 +98,32 @@ func TestDirCacheStore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got, _ := big.Load("p"); string(got) != "123456" {
+	if got, _ := big.Load(t.Context(), "p"); string(got) != "123456" {
 		t.Fatalf("p = %q", got)
 	}
-	if err := big.Save("r", []byte("123456")); err != nil {
+	if err := big.Save(t.Context(), "r", []byte("123456")); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := big.Load("p"); got == nil {
+	if got, _ := big.Load(t.Context(), "p"); got == nil {
 		t.Error("p, loaded last, was evicted")
 	}
-	if got, _ := big.Load("q"); got != nil {
+	if got, _ := big.Load(t.Context(), "q"); got != nil {
 		t.Error("q, used least recently, was kept")
 	}
-	if err := big.Touch("none"); err != nil {
+	if err := big.Touch(t.Context(), "none"); err != nil {
 		t.Errorf("Touch of nothing = %v", err)
 	}
 
-	if err := s.Save("c", make([]byte, 11)); err != nil {
+	if err := s.Save(t.Context(), "c", make([]byte, 11)); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.Load("c"); got != nil {
+	if got, _ := s.Load(t.Context(), "c"); got != nil {
 		t.Error("a record over the bound was kept")
 	}
-	if err := s.Remove("b"); err != nil {
+	if err := s.Remove(t.Context(), "b"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Remove("b"); err != nil {
+	if err := s.Remove(t.Context(), "b"); err != nil {
 		t.Errorf("Remove of nothing = %v", err)
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
@@ -320,7 +320,7 @@ func TestDirCacheStoreRefusals(t *testing.T) {
 	if err := os.WriteFile(big, bytes.Repeat([]byte{'x'}, 17), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := store.Load("abc"); got != nil || err != nil {
+	if got, err := store.Load(t.Context(), "abc"); got != nil || err != nil {
 		t.Errorf("Load of a record over the bound = %q, %v; want none", got, err)
 	}
 	if _, err := os.Stat(big); !os.IsNotExist(err) {

@@ -32,35 +32,6 @@ func FuzzDecodeCredentialOffer(f *testing.F) {
 	})
 }
 
-// FuzzDecodeTokenResponse exercises decodeTokenResponse against
-// arbitrary bytes — the Token Endpoint's own response body,
-// Authorization-Server-supplied but parsed before any of its claims
-// (an access_token this Wallet is about to start presenting) are used.
-func FuzzDecodeTokenResponse(f *testing.F) {
-	expiresIn := int64(3600)
-	valid, err := json.Marshal(map[string]any{
-		"access_token": "fuzz-access-token", "token_type": "DPoP", "expires_in": expiresIn,
-	})
-	if err != nil {
-		f.Fatalf("marshal valid token response: %v", err)
-	}
-	noExpiresIn, err := json.Marshal(map[string]any{
-		"access_token": "fuzz-access-token", "token_type": "Bearer",
-	})
-	if err != nil {
-		f.Fatalf("marshal token response without expires_in: %v", err)
-	}
-
-	f.Add(valid)
-	f.Add(noExpiresIn)
-	f.Add([]byte(`{}`))
-	f.Add([]byte(`not json`))
-
-	f.Fuzz(func(t *testing.T, data []byte) {
-		_, _ = decodeTokenResponse(data)
-	})
-}
-
 // FuzzParseCredentialResult exercises parseCredentialResult against
 // arbitrary bytes, under both HTTP statuses it treats specially — the
 // Credential/Deferred Credential Endpoint's own response body, parsed
@@ -116,7 +87,7 @@ func FuzzChallengeParam(f *testing.F) {
 // FuzzParseError exercises parseError against arbitrary bytes —
 // tolerant by design (a non-JSON body just leaves Code/Description
 // empty), but still worth a panic/hang check since it's called on
-// every non-2xx Credential/Token Endpoint response.
+// every non-2xx response of an issuer endpoint.
 func FuzzParseError(f *testing.F) {
 	valid, err := json.Marshal(map[string]any{"error": "invalid_request", "error_description": "fuzz"})
 	if err != nil {

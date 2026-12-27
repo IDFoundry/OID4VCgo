@@ -2,13 +2,17 @@ package sqlstore_test
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"path/filepath"
 	"testing"
 	"time"
 
+	fapi "go.idfoundry.dev/fapigo"
+
 	"go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/testcert"
 	"go.idfoundry.dev/oid4vcgo/issuer"
 	"go.idfoundry.dev/oid4vcgo/issuer/issuertest"
 	"go.idfoundry.dev/oid4vcgo/sealing"
@@ -22,11 +26,94 @@ func TestNonceStoreContract(t *testing.T) {
 	})
 }
 
-func TestIssuerOfferStoreMigration(t *testing.T) {
+// A Credential Issuer creates, serves, redeems and revokes its offers
+// through the store, and another one sharing the database can't.
+func TestIssuerOffers(t *testing.T) {
 	forEachDialect(t, func(t *testing.T, e *env) {
-		d := e.db()
-		issuertest.TestOfferStoreMigration(t, d.CredentialOffers(), d.PreAuthorizedCodes())
+		ctx, d := t.Context(), e.db()
+		iss, other := offerIssuer(t, d, "https://issuer.example.com"), offerIssuer(t, d, "https://other-issuer.example")
+		create := func() (string, string) {
+			t.Helper()
+			result, err := iss.CreatePreAuthorizedOffer(ctx, issuer.CreatePreAuthorizedOfferRequest{
+				CredentialConfigurationIDs: []string{"IdentityCredential"}, Scopes: []string{"identity_credential"},
+				Subject: "holder", TxCode: "028741", Lifetime: time.Hour, ByReference: true,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return result.Reference, result.Offer.Grants.PreAuthorizedCode.PreAuthorizedCode
+		}
+		redeem := func(iss *issuer.Issuer, code string) error {
+			_, err := iss.RedeemPreAuthorizedCode(ctx, issuer.ExchangePreAuthorizedCodeRequest{
+				PreAuthorizedCode: code, TxCode: "028741",
+				Verified: &issuer.VerifiedTokenRequest{ClientID: "wallet", DPoPThumbprint: "test-key"},
+			})
+			return err
+		}
+		reference, code := create()
+		if _, err := other.GetCredentialOffer(ctx, reference); err == nil {
+			t.Error("another Credential Issuer served the offer")
+		}
+		if err := redeem(other, code); !errors.Is(err, issuer.ErrPreAuthorizedCodeUnknown) {
+			t.Errorf("another Credential Issuer redeemed the code: %v", err)
+		}
+		if _, err := iss.GetCredentialOffer(ctx, reference); err != nil {
+			t.Errorf("GetCredentialOffer: %v", err)
+		}
+		if err := redeem(iss, code); err != nil {
+			t.Errorf("RedeemPreAuthorizedCode: %v", err)
+		}
+		if err := redeem(iss, code); !errors.Is(err, issuer.ErrPreAuthorizedCodeUnknown) {
+			t.Errorf("a code redeemed twice: %v", err)
+		}
+		reference, code = create()
+		if err := iss.RevokeCredentialOffer(ctx, reference); err != nil {
+			t.Fatal(err)
+		}
+		if err := redeem(iss, code); !errors.Is(err, issuer.ErrPreAuthorizedCodeUnknown) {
+			t.Errorf("a revoked offer's code: %v", err)
+		}
 	})
+}
+
+// offerIssuer is a Credential Issuer called id keeping its offers in d.
+func offerIssuer(t *testing.T, d *sqlstore.DB, id string) *issuer.Issuer {
+	t.Helper()
+	base, err := fapi.ParseIssuerURL(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint := func(path string) fapi.URL {
+		u, err := fapi.ParseEndpointURL(id + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	ca, caKey := testcert.CA(t, "offers CA")
+	leaf, signer := testcert.Leaf(t, "offers issuer", ca, caKey)
+	iss, err := issuer.New(issuer.Config{
+		Assurance: issuer.AssuranceDevelopment, Issuer: base, Endpoints: issuer.Endpoints{Credential: endpoint("/credential")},
+		CredentialOfferEndpoint: endpoint("/offers"), PreAuthorizedCodeClientAuthentication: issuer.VerifiedPreAuthorizedCode{},
+		Limits: issuer.Limits{MaxProofAge: time.Minute, CredentialOfferLifetime: time.Hour, AccessTokenLifetime: time.Minute, MaxTxCodeAttempts: 3},
+		CredentialConfigurationsSupported: map[string]issuer.CredentialConfiguration{
+			"IdentityCredential": {
+				Format: "dc+sd-jwt", VCT: "https://credentials.example.com/id", Scope: "identity_credential",
+				CryptographicBindingMethodsSupported: []string{"jwk"}, CredentialSigningAlgValuesSupported: []string{"ES256"},
+				ProofTypesSupported: map[string]oid4vci.ProofTypeConfiguration{
+					oid4vci.ProofTypeJWT: {ProofSigningAlgValuesSupported: []string{"ES256"}},
+				},
+			},
+		},
+	}, issuer.Dependencies{
+		Random: rand.Reader, SDJWTSigner: &issuer.SDJWTSigner{Signer: signer, Alg: "ES256", IssuerCertificate: leaf},
+		CredentialOffers: d.CredentialOffers(), PreAuthorizedCodes: d.PreAuthorizedCodes(),
+		OfferStorageKeys: [][]byte{[]byte("0123456789abcdefghijklmnopqrstuv")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return iss
 }
 
 func TestPreAuthorizedCodeStoreContract(t *testing.T) {

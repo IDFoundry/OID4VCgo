@@ -43,7 +43,7 @@
 // the JWT through Dependencies.Attestation. client.StaticAttestation
 // can hold it for that issuer until it expires. FAPIgo signs a fresh
 // proof of possession for each request to the Authorization Server.
-// The [ClientAttestationSource] example shows this setup. The higher-level
+// The package's perCredentialIssuer example shows this setup. The higher-level
 // walletflow package obtains a fresh key and attestation for each issuance
 // that uses Wallet Attestation. See
 // cmd/conformance-issuer's own TestFullFlow_RealClientDrivesAttestationAuth
@@ -68,15 +68,9 @@
 // Response's DPoP nonce (NonceResult.DPoPNonce) goes to its
 // UseDPoPNonce. client.NewResourceClient presents a stored access token
 // once that client is gone, to poll for a deferred credential after a
-// restart, say. walletflow drives every grant that way. This package's
-// own RequestPreAuthorizedCodeToken, RequestRefreshToken, RevokeToken,
-// DPoPResourceClient, BearerResourceClient and DPoPNonceUser predate
-// FAPIgo v0.96.0's support for the grant, and are deprecated: the
-// legacy direct-use path, kept for callers still sending through it
-// until a later release removes it, not the supported one. They build
-// their DPoP proofs with GenerateDPoPProof and DPoPAccessTokenHash,
-// which stay for a caller building sender-constrained requests of its
-// own.
+// restart, say. walletflow drives every grant that way.
+// GenerateDPoPProof and DPoPAccessTokenHash are for a caller building
+// sender-constrained requests of its own.
 //
 // GenerateAttestationProof builds the other key proof this package
 // supports: a Key Attestation JWT (Appendix D.1) for the attestation
@@ -140,9 +134,7 @@
 // GenerateProofWithKeyAttestation, RequestCredential, BuildAuthorizationRequest,
 // RequestDeferredCredential, RequestNotification,
 // RequestAttestationChallenge, GenerateDPoPProof and DPoPAccessTokenHash
-// exist so far, beside the deprecated RequestPreAuthorizedCodeToken,
-// RequestRefreshToken, RevokeToken, DPoPResourceClient and
-// BearerResourceClient. This package does not yet cover:
+// exist so far. This package does not yet cover:
 //
 //   - di_vp proofs (needs W3C VCDM, which this repo doesn't implement,
 //     matching issuer's own scope).

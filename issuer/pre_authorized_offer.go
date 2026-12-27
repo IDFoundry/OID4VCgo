@@ -187,15 +187,8 @@ func (iss *Issuer) storePreAuthorizedCode(ctx context.Context, code, txCode stri
 	if record.AuthorizationServer == "" {
 		return "", fmt.Errorf("issuer: a pre-authorized code requires its selected authorization server")
 	}
-	legacy, err := iss.legacyOfferWrite(record.ExpiresAt)
-	if err != nil {
-		return "", err
-	}
-	var secret []byte
-	if len(iss.deps.OfferStorageKeys) != 0 && !legacy {
-		secret = iss.deps.OfferStorageKeys[0]
-	}
-	key, verifier, err := iss.offerCodeKeys(secret, record.AuthorizationServer, code, txCode)
+	// The first key writes.
+	key, verifier, err := iss.offerCodeKeys(iss.offerReadKeys()[0], record.AuthorizationServer, code, txCode)
 	if err != nil {
 		return "", err
 	}

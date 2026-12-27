@@ -19,7 +19,7 @@ import (
 
 // Two Credential Issuers share an Authorization Server. The offer's
 // Credential Issuer selects the client used for its token request.
-func ExampleClientAttestationSource_perCredentialIssuer() {
+func Example_perCredentialIssuer() {
 	ctx := context.Background()
 	env, err := walletflowtest.New(walletflowtest.Options{})
 	if err != nil {
@@ -50,7 +50,7 @@ func ExampleClientAttestationSource_perCredentialIssuer() {
 
 	const north = "https://id.example/north"
 	const south = "https://id.example/south"
-	sources := make(map[string]wallet.ClientAttestationSource)
+	clients := make(map[string]*client.Client)
 	publicKeys := make(map[string]string)
 	for _, credentialIssuer := range []string{north, south} {
 		// This example uses in-memory keys and a test Wallet Provider.
@@ -75,7 +75,7 @@ func ExampleClientAttestationSource_perCredentialIssuer() {
 		if err != nil {
 			panic(err)
 		}
-		sources[credentialIssuer], err = client.New(cfg, client.Dependencies{
+		clients[credentialIssuer], err = client.New(cfg, client.Dependencies{
 			Keys:        km,
 			Attestation: client.StaticAttestation(jwt),
 			Sessions:    memstore.NewSessionStore(),
@@ -91,13 +91,13 @@ func ExampleClientAttestationSource_perCredentialIssuer() {
 	offers := []oid4vci.CredentialOffer{{CredentialIssuer: north}, {CredentialIssuer: south}}
 	attestations := make(map[string]string)
 	for _, offer := range offers {
-		source, ok := sources[offer.CredentialIssuer]
+		c, ok := clients[offer.CredentialIssuer]
 		if !ok {
 			panic("no Wallet Attestation for the offered Credential Issuer")
 		}
-		// Set PreAuthorizedCodeTokenRequest.ClientAttestation to this source.
-		// The token request asks it for the attestation and a fresh PoP.
-		jwt, _, err := source.ClientAttestationHeaders(ctx)
+		// This client's ExchangePreAuthorizedCode sends its attestation and
+		// a fresh PoP with the token request, as it would these.
+		jwt, _, err := c.ClientAttestationHeaders(ctx)
 		if err != nil {
 			panic(err)
 		}

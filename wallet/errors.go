@@ -8,15 +8,12 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
-// Endpoint is which of an issuer's endpoints answered with an Error.
+// Endpoint is which of an issuer's endpoints answered with an Error. An
+// Authorization Server's refusal of a token request is fapigo/client's
+// *client.Error instead.
 type Endpoint string
 
 const (
-	// EndpointToken is the Authorization Server's token endpoint: a
-	// pre-authorized code, refresh or revocation request. Its codes are
-	// RFC 6749 §5.2's and OpenID4VCI §6.3's: invalid_grant, invalid_request,
-	// use_dpop_nonce, …
-	EndpointToken Endpoint = "token"
 	// EndpointCredential is the Credential Endpoint, or the Deferred
 	// Credential Endpoint, which answers the same way (§8.3.1, §9.3):
 	// the codes issuer.ErrorCode names (invalid_proof,

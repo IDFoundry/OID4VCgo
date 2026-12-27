@@ -2,21 +2,13 @@ package wallet_test
 
 import (
 	"context"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 
-	fapi "go.idfoundry.dev/fapigo"
-	"go.idfoundry.dev/fapigo/client"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
-
-// fapigo/client's ResourceClient takes a nonce the same way, so
-// walletflow hands one to either.
-var _ wallet.DPoPNonceUser = (*client.ResourceClient)(nil)
 
 // TestRequestNonce_ReturnsTheDPoPNonce: OpenID4VCI 1.0 §7.2 lets the
 // Nonce Response carry a DPoP nonce in its DPoP-Nonce header, for the
@@ -47,33 +39,6 @@ func TestRequestNonce_ReturnsTheDPoPNonce(t *testing.T) {
 				t.Errorf("RequestNonce = %+v, %v, want the c_nonce and DPoP nonce %q", result, err, tc.want)
 			}
 		})
-	}
-}
-
-// TestDPoPResourceClient_UseDPoPNonce: a nonce handed to the client is
-// presented by its next request, which then isn't challenged.
-func TestDPoPResourceClient_UseDPoPNonce(t *testing.T) {
-	var proofs []string
-	w := newTestWalletWithHTTP(t, func(req *http.Request) (*http.Response, error) {
-		proofs = append(proofs, req.Header.Get("DPoP"))
-		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
-	})
-	rc := w.DPoPResourceClient(fapi.NewSecret("tok-1"), testP256Key(t))
-	user, ok := rc.(wallet.DPoPNonceUser)
-	if !ok {
-		t.Fatal("DPoPResourceClient doesn't implement DPoPNonceUser")
-	}
-	endpoint, _ := url.Parse("https://issuer.example.com/credential")
-	user.UseDPoPNonce(context.Background(), endpoint, "from-nonce-response")
-	req, _ := http.NewRequest(http.MethodPost, endpoint.String(), strings.NewReader("{}"))
-	if _, err := rc.Do(context.Background(), req); err != nil {
-		t.Fatalf("Do: %v", err)
-	}
-	if len(proofs) != 1 {
-		t.Fatalf("sent %d requests, want 1", len(proofs))
-	}
-	if _, claims := jwtParts(t, proofs[0]); claims["nonce"] != "from-nonce-response" {
-		t.Errorf("proof nonce = %v, want from-nonce-response", claims["nonce"])
 	}
 }
 

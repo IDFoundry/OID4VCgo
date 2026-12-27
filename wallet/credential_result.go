@@ -22,8 +22,7 @@ import (
 // Credential Response body postCredentialResult reads — this call
 // goes through the caller-supplied ProtectedResourceClient, not a
 // transport this package can assume already bounds response size
-// itself (the same reasoning maxTokenResponseBytes documents for
-// RequestPreAuthorizedCodeToken). Sized to comfortably exceed
+// itself. Sized to comfortably exceed
 // jwe.MaxCompactBytes, since an encrypted response's own body is
 // exactly that compact JWE string (§10) — smaller than that would
 // reject a legitimate encrypted response before jwe.Decrypt's own

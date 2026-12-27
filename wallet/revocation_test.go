@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
@@ -58,7 +59,7 @@ func TestX5CVerifierRoots_Revocation(t *testing.T) {
 	roots.AddCert(ca)
 	leaf, _ := testcert.Leaf(t, "verifier.example.com", ca, caKey)
 	testcert.RunRevocationCases(t, ca, caKey, leaf, func(t *testing.T, revocation certrevocation.Checker) error {
-		_, err := wallet.X5CVerifierRoots{Roots: roots, Revocation: revocation}.VerifyVerifierChain([][]byte{leaf.Raw})
+		_, err := wallet.X5CVerifierRoots{Roots: roots, Revocation: revocation}.VerifyVerifierChain(t.Context(), [][]byte{leaf.Raw}, time.Time{})
 		return err
 	})
 }

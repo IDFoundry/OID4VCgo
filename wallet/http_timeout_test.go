@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
 
 	"go.idfoundry.dev/oid4vcgo/wallet"
@@ -17,7 +16,7 @@ import (
 
 // A client from fapihttp.NewClient, as Dependencies.HTTP documents, has
 // no Timeout of its own. The requests the Wallet sends through it
-// directly, not through its fetcher (here the Token Request), still end
+// directly, not through its fetcher (an Authorization Response), still end
 // after Config.Fetch.RequestTimeout when the server stalls, not only
 // when ctx does.
 func TestNew_GivenClientTimesOutAfterRequestTimeout(t *testing.T) {
@@ -49,16 +48,12 @@ func TestNew_GivenClientTimesOutAfterRequestTimeout(t *testing.T) {
 	if hc.Timeout != 0 {
 		t.Fatalf("the given client's Timeout was changed to %v", hc.Timeout)
 	}
-	endpoint, err := fapi.ParseEndpointURL(srv.URL + "/token")
-	if err != nil {
-		t.Fatal(err)
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	start := time.Now()
-	_, err = w.RequestPreAuthorizedCodeToken(ctx, endpoint, wallet.PreAuthorizedCodeTokenRequest{PreAuthorizedCode: "c", DPoPKey: testP256Key(t)})
+	_, err = w.SubmitDirectPostResponse(ctx, srv.URL+"/response", "the-jwe")
 	if err == nil {
-		t.Fatal("RequestPreAuthorizedCodeToken = nil error, want a timeout")
+		t.Fatal("SubmitDirectPostResponse = nil error, want a timeout")
 	}
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Errorf("returned after %v, want about Fetch.RequestTimeout", elapsed)

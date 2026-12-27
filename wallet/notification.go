@@ -14,15 +14,13 @@ import (
 )
 
 // maxNotificationResponseBytes bounds how much of a Notification
-// Endpoint response body RequestNotification reads — the same
-// reasoning maxTokenResponseBytes documents for
-// RequestPreAuthorizedCodeToken (this call goes through the
-// caller-supplied ProtectedResourceClient, not a transport this
-// package can assume already bounds response size itself). A
+// Endpoint response body RequestNotification reads: this call goes
+// through the caller-supplied ProtectedResourceClient, not a transport
+// this package can assume already bounds response size itself. A
 // successful response has no body worth keeping at all (§11.2
 // recommends 204 No Content) and an error response is a small JSON
-// object (parseError's own wire shape), so this stays as tight as
-// maxTokenResponseBytes rather than needing jwe.MaxCompactBytes'
+// object (parseError's own wire shape), so this stays tight
+// rather than needing jwe.MaxCompactBytes'
 // headroom the way a Credential Response does — notifications are
 // never encrypted.
 const maxNotificationResponseBytes = 1 << 16

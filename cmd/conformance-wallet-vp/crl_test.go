@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/internal/conformancecrl"
@@ -25,10 +26,10 @@ func TestVerifierCRL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := trust.VerifyVerifierChain([][]byte{f.Good.Cert.Raw}); err != nil {
+	if _, err := trust.VerifyVerifierChain(t.Context(), [][]byte{f.Good.Cert.Raw}, time.Time{}); err != nil {
 		t.Errorf("good certificate: %v", err)
 	}
-	if _, err := trust.VerifyVerifierChain([][]byte{f.Revoked.Cert.Raw}); !errors.Is(err, certrevocation.ErrRevoked) {
+	if _, err := trust.VerifyVerifierChain(t.Context(), [][]byte{f.Revoked.Cert.Raw}, time.Time{}); !errors.Is(err, certrevocation.ErrRevoked) {
 		t.Errorf("revoked certificate: %v, want ErrRevoked", err)
 	}
 	if revocation, err := startVerifierCRL(Config{}); err != nil || revocation != nil {

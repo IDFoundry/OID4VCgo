@@ -882,13 +882,10 @@ type Dependencies struct {
 	// all replicas and kept outside the store and its backups. The first key
 	// writes records and every configured key reads them. When omitted, New
 	// derives dedicated keys from NonceKeys. Pre-authorized flows require
-	// one of these sources in production or when LegacyOfferStorage is set.
-	// See UPGRADING.md for rotation.
+	// one of these sources in production. To rotate, first add the new key
+	// after the current one on every replica, then make it the first, and
+	// remove the old one once what it wrote has expired.
 	OfferStorageKeys [][]byte
-
-	// LegacyOfferStorage permits a bounded rolling upgrade from v0.93.0.
-	// Leave it nil on new installations.
-	LegacyOfferStorage *LegacyOfferStorage
 
 	// DeferredTransactions persists Deferred Issuance transactions
 	// (§9). Required when Config.Endpoints.DeferredCredential is set.

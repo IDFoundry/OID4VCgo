@@ -99,26 +99,26 @@ type CacheOptions struct {
 // only: they don't fail a check.
 //
 // A CacheStore whose records are bounded should evict the least
-// recently used first. A store that also has a method Touch(name string)
-// error has it called when a 304 confirms a token the Cache holds in
-// memory, which reads nothing from the store, so it can count that as a
-// use (DirCacheStore does).
+// recently used first. A store that also has a method
+// Touch(ctx context.Context, name string) error has it called when a
+// 304 confirms a token the Cache holds in memory, which reads nothing
+// from the store, so it can count that as a use (DirCacheStore does).
+//
+// The context is the check's, with its values, for a store reached over
+// a network. Checks that share a download share its Load too, whose
+// context has the first check's values and ends when the last of them
+// stops waiting.
 //
 // A CacheStore must be safe for concurrent use.
 type CacheStore interface {
 	// Load returns the record kept under name; nil and a nil error, or
 	// an error, when none is.
-	Load(name string) ([]byte, error)
+	Load(ctx context.Context, name string) ([]byte, error)
 	// Save keeps record under name, replacing any kept there.
-	Save(name string, record []byte) error
+	Save(ctx context.Context, name string, record []byte) error
 	// Remove drops the record kept under name; nil when none is.
-	Remove(name string) error
+	Remove(ctx context.Context, name string) error
 }
-
-// CacheStoreContext augments CacheStore for remote stores. Concurrent checks
-// sharing a download share its store read until the last waiting caller leaves.
-// An optional TouchContext(context.Context, string) error records a cache hit.
-type CacheStoreContext = statuscache.ContextStore
 
 // DefaultCacheMaxAge is CacheOptions.MaxAge's default: 5 minutes.
 const DefaultCacheMaxAge = statuscache.DefaultMaxAge

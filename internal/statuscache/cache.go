@@ -84,17 +84,9 @@ type Options struct {
 // Store keeps named records across processes; statuslist.CacheStore
 // documents it.
 type Store interface {
-	Load(name string) ([]byte, error)
-	Save(name string, record []byte) error
-	Remove(name string) error
-}
-
-// ContextStore extends Store for remote cache persistence.
-type ContextStore interface {
-	Store
-	LoadContext(ctx context.Context, name string) ([]byte, error)
-	SaveContext(ctx context.Context, name string, record []byte) error
-	RemoveContext(ctx context.Context, name string) error
+	Load(ctx context.Context, name string) ([]byte, error)
+	Save(ctx context.Context, name string, record []byte) error
+	Remove(ctx context.Context, name string) error
 }
 
 // Verified is what a caller's verification of a token tells the cache:
@@ -186,7 +178,9 @@ type fetchMeta struct {
 }
 
 type flight struct {
-	storeCancel context.CancelFunc // cancels a remote store read when its last waiter leaves
+	// storeCancel, while the flight reads Options.Store, ends that read:
+	// the last waiter to leave calls it. Nil once the read is over.
+	storeCancel context.CancelFunc
 	done        chan struct{}
 	token       []byte
 	digest      [sha256.Size]byte
@@ -472,9 +466,11 @@ func (c *Cache) verifyKept(k key, failed *entry, verify Verify) error {
 // set, by its validators. The fetch doesn't end with the context of the
 // caller that started it, so that caller's cancellation doesn't fail
 // the others: each waits for it or for its own ctx. The fetcher's HTTP
-// timeout bounds it. A failed fetch is kept, as a failure, for
-// MaxFailureAge. With useStore false, a token Options.Store kept isn't
-// revalidated: the fetch is unconditional, unless stale is set.
+// timeout bounds it. The read of Options.Store before it does end, and
+// the flight with it, when the last caller waiting leaves. A failed
+// fetch is kept, as a failure, for MaxFailureAge. With useStore false, a
+// token Options.Store kept isn't revalidated: the fetch is
+// unconditional, unless stale is set.
 func (c *Cache) fetch(ctx context.Context, fk flightKey, fetch Fetch, stale *entry, useStore bool) (*flight, error) {
 	c.mu.Lock()
 	f, ok := c.flights[fk]
@@ -488,10 +484,11 @@ func (c *Cache) fetch(ctx context.Context, fk flightKey, fetch Fetch, stale *ent
 		}
 		c.flights[fk] = f
 		shared := context.WithoutCancel(ctx)
-		if _, contextual := c.opts.Store.(ContextStore); contextual && useStore {
-			shared, f.storeCancel = context.WithCancel(shared)
+		var read context.Context
+		if c.opts.Store != nil && useStore && stale == nil {
+			read, f.storeCancel = context.WithCancel(shared)
 		}
-		go c.fly(shared, fk, f, fetch, held, useStore)
+		go c.fly(shared, read, fk, f, fetch, held)
 	}
 	f.users++
 	c.mu.Unlock()
@@ -509,12 +506,10 @@ func (c *Cache) fetch(ctx context.Context, fk flightKey, fetch Fetch, stale *ent
 }
 
 // fly is flight f's fetch, with held the validators of the entry it
-// refreshes (none if none), or of the stored record when useStore and
-// there's no entry; it settles f and closes f.done.
-func (c *Cache) fly(ctx context.Context, fk flightKey, f *flight, fetch Fetch, held Validators, useStore bool) {
-	if f.storeCancel != nil {
-		defer f.storeCancel()
-	}
+// refreshes (none if none), or of the record Options.Store keeps when
+// read, the context to read it with, is set; it settles f and closes
+// f.done.
+func (c *Cache) fly(ctx, read context.Context, fk flightKey, f *flight, fetch Fetch, held Validators) {
 	defer func() {
 		if recover() != nil {
 			c.mu.Lock()
@@ -524,8 +519,11 @@ func (c *Cache) fly(ctx context.Context, fk flightKey, f *flight, fetch Fetch, h
 		}
 		close(f.done)
 	}()
-	if f.prior == nil && useStore {
-		if f.stored = c.load(ctx, fk.key); f.stored != nil {
+	if read != nil {
+		if !c.loadStored(read, fk.key, f) {
+			return
+		}
+		if f.stored != nil {
 			held = f.stored.validators()
 		}
 	}
@@ -536,12 +534,29 @@ func (c *Cache) fly(ctx context.Context, fk flightKey, f *flight, fetch Fetch, h
 	defer c.mu.Unlock()
 	f.token, f.digest, f.at, f.err, f.fetched = res.Token, digest, at, err, true
 	f.notModified, f.fromStore, f.fetchMeta = res.NotModified, fromStore, fetchMeta{validators: res.Validators, maxAge: res.MaxAge}
-	if err != nil && (f.storeCancel == nil || f.users > 0) {
+	if err != nil {
 		c.storeFailure(&entry{failure: &fk, err: err, at: at}, at)
 	}
 	if err != nil || f.users == 0 {
 		c.endFlight(fk, f)
 	}
+}
+
+// loadStored sets f.stored to the record Options.Store keeps under k,
+// and reports whether a caller still waits for f: once none does, there
+// is no one to fetch for.
+func (c *Cache) loadStored(ctx context.Context, k key, f *flight) (waiting bool) {
+	defer func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		f.storeCancel()
+		f.storeCancel = nil
+		if waiting = f.users > 0; !waiting {
+			f.err = context.Canceled
+		}
+	}()
+	f.stored = c.load(ctx, k)
+	return waiting
 }
 
 // callFetch is fetch(ctx, held), a panic returned as its error: fly
@@ -974,13 +989,7 @@ func (c *Cache) load(ctx context.Context, k key) *record {
 	if c.opts.Store == nil {
 		return nil
 	}
-	var data []byte
-	var err error
-	if store, ok := c.opts.Store.(ContextStore); ok {
-		data, err = store.LoadContext(ctx, recordName(k))
-	} else {
-		data, err = c.opts.Store.Load(recordName(k))
-	}
+	data, err := c.opts.Store.Load(ctx, recordName(k))
 	if err != nil || data == nil {
 		return nil
 	}
@@ -1037,40 +1046,25 @@ func (c *Cache) write(ctx context.Context, r record) {
 	if err != nil {
 		return
 	}
-	name := recordName(key{r.URI, r.MediaType})
-	if store, ok := c.opts.Store.(ContextStore); ok {
-		_ = store.SaveContext(ctx, name, data)
-		return
-	}
-	_ = c.opts.Store.Save(name, data)
+	_ = c.opts.Store.Save(ctx, recordName(key{r.URI, r.MediaType}), data)
 }
 
 // Toucher is a Store that can mark a record used without rewriting it,
 // so that it's evicted after records used less recently.
 type Toucher interface {
-	Touch(name string) error
+	Touch(ctx context.Context, name string) error
 }
 
 // touch marks k's record used, when Options.Store can: a 304 for a
 // token in memory confirmed it.
 func (c *Cache) touch(ctx context.Context, k key) {
-	if t, ok := c.opts.Store.(interface {
-		TouchContext(context.Context, string) error
-	}); ok {
-		_ = t.TouchContext(ctx, recordName(k))
-		return
-	}
 	if t, ok := c.opts.Store.(Toucher); ok {
-		_ = t.Touch(recordName(k))
+		_ = t.Touch(ctx, recordName(k))
 	}
 }
 
 func (c *Cache) unsave(ctx context.Context, k key) {
-	if store, ok := c.opts.Store.(ContextStore); ok {
-		_ = store.RemoveContext(ctx, recordName(k))
-		return
-	}
 	if c.opts.Store != nil {
-		_ = c.opts.Store.Remove(recordName(k))
+		_ = c.opts.Store.Remove(ctx, recordName(k))
 	}
 }

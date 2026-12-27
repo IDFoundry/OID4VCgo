@@ -242,9 +242,6 @@ jobs:
           - id: wallet-decode-credential-offer
             pkg: ./wallet
             name: FuzzDecodeCredentialOffer
-          - id: wallet-decode-token-response
-            pkg: ./wallet
-            name: FuzzDecodeTokenResponse
           - id: wallet-parse-credential-result
             pkg: ./wallet
             name: FuzzParseCredentialResult

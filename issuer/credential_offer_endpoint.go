@@ -184,16 +184,8 @@ func (iss *Issuer) createCredentialOfferByReference(ctx context.Context, offer o
 	if !deadline.IsZero() && deadline.Before(expires) {
 		expires = deadline
 	}
-	legacy, err := iss.legacyOfferWrite(expires)
-	if err != nil {
-		return CredentialOfferResult{}, err
-	}
-	storeKey := CredentialOfferStoreKey(reference)
-	if legacy {
-		storeKey = reference
-	}
 	if err := iss.deps.CredentialOffers.Store(ctx, CredentialOfferRecord{
-		Reference: storeKey,
+		Reference: CredentialOfferStoreKey(reference),
 		Offer:     offer,
 		ExpiresAt: expires,
 	}); err != nil {
