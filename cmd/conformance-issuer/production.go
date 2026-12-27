@@ -257,7 +257,7 @@ type auditLog struct{}
 
 // Record implements server.AuditSink.
 func (auditLog) Record(_ context.Context, e server.AuditEvent) error {
-	log.Printf("audit: authorization server event %d, client %q, outcome %d: %s (event time %s)", e.Type, e.ClientID, e.Outcome, e.Description, e.Time.UTC().Format(time.RFC3339Nano))
+	log.Printf("audit: authorization server event %s, client %q, outcome %s: %s (event time %s)", e.Type, e.ClientID, e.Outcome, e.Description, e.Time.UTC().Format(time.RFC3339Nano))
 	return nil
 }
 
