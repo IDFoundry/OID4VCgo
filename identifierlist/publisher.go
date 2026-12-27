@@ -197,7 +197,7 @@ func (p *Publisher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				check = statuslist.DefaultTokensCheck
 			}
 			served, signErr = p.cached.GetShared(r.Context(), listhttp.Shared{
-				Store:  listhttp.StoreOf[statuslist.Form](p.Tokens, p.URI, statuslist.FormCWT),
+				Store:  listhttp.StoreOf[statuslist.Form, statuslist.StoredToken, statuslist.TokenHead](p.Tokens, p.URI, statuslist.FormCWT),
 				Holder: p.holder.Name(), Refresh: refresh, Check: check,
 				Signer: p.signer(),
 			}, p.now, p.sign)

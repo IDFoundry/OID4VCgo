@@ -54,39 +54,68 @@ type Store interface {
 	Put(ctx context.Context, holder string, token Stored) error
 }
 
-// Tokens is statuslist.TokenStore, its Form being F.
-type Tokens[F any] interface {
-	Head(ctx context.Context, uri string, form F) (Head, error)
-	Token(ctx context.Context, uri string, form F) (Stored, bool, error)
+// StoredToken is a token type with Stored's fields, which a public
+// package declares for its own store: statuslist.StoredToken.
+type StoredToken interface {
+	~struct {
+		Bytes         []byte
+		Version       int64
+		SignedAt, Exp time.Time
+		Signer        []byte
+	}
+}
+
+// TokenHead is a head type with Head's fields, its token an S:
+// statuslist.TokenHead.
+type TokenHead[S StoredToken] interface {
+	~struct {
+		Version int64
+		Stored  bool
+		Token   S
+	}
+}
+
+// Tokens is statuslist.TokenStore, its Form being F, its token S and
+// its head H.
+type Tokens[F any, S StoredToken, H TokenHead[S]] interface {
+	Head(ctx context.Context, uri string, form F) (H, error)
+	Token(ctx context.Context, uri string, form F) (S, bool, error)
 	Claim(ctx context.Context, uri string, form F, holder string, now, until time.Time) (bool, error)
-	Put(ctx context.Context, uri string, form F, holder string, token Stored) error
+	Put(ctx context.Context, uri string, form F, holder string, token S) error
 }
 
 // StoreOf is t's Store for the list at uri, in form.
-func StoreOf[F any](t Tokens[F], uri string, form F) Store {
-	return formStore[F]{t, uri, form}
+func StoreOf[F any, S StoredToken, H TokenHead[S]](t Tokens[F, S, H], uri string, form F) Store {
+	return formStore[F, S, H]{t, uri, form}
 }
 
-type formStore[F any] struct {
-	tokens Tokens[F]
+type formStore[F any, S StoredToken, H TokenHead[S]] struct {
+	tokens Tokens[F, S, H]
 	uri    string
 	form   F
 }
 
-func (s formStore[F]) Head(ctx context.Context) (Head, error) {
-	return s.tokens.Head(ctx, s.uri, s.form)
+func (s formStore[F, S, H]) Head(ctx context.Context) (Head, error) {
+	h, err := s.tokens.Head(ctx, s.uri, s.form)
+	head := struct {
+		Version int64
+		Stored  bool
+		Token   S
+	}(h)
+	return Head{Version: head.Version, Stored: head.Stored, Token: Stored(head.Token)}, err
 }
 
-func (s formStore[F]) Token(ctx context.Context) (Stored, bool, error) {
-	return s.tokens.Token(ctx, s.uri, s.form)
+func (s formStore[F, S, H]) Token(ctx context.Context) (Stored, bool, error) {
+	token, ok, err := s.tokens.Token(ctx, s.uri, s.form)
+	return Stored(token), ok, err
 }
 
-func (s formStore[F]) Claim(ctx context.Context, holder string, now, until time.Time) (bool, error) {
+func (s formStore[F, S, H]) Claim(ctx context.Context, holder string, now, until time.Time) (bool, error) {
 	return s.tokens.Claim(ctx, s.uri, s.form, holder, now, until)
 }
 
-func (s formStore[F]) Put(ctx context.Context, holder string, token Stored) error {
-	return s.tokens.Put(ctx, s.uri, s.form, holder, token)
+func (s formStore[F, S, H]) Put(ctx context.Context, holder string, token Stored) error {
+	return s.tokens.Put(ctx, s.uri, s.form, holder, S(token))
 }
 
 // Holder names one replica to a Store's lease: random, so no two
