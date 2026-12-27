@@ -25,36 +25,10 @@ import (
 type VerifierTrust interface {
 	// VerifyVerifierChain validates chain — the Request Object's "x5c"
 	// header as DER certificates, leaf first, then any intermediates —
-	// and returns the trusted leaf.
-	VerifyVerifierChain(chain [][]byte) (*x509.Certificate, error)
-}
-
-// ContextVerifierTrust augments VerifierTrust with the verification context
-// and the time used to validate the signed Request Object.
-type ContextVerifierTrust interface {
-	VerifierTrust
-	VerifyVerifierChainContext(ctx context.Context, chain [][]byte, now time.Time) (*x509.Certificate, error)
-}
-
-// VerifyVerifierChainContext applies trust with the caller's context and clock.
-// A custom policy implementing only VerifierTrust retains its original behavior.
-func VerifyVerifierChainContext(ctx context.Context, trust VerifierTrust, chain [][]byte, now time.Time) (*x509.Certificate, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if trust == nil || nilVerifierTrustPointer(trust) {
-		return nil, fmt.Errorf("wallet: VerifierTrust is required")
-	}
-	switch v := trust.(type) {
-	case ContextVerifierTrust:
-		return v.VerifyVerifierChainContext(ctx, chain, now)
-	case X5CVerifierRoots:
-		return v.verifyChain(ctx, chain, now)
-	case *X5CVerifierRoots:
-		return v.verifyChain(ctx, chain, now)
-	default:
-		return trust.VerifyVerifierChain(chain)
-	}
+	// at now, and returns the trusted leaf. now is the time the Request
+	// Object is verified at; zero means the current time. A revocation
+	// check made over the network ends with ctx.
+	VerifyVerifierChain(ctx context.Context, chain [][]byte, now time.Time) (*x509.Certificate, error)
 }
 
 // X5CVerifierRoots trusts a Verifier whose x5c chain verifies against
@@ -89,8 +63,8 @@ type X5CVerifierRoots struct {
 	// Revocation checks the Verifier's certificate chain for
 	// revocation: only a verified path that passes LeafPolicy and
 	// Revocation is accepted, and a revoked certificate is refused with
-	// an error wrapping certrevocation.ErrRevoked. Request verification passes its
-	// context and verification time to the checker. As
+	// an error wrapping certrevocation.ErrRevoked. The checker gets
+	// VerifyVerifierChain's context and time. As
 	// a Config.VerifierTrust under AssuranceProduction (and walletflow
 	// outside Development), New requires it: certrevocation.NoCheck{}
 	// declines. Otherwise nil checks no revocation; see certrevocation.
@@ -98,11 +72,7 @@ type X5CVerifierRoots struct {
 }
 
 // VerifyVerifierChain implements VerifierTrust.
-func (v X5CVerifierRoots) VerifyVerifierChain(chain [][]byte) (*x509.Certificate, error) {
-	return v.verifyChain(context.Background(), chain, time.Time{})
-}
-
-func (v X5CVerifierRoots) verifyChain(ctx context.Context, chain [][]byte, now time.Time) (*x509.Certificate, error) {
+func (v X5CVerifierRoots) VerifyVerifierChain(ctx context.Context, chain [][]byte, now time.Time) (*x509.Certificate, error) {
 	if v.Roots == nil {
 		return nil, fmt.Errorf("wallet: X5CVerifierRoots.Roots is required")
 	}
@@ -123,8 +93,8 @@ func (v X5CVerifierRoots) verifyChain(ctx context.Context, chain [][]byte, now t
 
 // VerifierTrustWrapper exposes the trust a decorator delegates to. Its
 // Unwrap result and policy must remain stable for the wallet's lifetime.
-// In production a wrapper also implements ContextVerifierTrust and forwards
-// the verification context and time. Requests still call the outer wrapper.
+// Requests call the outer wrapper, which passes the context and time it
+// gets to its delegate.
 type VerifierTrustWrapper interface {
 	VerifierTrust
 	Unwrap() VerifierTrust
@@ -134,7 +104,7 @@ type VerifierTrustWrapper interface {
 // and revocation decision. A production wallet uses this declaration at
 // construction. The implementation enforces it on each verified chain.
 type VerifierTrustPolicy interface {
-	ContextVerifierTrust
+	VerifierTrust
 	VerifierTrustPolicy() X5CVerifierRoots
 }
 
@@ -147,7 +117,7 @@ func ProductionVerifierTrust(trust VerifierTrust) (*X5CVerifierRoots, error) {
 
 func configuredVerifierTrust(cfg Config) (*X5CVerifierRoots, error) {
 	production := cfg.Assurance == AssuranceProduction
-	base, err := verifierTrustBase(cfg.VerifierTrust, production)
+	base, err := verifierTrustBase(cfg.VerifierTrust)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +158,7 @@ func configuredVerifierTrust(cfg Config) (*X5CVerifierRoots, error) {
 	return &policy, nil
 }
 
-func verifierTrustBase(trust VerifierTrust, production bool) (VerifierTrust, error) {
+func verifierTrustBase(trust VerifierTrust) (VerifierTrust, error) {
 	if trust == nil {
 		return nil, nil
 	}
@@ -205,9 +175,6 @@ func verifierTrustBase(trust VerifierTrust, production bool) (VerifierTrust, err
 		wrapper, ok := trust.(VerifierTrustWrapper)
 		if !ok {
 			return trust, nil
-		}
-		if _, ok := wrapper.(ContextVerifierTrust); production && !ok {
-			return nil, fmt.Errorf("wallet: config: wrapped VerifierTrust must implement ContextVerifierTrust under AssuranceProduction")
 		}
 		trust = wrapper.Unwrap()
 		if trust == nil {
@@ -249,7 +216,7 @@ type NoVerifierTrust struct{}
 
 // VerifyVerifierChain implements VerifierTrust: it parses the leaf and
 // checks nothing else.
-func (NoVerifierTrust) VerifyVerifierChain(chain [][]byte) (*x509.Certificate, error) {
+func (NoVerifierTrust) VerifyVerifierChain(_ context.Context, chain [][]byte, _ time.Time) (*x509.Certificate, error) {
 	if len(chain) == 0 {
 		return nil, fmt.Errorf("wallet: verifier certificate chain is empty")
 	}
@@ -262,7 +229,7 @@ func (NoVerifierTrust) VerifyVerifierChain(chain [][]byte) (*x509.Certificate, e
 
 // isNoVerifierTrust reports whether t is the NoVerifierTrust opt-out.
 func isNoVerifierTrust(t VerifierTrust) bool {
-	base, err := verifierTrustBase(t, false)
+	base, err := verifierTrustBase(t)
 	if err != nil {
 		return true
 	}

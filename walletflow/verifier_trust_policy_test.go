@@ -20,9 +20,9 @@ type recordingVerifierTrust struct {
 
 func (p *recordingVerifierTrust) Unwrap() wallet.VerifierTrust { return p.VerifierTrust }
 
-func (p *recordingVerifierTrust) VerifyVerifierChainContext(ctx context.Context, chain [][]byte, now time.Time) (*x509.Certificate, error) {
+func (p *recordingVerifierTrust) VerifyVerifierChain(ctx context.Context, chain [][]byte, now time.Time) (*x509.Certificate, error) {
 	p.called = now
-	return wallet.VerifyVerifierChainContext(ctx, p.VerifierTrust, chain, now)
+	return p.VerifierTrust.VerifyVerifierChain(ctx, chain, now)
 }
 
 type applicationVerifierTrust struct{ wallet.VerifierTrust }
@@ -31,9 +31,6 @@ type managedVerifierTrust struct{ wallet.X5CVerifierRoots }
 
 func (p managedVerifierTrust) VerifierTrustPolicy() wallet.X5CVerifierRoots {
 	return p.X5CVerifierRoots
-}
-func (p managedVerifierTrust) VerifyVerifierChainContext(ctx context.Context, chain [][]byte, now time.Time) (*x509.Certificate, error) {
-	return wallet.VerifyVerifierChainContext(ctx, p.X5CVerifierRoots, chain, now)
 }
 
 func TestProductionVerifierTrustPolicy(t *testing.T) {
@@ -61,7 +58,7 @@ func TestProductionVerifierTrustPolicy(t *testing.T) {
 			t.Fatal(err)
 		}
 		now := time.Now()
-		_, _ = wallet.VerifyVerifierChainContext(t.Context(), w.cfg.VerifierTrust, nil, now)
+		_, _ = w.cfg.VerifierTrust.VerifyVerifierChain(t.Context(), nil, now)
 		if trust == wrapped && !wrapped.called.Equal(now) {
 			t.Fatal("request did not reach the configured wrapper with its verification time")
 		}

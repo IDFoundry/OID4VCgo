@@ -33,6 +33,26 @@ libraries changes nothing.
 token endpoint any more: an Authorization Server's refusal is a
 `*client.Error`.
 
+### Verifier trust takes a context after v0.111.0
+
+`wallet.VerifierTrust.VerifyVerifierChain` takes the context and the time
+to verify at, as `wallet.ContextVerifierTrust.VerifyVerifierChainContext`
+did:
+
+```go
+// Before
+VerifyVerifierChain(chain [][]byte) (*x509.Certificate, error)
+// After
+VerifyVerifierChain(ctx context.Context, chain [][]byte, now time.Time) (*x509.Certificate, error)
+```
+
+`wallet.ContextVerifierTrust` and the function
+`wallet.VerifyVerifierChainContext` are removed. If your trust
+implemented both methods, rename `VerifyVerifierChainContext` to
+`VerifyVerifierChain` and delete the old one. A decorator calls its
+delegate's `VerifyVerifierChain` with the context and time it was given.
+A zero time means the current time.
+
 ## v0.110.0 → v0.111.0
 
 ### FAPIgo v0.102.0 after v0.110.0

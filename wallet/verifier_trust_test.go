@@ -43,23 +43,23 @@ func TestX5CVerifierRoots_LeafProfile(t *testing.T) {
 
 	trust := wallet.X5CVerifierRoots{Roots: roots}
 	for name, der := range map[string][]byte{"no key usage": plain.Raw, "digitalSignature": signing} {
-		if _, err := trust.VerifyVerifierChain([][]byte{der}); err != nil {
+		if _, err := trust.VerifyVerifierChain(t.Context(), [][]byte{der}, time.Time{}); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	for name, der := range map[string][]byte{"CA certificate": subCA, "keyEncipherment only": encipherOnly} {
-		if _, err := trust.VerifyVerifierChain([][]byte{der}); err == nil {
+		if _, err := trust.VerifyVerifierChain(t.Context(), [][]byte{der}, time.Time{}); err == nil {
 			t.Errorf("%s: trusted as a Verifier", name)
 		}
 	}
 
-	if _, err := trust.VerifyVerifierChain([][]byte{signing, ca.Raw}); err == nil {
+	if _, err := trust.VerifyVerifierChain(t.Context(), [][]byte{signing, ca.Raw}, time.Time{}); err == nil {
 		t.Error("a chain including its trust anchor was trusted")
 	}
 
 	errNotAVerifier := errors.New("not a verifier certificate")
 	trust.LeafPolicy = func(*x509.Certificate, [][]*x509.Certificate) error { return errNotAVerifier }
-	if _, err := trust.VerifyVerifierChain([][]byte{signing}); !errors.Is(err, errNotAVerifier) {
+	if _, err := trust.VerifyVerifierChain(t.Context(), [][]byte{signing}, time.Time{}); !errors.Is(err, errNotAVerifier) {
 		t.Errorf("LeafPolicy refusal = %v, want it passed through", err)
 	}
 }
@@ -83,11 +83,11 @@ func TestX5CVerifierRootsCrossCertified(t *testing.T) {
 		return errors.New("no authorized path")
 	}}
 	ders := [][]byte{leaf.Raw, inter.Raw, cross.Raw}
-	if _, err := trust.VerifyVerifierChain(ders); err != nil {
+	if _, err := trust.VerifyVerifierChain(t.Context(), ders, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	requested, _ = testcert.CA(t, "outside roots")
-	if _, err := trust.VerifyVerifierChain(ders); err == nil {
+	if _, err := trust.VerifyVerifierChain(t.Context(), ders, time.Time{}); err == nil {
 		t.Fatal("accepted a path outside the policy")
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"strings"
 	"testing"
+	"time"
 
 	"go.idfoundry.dev/oid4vcgo/verifier"
 	"go.idfoundry.dev/oid4vcgo/wallet"
@@ -17,9 +18,9 @@ type countingTrust struct {
 	calls *int
 }
 
-func (c countingTrust) VerifyVerifierChain(chain [][]byte) (*x509.Certificate, error) {
+func (c countingTrust) VerifyVerifierChain(ctx context.Context, chain [][]byte, now time.Time) (*x509.Certificate, error) {
 	*c.calls++
-	return c.VerifierTrust.VerifyVerifierChain(chain)
+	return c.VerifierTrust.VerifyVerifierChain(ctx, chain, now)
 }
 
 // A Request Object's signature is checked with its presented x5c leaf

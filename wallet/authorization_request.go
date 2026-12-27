@@ -281,8 +281,8 @@ type wireJWKKid struct {
 // DNS name response_uri's host must then be (OpenID4VP 1.0 §5.9.3).
 // Any other prefix is refused.
 //
-// ctx reaches params.VerifierTrust when it is a ContextVerifierTrust,
-// so a revocation check made over the network ends with it.
+// ctx reaches params.VerifierTrust, so a revocation check made over the
+// network ends with it.
 func ParseAuthorizationRequestContext(ctx context.Context, params ParseAuthorizationRequestParams) (AuthorizationRequest, error) {
 	now := requestVerificationTime(params.Clock)
 	cert, payload, err := verifyRequestObject(ctx, params.RequestObject, params.VerifierTrust, now)
@@ -456,7 +456,10 @@ func verifyRequestObject(ctx context.Context, requestObject string, trust Verifi
 	if err != nil {
 		return nil, nil, err
 	}
-	cert, err := VerifyVerifierChainContext(ctx, trust, chain, now)
+	if err := ctx.Err(); err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", ErrUntrustedVerifier, err)
+	}
+	cert, err := trust.VerifyVerifierChain(ctx, chain, now)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %w", ErrUntrustedVerifier, err)
 	}
