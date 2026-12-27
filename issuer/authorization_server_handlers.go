@@ -152,14 +152,14 @@ func (h issuerTokenEndpoint) preAuthorizedToken(r *http.Request, req server.Toke
 	if err != nil {
 		return nil, err
 	}
-	binding, err := h.srv.VerifyTokenRequestBinding(ctx, client.Client, req)
+	binding, err := h.srv.VerifyTokenRequestBinding(ctx, client.Client(), req)
 	if err != nil {
 		return nil, err
 	}
-	if binding.SenderConstrain != storage.SenderConstrainDPoP {
+	if binding.SenderConstrain() != storage.SenderConstrainDPoP {
 		return nil, server.NewError(server.ErrorInvalidRequest, http.StatusBadRequest, "this grant requires DPoP")
 	}
-	exchange, err := preAuthorizedExchange(req, params, VerifiedTokenRequest{AuthorizationServer: h.asID, ClientID: client.Client.ID().String(), DPoPThumbprint: binding.Thumbprint, NextDPoPNonce: binding.NextDPoPNonce})
+	exchange, err := preAuthorizedExchange(req, params, VerifiedTokenRequest{AuthorizationServer: h.asID, ClientID: client.Client().ID().String(), DPoPThumbprint: binding.Thumbprint(), NextDPoPNonce: binding.NextDPoPNonce()})
 	if err != nil {
 		return nil, err
 	}

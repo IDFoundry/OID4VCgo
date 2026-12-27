@@ -135,7 +135,8 @@ func (c certBoundTokens) ResolveAccessToken(context.Context, resource.ResolveAcc
 // TestVerifyMapsTheToken covers a verified token's mapping onto a
 // Grant: its client_id (or NoClientIdentity without one), scopes,
 // audience (never nil, so the Issuer checks it) and
-// authorization_details — and a malformed authorization_details.
+// authorization_details — and a malformed authorization_details, and a
+// resolver that doesn't name the token's issuer.
 func TestVerifyMapsTheToken(t *testing.T) {
 	ca, caKey := testcert.CA(t, "client CA")
 	cert, _ := testcert.Leaf(t, "wallet", ca, caKey)
@@ -190,7 +191,7 @@ func TestVerifyMapsTheToken(t *testing.T) {
 		t.Errorf("certificate-bound grant refusal: status %d, headers %v", refusal.Code, refusal.Header())
 	}
 
-	grant, err = verify(certBoundTokens{cert: cert})
+	grant, err = verify(certBoundTokens{cert: cert, issuerID: "https://as.example.com"})
 	if err != nil {
 		t.Fatalf("Verify (no client_id): %v", err)
 	}
@@ -200,14 +201,20 @@ func TestVerifyMapsTheToken(t *testing.T) {
 	if grant.Authorized.Audience == nil || len(grant.Authorized.Audience) != 0 {
 		t.Errorf("Audience without an aud = %#v, want empty, not nil", grant.Authorized.Audience)
 	}
-	if grant.GrantID != "" || grant.CodeGrantID != "" || grant.Authorized.AuthorizationServer != "" {
+	if grant.GrantID != "" || grant.CodeGrantID != "" {
 		t.Errorf("unexpected identity fields for token without them: %+v", grant)
 	}
 
-	_, err = verify(certBoundTokens{cert: cert, clientID: "wallet-1", claims: map[string]json.RawMessage{
+	// Without the token's issuer, its revocation can't be checked.
+	_, err = verify(certBoundTokens{cert: cert, clientID: "wallet-1"})
+	var invalid *resource.Error
+	if !errors.As(err, &invalid) || invalid.Code() != resource.ErrorServerError {
+		t.Fatalf("a token whose resolver names no issuer: %v, want server_error", err)
+	}
+
+	_, err = verify(certBoundTokens{cert: cert, issuerID: "https://as.example.com", clientID: "wallet-1", claims: map[string]json.RawMessage{
 		"authorization_details": json.RawMessage(`{"type":"openid_credential"}`),
 	}})
-	var invalid *resource.Error
 	if !errors.As(err, &invalid) || invalid.Code() != resource.ErrorInvalidToken {
 		t.Fatalf("malformed authorization details: %v", err)
 	}
@@ -218,7 +225,7 @@ func TestVerifyMapsTheToken(t *testing.T) {
 	}
 
 	// A client credentials token: its subject could equal a holder's.
-	_, err = verify(certBoundTokens{cert: cert, clientID: "holder-1", claims: map[string]json.RawMessage{"grant_type": json.RawMessage(`"client_credentials"`)}})
+	_, err = verify(certBoundTokens{cert: cert, issuerID: "https://as.example.com", clientID: "holder-1", claims: map[string]json.RawMessage{"grant_type": json.RawMessage(`"client_credentials"`)}})
 	if err == nil {
 		t.Fatal("a client credentials token was accepted")
 	}
