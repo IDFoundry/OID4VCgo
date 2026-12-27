@@ -81,13 +81,13 @@ type failingLoad struct {
 	first            atomic.Bool
 }
 
-func (s *failingLoad) Load(name string) ([]byte, error) {
+func (s *failingLoad) Load(ctx context.Context, name string) ([]byte, error) {
 	if s.first.CompareAndSwap(false, true) {
 		close(s.started)
 		<-s.release
 		panic("private callback detail")
 	}
-	return s.memStore.Load(name)
+	return s.memStore.Load(ctx, name)
 }
 
 func TestStoreFailureSettlesFlight(t *testing.T) {
@@ -108,22 +108,7 @@ func TestStoreFailureSettlesFlight(t *testing.T) {
 		t.Fatal("cancelled check succeeded")
 	}
 	// Observe both live callers in the same flight before releasing the store.
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		c.mu.Lock()
-		users := 0
-		for _, f := range c.flights {
-			users += f.users
-		}
-		c.mu.Unlock()
-		if users == 2 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("second caller did not join")
-		}
-		time.Sleep(time.Millisecond)
-	}
+	waitForUsers(t, c, 2)
 	close(s.release)
 	for range 2 {
 		err := <-joined

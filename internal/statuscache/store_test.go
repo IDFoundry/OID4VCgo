@@ -20,7 +20,7 @@ type memStore struct {
 
 func newMemStore() *memStore { return &memStore{records: map[string][]byte{}} }
 
-func (s *memStore) Load(name string) ([]byte, error) {
+func (s *memStore) Load(_ context.Context, name string) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.failing {
@@ -29,7 +29,7 @@ func (s *memStore) Load(name string) ([]byte, error) {
 	return s.records[name], nil
 }
 
-func (s *memStore) Save(name string, record []byte) error {
+func (s *memStore) Save(_ context.Context, name string, record []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.failing {
@@ -39,7 +39,7 @@ func (s *memStore) Save(name string, record []byte) error {
 	return nil
 }
 
-func (s *memStore) Remove(name string) error {
+func (s *memStore) Remove(_ context.Context, name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.records, name)
@@ -60,28 +60,28 @@ type cancelableStore struct {
 	canceled chan struct{}
 }
 
-func (s *cancelableStore) LoadContext(ctx context.Context, name string) ([]byte, error) {
+func (s *cancelableStore) Load(ctx context.Context, name string) ([]byte, error) {
 	if ctx.Value(storeContextKey{}) == "first" {
 		close(s.reading)
 		<-ctx.Done()
 		close(s.canceled)
 		return nil, ctx.Err()
 	}
-	return s.Load(name)
+	return s.memStore.Load(ctx, name)
 }
 
-func (s *cancelableStore) SaveContext(ctx context.Context, name string, record []byte) error {
+func (s *cancelableStore) Save(ctx context.Context, name string, record []byte) error {
 	if ctx.Value(storeContextKey{}) != "retry" {
 		return errors.New("missing request context")
 	}
-	return s.Save(name, record)
+	return s.memStore.Save(ctx, name, record)
 }
 
-func (s *cancelableStore) RemoveContext(ctx context.Context, name string) error {
+func (s *cancelableStore) Remove(ctx context.Context, name string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return s.Remove(name)
+	return s.memStore.Remove(ctx, name)
 }
 
 func TestRemoteStoreReleasesCanceledReadAndAcceptsRetry(t *testing.T) {
@@ -116,6 +116,117 @@ func TestRemoteStoreReleasesCanceledReadAndAcceptsRetry(t *testing.T) {
 	}
 	if store.len() != 1 {
 		t.Fatal("retry did not save the verified token with its caller context")
+	}
+}
+
+// A check that gives up during the download leaves it running, with a
+// Store as without one, so that a check soon after joins it: a wallet
+// on a slow network whose checks each time out before the download ends
+// would otherwise start it again every time.
+func TestDownloadOutlivesItsCaller(t *testing.T) {
+	for name, store := range map[string]Store{"no store": nil, "a store": newMemStore()} {
+		t.Run(name, func(t *testing.T) {
+			now := time.Unix(1_000_000, 0)
+			cache := New(Options{Clock: oid4vci.ClockFunc(func() time.Time { return now }), Store: store})
+			downloading, release := make(chan struct{}), make(chan struct{})
+			downloads := 0
+			fetch := func(ctx context.Context, _ Validators) (Fetched, error) {
+				downloads++
+				close(downloading)
+				select {
+				case <-release:
+				case <-ctx.Done():
+					return Fetched{}, ctx.Err()
+				}
+				return Fetched{Token: []byte("v1")}, nil
+			}
+			var n counter
+			check := func(ctx context.Context) error {
+				return cache.Check(ctx, "u", "m", "", fetch, tokenVerify(&n, "v1", Verified{Iat: now.Unix()}), n.rechecks(nil))
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			first, second := make(chan error, 1), make(chan error, 1)
+			go func() { first <- check(ctx) }()
+			<-downloading
+			cancel()
+			if err := <-first; !errors.Is(err, context.Canceled) {
+				t.Fatalf("the check that gave up = %v", err)
+			}
+			go func() { second <- check(t.Context()) }()
+			waitForUsers(t, cache, 1)
+			close(release)
+			if err := <-second; err != nil {
+				t.Fatalf("the check that joined the download = %v", err)
+			}
+			if downloads != 1 {
+				t.Errorf("%d downloads, want 1", downloads)
+			}
+		})
+	}
+}
+
+// uninterruptedStore is a memStore whose Load doesn't end with its
+// context: it waits for release.
+type uninterruptedStore struct {
+	*memStore
+	reading, release chan struct{}
+}
+
+func (s *uninterruptedStore) Load(ctx context.Context, name string) ([]byte, error) {
+	close(s.reading)
+	<-s.release
+	return s.memStore.Load(ctx, name)
+}
+
+// A store read every caller has given up on isn't followed by a
+// download, nor kept as a failure, even when the store finishes the
+// read anyway.
+func TestAbandonedStoreReadFetchesNothing(t *testing.T) {
+	store := &uninterruptedStore{newMemStore(), make(chan struct{}), make(chan struct{})}
+	now := time.Unix(1_000_000, 0)
+	cache := New(Options{Clock: oid4vci.ClockFunc(func() time.Time { return now }), Store: store})
+	server := &server{token: "v1"}
+	var n counter
+	ctx, cancel := context.WithCancel(t.Context())
+	result := make(chan error, 1)
+	go func() {
+		result <- cache.Check(ctx, "u", "m", "", server.fetch, tokenVerify(&n, "v1", Verified{Iat: now.Unix()}), n.rechecks(nil))
+	}()
+	<-store.reading
+	cache.mu.Lock()
+	var abandoned *flight
+	for _, abandoned = range cache.flights {
+	}
+	cache.mu.Unlock()
+	cancel()
+	if err := <-result; !errors.Is(err, context.Canceled) {
+		t.Fatalf("the check that gave up = %v", err)
+	}
+	close(store.release)
+	<-abandoned.done
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if len(server.fetches) != 0 || len(cache.failures) != 0 || len(cache.flights) != 0 {
+		t.Errorf("%d fetches, %d failures and %d flights after the read; want none", len(server.fetches), len(cache.failures), len(cache.flights))
+	}
+}
+
+// waitForUsers waits until want callers share cache's flights.
+func waitForUsers(t *testing.T, cache *Cache, want int) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		cache.mu.Lock()
+		users := 0
+		for _, f := range cache.flights {
+			users += f.users
+		}
+		cache.mu.Unlock()
+		if users == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d callers share a flight, want %d", users, want)
+		}
 	}
 }
 

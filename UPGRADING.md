@@ -53,6 +53,34 @@ implemented both methods, rename `VerifyVerifierChainContext` to
 delegate's `VerifyVerifierChain` with the context and time it was given.
 A zero time means the current time.
 
+### Status list cache stores take a context after v0.111.0
+
+The methods of `statuslist.CacheStore` take a context first, as those of
+`statuslist.CacheStoreContext` did, which is removed:
+
+```go
+// Before
+Load(name string) ([]byte, error)
+Save(name string, record []byte) error
+Remove(name string) error
+// After
+Load(ctx context.Context, name string) ([]byte, error)
+Save(ctx context.Context, name string, record []byte) error
+Remove(ctx context.Context, name string) error
+```
+
+If your store implemented `LoadContext`, `SaveContext` and
+`RemoveContext`, rename them. **Check an optional `Touch` too:** the
+compiler doesn't, and one without a context is no longer called. It is now
+`Touch(ctx context.Context, name string) error`, in place of `Touch` and
+`TouchContext`. `statuslist.DirCacheStore`'s methods changed the same way,
+and the records it keeps are unchanged.
+
+When the last check waiting for a store read gives up, the read's context
+ends, as before. A download that has begun is no longer stopped with it,
+so a check soon after joins it instead of starting again, as with
+`DirCacheStore`.
+
 ## v0.110.0 → v0.111.0
 
 ### FAPIgo v0.102.0 after v0.110.0
