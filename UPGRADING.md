@@ -81,6 +81,21 @@ ends, as before. A download that has begun is no longer stopped with it,
 so a check soon after joins it instead of starting again, as with
 `DirCacheStore`.
 
+### Registrations are signed with a crypto.Signer after v0.111.0
+
+`registration.Issue` takes the registrar's key as a `crypto.Signer`, so
+the key can stay in an HSM or a key service:
+
+```go
+// Before
+func Issue(r Registration, key *ecdsa.PrivateKey, chain []*x509.Certificate) (string, error)
+// After
+func Issue(r Registration, signer crypto.Signer, chain []*x509.Certificate) (string, error)
+```
+
+A call that passes an `*ecdsa.PrivateKey` compiles unchanged. The key
+must still be on P-256, and the registration it signs is the same.
+
 ### Credential offers stored before v0.94.0
 
 `issuer.LegacyOfferStorage` and `issuer.Dependencies.LegacyOfferStorage`

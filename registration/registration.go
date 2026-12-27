@@ -32,7 +32,7 @@ package registration
 
 import (
 	"context"
-	"crypto/ecdsa"
+	"crypto"
 	"crypto/x509"
 	"encoding/asn1"
 	"encoding/base64"
@@ -40,6 +40,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"reflect"
 	"slices"
 	"time"
 
@@ -143,12 +144,15 @@ type wireClaims struct {
 	Credentials   []RegisteredCredential `json:"credentials,omitempty"`
 }
 
-// Issue signs r as a registration JWT with key, carrying chain (the
-// registrar's certificate first) in x5c. r needs a Registrar, ClientID,
-// Name and Expires; IssuedAt defaults to now. r.Registrar must be a URI
-// subject alternative name of chain[0], for Verify to accept it.
-func Issue(r Registration, key *ecdsa.PrivateKey, chain []*x509.Certificate) (string, error) {
-	if r.Registrar == "" || r.ClientID == "" || r.Name == "" || r.Expires.IsZero() || key == nil || len(chain) == 0 {
+// Issue signs r as a registration JWT with signer, carrying chain (the
+// registrar's certificate first) in x5c. signer is the registrar's
+// P-256 key, which signs with ES256: an *ecdsa.PrivateKey, or a key
+// held elsewhere (an HSM, a key service) behind crypto.Signer. r needs
+// a Registrar, ClientID, Name and Expires; IssuedAt defaults to now.
+// r.Registrar must be a URI subject alternative name of chain[0], for
+// Verify to accept it.
+func Issue(r Registration, signer crypto.Signer, chain []*x509.Certificate) (string, error) {
+	if r.Registrar == "" || r.ClientID == "" || r.Name == "" || r.Expires.IsZero() || noSigner(signer) || len(chain) == 0 {
 		return "", errors.New("registration: Registrar, ClientID, Name, Expires, a key and its certificate are required")
 	}
 	if err := checkPolicyURL(r.PrivacyPolicy); err != nil {
@@ -179,11 +183,21 @@ func Issue(r Registration, key *ecdsa.PrivateKey, chain []*x509.Certificate) (st
 	for i, c := range chain {
 		x5c[i] = base64.StdEncoding.EncodeToString(c.Raw)
 	}
-	token, err := jose.Sign(jose.ES256, key, map[string]any{"typ": Type, "x5c": x5c}, payload)
+	token, err := jose.Sign(jose.ES256, signer, map[string]any{"typ": Type, "x5c": x5c}, payload)
 	if err != nil {
 		return "", fmt.Errorf("registration: sign: %w", err)
 	}
 	return token, nil
+}
+
+// noSigner reports whether signer is nil, or a nil pointer, whose
+// Public can't be called.
+func noSigner(signer crypto.Signer) bool {
+	if signer == nil {
+		return true
+	}
+	v := reflect.ValueOf(signer)
+	return v.Kind() == reflect.Pointer && v.IsNil()
 }
 
 // Recognize reports whether a verifier_info entry of format, with data
