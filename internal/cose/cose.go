@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 
 	"github.com/fxamacker/cbor/v2"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/ecdsafixed"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
@@ -24,8 +25,9 @@ import (
 // Alg identifies a COSE algorithm this package supports, by its IANA
 // COSE Algorithms registry value (RFC 9053) — HMAC256 (mac0.go) is
 // also one of these, drawn from the same registry as the signature
-// algorithms below.
-type Alg int64
+// algorithms below. The type is the root package's, where this
+// module's callers name it.
+type Alg = oid4vci.COSEAlg
 
 const (
 	// ES256 is ECDSA using P-256 and SHA-256 (RFC 9053 §2.1).

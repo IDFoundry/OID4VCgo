@@ -168,7 +168,10 @@ changes whether *every* bullet below is `(done)`.
   For Ed25519, key-derived signing emits COSE `-8`. Callers can select
   `oid4vci.COSEEd25519` to emit the RFC 9864 identifier `-19`.
   To add a signature algorithm, define its identifiers and supported key
-  types in `internal/cose`, expose its constant in `signing_algorithms.go`,
+  types in `internal/cose`, add its constant to `signing_algorithms.go`
+  (the root package defines `COSEAlg` and `JOSEAlg`, which `internal/cose`
+  and `internal/jose` alias, so that no exported declaration names an
+  internal type),
   and update the issuer signer and OpenID4VP metadata checks. Test the wire
   identifier and signature with an independently encoded COSE_Sign1.
 - **`internal/hkdf`** (done) — HKDF (RFC 5869) using the standard library crypto/hkdf with SHA-256

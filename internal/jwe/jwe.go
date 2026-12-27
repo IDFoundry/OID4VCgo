@@ -12,16 +12,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go.idfoundry.dev/oid4vcgo/internal/b64url"
-	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 	"io"
 	"strings"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/b64url"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // Alg identifies a JWE key management algorithm this package supports.
-type Alg string
+// Alg, Enc and Zip are the root package's types, where this module's
+// callers name them.
+type Alg = oid4vci.JWEAlg
 
 // ECDHES is Direct Key Agreement using ECDH-ES (RFC 7518 §4.6): the
 // content encryption key is derived directly from the ECDH shared
@@ -30,7 +33,7 @@ const ECDHES Alg = "ECDH-ES"
 
 // Enc identifies a JWE content encryption algorithm this package
 // supports — all AES-GCM (RFC 7518 §5.3), varying only in key size.
-type Enc string
+type Enc = oid4vci.JWEEnc
 
 const (
 	A128GCM Enc = "A128GCM"
@@ -45,7 +48,7 @@ func ContentEncryptionPreference() []Enc {
 }
 
 // Zip identifies a JWE compression algorithm this package supports.
-type Zip string
+type Zip = oid4vci.JWEZip
 
 // DEF is raw DEFLATE (RFC 1951, no zlib/gzip wrapper) — RFC 7516's
 // only registered "zip" value.
