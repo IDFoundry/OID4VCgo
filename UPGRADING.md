@@ -10,15 +10,15 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
-## Unreleased
+## v0.110.0 → v0.111.0
 
 ### FAPIgo v0.102.0 after v0.110.0
 
 OID4VCgo now requires FAPIgo v0.102.0, and FAPIgo SQL v0.17.1 in
 `sqlstore`. OID4VCgo's own API is unchanged. Upgrade the two together:
-`issuer` in v0.110.0 and earlier doesn't compile with FAPIgo v0.101.0. Of
-the breaking changes since FAPIgo v0.99.1, these reach a Credential
-Issuer, its Authorization Server or a wallet:
+`issuer` in v0.110.0 and earlier doesn't compile with FAPIgo v0.101.0 or
+later. Of the breaking changes since FAPIgo v0.99.1, these reach a
+Credential Issuer, its Authorization Server or a wallet:
 
 - **A pre-authorized code grant you serve yourself no longer compiles.**
   This is a Token Endpoint that calls `AuthenticateAttestedClient` and

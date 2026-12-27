@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.111.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.110.0...v0.111.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** OID4VCgo requires FAPIgo v0.102.0. A Token Endpoint that serves the pre-authorized code grant itself calls methods where it read fields of server.AttestedClient and server.TokenBinding. Upgrade every Credential Issuer to v0.91.0 or later before its Authorization Server, or it accepts revoked access tokens until they expire. A Credential Issuer Identifier with characters a URI doesn't allow is refused. See UPGRADING.md for these and the other changes.
+* **deps:** the Authorization Server's audit events have names, not numbers, for their type and outcome, and a resource verifier or JWKS key source refuses an issuer with a query
+
+
+### Bug Fixes
+
+* **sqlstore:** require the released root v0.110.0 ([4f18271](https://gitlab.com/idfoundry/oid4vcgo/-/commit/4f182719d740458636ca01c1f06dc27c3ad4fca1))
+* **deps:** pin FAPIgo v0.101.0 and FAPIgo SQL v0.17.1 ([483b6f3](https://gitlab.com/idfoundry/oid4vcgo/-/commit/483b6f38753172ca997686c58c69a10cb2c11476))
+* **sqlstore:** require the root that builds with FAPIgo v0.101.0 ([6af33a7](https://gitlab.com/idfoundry/oid4vcgo/-/commit/6af33a7f30a60a946f0091a0726e1523348d6371))
+* **deps:** pin FAPIgo v0.102.0 ([af71643](https://gitlab.com/idfoundry/oid4vcgo/-/commit/af716439400f9136ca5580893fd35dfc4a45e65c))
+
 ## [0.110.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.109.1...v0.110.0) (2026-12-26)
 
 
