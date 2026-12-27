@@ -39,9 +39,20 @@ wait)
 		fi
 		sleep 5
 	done
-	# Instrumented tests don't wait for animations.
+	# Instrumented tests don't wait for animations. Just after the boot,
+	# adb can lose its connection and exit 255 without a word: try again.
 	for s in window_animation_scale transition_animation_scale animator_duration_scale; do
-		adb -s "$serial" shell settings put global "$s" 0
+		tries=1
+		until adb -s "$serial" shell settings put global "$s" 0; do
+			if [ "$tries" -ge 10 ]; then
+				echo "couldn't set $s in $tries tries" >&2
+				tail -40 emulator.log >&2
+				exit 1
+			fi
+			echo "setting $s failed: trying again" >&2
+			tries=$((tries + 1))
+			sleep 2
+		done
 	done
 	echo "$serial booted in $(($(date +%s) - start))s: API $(adb -s "$serial" shell getprop ro.build.version.sdk | tr -d '\r'), $(adb -s "$serial" shell getprop ro.product.cpu.abi | tr -d '\r')"
 	;;
