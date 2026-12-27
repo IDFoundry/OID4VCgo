@@ -31,11 +31,15 @@ const DCAPIProtocolMdoc = "org-iso-mdoc"
 // takes: room for mdocdcapi.MaxResponseBytes of response in its JSON
 // object. Bound the request that carries it to the page's endpoint by
 // this much too.
+//
+// Experimental: see COMPATIBILITY.md.
 const MaxMdocDCAPIResponseBytes = 2*oid4vpmdoc.MaxBytes + 4096
 
 // MdocDCAPICredentialQueryID is the CredentialQueryID the verified
 // document of an org-iso-mdoc request carries when its
 // MdocDCAPIRequest names none.
+//
+// Experimental: see COMPATIBILITY.md.
 const MdocDCAPICredentialQueryID = "mdoc"
 
 // MdocDCAPIRequest is what an org-iso-mdoc request (BeginMdocDCAPI)
@@ -43,6 +47,8 @@ const MdocDCAPICredentialQueryID = "mdoc"
 // C DeviceRequest carries, and no more: DCQL's values, claim sets and
 // credential sets have no counterpart there, so a dcql.Query isn't
 // taken, to leave nothing asked for that a wallet wouldn't be told.
+//
+// Experimental: see COMPATIBILITY.md.
 type MdocDCAPIRequest struct {
 	// DocType is the requested document type, for example
 	// "org.iso.18013.5.1.mDL". REQUIRED.
@@ -75,6 +81,8 @@ type MdocDCAPIRequest struct {
 
 // MdocDCAPIRequestData is an org-iso-mdoc request's data (Annex C.2):
 // the page passes it to navigator.credentials.get as is.
+//
+// Experimental: see COMPATIBILITY.md.
 type MdocDCAPIRequestData struct {
 	// DeviceRequest is the CBOR DeviceRequest, base64url-encoded.
 	DeviceRequest string `json:"deviceRequest"`
@@ -86,12 +94,16 @@ type MdocDCAPIRequestData struct {
 // MdocDCAPIDigitalRequest is one entry of navigator.credentials.get's
 // digital.requests for an org-iso-mdoc request: encode it as JSON for
 // the page.
+//
+// Experimental: see COMPATIBILITY.md.
 type MdocDCAPIDigitalRequest struct {
 	Protocol string               `json:"protocol"`
 	Data     MdocDCAPIRequestData `json:"data"`
 }
 
 // BegunMdocDCAPI is a newly created org-iso-mdoc request.
+//
+// Experimental: see COMPATIBILITY.md.
 type BegunMdocDCAPI struct {
 	// ID identifies the request: the handle HandleMdocDCAPIResponse,
 	// Lookup, Close and Forget take. Treat it as public, as BegunDCAPI's:
@@ -110,6 +122,8 @@ type BegunMdocDCAPI struct {
 // signs each request with the Verifier's reader keys. Implementing it
 // otherwise isn't supported: what it verifies is what the request's
 // result vouches for.
+//
+// Experimental: see COMPATIBILITY.md.
 type MdocDCAPIProtocol interface {
 	// BuildMdocDCAPIRequest builds a request for p, with a fresh nonce
 	// and response encryption key.
@@ -125,6 +139,8 @@ type MdocDCAPIProtocol interface {
 }
 
 // MdocDCAPIBuild is the input to MdocDCAPIProtocol.BuildMdocDCAPIRequest.
+//
+// Experimental: see COMPATIBILITY.md.
 type MdocDCAPIBuild struct {
 	// Origin is the page's origin, normalized and checked against
 	// TransactionsConfig.Origins.
@@ -141,6 +157,8 @@ type MdocDCAPIBuild struct {
 }
 
 // MdocDCAPIBuilt is MdocDCAPIProtocol.BuildMdocDCAPIRequest's result.
+//
+// Experimental: see COMPATIBILITY.md.
 type MdocDCAPIBuilt struct {
 	// Data goes to the page.
 	Data MdocDCAPIRequestData
@@ -153,6 +171,8 @@ type MdocDCAPIBuilt struct {
 // MdocDCAPIVerify is the input to
 // MdocDCAPIProtocol.VerifyMdocDCAPIResponse: the request as it was
 // built, the response, and the Verifier's verification settings.
+//
+// Experimental: see COMPATIBILITY.md.
 type MdocDCAPIVerify struct {
 	Origin         string
 	DocType        string
@@ -208,6 +228,8 @@ type MdocDCAPIVerify struct {
 // them, unless request.AllowWithheld (see MdocDCAPIRequest), so an
 // Accept shared between the two kinds of request reads the same
 // claims.
+//
+// Experimental: see COMPATIBILITY.md.
 func (t *Transactions) BeginMdocDCAPI(ctx context.Context, request MdocDCAPIRequest, browserBinding, origin string) (BegunMdocDCAPI, error) {
 	if len(browserBinding) < MinBrowserBindingLength {
 		return BegunMdocDCAPI{}, fmt.Errorf("verifier: transactions: a browser binding of at least %d bytes is required: an unguessable random token", MinBrowserBindingLength)
@@ -281,6 +303,8 @@ func (t *Transactions) BeginMdocDCAPI(ctx context.Context, request MdocDCAPIRequ
 // Another kind of request's ID — BeginDCAPI's, Begin's — is
 // ErrTransactionUnknown here, as this request's is to
 // HandleDCAPIResponse.
+//
+// Experimental: see COMPATIBILITY.md.
 func (t *Transactions) HandleMdocDCAPIResponse(ctx context.Context, id, browserBinding string, data []byte) (TransactionView, error) {
 	return t.handlePageAnswer(ctx, id, browserBinding, true, func(tx Transaction) (VerifyResponseResult, error) {
 		return t.verifyMdocDCAPI(ctx, tx, data)

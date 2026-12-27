@@ -15,4 +15,7 @@
 // The handover messages themselves (Handover Select and Request) are
 // built and parsed by package proximity; this package only carries
 // them.
+//
+// Experimental: this package may change in any minor release, after v1
+// too. See COMPATIBILITY.md.
 package nfcapdu

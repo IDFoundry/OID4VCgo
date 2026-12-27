@@ -374,7 +374,7 @@ type TransactionsConfig struct {
 	// MdocDCAPI carries out the org-iso-mdoc protocol (ISO/IEC TS
 	// 18013-7 Annex C) for BeginMdocDCAPI and HandleMdocDCAPIResponse:
 	// mdocdcapi.ForTransactions, with the Verifier's reader keys.
-	// REQUIRED for BeginMdocDCAPI.
+	// REQUIRED for BeginMdocDCAPI. Experimental: see COMPATIBILITY.md.
 	MdocDCAPI MdocDCAPIProtocol
 
 	// Status, if set, checks every credential's revocation status (see

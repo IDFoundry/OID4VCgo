@@ -2,6 +2,9 @@
 // issuer key resolvers, and the certificate helpers they need, and for
 // its TransactionStore, for a caller testing its own resolver or
 // store. It imports "testing": import it only from _test.go files.
+//
+// Experimental: this package may change in any minor release, after v1
+// too, and its tests may get stricter. See COMPATIBILITY.md.
 package verifiertest
 
 import (

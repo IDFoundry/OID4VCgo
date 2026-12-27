@@ -13,6 +13,9 @@
 // It is test infrastructure: every key and certificate is generated at
 // New, the Wallet Provider attests anything, and the issuer approves
 // every authorization request at once.
+//
+// Experimental: this package may change in any minor release, after v1
+// too. See COMPATIBILITY.md.
 package walletflowtest
 
 import (
