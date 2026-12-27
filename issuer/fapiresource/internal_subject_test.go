@@ -30,7 +30,7 @@ func TestVerifyRefusesTokenWithoutInternalSubject(t *testing.T) {
 		ResourceURLs: issuerURLs(t), PairwiseResolution: resource.PairwiseClientSubjectsOnly,
 		Assurance: resource.AssuranceDevelopment, Limits: resource.Limits{MaxDPoPProofAge: time.Minute, MaxClockSkew: time.Minute},
 	}, resource.Dependencies{
-		AccessTokens: certBoundTokens{cert: cert, clientID: "wallet-1", claims: map[string]json.RawMessage{
+		AccessTokens: certBoundTokens{cert: cert, issuerID: "https://as.example.com", clientID: "wallet-1", claims: map[string]json.RawMessage{
 			// A pairwise sub (fapigo's pairwise_sector claim), which a
 			// verifier resolving only client subjects doesn't map back.
 			"pairwise_sector": json.RawMessage(`"wallet.example.com"`),

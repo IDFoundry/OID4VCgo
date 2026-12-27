@@ -246,11 +246,11 @@ func (AnonymousPreAuthorizedCode) isPreAuthorizedCodeClientAuthentication() {
 //	if err != nil {
 //		return err
 //	}
-//	b, err := srv.VerifyTokenRequestBinding(ctx, c.Client, tr)
+//	b, err := srv.VerifyTokenRequestBinding(ctx, c.Client(), tr)
 //	if err != nil {
 //		return err
 //	}
-//	if b.SenderConstrain != storage.SenderConstrainDPoP {
+//	if b.SenderConstrain() != storage.SenderConstrainDPoP {
 //		return errors.New("the access token must be DPoP-bound")
 //	}
 //	details, err := issuer.ParseAuthorizationDetails(params["authorization_details"])
@@ -262,7 +262,7 @@ func (AnonymousPreAuthorizedCode) isPreAuthorizedCodeClientAuthentication() {
 //		Resources: tr.Resources(),
 //		Verified: &issuer.VerifiedTokenRequest{
 //			AuthorizationServer: srv.Metadata(ctx).Issuer.String(),
-//			ClientID: c.Client.ID().String(), DPoPThumbprint: b.Thumbprint, NextDPoPNonce: b.NextDPoPNonce,
+//			ClientID: c.Client().ID().String(), DPoPThumbprint: b.Thumbprint(), NextDPoPNonce: b.NextDPoPNonce(),
 //		},
 //	})
 //	if err != nil {

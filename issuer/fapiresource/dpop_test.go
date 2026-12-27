@@ -43,8 +43,8 @@ func TestVerifyWalletDPoPBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := resolvedDPoPToken{resource.ResolvedAccessToken{
-		Claims: map[string]json.RawMessage{},
-		Key:    "token-1", Subject: "holder-1", ClientID: "wallet-1", ExpiresAt: time.Now().Add(time.Hour),
+		Claims: map[string]json.RawMessage{}, Issuer: "https://as.example.com",
+		Key: "token-1", Subject: "holder-1", ClientID: "wallet-1", ExpiresAt: time.Now().Add(time.Hour),
 		Thumbprint: base64.RawURLEncoding.EncodeToString(digest), SenderConstrain: storage.SenderConstrainDPoP,
 	}}
 	rv, err := resource.NewVerifier(resource.Config{

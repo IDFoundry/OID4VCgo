@@ -1074,7 +1074,7 @@ func (e *Env) handleToken(w http.ResponseWriter, r *http.Request) {
 			server.WriteError(w, err)
 			return
 		}
-		binding, err := e.srv.VerifyTokenRequestBinding(ctx, attested.Client, req)
+		binding, err := e.srv.VerifyTokenRequestBinding(ctx, attested.Client(), req)
 		if err != nil {
 			server.WriteError(w, err)
 			return
@@ -1089,7 +1089,7 @@ func (e *Env) handleToken(w http.ResponseWriter, r *http.Request) {
 			PreAuthorizedCode: params["pre-authorized_code"], TxCode: params["tx_code"], AuthorizationDetails: details,
 			Resources: req.Resources(),
 			Verified: &issuer.VerifiedTokenRequest{
-				ClientID: attested.Client.ID().String(), DPoPThumbprint: binding.Thumbprint, NextDPoPNonce: binding.NextDPoPNonce,
+				ClientID: attested.Client().ID().String(), DPoPThumbprint: binding.Thumbprint(), NextDPoPNonce: binding.NextDPoPNonce(),
 			},
 		})
 		if err != nil {

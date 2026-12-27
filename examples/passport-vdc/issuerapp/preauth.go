@@ -135,19 +135,19 @@ func (a *App) handlePreAuthorizedToken(w http.ResponseWriter, r *http.Request, r
 		server.WriteError(w, err)
 		return
 	}
-	clientID := attested.Client.ID().String()
+	clientID := attested.Client().ID().String()
 	// AuthenticateAttestedClient already refused a client_id naming
 	// another client; checked again here, where the token is issued.
 	if id, ok := params["client_id"]; ok && id != clientID {
 		server.NewError(server.ErrorInvalidClient, http.StatusUnauthorized, "client_id doesn't name the attested client").WriteJSON(w)
 		return
 	}
-	binding, err := a.server.VerifyTokenRequestBinding(ctx, attested.Client, req)
+	binding, err := a.server.VerifyTokenRequestBinding(ctx, attested.Client(), req)
 	if err != nil {
 		server.WriteError(w, err)
 		return
 	}
-	if binding.SenderConstrain != storage.SenderConstrainDPoP {
+	if binding.SenderConstrain() != storage.SenderConstrainDPoP {
 		server.NewError(server.ErrorInvalidRequest, http.StatusBadRequest, "this grant issues DPoP-bound tokens only").WriteJSON(w)
 		return
 	}
@@ -159,7 +159,7 @@ func (a *App) handlePreAuthorizedToken(w http.ResponseWriter, r *http.Request, r
 	redeemed, err := a.iss().RedeemPreAuthorizedCode(ctx, issuer.ExchangePreAuthorizedCodeRequest{
 		PreAuthorizedCode: params["pre-authorized_code"], TxCode: params["tx_code"], AuthorizationDetails: details,
 		Resources: req.Resources(),
-		Verified:  &issuer.VerifiedTokenRequest{ClientID: clientID, DPoPThumbprint: binding.Thumbprint},
+		Verified:  &issuer.VerifiedTokenRequest{ClientID: clientID, DPoPThumbprint: binding.Thumbprint()},
 	})
 	if err != nil {
 		issuerError(w, err)

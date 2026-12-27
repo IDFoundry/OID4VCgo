@@ -10,6 +10,70 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
+## Unreleased
+
+### FAPIgo v0.101.0 after v0.110.0
+
+OID4VCgo now requires FAPIgo v0.101.0, and FAPIgo SQL v0.17.1 in
+`sqlstore`. OID4VCgo's own API is unchanged. Upgrade the two together:
+`issuer` in v0.110.0 and earlier doesn't compile with FAPIgo v0.101.0. Of
+the breaking changes since FAPIgo v0.99.1, these reach a Credential
+Issuer, its Authorization Server or a wallet:
+
+- **A pre-authorized code grant you serve yourself no longer compiles.**
+  This is a Token Endpoint that calls `AuthenticateAttestedClient` and
+  `VerifyTokenRequestBinding`, as `ExchangePreAuthorizedCode`'s
+  documentation shows. The fields of what they return are now methods:
+
+  | Before | After |
+  |---|---|
+  | `attested.Client` | `attested.Client()` |
+  | `attested.AttestationExpiresAt` | `attested.AttestationExpiresAt()` |
+  | `binding.Thumbprint` | `binding.Thumbprint()` |
+  | `binding.SenderConstrain` | `binding.SenderConstrain()` |
+  | `binding.NextDPoPNonce` | `binding.NextDPoPNonce()` |
+
+  `Issuer.AuthorizationServerHandlers` already does this.
+- **`server.FAPIRWTLSCipherSuites` is a function.** Where your TLS
+  listener uses the list, call it: `server.FAPIRWTLSCipherSuites()`.
+- **Access tokens that can't be revoked last at most 15 minutes in
+  production.** `server.New` refuses a longer
+  `Limits.AccessTokenLifetime` when `Dependencies.Revocation` is
+  `server.NoRevocation{}`. Shorten it (`server.RecommendedLimits` sets
+  10), or use a revocation store that your Credential Issuers share.
+- **A revocation store of your own must be readable.** It needs an
+  `IsRevoked` method, and mustn't take it from an embedded
+  `server.NoRevocation`. FAPIgo's `memstore` and `sqlstore` have it.
+- **Upgrade every Credential Issuer to v0.91.0 or later before its
+  Authorization Server.** Access tokens are now revoked under one key,
+  which older releases don't look for: they would go on accepting a
+  revoked token until it expires. In the same way, a token that an
+  Authorization Server before v0.91.0 revoked is accepted again until it
+  expires. From such a version, upgrade to v0.110.0 first and wait for
+  your longest access token lifetime.
+- **An access token resolver of your own must name the issuer.** With
+  `issuer/fapiresource` over a `resource.AccessTokenResolver` that
+  leaves `ResolvedAccessToken.Issuer` empty, every Credential Request
+  now fails with a 500 `server_error`. FAPIgo's resolvers set it.
+- **A Credential Issuer Identifier must hold only the characters a URI
+  allows.** One such as `https://issuer.example.com/café` was accepted.
+  A wallet now refuses it (`client.ErrorInvalidRequest`) when it asks
+  for a token, as it names the issuer in the `resource` parameter. The
+  Authorization Server and `serverresource.NewVerifier` refuse to start
+  with it as a resource. Percent-encode it
+  (`https://issuer.example.com/caf%C3%A9`) in the metadata, offers and
+  configuration alike. A wallet's stored refresh token for the old
+  spelling can't be used, so its credential must be issued again.
+- **The Authorization Server's audit events name the user.**
+  `server.AuditEvent` now has `Subject`, `GrantID`, `CodeGrantID` and
+  `Cause`. If your sink writes whole events, check that your audit log
+  may hold a user's identifier, or clear `Subject` first.
+
+FAPIgo's [UPGRADING.md](https://gitlab.com/idfoundry/fapigo/-/blob/v0.101.0/UPGRADING.md)
+(v0.100.0 and v0.101.0) covers these in full. It also has the changes to
+clients that authenticate with a TLS certificate, CIBA, OpenID Federation
+and JWKS key sources, for an Authorization Server that uses them.
+
 ## v0.109.1 → v0.110.0
 
 ### Durable storage for wallets receiving credentials

@@ -88,7 +88,7 @@ func main() {
 		TLSConfig: &tls.Config{
 			Certificates: []tls.Certificate{tlsCert},
 			MinVersion:   tls.VersionTLS12,
-			CipherSuites: server.FAPIRWTLSCipherSuites,
+			CipherSuites: server.FAPIRWTLSCipherSuites(),
 		},
 		// A client trickling a body or idling on a connection holds it
 		// only so long (DEPLOYING.md). Nothing here long-polls: a

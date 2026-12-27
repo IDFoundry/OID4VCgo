@@ -387,13 +387,13 @@ func (w sharedASWallet) redeem(t *testing.T, srv *server.Server, tenant sharedAS
 	if err != nil {
 		t.Fatalf("AuthenticateAttestedClient: %v", err)
 	}
-	binding, err := srv.VerifyTokenRequestBinding(ctx, attested.Client, treq)
+	binding, err := srv.VerifyTokenRequestBinding(ctx, attested.Client(), treq)
 	if err != nil {
 		t.Fatalf("VerifyTokenRequestBinding: %v", err)
 	}
 	redeemed, err := tenant.iss.RedeemPreAuthorizedCode(ctx, issuer.ExchangePreAuthorizedCodeRequest{
 		PreAuthorizedCode: code, Resources: treq.Resources(),
-		Verified: &issuer.VerifiedTokenRequest{ClientID: attested.Client.ID().String(), DPoPThumbprint: binding.Thumbprint},
+		Verified: &issuer.VerifiedTokenRequest{ClientID: attested.Client().ID().String(), DPoPThumbprint: binding.Thumbprint()},
 	})
 	if err != nil {
 		return "", redeemed, server.IssueAccessTokenRequest{}, err
