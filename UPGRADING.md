@@ -10,6 +10,29 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
+## Unreleased
+
+These changes settle parts of the API before v1. None changes what is
+stored or sent. The last one stops reading records from before v0.94.0.
+
+### The wallet package's token requests after v0.111.0
+
+The token API of the `wallet` package, deprecated since v0.108.0, is
+removed: `Wallet.RequestPreAuthorizedCodeToken` (with
+`wallet.PreAuthorizedCodeTokenRequest`,
+`wallet.PreAuthorizedCodeTokenResult`, `wallet.ClientAttestationSource`
+and `wallet.AttestationChallengeObserver`), `Wallet.RequestRefreshToken`
+(with `wallet.RefreshTokenRequest`), `Wallet.RevokeToken`,
+`Wallet.DPoPResourceClient`, `Wallet.BearerResourceClient` and
+`wallet.DPoPNonceUser`. Use `fapigo/client`, as
+[Keyless grants through fapigo/client](#keyless-grants-through-fapigoclient)
+shows. An application that uses `walletflow` or the Swift and Kotlin
+libraries changes nothing.
+
+`wallet.EndpointToken` goes too, since no `*wallet.Error` comes from a
+token endpoint any more: an Authorization Server's refusal is a
+`*client.Error`.
+
 ## v0.110.0 → v0.111.0
 
 ### FAPIgo v0.102.0 after v0.110.0

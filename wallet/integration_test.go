@@ -18,6 +18,7 @@ import (
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
+	"go.idfoundry.dev/fapigo/client"
 	"go.idfoundry.dev/fapigo/fapihttp"
 	"go.idfoundry.dev/fapigo/keys"
 	"go.idfoundry.dev/fapigo/keys/ephemeral"
@@ -228,8 +229,7 @@ func (fakeTokenAccessTokenIssuer) IssueAccessToken(context.Context, issuer.Acces
 
 // dpopProtectedResourceClient is exactly the kind of thing
 // (*Wallet).GenerateDPoPProof's own doc comment describes a caller
-// building for an access token obtained via RequestPreAuthorizedCodeToken:
-// it attaches "Authorization: DPoP <token>" and a fresh DPoP proof
+// building for an access token: it attaches "Authorization: DPoP <token>" and a fresh DPoP proof
 // (this package's own primitive, reused rather than reimplemented) to
 // every request before forwarding to inner.
 type dpopProtectedResourceClient struct {
@@ -277,6 +277,7 @@ type preAuthorizedRoundTripFixture struct {
 	issuerSigner       *ecdsa.PrivateKey
 	preAuthorizedCodes *storage.PreAuthorizedCodeStore
 	iss                *issuer.Issuer
+	token              issuerTokenFake // the token endpoint
 	w                  *wallet.Wallet
 }
 
@@ -363,7 +364,6 @@ func newPreAuthorizedRoundTripFixture(t *testing.T, dpopNonces bool, configure f
 		ProofSigningAlg: jose.ES256,
 		Fetch:           fapihttp.Config{MaxResponseBytes: 1 << 20, RequestTimeout: 5 * time.Second, AllowLoopbackHTTP: true},
 	}, wallet.Dependencies{
-		HTTP:   issuerTokenFake{handler: handlers.Token},
 		Clock:  wallet.ClockFunc(time.Now),
 		Random: rand.Reader,
 	})
@@ -373,7 +373,7 @@ func newPreAuthorizedRoundTripFixture(t *testing.T, dpopNonces bool, configure f
 
 	return preAuthorizedRoundTripFixture{
 		issuerURL: issuerURL, credentialEndpoint: credentialEndpoint, tokenEndpoint: tokenEndpoint,
-		issuerSigner: issuerSigner, preAuthorizedCodes: preAuthorizedCodes, iss: iss, w: w,
+		issuerSigner: issuerSigner, preAuthorizedCodes: preAuthorizedCodes, iss: iss, token: issuerTokenFake{handler: handlers.Token}, w: w,
 	}
 }
 
@@ -412,26 +412,42 @@ func TestAnonymousTokenHandlerRefusesClientCredentials(t *testing.T) {
 	}
 }
 
-// TestWalletPreAuthorizedCodeRoundTrip drives
-// wallet.RequestPreAuthorizedCodeToken against a real issuer.Issuer
-// (standing in for whatever HTTP transport a real deployment's
-// Authorization Server would be behind — building that transport is
-// fapigo/client's own job in a real deployment), then uses the
-// resulting access token, via a caller-built dpopProtectedResourceClient,
-// to complete a real Credential Request against a real issuer.Issuer —
-// proving the two halves this package deliberately keeps separate
-// (acquiring the token, and presenting it) compose correctly.
+// redeem redeems code at the fixture's token endpoint with fapigo/client,
+// as a wallet authenticating no client does, for tokens bound to dpopKey.
+func (f preAuthorizedRoundTripFixture) redeem(t *testing.T, code string, dpopKey crypto.Signer) client.TokenSet {
+	t.Helper()
+	km, err := keys.NewKeyManagerFromSigners([]keys.SignerSpec{
+		{Purpose: keys.DPoPProofSigning, Algorithm: fapi.ES256, Signer: keys.HoldSigner(dpopKey)},
+	})
+	if err != nil {
+		t.Fatalf("NewKeyManagerFromSigners: %v", err)
+	}
+	public, err := client.NewPublicClient(client.PublicClientConfig{
+		Issuer: f.issuerURL, TokenEndpoint: f.tokenEndpoint, DPoPAlgorithm: fapi.ES256, BearerTokens: client.BearerTokensRefused,
+		Limits: client.RecommendedLimits(), Assurance: client.AssuranceDevelopment,
+	}, client.PublicClientDependencies{Keys: km, HTTP: f.token, Clock: client.SystemClock{}, Random: rand.Reader})
+	if err != nil {
+		t.Fatalf("NewPublicClient: %v", err)
+	}
+	tokens, err := public.ExchangePreAuthorizedCode(context.Background(), client.PreAuthorizedCodeRequest{PreAuthorizedCode: fapi.NewSecret(code)})
+	if err != nil {
+		t.Fatalf("ExchangePreAuthorizedCode: %v", err)
+	}
+	return tokens
+}
+
+// TestWalletPreAuthorizedCodeRoundTrip redeems a pre-authorized code
+// with fapigo/client against a real issuer.Issuer's Token Endpoint
+// handler, then uses the resulting access token, via a caller-built
+// dpopProtectedResourceClient, to complete a real Credential Request
+// against the same issuer.Issuer — proving the two halves this package
+// deliberately keeps separate (acquiring the token, and presenting it)
+// compose correctly.
 func TestWalletPreAuthorizedCodeRoundTrip(t *testing.T) {
 	f := newPreAuthorizedRoundTripFixture(t, false, nil)
 
 	dpopKey := testP256Key(t)
-	tokenResult, err := f.w.RequestPreAuthorizedCodeToken(context.Background(), f.tokenEndpoint, wallet.PreAuthorizedCodeTokenRequest{
-		PreAuthorizedCode: "oaKazRN8I0IbtZ0C7JuMn5",
-		DPoPKey:           dpopKey,
-	})
-	if err != nil {
-		t.Fatalf("RequestPreAuthorizedCodeToken: %v", err)
-	}
+	tokenResult := f.redeem(t, "oaKazRN8I0IbtZ0C7JuMn5", dpopKey)
 	if tokenResult.AccessToken.Reveal() != "pre-authorized-access-token" {
 		t.Fatalf("AccessToken = %q", tokenResult.AccessToken.Reveal())
 	}
@@ -485,8 +501,8 @@ func presentAndVerifyIdentityCredential(
 // the same fixture with RFC 9396's own credential_identifier mechanism
 // end to end: the pre-authorized_code record's own
 // CredentialConfigurationIDs makes issuer.ExchangePreAuthorizedCode
-// mint a fresh credential_identifier, wallet.RequestPreAuthorizedCodeToken
-// parses it back out of the real Token Response, and a Credential
+// mint a fresh credential_identifier, fapigo/client returns it from the
+// real Token Response's authorization_details, and a Credential
 // Request presenting it (instead of credential_configuration_id) still
 // succeeds against the real issuer.Issuer — proving the
 // mint-then-consume halves this and an earlier change each shipped
@@ -502,24 +518,22 @@ func TestWalletPreAuthorizedCodeRoundTrip_WithCredentialIdentifier(t *testing.T)
 	}
 
 	dpopKey := testP256Key(t)
-	tokenResult, err := f.w.RequestPreAuthorizedCodeToken(context.Background(), f.tokenEndpoint, wallet.PreAuthorizedCodeTokenRequest{
-		PreAuthorizedCode: "code-with-identifier",
-		DPoPKey:           dpopKey,
-	})
-	if err != nil {
-		t.Fatalf("RequestPreAuthorizedCodeToken: %v", err)
+	tokenResult := f.redeem(t, "code-with-identifier", dpopKey)
+	var details []oid4vci.AuthorizationDetail
+	if err := json.Unmarshal(tokenResult.AuthorizationDetails, &details); err != nil {
+		t.Fatalf("authorization_details: %v", err)
 	}
-	if len(tokenResult.AuthorizationDetails) != 1 || len(tokenResult.AuthorizationDetails[0].CredentialIdentifiers) != 1 {
-		t.Fatalf("AuthorizationDetails = %v, want 1 entry with 1 identifier", tokenResult.AuthorizationDetails)
+	if len(details) != 1 || len(details[0].CredentialIdentifiers) != 1 {
+		t.Fatalf("authorization_details = %v, want 1 entry with 1 identifier", details)
 	}
-	identifier := tokenResult.AuthorizationDetails[0].CredentialIdentifiers[0]
+	identifier := details[0].CredentialIdentifiers[0]
 
 	// The same adaptation resource_verifier.go's own recipe describes —
 	// a real deployment parses this out of the verified access token's
 	// own claims instead of reusing the wallet-side parsed value
 	// directly, but the shape is identical either way.
 	presentAndVerifyIdentityCredential(t, f, dpopKey, tokenResult.AccessToken.Reveal(),
-		issuer.AuthorizedRequest{ClientIdentity: issuer.KnownClientID("test-client"), AuthorizationDetails: tokenResult.AuthorizationDetails},
+		issuer.AuthorizedRequest{ClientIdentity: issuer.KnownClientID("test-client"), AuthorizationDetails: details},
 		wallet.CredentialRequest{CredentialIdentifier: identifier, Keys: []crypto.Signer{testP256Key(t)}},
 	)
 }
@@ -528,22 +542,14 @@ func TestWalletPreAuthorizedCodeRoundTrip_WithCredentialIdentifier(t *testing.T)
 // TestWalletPreAuthorizedCodeRoundTrip's own twin with DPoP nonces
 // configured on the Authorization Server verifying the Token Request's
 // DPoP proof: it proves the real wire interop RFC 9449 §8's
-// nonce-challenge flow depends on — wallet.RequestPreAuthorizedCodeToken's
-// own retry logic (dpopNonceChallenge) correctly recognizes the exact
-// HTTP response fapigo/server writes for use_dpop_nonce (a JSON body,
-// not a WWW-Authenticate header — see dpopNonceChallenge's own doc
-// comment), and that the pre-authorized_code itself survives the first,
+// nonce-challenge flow depends on — fapigo/client's retry recognizes the
+// HTTP response fapigo/server writes for use_dpop_nonce through the
+// issuer's handler, and the pre-authorized_code itself survives the first,
 // necessarily nonce-less attempt to be redeemed on the retry.
 func TestWalletPreAuthorizedCodeRoundTrip_WithDPoPNonceChallenge(t *testing.T) {
 	f := newPreAuthorizedRoundTripFixture(t, true, nil)
 
-	tokenResult, err := f.w.RequestPreAuthorizedCodeToken(context.Background(), f.tokenEndpoint, wallet.PreAuthorizedCodeTokenRequest{
-		PreAuthorizedCode: "oaKazRN8I0IbtZ0C7JuMn5",
-		DPoPKey:           testP256Key(t),
-	})
-	if err != nil {
-		t.Fatalf("RequestPreAuthorizedCodeToken: %v", err)
-	}
+	tokenResult := f.redeem(t, "oaKazRN8I0IbtZ0C7JuMn5", testP256Key(t))
 	if tokenResult.AccessToken.Reveal() != "pre-authorized-access-token" {
 		t.Fatalf("AccessToken = %q", tokenResult.AccessToken.Reveal())
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/url"
 
 	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/fapigo/fapihttp"
@@ -32,20 +31,6 @@ type NonceResult struct {
 	// stale nonce costs only the challenge and retry that client already
 	// handles.
 	DPoPNonce string
-}
-
-// DPoPNonceUser is a ProtectedResourceClient that can be handed a DPoP
-// nonce for a resource origin before its next request there: DPoPResourceClient
-// is one, and so is fapigo/client's ResourceClient. A wrong or stale
-// nonce costs only the challenge and retry such a client already
-// handles.
-//
-// Deprecated: every ProtectedResourceClient fapigo/client makes is a
-// *client.ResourceClient, whose UseDPoPNonce takes the nonce: call it
-// directly, as walletflow does. This interface stays, for a
-// DPoPResourceClient, until a later release removes both.
-type DPoPNonceUser interface {
-	UseDPoPNonce(ctx context.Context, resource *url.URL, nonce string)
 }
 
 // RequestNonce implements the Nonce Endpoint's own client side (§7.1):

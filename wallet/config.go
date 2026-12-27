@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"time"
 
-	"go.idfoundry.dev/fapigo/client"
 	"go.idfoundry.dev/fapigo/fapihttp"
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
@@ -185,10 +184,8 @@ type Dependencies struct {
 	// HTTP performs this Wallet's own unauthenticated calls: the Nonce
 	// Endpoint (wrapped in a fapihttp.Client, see Config.Fetch, for
 	// SSRF/size/redirect hardening), a by-reference Credential Offer's
-	// fetch (same wrapping), and the deprecated token requests
-	// (RequestPreAuthorizedCodeToken, RequestRefreshToken, RevokeToken)
-	// — called directly, unwrapped, since their DPoP proof header has
-	// no equivalent in fapihttp.Client's fixed GET/POST shapes. It does
+	// fetch (same wrapping), and the Authorization Response posted to a
+	// Verifier's response_uri, unwrapped. It does
 	// not perform Credential Endpoint calls itself — see
 	// RequestCredential's own ProtectedResourceClient parameter for why
 	// that one is sender-constrained per request, not a
@@ -215,9 +212,9 @@ type Dependencies struct {
 
 	// Random is the source of cryptographically secure randomness for
 	// a DPoP proof's own jti claim (RFC 9449 §4.2) — required only for
-	// GenerateDPoPProof and the deprecated token requests. Under
-	// AssuranceProduction it must be crypto/rand.Reader, which nil
-	// then means, as issuer and verifier require.
+	// GenerateDPoPProof. Under AssuranceProduction it must be
+	// crypto/rand.Reader, which nil then means, as issuer and verifier
+	// require.
 	Random io.Reader
 }
 
@@ -227,10 +224,9 @@ type Dependencies struct {
 // A Wallet can be shared by concurrent operations. Configure it before use
 // and ensure its key, trust, time and storage dependencies support concurrent calls.
 type Wallet struct {
-	cfg         Config
-	deps        Dependencies
-	fetcher     *fapihttp.Client
-	tokenNonces *client.InMemoryDPoPNonceCache
+	cfg     Config
+	deps    Dependencies
+	fetcher *fapihttp.Client
 }
 
 // Assurance reports the effective assurance level chosen at construction.
@@ -283,7 +279,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 	if err != nil {
 		return nil, fmt.Errorf("wallet: config: fetch: %w", err)
 	}
-	return &Wallet{cfg: cfg, deps: deps, fetcher: fetcher, tokenNonces: client.NewInMemoryDPoPNonceCache()}, nil
+	return &Wallet{cfg: cfg, deps: deps, fetcher: fetcher}, nil
 }
 
 func (w *Wallet) readClock() (time.Time, error) {

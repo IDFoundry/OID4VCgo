@@ -49,8 +49,7 @@ a Wallet drives the Authorization Code Flow with `fapigo/client`. The
 Pre-Authorized Code Flow's server side is implemented here
 (`issuer.ExchangePreAuthorizedCode`); its client side has been
 `fapigo/client`'s since FAPIgo v0.96.0 (`client.Client.ExchangePreAuthorizedCode`,
-`client.PublicClient`), which `walletflow` drives for every grant, and
-the `wallet` package's own `RequestPreAuthorizedCodeToken` is deprecated.
+`client.PublicClient`), which `walletflow` drives for every grant.
 `go.mod` requires a tagged FAPIgo release; a bump that passes on a
 breaking or security change of FAPIgo's is itself a `fix(deps)!:`.
 
@@ -943,9 +942,8 @@ changes whether *every* bullet below is `(done)`.
   issuer verified an anonymous redemption's proof itself
   (`internal/dpop`, with its own `DPoPReplay` and `DPoPNonces`); that
   separate record let one proof be used at both grants. The DPoP nonce
-  challenge surfaced a real wire-format bug in
-  `wallet.RequestPreAuthorizedCodeToken`'s own retry logic (that
-  sender is deprecated now) — see the `wallet` bullet below.
+  challenge surfaced a real wire-format bug in the retry logic of the
+  `wallet` package's own token request, since removed.
   `NewError` builds an `*Error` for a caller's own handler to return
   (e.g. `credential_request_denied`), and `issuertest` holds contract
   tests for a caller's own implementation of each store interface.
@@ -1011,10 +1009,7 @@ changes whether *every* bullet below is `(done)`.
   parsing it out of the raw `TokenSet.AuthorizationDetails`
   `fapigo/client` returns is the caller's own job (`walletflow` does
   it), the same split this package already draws for acquiring that
-  token in the first place; the deprecated
-  `RequestPreAuthorizedCodeToken`'s own
-  `PreAuthorizedCodeTokenResult.AuthorizationDetails` parsed it out
-  itself (`issuer.ExchangePreAuthorizedCode`'s own counterpart, see
+  token in the first place (`issuer.ExchangePreAuthorizedCode`'s own counterpart, see
   the `issuer` bullet above). This closes the loop a
   same-session `issuer`-side PR left open (client-side support was
   its own explicitly flagged follow-up) — proven with a genuine
@@ -1099,56 +1094,18 @@ changes whether *every* bullet below is `(done)`.
   repeatable, matching §11's own idempotency requirement, so there is
   nothing here to track as "already sent" — a `NotificationHandler`-style
   callback belongs to `issuer`'s own side, not a Wallet's.
-  `RequestPreAuthorizedCodeToken`, `RequestRefreshToken`, `RevokeToken`,
-  `DPoPResourceClient` and `BearerResourceClient` are the package's own
-  token stack, deprecated: they predate FAPIgo v0.96.0, whose
+  Access tokens are `fapigo/client`'s to obtain, keep and present:
   `client.Client.ExchangePreAuthorizedCode` and `client.PublicClient`
   redeem the Pre-Authorized Code Flow's own Token Request (§6.1/§6.2),
-  refresh and revoke, and whose `ProtectedResource` presents the token
-  (a Bearer one under `client.BearerTokensAccepted`); `walletflow`
+  refresh and revoke, and their `ProtectedResource` presents the token
+  (a Bearer one under `client.BearerTokensAccepted`), with a fresh DPoP
+  proof on each request and a retry on a nonce challenge; `walletflow`
   drives every grant through them, and polls a deferred credential after
-  a restart through FAPIgo v0.99.0's `client.NewResourceClient`, which
-  needs only the stored token and the DPoP key it's bound to, if any.
-  The stack stays for direct callers until a later release removes it.
-  Before that,
-  `RequestPreAuthorizedCodeToken` implemented the request directly,
-  since that grant type
-  (`urn:ietf:params:oauth:grant-type:pre-authorized_code`) was outside
-  `fapigo/client`'s scope. It builds the RFC 9449 DPoP proof itself via
-  `GenerateDPoPProof`, reusing the same `internal/jose`/`internal/jwk`
-  primitives `GenerateProof` already relies on, and retries exactly once
-  on a DPoP nonce challenge — the same one-retry behavior
-  `(*client.ResourceClient).Do` applies for its own resource requests.
-  `dpopNonceChallenge` originally checked for a `WWW-Authenticate:
-  ... use_dpop_nonce` header, RFC 9449 §9's own resource-server-only
-  challenge shape; §8's Authorization-Server-side challenge (what a
-  Token Request actually gets) is HTTP 400 plus a plain JSON
-  `{"error":"use_dpop_nonce",...}` body instead, no `WWW-Authenticate`
-  at all. This went undetected until `issuer.ExchangePreAuthorizedCode`
-  actually implemented nonce-challenge support (see the `issuer` bullet
-  above) and its real `Error.WriteJSON` output was fed through this
-  same retry logic in a genuine round-trip test — the two test fixtures
-  that had hand-crafted a `WWW-Authenticate` header to exercise this
-  path were themselves testing the bug, not real Authorization Server
-  behavior. Fixed to check the JSON body's own `"error"` member
-  (reusing `parseError`) instead. Client authentication is opt-in:
-  §6.1 makes it OPTIONAL for this grant, but HAIP 1.0 §4.4.1 requires
-  it, so `PreAuthorizedCodeTokenRequest.ClientAttestation` (an
-  `fapigo/client` `*client.Client` configured for
-  `storage.ClientAuthMethodAttestation` is one) adds the Wallet
-  Attestation and a fresh Client Attestation PoP, built as for the
-  Authorization Code Flow. `PreAuthorizedCodeTokenRequest.Resource`
-  sends RFC 8707 resource indicators. No `authorization_details` is
-  sent. `(*Wallet).DPoPResourceClient` is the sender-constrained
-  `ProtectedResourceClient` for the access token this returns: each
-  request carries `Authorization: DPoP` and a fresh DPoP proof with
-  `ath`, retried once on a `use_dpop_nonce` challenge. Each client
-  uses FAPIgo's bounded nonce cache, keyed by the resource origin.
-  A Nonce Response can pre-seed the Credential Endpoint's origin.
-  The Authorization Code Flow's token goes through `fapigo/client`'s
-  `(*client.Client).ProtectedResource`. `GenerateDPoPProof`
-  and `DPoPAccessTokenHash` stay exported for a caller building its
-  own resource client.
+  a restart through `client.NewResourceClient`, which needs only the
+  stored token and the DPoP key it's bound to, if any. A Nonce Response's
+  DPoP nonce goes to the `*client.ResourceClient`'s `UseDPoPNonce`.
+  `GenerateDPoPProof` and `DPoPAccessTokenHash` are exported for a caller
+  building a resource client of its own.
 - **`dcql`** (done) — the Digital Credentials Query Language
   (OID4VP §6/§7): `Query`/`CredentialQuery`/`CredentialSetQuery`/
   `ClaimsQuery`/`TrustedAuthoritiesQuery`, each with a `Validate()`
