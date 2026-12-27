@@ -81,6 +81,22 @@ ends, as before. A download that has begun is no longer stopped with it,
 so a check soon after joins it instead of starting again, as with
 `DirCacheStore`.
 
+### Credential offers stored before v0.94.0
+
+`issuer.LegacyOfferStorage` and `issuer.Dependencies.LegacyOfferStorage`
+are removed, with the reading and writing of the offers and pre-authorized
+codes that v0.93.0 and earlier stored. If you set it to nil already, or
+started on v0.94.0 or later, delete the field from your code if it names
+it, and nothing else changes.
+
+From v0.93.0 or earlier, upgrade to v0.111.0 first and follow
+[Credential Issuer after v0.93.0](#credential-issuer-after-v0930) to its
+last step. An offer still stored in the old format is otherwise answered
+as unknown.
+
+`issuertest.TestOfferStoreMigration` is removed with them. The store
+contract tests in the same package cover a store of your own.
+
 ## v0.110.0 → v0.111.0
 
 ### FAPIgo v0.102.0 after v0.110.0

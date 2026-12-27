@@ -7,8 +7,8 @@ import (
 	"fmt"
 )
 
-// preAuthorizedCodeKey computes the legacy v0.93.0 lookup key. It also serves
-// development issuers configured without offer storage keys.
+// preAuthorizedCodeKey computes the lookup key of a development Issuer
+// configured without offer storage keys. With them, offerCodeKeys does.
 func preAuthorizedCodeKey(owner, code string) string {
 	h := sha256.New()
 	for _, part := range []string{owner, code} {
@@ -18,8 +18,9 @@ func preAuthorizedCodeKey(owner, code string) string {
 	return base64.RawURLEncoding.EncodeToString(h.Sum(nil))
 }
 
-// txCodeHash computes the v0.93.0 Transaction Code verifier for legacy rows.
-// The protected format uses a shared server secret in offerCodeKeys.
+// txCodeHash computes the Transaction Code verifier of a development
+// Issuer configured without offer storage keys. With them, offerCodeKeys
+// keys it with one instead.
 func txCodeHash(code, txCode string) string {
 	if txCode == "" {
 		return ""

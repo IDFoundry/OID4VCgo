@@ -9,37 +9,18 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"slices"
-	"time"
 
 	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
 )
 
-// LegacyOfferStorage controls the transition from the v0.93.0 storage format.
-// Set the same absolute ReadUntil on every replica. It covers the longest
-// outstanding offer or code lifetime after the last legacy write. During
-// deployment to the first generation of readers, also set Write. Clear Write
-// once every replica can read the protected format.
-type LegacyOfferStorage struct {
-	ReadUntil time.Time
-	Write     bool
-}
-
 func configureOfferStorage(cfg Config, deps *Dependencies) error {
-	if legacy := deps.LegacyOfferStorage; legacy != nil {
-		if legacy.ReadUntil.IsZero() {
-			return errors.New("issuer: dependencies: legacy_offer_storage needs an absolute read deadline")
-		}
-		clone := *legacy
-		deps.LegacyOfferStorage = &clone
-	}
 	keys := deps.OfferStorageKeys
 	fromNonce := len(keys) == 0 && deps.PreAuthorizedCodes != nil
 	if fromNonce {
 		keys = deps.NonceKeys
 	}
-	if deps.PreAuthorizedCodes != nil && len(keys) == 0 && (cfg.Assurance == AssuranceProduction || deps.LegacyOfferStorage != nil) {
-		return errors.New("issuer: dependencies: pre_authorized_codes requires offer_storage_keys or nonce_keys for production and for legacy storage migration; configure offer_storage_keys explicitly with nonce_macs")
+	if deps.PreAuthorizedCodes != nil && len(keys) == 0 && cfg.Assurance == AssuranceProduction {
+		return errors.New("issuer: dependencies: pre_authorized_codes requires offer_storage_keys or nonce_keys under AssuranceProduction; configure offer_storage_keys explicitly with nonce_macs")
 	}
 	if len(keys) > MaxNonceKeys {
 		return fmt.Errorf("issuer: dependencies: offer storage accepts at most %d keys", MaxNonceKeys)
@@ -63,23 +44,8 @@ func configureOfferStorage(cfg Config, deps *Dependencies) error {
 	return nil
 }
 
-func (iss *Issuer) legacyOfferReads() bool {
-	legacy := iss.deps.LegacyOfferStorage
-	return legacy != nil && iss.deps.Clock.Now().Before(legacy.ReadUntil)
-}
-
-func (iss *Issuer) legacyOfferWrite(expiresAt time.Time) (bool, error) {
-	if !iss.legacyOfferReads() || !iss.deps.LegacyOfferStorage.Write {
-		return false, nil
-	}
-	if expiresAt.After(iss.deps.LegacyOfferStorage.ReadUntil) {
-		return false, errors.New("issuer: legacy offer or code would outlive its migration read deadline")
-	}
-	return true, nil
-}
-
-// CredentialOfferStoreKey derives the key a protected CredentialOfferStore
-// record uses from the bearer reference returned to the issuer application.
+// CredentialOfferStoreKey derives the key a CredentialOfferStore record
+// is kept under from the bearer reference returned to the issuer application.
 // Operator tools can use it to address the record directly.
 func CredentialOfferStoreKey(reference string) string {
 	sum := sha256.Sum256([]byte("oid4vcgo/issuer/credential-offer/v1\x00" + reference))
@@ -87,19 +53,9 @@ func CredentialOfferStoreKey(reference string) string {
 }
 
 func (iss *Issuer) storedOffer(ctx context.Context, reference string) (CredentialOfferRecord, error) {
-	store := iss.deps.CredentialOffers
-	record, err := store.Get(ctx, CredentialOfferStoreKey(reference))
+	record, err := iss.deps.CredentialOffers.Get(ctx, CredentialOfferStoreKey(reference))
 	if err != nil {
-		if !iss.legacyOfferReads() || ctx.Err() != nil || !validOfferReference(reference) {
-			return CredentialOfferRecord{}, err
-		}
-		// The original store contract has no sentinel for an unknown offer.
-		// Preserve both errors if neither lookup succeeds during the migration.
-		var legacyErr error
-		record, legacyErr = store.Get(ctx, reference)
-		if legacyErr != nil {
-			return CredentialOfferRecord{}, errors.Join(err, legacyErr)
-		}
+		return CredentialOfferRecord{}, err
 	}
 	if record.Offer.CredentialIssuer != iss.storeOwner() {
 		return CredentialOfferRecord{}, errors.New("offer does not belong to this issuer")
@@ -137,8 +93,8 @@ func (iss *Issuer) offerCodeKeys(secret []byte, asID, code, txCode string) (stri
 		owner += "\x00" + resolved
 	}
 	if len(secret) == 0 {
-		// Production-generated legacy codes are 43 bytes. Go's FIPS-only
-		// mode requires an HMAC key of at least 112 bits.
+		// Go's FIPS-only mode requires an HMAC key of at least 112 bits,
+		// and the code is txCodeHash's.
 		if txCode != "" && len(code) < 14 && fips140.Enforced() {
 			return "", "", ErrPreAuthorizedCodeUnknown
 		}
@@ -151,12 +107,14 @@ func (iss *Issuer) offerCodeKeys(secret []byte, asID, code, txCode string) (stri
 	return key, offerMAC(secret, "transaction-code/v1", owner, code, txCode), nil
 }
 
+// offerReadKeys are the keys a stored code may be under: those of
+// Dependencies.OfferStorageKeys, or none at all, which nil stands for,
+// for a development Issuer without any.
 func (iss *Issuer) offerReadKeys() [][]byte {
-	keys := iss.deps.OfferStorageKeys
-	if len(keys) == 0 || iss.legacyOfferReads() {
-		return append(slices.Clip(keys), nil)
+	if len(iss.deps.OfferStorageKeys) == 0 {
+		return [][]byte{nil}
 	}
-	return keys
+	return iss.deps.OfferStorageKeys
 }
 
 func (iss *Issuer) consumeOfferCode(ctx context.Context, asID, code, txCode string, accept func(PreAuthorizedCodeRecord) error) (PreAuthorizedCodeRecord, int, string, error) {
