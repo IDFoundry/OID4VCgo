@@ -12,9 +12,9 @@ sections.
 
 ## Unreleased
 
-### FAPIgo v0.101.0 after v0.110.0
+### FAPIgo v0.102.0 after v0.110.0
 
-OID4VCgo now requires FAPIgo v0.101.0, and FAPIgo SQL v0.17.1 in
+OID4VCgo now requires FAPIgo v0.102.0, and FAPIgo SQL v0.17.1 in
 `sqlstore`. OID4VCgo's own API is unchanged. Upgrade the two together:
 `issuer` in v0.110.0 and earlier doesn't compile with FAPIgo v0.101.0. Of
 the breaking changes since FAPIgo v0.99.1, these reach a Credential
@@ -68,11 +68,23 @@ Issuer, its Authorization Server or a wallet:
   `server.AuditEvent` now has `Subject`, `GrantID`, `CodeGrantID` and
   `Cause`. If your sink writes whole events, check that your audit log
   may hold a user's identifier, or clear `Subject` first.
+- **Those events' types and outcomes are written by name.** As JSON, with
+  `%v` or through `log/slog`, a sink that writes `Type` or `Outcome`
+  writes `exchange_authorization_code` and `success`, not `4` and `1`.
+  Nothing fails to build: change the queries and alerts that look for the
+  numbers.
+- **An issuer with a query is refused at startup.** A Credential Issuer
+  that builds its own `resource.Verifier` names its Authorization Server's
+  issuer in `resource.JWTAccessTokens` or `resource.OpaqueAccessTokens`.
+  `resource.NewVerifier` and `keys.NewJWKSIssuerKeySource` now refuse one
+  with a `?` in it, as `server.New` already did. Parse it with
+  `fapi.ParseIssuerURL`.
 
-FAPIgo's [UPGRADING.md](https://gitlab.com/idfoundry/fapigo/-/blob/v0.101.0/UPGRADING.md)
-(v0.100.0 and v0.101.0) covers these in full. It also has the changes to
-clients that authenticate with a TLS certificate, CIBA, OpenID Federation
-and JWKS key sources, for an Authorization Server that uses them.
+FAPIgo's [UPGRADING.md](https://gitlab.com/idfoundry/fapigo/-/blob/v0.102.0/UPGRADING.md)
+(v0.100.0 to v0.102.0) covers these in full. It also has the changes to
+clients that authenticate with a TLS certificate, CIBA, OpenID
+Federation, JWKS key sources and signed UserInfo responses, for an
+Authorization Server that uses them.
 
 ## v0.109.1 → v0.110.0
 
