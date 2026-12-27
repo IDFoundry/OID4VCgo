@@ -3,6 +3,9 @@
 // implementation must pass, and FakeVerifier, an EvidenceVerifier for
 // tests and emulators, which walletprovider.New refuses under
 // walletprovider.AssuranceProduction.
+//
+// Experimental: this package may change in any minor release, after v1
+// too, and its tests may get stricter. See COMPATIBILITY.md.
 package walletprovidertest
 
 import (

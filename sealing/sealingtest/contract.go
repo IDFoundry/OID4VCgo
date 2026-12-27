@@ -1,5 +1,8 @@
 // Package sealingtest provides contract tests for implementations of sealing.Sealer.
 // Import this package from a test and pass an adapter configured with a test key.
+//
+// Experimental: this package may change in any minor release, after v1
+// too, and its tests may get stricter. See COMPATIBILITY.md.
 package sealingtest
 
 import (

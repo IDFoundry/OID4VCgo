@@ -173,4 +173,7 @@
 // and ProximityReader in the Swift and Kotlin libraries, through
 // walletflow.StartProximityPresentation on the holder's side), and they
 // carry the BLE GATT transport and, on Android, the NFC radio.
+//
+// Experimental: this package may change in any minor release, after v1
+// too. See COMPATIBILITY.md.
 package proximity

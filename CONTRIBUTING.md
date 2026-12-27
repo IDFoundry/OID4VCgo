@@ -63,6 +63,10 @@ and `revert` commits, and any breaking change, release anything or
 appear in the changelog. OID4VCgo is pre-1.0, so a breaking `feat!:`/`fix!:` bumps `0.x.0`,
 not straight to `1.0.0` — that jump is a deliberate, manual decision, not
 something a commit message alone should trigger.
+[COMPATIBILITY.md](COMPATIBILITY.md) says what counts as breaking from
+v1.0.0 on. Design a change to fit it now: a new production check that
+fixes neither a vulnerability nor a violation of a specification is
+opt-in, for example.
 
 A breaking change also gets an entry in [UPGRADING.md](UPGRADING.md):
 what a caller has to change, grouped by role. The guide is grouped by

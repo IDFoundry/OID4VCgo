@@ -23,4 +23,7 @@
 // an identifier once its MSO has expired, and shard MSOs over several
 // lists, by issuance period say, each MSO naming its own, rather than
 // raising the limit every reader must raise too.
+//
+// Experimental: this package may change in any minor release, after v1
+// too. See COMPATIBILITY.md.
 package identifierlist

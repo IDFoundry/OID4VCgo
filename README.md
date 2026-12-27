@@ -104,7 +104,8 @@ overrides of FAPI 2.0.
 > [Cross-platform test plan](https://github.com/IDFoundry/OID4VCgo/issues/933)
 >
 > See [ARCHITECTURE.md](ARCHITECTURE.md) for the full package-by-package
-> status and what, if anything, remains.
+> status and what, if anything, remains, and
+> [COMPATIBILITY.md](COMPATIBILITY.md) for what v1 will keep stable.
 
 See [SPECIFICATIONS.md](SPECIFICATIONS.md) for the exact specification and
 Internet-Draft versions this project targets — every one of them was

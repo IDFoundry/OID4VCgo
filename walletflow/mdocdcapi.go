@@ -17,6 +17,8 @@ import (
 )
 
 // MdocRequest is one document an org-iso-mdoc request asks for.
+//
+// Experimental: see COMPATIBILITY.md.
 type MdocRequest struct {
 	// DocType is the requested document type.
 	DocType string
@@ -42,6 +44,8 @@ type MdocRequest struct {
 }
 
 // MdocElement is one requested data element.
+//
+// Experimental: see COMPATIBILITY.md.
 type MdocElement struct {
 	// Namespace and Identifier name the element.
 	Namespace, Identifier string
@@ -52,6 +56,8 @@ type MdocElement struct {
 // MdocAgeAttestation is the actual issuer-signed statement a holder can
 // show for an mDL age question. When no statement answers it, both fields
 // are empty. A response names Identifier explicitly in the holder's consent.
+//
+// Experimental: see COMPATIBILITY.md.
 type MdocAgeAttestation struct {
 	Identifier string `json:"identifier,omitempty"`
 	Value      *bool  `json:"value,omitempty"`
@@ -124,6 +130,8 @@ func (r MdocRequest) checkDisclosure(c StoredCredential, elements [][2]string) e
 // MdocPresentation answers one org-iso-mdoc request: an mdoc asked for
 // over the Digital Credentials API (ISO/IEC TS 18013-7 Annex C), as iOS
 // hands one to a document provider.
+//
+// Experimental: see COMPATIBILITY.md.
 type MdocPresentation struct {
 	w        *Wallet
 	in       mdocdcapi.Incoming
@@ -144,6 +152,8 @@ type MdocPresentation struct {
 // signed is refused with an error wrapping ErrUntrustedVerifier. Show the holder Origin,
 // Reader and Requests, then Respond; to decline, the app cancels the
 // platform's request: nothing is sent to the reader.
+//
+// Experimental: see COMPATIBILITY.md.
 func (w *Wallet) StartMdocPresentation(ctx context.Context, data []byte, origin string) (*MdocPresentation, error) {
 	in, err := mdocdcapi.ParseRequest(data, origin)
 	if err != nil {
@@ -242,6 +252,8 @@ func (p *MdocPresentation) Linkable(id string) bool {
 // seen, as MdocPresentation.Linkable does: for a consent screen shown
 // before the request itself is available — iOS releases it to a
 // document provider only once the holder agrees.
+//
+// Experimental: see COMPATIBILITY.md.
 func (w *Wallet) MdocLinkable(c StoredCredential, origin string) bool {
 	return w.linkable(c, originVerifier(origin))
 }
@@ -259,6 +271,8 @@ func originVerifier(origin string) string {
 }
 
 // MdocPresented is Respond's answer.
+//
+// Experimental: see COMPATIBILITY.md.
 type MdocPresented struct {
 	// EncryptedResponse is the CBOR EncryptedResponse to return to the
 	// platform: on iOS, ISO18013MobileDocumentResponse's responseData.
@@ -276,6 +290,8 @@ type MdocPresented struct {
 // request number Request, with the held mdoc CredentialID, disclosing
 // exactly Elements, each a [namespace, identifier] the request asked
 // for.
+//
+// Experimental: see COMPATIBILITY.md.
 type MdocAnswer struct {
 	Request      int
 	CredentialID string

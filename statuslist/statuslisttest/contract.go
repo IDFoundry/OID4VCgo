@@ -2,6 +2,9 @@
 // statuslist.IndexStore and statuslist.TokenStore, for a caller testing
 // its own implementation.
 // It imports "testing": import it only from _test.go files.
+//
+// Experimental: this package may change in any minor release, after v1
+// too, and its tests may get stricter. See COMPATIBILITY.md.
 package statuslisttest
 
 import (

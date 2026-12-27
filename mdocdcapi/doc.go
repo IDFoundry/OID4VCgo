@@ -81,4 +81,7 @@
 // ISO18013MobileDocumentResponse's responseData; ResponseData wraps it
 // as the {"response"} object a platform that takes the whole object
 // expects.
+//
+// Experimental: this package may change in any minor release, after v1
+// too. See COMPATIBILITY.md.
 package mdocdcapi

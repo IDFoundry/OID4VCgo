@@ -38,6 +38,9 @@
 // location. Durations are whole seconds, as the issuers' intervals are.
 // Claims hold JSON values (string, float64, bool, nil, []any,
 // map[string]any), as a credential's are once checked.
+//
+// Experimental: this package may change in any minor release, after v1
+// too, and its tests may get stricter. See COMPATIBILITY.md.
 package storetest
 
 import (

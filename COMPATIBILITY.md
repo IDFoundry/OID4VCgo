@@ -1,0 +1,93 @@
+# Compatibility
+
+This is what OID4VCgo will keep stable from v1.0.0. It isn't in force
+yet: until then a `v0.x.0` release may change anything, and
+[UPGRADING.md](UPGRADING.md) says what to do about each change.
+
+It covers the root module, `go.idfoundry.dev/oid4vcgo`. The modules with
+versions of their own are [below](#other-modules).
+
+## What a v1 release keeps
+
+- **The Go API.** Code that compiles against v1.x compiles against every
+  later v1 release. A change that would break it needs v2, which has an
+  import path of its own.
+- **What is sent.** Issuers, wallets and verifiers on different v1
+  releases work together, for the specification versions in
+  [SPECIFICATIONS.md](SPECIFICATIONS.md).
+- **What is stored.** A v1 release reads the records earlier v1 releases
+  stored. Replicas on two successive minor releases can share a store
+  while you upgrade, without stopping or draining it. If a record needs a
+  new format, one minor release reads it before a later one writes it.
+- **Errors.** Exported error values and types, and the codes they carry,
+  keep their meaning.
+
+A v1 minor release may add to the API: packages, functions, methods,
+struct fields and optional interfaces. Name the fields in struct literals
+(`issuer.Config{Issuer: …}`) so that a new one doesn't break them. No
+method is added to an interface you may implement.
+
+## Stricter production checks
+
+`AssuranceProduction` refuses configurations, credentials and requests
+that aren't safe to accept. Once v1 is out, a change that refuses
+something a v1 release accepted follows this rule:
+
+- **It ships in a minor or patch release only if it fixes a vulnerability
+  or a violation of a specification.** UPGRADING.md has an entry saying
+  what is now refused and what to do.
+- **Any other new check is opt-in,** as a configuration field, say. It can
+  become the default in the next major version.
+
+FAPIgo will follow the same rule from its own v1, so adopting one of its
+releases won't get around this.
+
+## Security fixes
+
+Security fixes go into the latest release only, as they do now
+([SECURITY.md](SECURITY.md)). Earlier releases aren't patched. Within v1
+the latest release is a compatible upgrade from any other, so taking a
+fix means updating the version you require. Once a v2 is out, v1 gets no
+more fixes.
+
+## What isn't covered
+
+- **Experimental packages.** They may change in any minor release, with an
+  entry in UPGRADING.md:
+  - `proximity`, `proximity/nfcapdu`, `mdocdcapi` and `identifierlist`.
+    They follow ISO documents that aren't final, or need more testing on
+    devices.
+  - The declarations of `walletflow` and `verifier` that present an mdoc
+    in person or through the `org-iso-mdoc` protocol. Each one's
+    documentation says that it is experimental, and covers its fields and
+    methods too.
+  - The packages for tests: `issuer/issuertest`, `sealing/sealingtest`,
+    `statuslist/statuslisttest`, `verifier/verifiertest`,
+    `walletflow/storetest`, `walletflow/walletflowtest` and
+    `walletprovider/walletprovidertest`. A new check in a contract test
+    can fail a store that passed before.
+- **What follows a draft.** HAIP 1.0 requires specifications that are
+  still drafts: Attestation-Based Client Authentication, SD-JWT VC and
+  Token Status List. OID4VCgo follows the drafts that SPECIFICATIONS.md
+  names. The Go API for them is covered. Behaviour may follow a newer
+  draft or the final text once the OpenID specifications refer to it.
+- **Text for people.** The wording of errors and log lines can change.
+  Compare errors with `errors.Is` and `errors.As`, or by their code.
+- **`internal`, `cmd`, `conformance`, `interop` and `examples`.**
+- **The Go version.** A minor release may require a newer Go release, to
+  take its security fixes, for example.
+
+## FAPIgo
+
+OID4VCgo's API uses some of [FAPIgo](https://gitlab.com/idfoundry/fapigo)'s
+types, such as `fapi.URL`, `server.Config` and `resource.Verifier`. A
+breaking change to one of them would break OID4VCgo's API too, so
+OID4VCgo v1.0.0 will require a FAPIgo v1 release.
+
+## Other modules
+
+- **`go.idfoundry.dev/oid4vcgo/sqlstore`** has versions of its own. Its
+  [README](sqlstore/README.md) says which root release each one needs and
+  how to upgrade its tables.
+- **The Swift and Kotlin libraries** have versions of their own, and
+  [mobile/ABI.md](mobile/ABI.md) describes the interface under them.

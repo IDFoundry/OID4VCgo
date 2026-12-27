@@ -19,6 +19,8 @@ import (
 // ErrReaderEnded is a ProximityEvent's Err when the reader ended the
 // session before the holder answered: its status 20, or a status
 // reporting an error in what the holder sent.
+//
+// Experimental: see COMPATIBILITY.md.
 var ErrReaderEnded = errors.New("walletflow: the reader ended the session")
 
 // ProximityPresentation is one ISO/IEC 18013-5 in-person presentation
@@ -27,6 +29,8 @@ var ErrReaderEnded = errors.New("walletflow: the reader ended the session")
 // message the reader sends to HandleMessage, and sends whatever comes
 // back. The radio transport is the app's. One request per session: the
 // holder answers it with Respond, or ends the session with Terminate.
+//
+// Experimental: see COMPATIBILITY.md.
 type ProximityPresentation struct {
 	w        *Wallet
 	s        *proximity.DeviceSession
@@ -67,6 +71,8 @@ const (
 // it scans for CentralClientUUID and connects as GATT client, checking
 // the reader's Ident characteristic against BLEIdent. Offering both, it
 // does both until the reader connects one way.
+//
+// Experimental: see COMPATIBILITY.md.
 func (w *Wallet) StartProximityPresentation(modes ...proximity.BLEMode) (*ProximityPresentation, error) {
 	return w.startProximityPresentation(proximity.NewDeviceSession, modes...)
 }
@@ -75,6 +81,8 @@ func (w *Wallet) StartProximityPresentation(modes ...proximity.BLEMode) (*Proxim
 // The platform exposes HandoverSelect through its Type 4 tag service
 // and retains this presentation across repeated NFC reads. Consent,
 // reader trust and response handling are identical to QR presentation.
+//
+// Experimental: see COMPATIBILITY.md.
 func (w *Wallet) StartNFCProximityPresentation(modes ...proximity.BLEMode) (*ProximityPresentation, error) {
 	return w.startProximityPresentation(proximity.NewNFCDeviceSession, modes...)
 }
@@ -82,12 +90,16 @@ func (w *Wallet) StartNFCProximityPresentation(modes ...proximity.BLEMode) (*Pro
 // StartNFCNegotiatedProximityPresentation prepares a negotiated NFC
 // engagement. Pass the complete Hr to HandleHandoverRequest before
 // starting the BLE transport selected by its response.
+//
+// Experimental: see COMPATIBILITY.md.
 func (w *Wallet) StartNFCNegotiatedProximityPresentation(modes ...proximity.BLEMode) (*ProximityPresentation, error) {
 	return w.startProximityPresentation(proximity.NewNFCNegotiatedDeviceSession, modes...)
 }
 
 // StartNFCDataProximityPresentation starts static NFC engagement with classic
 // NFC-only retrieval. Native code implements APDU I/O; consent remains here.
+//
+// Experimental: see COMPATIBILITY.md.
 func (w *Wallet) StartNFCDataProximityPresentation(parameters proximity.NFCDataParameters) (*ProximityPresentation, error) {
 	return w.startProximityPresentation(func(random io.Reader, opts ...proximity.DeviceOption) (*proximity.DeviceSession, error) {
 		return proximity.NewNFCDataDeviceSessionWithOptions(random, parameters, false, opts...)
@@ -95,6 +107,8 @@ func (w *Wallet) StartNFCDataProximityPresentation(parameters proximity.NFCDataP
 }
 
 // StartNFCNegotiatedDataProximityPresentation negotiates classic NFC-only retrieval.
+//
+// Experimental: see COMPATIBILITY.md.
 func (w *Wallet) StartNFCNegotiatedDataProximityPresentation(parameters proximity.NFCDataParameters) (*ProximityPresentation, error) {
 	return w.startProximityPresentation(func(random io.Reader, opts ...proximity.DeviceOption) (*proximity.DeviceSession, error) {
 		return proximity.NewNFCDataDeviceSessionWithOptions(random, parameters, true, opts...)
@@ -140,6 +154,8 @@ func (p *ProximityPresentation) HandoverSelect() []byte {
 
 // ProximityEngagement is an atomic snapshot of the presentation's transport
 // settings. Negotiated selection must not mix UUIDs from different states.
+//
+// Experimental: see COMPATIBILITY.md.
 type ProximityEngagement struct {
 	QRCode               string
 	PeripheralServerUUID string
@@ -210,6 +226,8 @@ func (p *ProximityPresentation) BLEIdent() []byte {
 }
 
 // ProximityEvent is what HandleMessage made of a message.
+//
+// Experimental: see COMPATIBILITY.md.
 type ProximityEvent struct {
 	// Send is a message for the app to send the reader, when not nil.
 	Send []byte
@@ -452,6 +470,8 @@ func (p *ProximityPresentation) linkable(id string) bool {
 }
 
 // ProximityPresented is Respond's answer.
+//
+// Experimental: see COMPATIBILITY.md.
 type ProximityPresented struct {
 	// Send is the message to send the reader: the encrypted
 	// DeviceResponse, ending the session. The app then disconnects.
@@ -591,6 +611,8 @@ func (p *ProximityPresentation) document(request int, issuerSigned mdoc.IssuerSi
 
 // ProximityDeviceAuth is how an in-person response authenticates the
 // mdoc (ISO/IEC 18013-5 §9.1.3).
+//
+// Experimental: see COMPATIBILITY.md.
 type ProximityDeviceAuth int
 
 const (
