@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.35.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.34.0...sqlstore/v0.35.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** OID4VCgo requires FAPIgo v0.104.0, and sqlstore requires FAPIgo SQL v0.19.0, whose API changes reach code that uses FAPIgo beside OID4VCgo, so wallet.Config.Fetch is a fapihttp.FetcherConfig and a pre-authorized Token Endpoint issues its refresh token with IssueAccessTokenRequest.IssueRefreshToken (UPGRADING.md lists the rest).
+
+
+### Bug Fixes
+
+* **sqlstore:** require the released root v0.111.0 ([8389d39](https://gitlab.com/idfoundry/oid4vcgo/-/commit/8389d39f36f469505f0f0454afb19559a98695ef))
+* **deps:** pin FAPIgo v0.104.0 and FAPIgo SQL v0.19.0 ([e26352b](https://gitlab.com/idfoundry/oid4vcgo/-/commit/e26352b85a5a5ef0c3490d664d1114361ec3f800))
+* **sqlstore:** require the root that builds with FAPIgo v0.104.0 ([1f97b3a](https://gitlab.com/idfoundry/oid4vcgo/-/commit/1f97b3a8a4e2196f4fab220413d2ef63ddf01183))
+
 ## [0.34.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.33.2...sqlstore/v0.34.0) (2026-12-27)
 
 

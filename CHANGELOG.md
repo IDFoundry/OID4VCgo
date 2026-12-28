@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.112.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.111.0...v0.112.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **wallet:** the wallet package's token API is removed (RequestPreAuthorizedCodeToken, RequestRefreshToken, RevokeToken, DPoPResourceClient, BearerResourceClient, DPoPNonceUser, their request and result types and EndpointToken). Use fapigo/client's Client, PublicClient and ResourceClient, as walletflow does. See UPGRADING.md.
+* **wallet:** wallet.VerifierTrust.VerifyVerifierChain takes a context and a time. ContextVerifierTrust and VerifyVerifierChainContext are removed. Rename a VerifyVerifierChainContext method to VerifyVerifierChain.
+* **statuslist:** the methods of statuslist.CacheStore and DirCacheStore take a context first, and CacheStoreContext is removed. Give an optional Touch method a context too, since one without it is no longer called.
+* **issuer:** issuer.LegacyOfferStorage and Dependencies.LegacyOfferStorage are removed, and offers stored by v0.93.0 or earlier are no longer read. From such a version, upgrade to v0.111.0 first and complete the steps in UPGRADING.md. issuertest.TestOfferStoreMigration is removed.
+* **registration:** registration.Issue takes a crypto.Signer in place of an *ecdsa.PrivateKey. A call that passes an *ecdsa.PrivateKey compiles unchanged, and code that names the function's type needs the new signature.
+* **verifier:** the key an OpenID4VP response is encrypted to is a crypto/ecdh key. In verifier, ResponseDecryptionKey of BuildAuthorizationRequestResult, BuildDCAPIAuthorizationRequestResult and Transaction, and the key ParseDirectPostJWTResponse takes, are an *ecdh.PrivateKey, and VerifyResponseRequest.ResponseEncryptionKey is the public half, an *ecdh.PublicKey (pass ResponseDecryptionKey.PublicKey()). In wallet, the ResponseEncryptionKey and EncryptionKey fields are an *ecdh.PublicKey. Stored transaction records are unchanged. UPGRADING.md has the steps.
+* **issuer:** issuer.RequestDecryptionKey.PrivateKey is an *ecdh.PrivateKey in place of an *ecdsa.PrivateKey. Convert a key you hold with its ECDH method, or generate one with ecdh.P256().GenerateKey.
+* **walletflow:** walletflow.LogoImage takes an SVGRenderer as its second argument, and a Wallet draws an issuer's SVG logos only with Dependencies.SVGRenderer set, leaving them out otherwise. Pass svglogo.Render to both, from the new module go.idfoundry.dev/oid4vcgo/svglogo. The root module no longer requires github.com/srwiley/oksvg, github.com/srwiley/rasterx or golang.org/x/image.
+* **proximity:** proximity.VerifyReaderAuthContext and DeviceSession.VerifyReaderAuthContext return a nil Chain with ReaderInvalid, so check the status before reading Chain[0], which is set for ReaderTrusted and ReaderUntrusted only.
+* **walletflow:** walletflow.ProximityPresentation.HandleMessage ends the session, with an event whose Err wraps ErrUntrustedVerifier, for a request carrying a reader signature that doesn't verify, where it returned a request event with Reader().Status proximity.ReaderInvalid.
+* **deps:** OID4VCgo requires FAPIgo v0.104.0, and sqlstore requires FAPIgo SQL v0.19.0, whose API changes reach code that uses FAPIgo beside OID4VCgo, so wallet.Config.Fetch is a fapihttp.FetcherConfig and a pre-authorized Token Endpoint issues its refresh token with IssueAccessTokenRequest.IssueRefreshToken (UPGRADING.md lists the rest).
+
+
+### Features
+
+* **walletflow:** draw SVG logos with a renderer the wallet supplies ([1d29dfd](https://gitlab.com/idfoundry/oid4vcgo/-/commit/1d29dfdef414eda1807e5efb96e021b6fa8fa42f))
+
+
+### Bug Fixes
+
+* **sqlstore:** require the released root v0.111.0 ([8389d39](https://gitlab.com/idfoundry/oid4vcgo/-/commit/8389d39f36f469505f0f0454afb19559a98695ef))
+* **wallet:** remove the deprecated token requests ([a9c884a](https://gitlab.com/idfoundry/oid4vcgo/-/commit/a9c884a35ffd599ae964eb9c6924e1a51580633d))
+* **wallet:** pass VerifierTrust its context and time ([4a6388c](https://gitlab.com/idfoundry/oid4vcgo/-/commit/4a6388c734fdc69cc945b0bc21161a79b21959a5))
+* **statuslist:** pass cache stores a context ([0dbd4d6](https://gitlab.com/idfoundry/oid4vcgo/-/commit/0dbd4d6ec4c01e3e38fac5f7a2061d6c3ce4209f))
+* **issuer:** remove the v0.93.0 offer storage format ([21e150b](https://gitlab.com/idfoundry/oid4vcgo/-/commit/21e150bcb9bda36eb261b890bc4f41069dc8d7cf))
+* **registration:** sign registrations with a crypto.Signer ([9ad7cba](https://gitlab.com/idfoundry/oid4vcgo/-/commit/9ad7cbac15404d7bcc76612c1ba9c24f93d4441f))
+* **verifier:** hold response encryption keys as crypto/ecdh keys ([bb66b9b](https://gitlab.com/idfoundry/oid4vcgo/-/commit/bb66b9be1fc264dcd60b8c0bff09fb931f72ff55))
+* **issuer:** hold the request decryption key as a crypto/ecdh key ([9a57c7e](https://gitlab.com/idfoundry/oid4vcgo/-/commit/9a57c7ea3b783d7f78857b9057dc6a15d96db635))
+* **proximity:** return no chain for an invalid reader signature ([c945ec4](https://gitlab.com/idfoundry/oid4vcgo/-/commit/c945ec441eac39610d28b1a1aed0af0ddf33773a))
+* **walletflow:** end an in-person session on an invalid reader signature ([be78d93](https://gitlab.com/idfoundry/oid4vcgo/-/commit/be78d933a4acacd1f6729d48362f36656531e755))
+* **deps:** pin FAPIgo v0.104.0 and FAPIgo SQL v0.19.0 ([e26352b](https://gitlab.com/idfoundry/oid4vcgo/-/commit/e26352b85a5a5ef0c3490d664d1114361ec3f800))
+* **sqlstore:** require the root that builds with FAPIgo v0.104.0 ([1f97b3a](https://gitlab.com/idfoundry/oid4vcgo/-/commit/1f97b3a8a4e2196f4fab220413d2ef63ddf01183))
+
 ## [0.111.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.110.0...v0.111.0) (2026-12-27)
 
 
