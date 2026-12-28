@@ -194,6 +194,7 @@ lint:
   script:
     - python3 -B -m unittest discover -s .gitlab/scripts/isocomments
     - python3 -B -m unittest discover -s .gitlab/scripts/releasecompat
+    - python3 -B -m unittest discover -s .gitlab/scripts/walletinventory
     - python3 .gitlab/scripts/isocomments/check.py
     - |
       fmt_out="$(gofmt -l .)"
