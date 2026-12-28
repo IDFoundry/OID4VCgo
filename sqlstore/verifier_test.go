@@ -2,6 +2,7 @@ package sqlstore_test
 
 import (
 	"context"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -80,14 +81,11 @@ func TestTransactionStoreSealsWithTheDBsSealer(t *testing.T) {
 	if !store.SealsTransactions() {
 		t.Error("a DB with a Sealer: SealsTransactions() = false")
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
 	tx := verifier.Transaction{
-		ID: "tx-1", KeyID: "kid-1", Owner: "o", ResponseDecryptionKey: key,
+		ID: "tx-1", KeyID: "kid-1", Owner: "o",
 		ExpiresAt: time.Now().Add(time.Hour), Status: verifier.TransactionPending,
 	}
+	setResponseKey(t, &tx)
 	if err := store.Create(ctx, tx); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +97,7 @@ func TestTransactionStoreSealsWithTheDBsSealer(t *testing.T) {
 		t.Fatalf("remote sealer calls: seal=%d open=%d", sealer.seals, sealer.opens)
 	}
 	sealer.interrupt = func(string, []byte) error { return context.DeadlineExceeded }
-	_, err = store.Get(ctx, tx.ID)
+	_, err := store.Get(ctx, tx.ID)
 	requireInterruptedKeyOperation(t, err, context.DeadlineExceeded)
 	sealer.interrupt = nil
 	if _, err := store.Get(ctx, tx.ID); err != nil {
@@ -116,14 +114,11 @@ func TestTransactionStoreSealsWithTheDBsSealer(t *testing.T) {
 func TestTransactionStoreRefusesAnotherSealer(t *testing.T) {
 	ctx := context.Background()
 	d := newSQLiteDB(t, sqlstore.Options{})
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
 	tx := verifier.Transaction{
-		ID: "tx-1", KeyID: "kid-1", Owner: "o", ResponseDecryptionKey: key,
+		ID: "tx-1", KeyID: "kid-1", Owner: "o",
 		ExpiresAt: time.Now().Add(time.Hour), Status: verifier.TransactionPending,
 	}
+	setResponseKey(t, &tx)
 	if err := d.Transactions(verifier.TransactionCodec{Sealer: testSealer(t)}).Create(ctx, tx); err != nil {
 		t.Fatal(err)
 	}
@@ -144,14 +139,11 @@ func TestTransactionUpdateSkipsUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := d.Transactions(verifier.TransactionCodec{})
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
 	tx := verifier.Transaction{
-		ID: "tx-1", KeyID: "kid-1", Owner: "o", ResponseDecryptionKey: key, BrowserBindingHash: []byte{1, 2},
+		ID: "tx-1", KeyID: "kid-1", Owner: "o", BrowserBindingHash: []byte{1, 2},
 		ExpiresAt: time.Now().Add(time.Hour), Status: verifier.TransactionPending,
 	}
+	setResponseKey(t, &tx)
 	if err := store.Create(ctx, tx); err != nil {
 		t.Fatal(err)
 	}
@@ -273,4 +265,26 @@ func TestTransactionLookupKeysAreUnique(t *testing.T) {
 			t.Errorf("IDByResponseCode = %q, %v; want the first transaction", id, err)
 		}
 	})
+}
+
+// setResponseKey gives tx a new P-256 response decryption key. The root
+// module holds that key as an *ecdsa.PrivateKey up to v0.111.0 and as
+// an *ecdh.PrivateKey after it, and these tests build against both, so
+// the key is set in whichever type the field has.
+func setResponseKey(t *testing.T, tx *verifier.Transaction) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch field := any(&tx.ResponseDecryptionKey).(type) {
+	case **ecdsa.PrivateKey:
+		*field = key
+	case **ecdh.PrivateKey:
+		if *field, err = key.ECDH(); err != nil {
+			t.Fatal(err)
+		}
+	default:
+		t.Fatalf("a transaction's response decryption key is a %T", tx.ResponseDecryptionKey)
+	}
 }
