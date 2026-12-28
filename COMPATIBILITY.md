@@ -105,5 +105,9 @@ OID4VCgo v1.0.0 will require a FAPIgo v1 release.
 - **`go.idfoundry.dev/oid4vcgo/sqlstore`** has versions of its own. Its
   [README](sqlstore/README.md) says which root release each one needs and
   how to upgrade its tables.
+- **`go.idfoundry.dev/oid4vcgo/svglogo`** has versions of its own. It
+  draws SVG logos for `walletflow`, with two libraries that haven't
+  reached v1 themselves. Which SVGs it draws, and how the result looks,
+  may change in any of its releases.
 - **The Swift and Kotlin libraries** have versions of their own, and
   [mobile/ABI.md](mobile/ABI.md) describes the interface under them.
