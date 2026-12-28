@@ -64,7 +64,7 @@ import (
 // every connection — each redirect's included, at most
 // statuslist.MaxStatusListRedirects of them, each to https — dialled
 // only to a public address, and a size-bounded response of the Status
-// List Token media type. Set its HTTP to a client from fapihttp.NewClient
+// List Token media type. Set its HTTP to a client from fapihttp.NewHTTPClient
 // to have its TLS settings too; statuslist.Fetcher then applies its
 // address policy to a copy of that client's transport. Keep the Fetcher
 // HardenedForProduction, as CheckConfiguration requires under

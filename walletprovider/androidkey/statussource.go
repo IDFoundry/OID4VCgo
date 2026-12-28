@@ -62,8 +62,8 @@ type StatusSource struct {
 	// URL is the list's location; empty means DefaultStatusURL.
 	URL string
 	// HTTP is the transport fetches use; nil means one built by
-	// fapihttp.NewClient(fapihttp.RecommendedTransportConfig()). Build
-	// any other with fapihttp.NewClient too: it's what keeps a fetch to
+	// fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig()). Build
+	// any other with fapihttp.NewHTTPClient too: it's what keeps a fetch to
 	// public addresses.
 	HTTP *http.Client
 	// AllowLoopback permits a loopback URL, for tests and local
@@ -92,7 +92,7 @@ type StatusSource struct {
 	Clock oid4vci.Clock
 
 	mu        sync.Mutex
-	client    *fapihttp.Client
+	client    *fapihttp.Fetcher
 	list      *StatusList
 	fetchedAt time.Time
 	failedAt  time.Time
@@ -293,7 +293,7 @@ func (s *StatusSource) fetch(ctx context.Context) (*StatusList, error) {
 }
 
 // fetcher builds the hardened client on first use.
-func (s *StatusSource) fetcher() (*fapihttp.Client, error) {
+func (s *StatusSource) fetcher() (*fapihttp.Fetcher, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.client != nil {
@@ -303,7 +303,7 @@ func (s *StatusSource) fetcher() (*fapihttp.Client, error) {
 	if transport == nil {
 		tc := fapihttp.RecommendedTransportConfig()
 		tc.AllowLoopbackHosts = s.AllowLoopback
-		built, err := fapihttp.NewClient(tc)
+		built, err := fapihttp.NewHTTPClient(tc)
 		if err != nil {
 			return nil, err
 		}
@@ -313,7 +313,7 @@ func (s *StatusSource) fetcher() (*fapihttp.Client, error) {
 	if maxBytes <= 0 {
 		maxBytes = DefaultStatusMaxBytes
 	}
-	client, err := fapihttp.New(transport, fapihttp.Config{
+	client, err := fapihttp.NewFetcher(transport, fapihttp.FetcherConfig{
 		MaxResponseBytes:   maxBytes,
 		RequestTimeout:     DefaultStatusFetchTimeout,
 		MaxRedirects:       2,

@@ -34,7 +34,7 @@ func withCredentialAuthorizationDetails(t *testing.T) func(*server.Config, *serv
 			testSDJWTConfigID: {Scope: "identity_credential"},
 		},
 	}
-	registry, err := extension.NewRARRegistry(8<<10, 6, issuer.AuthorizationDetailRARDefinition(credentialIssuer, 2, 4<<10))
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 8 << 10, MaxDepth: 6}, issuer.AuthorizationDetailRARDefinition(credentialIssuer, 2, 4<<10))
 	if err != nil {
 		t.Fatalf("NewRARRegistry: %v", err)
 	}
@@ -50,7 +50,7 @@ func TestCredentialConfigurationAtPAR(t *testing.T) {
 		Issuer:                            mustIssuerURL(t, testIssuer),
 		CredentialConfigurationsSupported: map[string]issuer.CredentialConfiguration{"unscoped": {}},
 	}
-	registry, err := extension.NewRARRegistry(8192, 6, issuer.AuthorizationDetailRARDefinition(cfg, 2, 4096))
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 8192, MaxDepth: 6}, issuer.AuthorizationDetailRARDefinition(cfg, 2, 4096))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestCredentialConfigurationAtPAR(t *testing.T) {
 func TestConsentDatasetsBelongToSubjectAndIssuer(t *testing.T) {
 	cfg := validConfig(t)
 	iss := newTestIssuer(t, cfg, validDependencies(t))
-	registry, err := extension.NewRARRegistry(8192, 6, issuer.AuthorizationDetailRARDefinition(cfg, 2, 4096))
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 8192, MaxDepth: 6}, issuer.AuthorizationDetailRARDefinition(cfg, 2, 4096))
 	if err != nil {
 		t.Fatal(err)
 	}

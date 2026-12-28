@@ -475,7 +475,7 @@ if [[ "$WALLET_ASSURANCE" = production ]]; then
   # As in the development run: Keycloak says no more than that
   # authentication failed, and the case differs from the walletflow
   # SD-JWT VC case above only in the attestation's status.
-  refused_production prod-revoked-wallet "Keycloak refuses the PAR" par "invalid_response: Authentication failed."
+  refused_production prod-revoked-wallet "Keycloak refuses the PAR" par "server_response: Authentication failed."
 
   if [[ "$fail" -eq 0 ]]; then echo "RESULT: every issuance at production assurance succeeded and verified, and every control was refused"; else echo "RESULT: FAILED"; fi
   exit "$fail"
@@ -598,7 +598,7 @@ wallet revoked-wallet -issuer "$ISSUER" -config "$SDJWT" -proof attestation -wal
 # Keycloak says no more than that authentication failed; the case differs
 # from the ones above, which pass, only in the attestation's status.
 check revoked-wallet "Keycloak refuses the PAR ($(why revoked-wallet))" \
-  '(.ok | not) and .step == "par" and (.error | contains("invalid_response: Authentication failed."))'
+  '(.ok | not) and .step == "par" and (.error | contains("server_response: Authentication failed."))'
 
 echo "== control: a Key Attestation whose key_storage_status is revoked"
 wallet revoked-keys -issuer "$ISSUER" -config "$SDJWT" -proof attestation -key-storage-status-idx 1

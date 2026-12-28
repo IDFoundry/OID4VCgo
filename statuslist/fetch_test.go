@@ -411,7 +411,7 @@ func TestChecker_FailsClosed(t *testing.T) {
 	}
 }
 
-// A given client without a Timeout, as fapihttp.NewClient builds one,
+// A given client without a Timeout, as fapihttp.NewHTTPClient builds one,
 // still times out, after DefaultFetchTimeout, 10 seconds: a stalled
 // status list server can't hold a check until its context ends, or for
 // long. One with its own Timeout keeps it.

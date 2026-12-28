@@ -141,7 +141,7 @@ const DefaultFetchTimeout = 10 * time.Second
 
 // client is a copy of f.HTTP, or a new client, that times out after
 // DefaultFetchTimeout unless f.HTTP sets a Timeout of its own: a client
-// built with fapihttp.NewClient, say, sets none, and a status list
+// built with fapihttp.NewHTTPClient, say, sets none, and a status list
 // server that stalls would otherwise hold the check until ctx ends. The copy
 // has no cookie jar: a Status List Token is public, signed data that
 // no fetch needs a cookie for, and with the caller's jar a Status

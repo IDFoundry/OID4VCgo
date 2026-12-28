@@ -190,9 +190,9 @@ type Client struct {
 
 // ClientOptions are a Client's optional settings.
 type ClientOptions struct {
-	// HTTP makes the requests. nil means one from fapihttp.NewClient
+	// HTTP makes the requests. nil means one from fapihttp.NewHTTPClient
 	// with fapihttp.RecommendedTransportConfig(): https only, to public
-	// addresses only. Build any other with fapihttp.NewClient too,
+	// addresses only. Build any other with fapihttp.NewHTTPClient too,
 	// which is what keeps a request off private addresses. Its Timeout,
 	// if zero, is DefaultClientTimeout, and its redirect policy is
 	// replaced by one that follows none.
@@ -213,7 +213,7 @@ func NewClient(baseURL string, opts ClientOptions) (*Client, error) {
 	}
 	hc := opts.HTTP
 	if hc == nil {
-		if hc, err = fapihttp.NewClient(fapihttp.RecommendedTransportConfig()); err != nil {
+		if hc, err = fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig()); err != nil {
 			return nil, fmt.Errorf("walletprovider: building the HTTP client: %w", err)
 		}
 	}

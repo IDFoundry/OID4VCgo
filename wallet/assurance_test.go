@@ -149,20 +149,20 @@ func productionDependencies() wallet.Dependencies {
 	return deps
 }
 
-// Under production, the HTTP client must be fapihttp.NewClient's, its
+// Under production, the HTTP client must be fapihttp.NewHTTPClient's, its
 // transport intact, with no loopback exception: only that transport
 // refuses private addresses when it dials.
 func TestNewProductionChecksHTTPClient(t *testing.T) {
 	cfg := validConfig()
 	cfg.Assurance = wallet.AssuranceProduction
 	cfg.Fetch.AllowLoopbackHTTP = false
-	hardened, err := fapihttp.NewClient(fapihttp.RecommendedTransportConfig())
+	hardened, err := fapihttp.NewHTTPClient(fapihttp.RecommendedTransportConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
 	loopbackCfg := fapihttp.RecommendedTransportConfig()
 	loopbackCfg.AllowLoopbackHosts = true
-	loopback, err := fapihttp.NewClient(loopbackCfg)
+	loopback, err := fapihttp.NewHTTPClient(loopbackCfg)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -65,7 +65,7 @@ func credentialAuthorizationDetails(cfg Config, issuerURL fapi.URL) (*extension.
 	if cfg.Mdoc != nil {
 		scopes.CredentialConfigurationsSupported[cfg.Mdoc.CredentialConfigurationID] = issuer.CredentialConfiguration{Scope: cfg.Mdoc.Scope}
 	}
-	return extension.NewRARRegistry(maxAuthorizationDetailsBytes, maxAuthorizationDetailsDepth,
+	return extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: maxAuthorizationDetailsBytes, MaxDepth: maxAuthorizationDetailsDepth},
 		issuer.AuthorizationDetailRARDefinition(scopes, maxCredentialAuthorizationDetails, maxAuthorizationDetailBytes))
 }
 

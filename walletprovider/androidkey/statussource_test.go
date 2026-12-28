@@ -99,7 +99,7 @@ func (s *statusServer) source(t *testing.T, clock *testClock) *androidkey.Status
 	pool.AddCert(s.Certificate())
 	tc := fapihttp.RecommendedTransportConfig()
 	tc.RootCAs, tc.AllowLoopbackHosts = pool, true
-	transport, err := fapihttp.NewClient(tc)
+	transport, err := fapihttp.NewHTTPClient(tc)
 	if err != nil {
 		t.Fatal(err)
 	}

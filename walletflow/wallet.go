@@ -572,7 +572,7 @@ type Config struct {
 	// status list inside the deployment's own network, an enterprise's
 	// or a test environment's. Each is a host name, matched exactly and
 	// without case: no wildcard, IP address, port or loopback name, which
-	// New refuses. It is fapihttp.Config.AllowedPrivateHosts, as
+	// New refuses. It is fapihttp.FetcherConfig.AllowedPrivateHosts, as
 	// wallet.Config.Fetch takes it, held to by every request the wallet
 	// makes: Credential Offers, issuer metadata (signed or not),
 	// Authorization Server metadata, pushed authorization, token, nonce,
@@ -849,7 +849,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		RequireSignedIssuerMetadata: cfg.RequireSignedIssuerMetadata,
 		RequireIssuerMetadataName:   cfg.RequireIssuerMetadataName, IssuerMetadataAge: cfg.IssuerMetadataAge,
 		Locales: cfg.Locales,
-		Fetch: fapihttp.Config{
+		Fetch: fapihttp.FetcherConfig{
 			MaxResponseBytes: maxResponseBytes, RequestTimeout: httpTimeout, MaxRedirects: 2,
 			// Development's loopback services may be plain http: the
 			// fetcher's allowance, which the core applies to decoding
@@ -1509,7 +1509,7 @@ func defaultHTTPClient(development bool, pins TLSPins, privateHosts []string) (*
 		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, VerifyConnection: verify}
 		return &http.Client{Transport: transport, Timeout: httpTimeout}, nil
 	}
-	client, err := fapihttp.NewClient(fapihttp.TransportConfig{
+	client, err := fapihttp.NewHTTPClient(fapihttp.TransportConfig{
 		DialTimeout: httpTimeout, TLSHandshakeTimeout: httpTimeout, VerifyConnection: verify,
 		AllowedPrivateHosts: privateHosts,
 	})

@@ -45,8 +45,8 @@ type Config struct {
 	// Fetch bounds this Wallet's own unauthenticated HTTP calls — a
 	// by-reference Credential Offer's GET fetch (§4.1.3) and the Nonce
 	// Endpoint's POST (§7.1), neither of which carries an access token
-	// — passed directly to fapihttp.New. REQUIRED.
-	Fetch fapihttp.Config
+	// — passed directly to fapihttp.NewFetcher. REQUIRED.
+	Fetch fapihttp.FetcherConfig
 
 	// Locales are the holder's preferred languages (BCP 47 tags, most
 	// preferred first). FetchCredentialIssuerMetadata sends them as
@@ -182,7 +182,7 @@ type ClockFunc = oid4vci.ClockFunc
 // Dependencies are this Wallet's external collaborators.
 type Dependencies struct {
 	// HTTP performs this Wallet's own unauthenticated calls: the Nonce
-	// Endpoint (wrapped in a fapihttp.Client, see Config.Fetch, for
+	// Endpoint (wrapped in a fapihttp.Fetcher, see Config.Fetch, for
 	// SSRF/size/redirect hardening), a by-reference Credential Offer's
 	// fetch (same wrapping), and the Authorization Response posted to a
 	// Verifier's response_uri, unwrapped. It does
@@ -192,10 +192,10 @@ type Dependencies struct {
 	// Dependencies-level HTTP client.
 	//
 	// nil (recommended) means fapihttp's hardened client
-	// (fapihttp.NewClient): it dials only public addresses, unless
+	// (fapihttp.NewHTTPClient): it dials only public addresses, unless
 	// Config.Fetch allows loopback or named private hosts, so an offer
 	// or metadata can't aim the Wallet at internal hosts. Set one only
-	// to change that, and build it with fapihttp.NewClient too: a plain
+	// to change that, and build it with fapihttp.NewHTTPClient too: a plain
 	// http.Client has no such guard. Under AssuranceProduction New
 	// refuses any other (fapihttp.HardeningOf), one whose transport was
 	// changed after NewClient built it, and one allowing loopback. An *http.Client is used through a
@@ -226,7 +226,7 @@ type Dependencies struct {
 type Wallet struct {
 	cfg     Config
 	deps    Dependencies
-	fetcher *fapihttp.Client
+	fetcher *fapihttp.Fetcher
 }
 
 // Assurance reports the effective assurance level chosen at construction.
@@ -275,7 +275,7 @@ func New(cfg Config, deps Dependencies) (*Wallet, error) {
 		return nil, err
 	}
 
-	fetcher, err := fapihttp.New(deps.HTTP, cfg.Fetch)
+	fetcher, err := fapihttp.NewFetcher(deps.HTTP, cfg.Fetch)
 	if err != nil {
 		return nil, fmt.Errorf("wallet: config: fetch: %w", err)
 	}
@@ -366,7 +366,7 @@ func requestTimeout(cfg Config) time.Duration {
 func walletHTTPClient(cfg Config, given fapihttp.HTTPClient) (fapihttp.HTTPClient, error) {
 	switch c := given.(type) {
 	case nil:
-		client, err := fapihttp.NewClient(fapihttp.TransportConfig{
+		client, err := fapihttp.NewHTTPClient(fapihttp.TransportConfig{
 			DialTimeout: defaultHTTPTimeout, TLSHandshakeTimeout: defaultHTTPTimeout,
 			AllowLoopbackHosts: cfg.Fetch.AllowLoopbackHosts, AllowLoopbackHTTP: cfg.Fetch.AllowLoopbackHTTP,
 			AllowedLoopbackHosts: cfg.Fetch.AllowedLoopbackHosts, AllowedPrivateHosts: cfg.Fetch.AllowedPrivateHosts,
@@ -382,7 +382,7 @@ func walletHTTPClient(cfg Config, given fapihttp.HTTPClient) (fapihttp.HTTPClien
 		}
 		noRedirects := *c
 		noRedirects.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		// fapihttp.NewClient sets no Timeout. The fetcher bounds its own
+		// fapihttp.NewHTTPClient sets no Timeout. The fetcher bounds its own
 		// calls, but the token, Credential and direct_post requests go
 		// through this client directly, so without one a stalled server
 		// holds them until ctx ends.
@@ -396,7 +396,7 @@ func walletHTTPClient(cfg Config, given fapihttp.HTTPClient) (fapihttp.HTTPClien
 }
 
 // checkProductionHTTP refuses, under AssuranceProduction, an HTTP client
-// other than fapihttp.NewClient's with its transport intact and no
+// other than fapihttp.NewHTTPClient's with its transport intact and no
 // loopback exception: only that transport refuses private and loopback
 // addresses when it dials, which is what keeps an offer's or a
 // Verifier's URLs from reaching into the Wallet's own network, DNS
@@ -407,12 +407,12 @@ func checkProductionHTTP(assurance AssuranceLevel, given fapihttp.HTTPClient) er
 	}
 	c, ok := given.(*http.Client)
 	if !ok {
-		return errors.New("wallet: dependencies: http must be fapihttp.NewClient's *http.Client under AssuranceProduction, or nil")
+		return errors.New("wallet: dependencies: http must be fapihttp.NewHTTPClient's *http.Client under AssuranceProduction, or nil")
 	}
 	h, ok := fapihttp.HardeningOf(c)
 	switch {
 	case !ok:
-		return errors.New("wallet: dependencies: http must be fapihttp.NewClient's client, its transport unchanged, under AssuranceProduction")
+		return errors.New("wallet: dependencies: http must be fapihttp.NewHTTPClient's client, its transport unchanged, under AssuranceProduction")
 	case h.AllowsLoopback():
 		return errors.New("wallet: dependencies: http allows loopback addresses, which AssuranceProduction refuses")
 	}

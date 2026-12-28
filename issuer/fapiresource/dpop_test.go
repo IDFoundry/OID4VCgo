@@ -63,7 +63,7 @@ func TestVerifyWalletDPoPBinding(t *testing.T) {
 	}
 	w, err := wallet.New(wallet.Config{
 		Assurance: wallet.AssuranceDevelopment, ProofSigningAlg: oid4vci.ES256,
-		Fetch: fapihttp.Config{MaxResponseBytes: 1024, MaxRedirects: 1, RequestTimeout: time.Second},
+		Fetch: fapihttp.FetcherConfig{MaxResponseBytes: 1024, MaxRedirects: 1, RequestTimeout: time.Second},
 	}, wallet.Dependencies{HTTP: http.DefaultClient, Clock: wallet.ClockFunc(time.Now), Random: rand.Reader})
 	if err != nil {
 		t.Fatal(err)

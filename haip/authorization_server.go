@@ -96,7 +96,7 @@ const RecommendedClientAttestationAlgorithm = fapi.ES256
 // no configuration's scope beside an object for it
 // (issuer.Issuer.UndetailedScopes), so a Wallet may still leave one
 // out. Size the registry for the configurations one grant names, for
-// example extension.NewRARRegistry(8<<10, 6,
+// example extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 8<<10, MaxDepth: 6},
 // issuer.AuthorizationDetailRARDefinition(issuerConfig, 2, 4<<10)) for
 // two objects of up to 4 KiB each. Give it a nesting depth of 6: an object's claims
 // are 5 deep and a claims description's display 6, and a shallower

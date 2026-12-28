@@ -94,7 +94,7 @@ func (e *DirectPostRejectedError) Error() string {
 //
 // response_uri is the Verifier's choice, and nothing here checks the
 // address it reaches: in production, client must be one
-// fapihttp.NewClient built, which refuses internal addresses when it
+// fapihttp.NewHTTPClient built, which refuses internal addresses when it
 // dials, with a Timeout. (*Wallet).SubmitDirectPostResponse uses the
 // Wallet's own client, which New has already checked, and refuses a
 // redirect_uri its Config.VerifierRedirectSchemes doesn't allow too.

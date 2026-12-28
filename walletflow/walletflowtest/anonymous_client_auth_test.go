@@ -34,7 +34,7 @@ func TestAnonymousRefusesClientAuthentication(t *testing.T) {
 	ctx := context.Background()
 	w, err := wallet.New(wallet.Config{
 		Assurance: wallet.AssuranceDevelopment, ProofSigningAlg: oid4vci.ES256,
-		Fetch: fapihttp.Config{MaxResponseBytes: 1 << 20, RequestTimeout: 10 * time.Second, AllowLoopbackHTTP: true},
+		Fetch: fapihttp.FetcherConfig{MaxResponseBytes: 1 << 20, RequestTimeout: 10 * time.Second, AllowLoopbackHTTP: true},
 	}, wallet.Dependencies{HTTP: env.HTTP, Clock: wallet.ClockFunc(time.Now), Random: rand.Reader})
 	if err != nil {
 		t.Fatal(err)

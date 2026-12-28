@@ -26,7 +26,7 @@ func validConfig() wallet.Config {
 	return wallet.Config{
 		Assurance:       wallet.AssuranceDevelopment,
 		ProofSigningAlg: jose.ES256,
-		Fetch: fapihttp.Config{
+		Fetch: fapihttp.FetcherConfig{
 			MaxResponseBytes: 1 << 20,
 			RequestTimeout:   5 * time.Second,
 			MaxRedirects:     2,

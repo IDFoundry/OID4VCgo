@@ -106,7 +106,7 @@ func ExampleWallet_FetchAuthorizationRequest() {
 	w, err := wallet.New(wallet.Config{
 		Assurance:       wallet.AssuranceDevelopment,
 		ProofSigningAlg: oid4vci.ES256,
-		Fetch: fapihttp.Config{
+		Fetch: fapihttp.FetcherConfig{
 			MaxResponseBytes: 1 << 20, RequestTimeout: 5 * time.Second,
 			// httptest.Server listens on 127.0.0.1 — a real deployment
 			// fetches a real Verifier's own https:// request_uri and

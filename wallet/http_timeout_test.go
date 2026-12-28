@@ -16,7 +16,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
-// A client from fapihttp.NewClient, as Dependencies.HTTP documents, has
+// A client from fapihttp.NewHTTPClient, as Dependencies.HTTP documents, has
 // no Timeout of its own. The requests the Wallet sends through it
 // directly, not through its fetcher (an Authorization Response), still end
 // after Config.Fetch.RequestTimeout when the server stalls, not only
@@ -38,13 +38,13 @@ func TestNew_GivenClientTimesOutAfterRequestTimeout(t *testing.T) {
 	defer close(release)
 	roots := x509.NewCertPool()
 	roots.AddCert(srv.Certificate())
-	hc, err := fapihttp.NewClient(fapihttp.TransportConfig{DialTimeout: time.Second, TLSHandshakeTimeout: time.Second, RootCAs: roots, AllowLoopbackHosts: true})
+	hc, err := fapihttp.NewHTTPClient(fapihttp.TransportConfig{DialTimeout: time.Second, TLSHandshakeTimeout: time.Second, RootCAs: roots, AllowLoopbackHosts: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	w, err := wallet.New(wallet.Config{
 		Assurance: wallet.AssuranceDevelopment, ProofSigningAlg: "ES256",
-		Fetch: fapihttp.Config{MaxResponseBytes: 1 << 20, RequestTimeout: 200 * time.Millisecond, AllowLoopbackHosts: true},
+		Fetch: fapihttp.FetcherConfig{MaxResponseBytes: 1 << 20, RequestTimeout: 200 * time.Millisecond, AllowLoopbackHosts: true},
 	}, wallet.Dependencies{HTTP: hc, Clock: wallet.ClockFunc(time.Now), Random: rand.Reader})
 	if err != nil {
 		t.Fatal(err)

@@ -205,24 +205,29 @@ import (
 //
 // For the pre-authorized code grant, redeem the code with
 // RedeemPreAuthorizedCode, and issue both tokens with fapigo/server
-// under one GrantID: the access token with server.Server.IssueAccessToken,
-// and the refresh token with server.Server.IssueRefreshToken, so that
-// revoking the grant ends both. ExchangePreAuthorizedCode's access
+// under one GrantID, in one call: server.Server.IssueAccessToken with
+// IssueAccessTokenRequest.IssueRefreshToken set, so that revoking the
+// grant ends both. fapigo/server issues a refresh token only with an
+// access token of its own. ExchangePreAuthorizedCode's access
 // token, minted through Dependencies.AccessTokens, names no grant:
 // revoking the grant ends a refresh token issued for it
 // (ExchangePreAuthorizedCodeResult.RefreshToken), but not that access
 // token, which stays usable until it expires. AssuranceProduction
 // keeps its lifetime (Config.Limits.AccessTokenLifetime) to at most
 // MaxProductionAccessTokenLifetime, with no opt-out: tokens that must
-// live longer are the Authorization Server's to issue. Restrict the
-// refresh token to this Credential Issuer, as the access token is
+// live longer are the Authorization Server's to issue. Restrict both
+// tokens to this Credential Issuer
 // (RedeemedPreAuthorizedCode.Resource, which is Config.Issuer):
 //
-//	refresh, err := srv.IssueRefreshToken(ctx, server.IssueRefreshTokenRequest{
+//	result, err := srv.IssueAccessToken(ctx, server.IssueAccessTokenRequest{
 //		GrantType: grantType, Client: attested, Binding: binding, Subject: subject,
 //		Scope: redeemed.Scope, GrantID: grantID,
-//		Resources: []string{redeemed.Resource},
+//		Resources: []string{redeemed.Resource}, IssueRefreshToken: true,
 //	})
+//
+// A refresh token that can't be issued fails that call, with the code
+// already spent: to answer without one, call it again with
+// IssueRefreshToken unset.
 //
 // Without Resources, each access token it refreshes into is addressed
 // to the Authorization Server: refused here unless this Credential

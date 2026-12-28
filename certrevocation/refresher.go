@@ -160,13 +160,13 @@ type RefresherConfig struct {
 	OnAccept func(url string, list *x509.RevocationList)
 
 	// HTTPClient makes the fetches. Nil means a client built with
-	// fapihttp.NewClient (fapihttp.RecommendedTransportConfig), which
+	// fapihttp.NewHTTPClient (fapihttp.RecommendedTransportConfig), which
 	// dials only public addresses: loopback, private, link-local,
 	// unspecified, multicast and the other special-purpose ranges are
 	// refused when the connection is dialled, after resolving the
 	// host, so a name resolving to an internal address is refused too.
 	// A client given here is used as given, and its transport decides
-	// what it can reach: build it with fapihttp.NewClient too. Either
+	// what it can reach: build it with fapihttp.NewHTTPClient too. Either
 	// way its CheckRedirect is replaced (see Refresh), a client
 	// without a Timeout gets DefaultCRLFetchTimeout, and its cookie
 	// Jar, if any, isn't used: no cookie a distribution point sets is
@@ -442,7 +442,7 @@ func refresherClient(cfg RefresherConfig) (http.Client, error) {
 	default:
 		tc := fapihttp.RecommendedTransportConfig()
 		tc.AllowLoopbackHosts = cfg.AllowLoopback
-		built, err := fapihttp.NewClient(tc)
+		built, err := fapihttp.NewHTTPClient(tc)
 		if err != nil {
 			return client, fmt.Errorf("certrevocation: build the HTTP client: %w", err)
 		}

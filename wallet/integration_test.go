@@ -363,7 +363,7 @@ func newPreAuthorizedRoundTripFixture(t *testing.T, dpopNonces bool, configure f
 	w, err := wallet.New(wallet.Config{
 		Assurance:       wallet.AssuranceDevelopment,
 		ProofSigningAlg: jose.ES256,
-		Fetch:           fapihttp.Config{MaxResponseBytes: 1 << 20, RequestTimeout: 5 * time.Second, AllowLoopbackHTTP: true},
+		Fetch:           fapihttp.FetcherConfig{MaxResponseBytes: 1 << 20, RequestTimeout: 5 * time.Second, AllowLoopbackHTTP: true},
 	}, wallet.Dependencies{
 		Clock:  wallet.ClockFunc(time.Now),
 		Random: rand.Reader,
@@ -424,7 +424,7 @@ func (f preAuthorizedRoundTripFixture) redeem(t *testing.T, code string, dpopKey
 		t.Fatalf("NewKeyManagerFromSigners: %v", err)
 	}
 	public, err := client.NewPublicClient(client.PublicClientConfig{
-		Issuer: f.issuerURL, TokenEndpoint: f.tokenEndpoint, DPoPAlgorithm: fapi.ES256, BearerTokens: client.BearerTokensRefused,
+		Issuer: f.issuerURL, Endpoints: client.Endpoints{Token: f.tokenEndpoint}, Algorithms: client.Algorithms{DPoP: fapi.ES256}, BearerTokens: client.BearerTokensRefused,
 		Limits: client.RecommendedLimits(), Assurance: client.AssuranceDevelopment,
 	}, client.PublicClientDependencies{Keys: km, HTTP: f.token, Clock: client.SystemClock{}, Random: rand.Reader})
 	if err != nil {
@@ -838,7 +838,7 @@ func newWalletIssuerRoundTripFixture(
 	w, err := wallet.New(wallet.Config{
 		Assurance:       wallet.AssuranceDevelopment,
 		ProofSigningAlg: jose.ES256,
-		Fetch: fapihttp.Config{
+		Fetch: fapihttp.FetcherConfig{
 			MaxResponseBytes: 1 << 20, RequestTimeout: 5 * time.Second, AllowLoopbackHTTP: true,
 		},
 	}, wallet.Dependencies{

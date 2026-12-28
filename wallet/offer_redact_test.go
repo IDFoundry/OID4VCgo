@@ -45,7 +45,7 @@ func TestResolveCredentialOffer_FetchErrorOmitsTheOfferURI(t *testing.T) {
 	_ = l.Close()
 	w, err := wallet.New(wallet.Config{
 		Assurance: wallet.AssuranceDevelopment, ProofSigningAlg: oid4vci.ES256,
-		Fetch: fapihttp.Config{MaxResponseBytes: 1 << 20, RequestTimeout: 5 * time.Second, AllowLoopbackHosts: true},
+		Fetch: fapihttp.FetcherConfig{MaxResponseBytes: 1 << 20, RequestTimeout: 5 * time.Second, AllowLoopbackHosts: true},
 	}, wallet.Dependencies{Clock: wallet.ClockFunc(time.Now)})
 	if err != nil {
 		t.Fatal(err)

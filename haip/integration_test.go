@@ -140,7 +140,7 @@ func TestRecommendedWalletConfigWorksWithWalletNew(t *testing.T) {
 	_, err := wallet.New(wallet.Config{
 		Assurance:       wallet.AssuranceDevelopment,
 		ProofSigningAlg: rec.ProofSigningAlg,
-		Fetch:           fapihttp.Config{MaxResponseBytes: 1 << 20, RequestTimeout: 5 * time.Second},
+		Fetch:           fapihttp.FetcherConfig{MaxResponseBytes: 1 << 20, RequestTimeout: 5 * time.Second},
 	}, wallet.Dependencies{
 		// wallet.New never actually dials out — it only needs a non-nil
 		// HTTPClient to validate Dependencies, so http.DefaultClient (a

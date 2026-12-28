@@ -260,7 +260,7 @@ func newSANDNSWallet(t *testing.T, trust wallet.VerifierTrust) *wallet.Wallet {
 func sanDNSConfig(trust wallet.VerifierTrust) wallet.Config {
 	return wallet.Config{
 		Assurance: wallet.AssuranceDevelopment, ProofSigningAlg: oid4vci.ES256,
-		Fetch:         fapihttp.Config{MaxResponseBytes: 1 << 20, RequestTimeout: time.Second},
+		Fetch:         fapihttp.FetcherConfig{MaxResponseBytes: 1 << 20, RequestTimeout: time.Second},
 		VerifierTrust: trust, AcceptX509SANDNS: true,
 	}
 }

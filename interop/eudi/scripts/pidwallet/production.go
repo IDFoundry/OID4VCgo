@@ -20,7 +20,7 @@ import (
 //     stores (internal/prodwallet), which it requires to receive
 //     credentials;
 //   - the core engine's wallet.Wallet and fapigo/client at
-//     AssuranceProduction, over fapihttp.NewClient's client, the
+//     AssuranceProduction, over fapihttp.NewHTTPClient's client, the
 //     client's sessions in fapigo/sqlstore's store and its instance
 //     and DPoP keys in sqlstore's KeyStore, which declares their
 //     custody, and status lists fetched through that client.
@@ -52,7 +52,7 @@ func (env *environment) startProduction() error {
 	}
 	tc := fapihttp.RecommendedTransportConfig()
 	tc.AllowedPrivateHosts = env.o.allowedPrivateHosts
-	client, err := fapihttp.NewClient(tc)
+	client, err := fapihttp.NewHTTPClient(tc)
 	if err != nil {
 		_ = stores.Close()
 		return err
@@ -78,7 +78,7 @@ func (env *environment) productionStatusFetcher() statuslist.Fetcher {
 	return statuslist.Fetcher{HTTP: &client, UncheckedTransport: true}
 }
 
-// hardenedTransport hides fapihttp.NewClient's transport from
+// hardenedTransport hides fapihttp.NewHTTPClient's transport from
 // statuslist.Fetcher's *http.Transport check, so it keeps its own
 // dialer.
 type hardenedTransport struct{ http.RoundTripper }

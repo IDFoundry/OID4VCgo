@@ -275,7 +275,7 @@ leaf for any host name) is refused under production.
 | | Development run | Production run |
 |---|---|---|
 | Assurance | `Development: true` | production (`Development: false`) |
-| Fetchers | the binary's client, the verifier's TLS certificate pinned | walletflow's own (`fapihttp.NewClient`), public addresses only and `verifier.eudi.test`'s private one (`allowed_private_hosts`), and in [`scripts/vpholder`](scripts/vpholder) `issuer.eudi.test`'s and `wp.eudi.test`'s too (`-allowed-private-host`), the system roots |
+| Fetchers | the binary's client, the verifier's TLS certificate pinned | walletflow's own (`fapihttp.NewHTTPClient`), public addresses only and `verifier.eudi.test`'s private one (`allowed_private_hosts`), and in [`scripts/vpholder`](scripts/vpholder) `issuer.eudi.test`'s and `wp.eudi.test`'s too (`-allowed-private-host`), the system roots |
 | Where the verifier is | `localhost` | `verifier.eudi.test`, on the wallet's network (below) |
 | Verifier trust | `X5CVerifierRoots`, the run's verifier CA | the same |
 | Revocation | the Access Certificate against its CA's CRL | the same |
@@ -1164,7 +1164,7 @@ deployment runs them, with cases of their own:
 | | Development run | Production run |
 |---|---|---|
 | Assurance | walletflow `Development: true`; `wallet` and `fapigo/client` at `AssuranceDevelopment` | walletflow `Development: false`; both at `AssuranceProduction` |
-| Fetchers | a client trusting the run's TLS CA, loopback allowed | walletflow's own client; `fapihttp.NewClient`'s for the core engine, and for its status lists: public addresses only and `pid-issuer.eudi.test`'s private one (`-allowed-private-host`, `walletflow.Config.AllowedPrivateHosts`, `wallet.Config.Fetch.AllowedPrivateHosts`), no redirect followed, the system roots |
+| Fetchers | a client trusting the run's TLS CA, loopback allowed | walletflow's own client; `fapihttp.NewHTTPClient`'s for the core engine, and for its status lists: public addresses only and `pid-issuer.eudi.test`'s private one (`-allowed-private-host`, `walletflow.Config.AllowedPrivateHosts`, `wallet.Config.Fetch.AllowedPrivateHosts`), no redirect followed, the system roots |
 | Where the stack is | `https://localhost:$PORT` | `https://pid-issuer.eudi.test`, on the wallet's network: Keycloak's `KC_HOSTNAME`, the issuer's public URLs and the status list service's `service_url` name it, and HAProxy's certificate |
 | Stores | in memory | sqlstore's sealed SQLite stores (`internal/prodwallet`): walletflow's keys, credentials and pending authorizations; fapigo/sqlstore's client sessions, and the core engine's instance and DPoP keys in sqlstore's KeyStore, whose durable custody the key manager declares |
 | Redirect URI | `eu.europa.ec.euidi://authorization` | the same: a private-use scheme, as production requires |
@@ -1199,7 +1199,7 @@ EUDI's.
 | Metadata signed under a CA the wallet doesn't trust | walletflow refuses it at the offer: `signed metadata: signer certificate: … certificate signed by unknown authority` |
 | Credentials under an IACA the wallet doesn't trust | walletflow refuses the credential: `is invalid: wallet: verify issued credential: issuer certificate: … unknown authority` |
 | The IACA revokes the signers; publishes no current CRL | walletflow and the core engine refuse the credential: `… certrevocation: certificate is revoked`; `… no current CRL from the certificate's issuer` |
-| A Wallet Attestation whose `client_status` is revoked | Keycloak refuses the PAR: `invalid_response: Authentication failed.`, graded as in development, by elimination |
+| A Wallet Attestation whose `client_status` is revoked | Keycloak refuses the PAR: `server_response: Authentication failed.`, graded as in development, by elimination |
 
 Production's client can't be wrapped, so the run records no
 exchanges: the development run's checks of what went over the wire (a

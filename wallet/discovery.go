@@ -22,7 +22,7 @@ const (
 
 // FetchCredentialIssuerMetadata fetches and decodes issuerURL's own
 // Credential Issuer Metadata (§12.2, via a hardened, SSRF-resistant GET
-// — fapihttp.Client.Fetch, the same transport ResolveCredentialOffer's
+// — fapihttp.Fetcher.Fetch, the same transport ResolveCredentialOffer's
 // own by-reference fetch uses) — §12.2.2's own well-known URL
 // convention: "/.well-known/openid-credential-issuer" is inserted
 // BEFORE issuerURL's own path component, not appended after it (any

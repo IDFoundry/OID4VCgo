@@ -6,9 +6,9 @@ require (
 	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/gmrtd/gmrtd v1.15.0
 	github.com/mrjoshuak/go-jpeg2000 v1.5.12
-	go.idfoundry.dev/fapigo v0.102.0
-	go.idfoundry.dev/fapigo/sqlstore v0.17.1
-	go.idfoundry.dev/oid4vcgo v0.111.0
+	go.idfoundry.dev/fapigo v0.104.0
+	go.idfoundry.dev/fapigo/sqlstore v0.19.0
+	go.idfoundry.dev/oid4vcgo v0.111.1-0.20261228110110-e26352b85a5a
 	go.idfoundry.dev/oid4vcgo/sqlstore v0.0.0-00010101000000-000000000000
 	modernc.org/sqlite v1.64.0
 	rsc.io/qr v0.2.0

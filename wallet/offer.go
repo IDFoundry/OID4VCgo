@@ -57,7 +57,7 @@ func ParseCredentialOfferLink(uri string) (CredentialOfferLink, error) {
 // ResolveCredentialOffer parses uri's own query parameters (§4.1.2/
 // §4.1.3): a credential_offer parameter decodes directly; a
 // credential_offer_uri parameter is dereferenced with a hardened,
-// SSRF-resistant GET (fapihttp.Client.Fetch), since — per §13.5 — its
+// SSRF-resistant GET (fapihttp.Fetcher.Fetch), since — per §13.5 — its
 // target is untrusted, attacker-reachable input (whatever produced
 // uri, such as a scanned QR code). The two parameters are mutually
 // exclusive, matching §4.1's own MUST NOT.

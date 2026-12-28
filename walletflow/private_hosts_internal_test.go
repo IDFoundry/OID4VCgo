@@ -117,7 +117,7 @@ func TestNew_AllowedPrivateHostsWiring(t *testing.T) {
 func TestNew_AllowedPrivateHostsCallersHTTP(t *testing.T) {
 	t.Parallel()
 	client := func(hosts ...string) *http.Client {
-		c, err := fapihttp.NewClient(fapihttp.TransportConfig{DialTimeout: time.Second, TLSHandshakeTimeout: time.Second, AllowedPrivateHosts: hosts})
+		c, err := fapihttp.NewHTTPClient(fapihttp.TransportConfig{DialTimeout: time.Second, TLSHandshakeTimeout: time.Second, AllowedPrivateHosts: hosts})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -229,7 +229,7 @@ func TestAllowedPrivateHosts_ReachesListedPrivateHost(t *testing.T) {
 	// The address stands in for a listed name: the transport matches the
 	// URL's host against the list, and a test can't make a name resolve.
 	listed := []string{ip.String()}
-	client, err := fapihttp.NewClient(fapihttp.TransportConfig{DialTimeout: 5 * time.Second, TLSHandshakeTimeout: 5 * time.Second, RootCAs: roots, AllowedPrivateHosts: listed})
+	client, err := fapihttp.NewHTTPClient(fapihttp.TransportConfig{DialTimeout: 5 * time.Second, TLSHandshakeTimeout: 5 * time.Second, RootCAs: roots, AllowedPrivateHosts: listed})
 	if err != nil {
 		t.Fatal(err)
 	}

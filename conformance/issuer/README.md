@@ -510,7 +510,7 @@ expected `REVIEW` rather than `PASSED`:
 In each, the error comes before the user has authenticated, so under
 production the Authorization Server shows it on its own page instead
 of redirecting it to the client's redirect URI
-(`server.BuildAuthorizationErrorRedirect` refuses there; see
+(`serverconformance.BuildAuthorizationErrorRedirect` refuses there; see
 [SPECIFICATIONS.md](../../SPECIFICATIONS.md#known-strictness)'s
 "Authorization errors before the user is authenticated"), and the
 suite, with no error back at the redirect URI, waits for a screenshot
@@ -1018,7 +1018,7 @@ one `revocationStore` instance between both, the same pattern
 `replayStore` already used two lines above it — and the same fix
 FAPIgo's own `cmd/conformance-as/wiring.go` already made for its own
 identical conformance finding. The library-level revocation machinery
-(`server.RevocationSink`/`resource.RevocationChecker`,
+(`storage.RevocationStore`/`resource.RevocationChecker`,
 `memstore.RevocationStore`) already existed and was already wired in
 on both sides; this was purely a "two stores instead of one" wiring
 bug, not a missing feature.

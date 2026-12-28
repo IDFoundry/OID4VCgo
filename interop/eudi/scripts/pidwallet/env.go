@@ -101,7 +101,7 @@ func (env *environment) newWallet() (*wallet.Wallet, error) {
 		// below relaxes a check.
 		Assurance:       wallet.AssuranceDevelopment,
 		ProofSigningAlg: jose.ES256,
-		Fetch: fapihttp.Config{
+		Fetch: fapihttp.FetcherConfig{
 			MaxResponseBytes:   2 << 20,
 			RequestTimeout:     30 * time.Second,
 			AllowLoopbackHosts: true,

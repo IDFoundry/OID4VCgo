@@ -501,7 +501,7 @@ guard against a third party say so.
   expired or reused `request_uri`, another client's, or a client no
   longer registered: `server.LocalErrorResponse`), where RFC 6749
   §4.1.2.1 redirects every error but a bad client or redirect URI.
-  `server.BuildAuthorizationErrorRedirect` sends one to a redirect URI
+  `serverconformance.BuildAuthorizationErrorRedirect` sends one to a redirect URI
   the client registered, but only under `AssuranceDevelopment`. Under
   production it refuses, guarding against a third party: any
   registered client could otherwise have the server send users to a

@@ -650,14 +650,10 @@ func (s *Issuance) redeemPlanned(ctx context.Context, plan wallet.PreAuthorizedC
 // tokensRefused reports whether err is fapigo/client refusing a
 // successful token response — one whose access token isn't DPoP-bound
 // from a client that authenticates, say — rather than the server
-// refusing the request: the code is spent.
+// refusing the request (client.ErrorServerResponse): the code is spent.
 func tokensRefused(err error) bool {
 	var ce *client.Error
-	if !errors.As(err, &ce) || ce.Code() != client.ErrorInvalidResponse {
-		return false
-	}
-	_, fromServer := ce.ServerResponse()
-	return !fromServer
+	return errors.As(err, &ce) && ce.Code() == client.ErrorInvalidResponse
 }
 
 // publicClient is the fapigo/client PublicClient for the authorization
@@ -681,8 +677,8 @@ func (w *Wallet) publicClient(asMeta wallet.AuthorizationServerMetadata, dpopKey
 		return nil, err
 	}
 	public, err := client.NewPublicClient(client.PublicClientConfig{
-		Issuer: issuer, TokenEndpoint: endpoints.Token, RevocationEndpoint: endpoints.Revocation,
-		DPoPAlgorithm: fapi.ES256, BearerTokens: client.BearerTokensAccepted,
+		Issuer: issuer, Endpoints: client.Endpoints{Token: endpoints.Token, Revocation: endpoints.Revocation},
+		Algorithms: client.Algorithms{DPoP: fapi.ES256}, BearerTokens: client.BearerTokensAccepted,
 		Limits:    client.Limits{MaxClockSkew: 10 * time.Second, HTTPTimeout: httpTimeout, MaxHTTPResponseBytes: maxResponseBytes},
 		Assurance: w.cfg.clientAssurance(),
 	}, client.PublicClientDependencies{
@@ -721,7 +717,7 @@ func (w *Wallet) resourceClient(dpopKey Key, tokens client.TokenSet) (*client.Re
 			return nil, err
 		}
 		// Bound to dpopKey, so never sent without a proof from it.
-		cfg.BearerTokens, cfg.DPoPAlgorithm, deps.Keys = client.BearerTokensRefused, fapi.ES256, km
+		cfg.BearerTokens, cfg.Algorithms.DPoP, deps.Keys = client.BearerTokensRefused, fapi.ES256, km
 	}
 	resource, err := client.NewResourceClient(cfg, deps, tokens)
 	if err != nil {

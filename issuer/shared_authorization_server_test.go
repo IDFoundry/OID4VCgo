@@ -590,11 +590,9 @@ func TestSharedAuthorizationServer_CoHostedIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	refreshReq := server.IssueRefreshTokenRequest(grant)
-	refreshReq.Resources = []string{redeemed.Resource}
-	refreshToken, err := srv.IssueRefreshToken(ctx, refreshReq)
+	refreshToken, err := sharedASRefreshToken(ctx, srv, grant, redeemed.Resource)
 	if err != nil {
-		t.Fatalf("IssueRefreshToken with the redemption's Resource: %v", err)
+		t.Fatalf("a refresh token with the redemption's Resource: %v", err)
 	}
 	refreshed, err := w.refresh(t, srv, refreshToken)
 	if err != nil {
@@ -611,9 +609,8 @@ func TestSharedAuthorizationServer_CoHostedIssuer(t *testing.T) {
 	}
 
 	// Without a resource, the Authorization Server issues neither.
-	refreshReq.Resources = nil
-	if _, err := srv.IssueRefreshToken(ctx, refreshReq); !sharedASInvalidTarget(err) {
-		t.Errorf("IssueRefreshToken without Resources: %v, want invalid_target", err)
+	if _, err := sharedASRefreshToken(ctx, srv, grant); !sharedASInvalidTarget(err) {
+		t.Errorf("a refresh token without Resources: %v, want invalid_target", err)
 	}
 	grant.Resources = nil
 	if _, err := srv.IssueAccessToken(ctx, grant); !sharedASInvalidTarget(err) {
@@ -627,9 +624,7 @@ func TestSharedAuthorizationServer_CoHostedIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldRefreshReq := server.IssueRefreshTokenRequest(oldGrant)
-	oldRefreshReq.Resources = nil
-	oldRefreshToken, err := unconfined.IssueRefreshToken(ctx, oldRefreshReq)
+	oldRefreshToken, err := sharedASRefreshToken(ctx, unconfined, oldGrant)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -659,14 +654,13 @@ func TestSharedAuthorizationServer_RefreshWithoutResource(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		refreshReq := server.IssueRefreshTokenRequest(grant)
-		refreshReq.Resources = nil
+		var resources []string
 		if restrict {
-			refreshReq.Resources = []string{redeemed.Resource}
+			resources = []string{redeemed.Resource}
 		}
-		refreshToken, err := srv.IssueRefreshToken(ctx, refreshReq)
+		refreshToken, err := sharedASRefreshToken(ctx, srv, grant, resources...)
 		if err != nil {
-			t.Fatalf("%s: IssueRefreshToken: %v", name, err)
+			t.Fatalf("%s: a refresh token: %v", name, err)
 		}
 		refreshed, err := w.refresh(t, srv, refreshToken)
 		if err != nil {
@@ -681,6 +675,19 @@ func TestSharedAuthorizationServer_RefreshWithoutResource(t *testing.T) {
 			t.Errorf("%s: tenant B answered its refreshed token (aud %v) with %d, want %d", name, sharedASAudience(t, refreshed), statusB, want)
 		}
 	}
+}
+
+// sharedASRefreshToken issues grant's refresh token restricted to
+// resources, none for a token addressed to the Authorization Server.
+// fapigo/server issues one only with an access token, which is left
+// unused here.
+func sharedASRefreshToken(ctx context.Context, srv *server.Server, grant server.IssueAccessTokenRequest, resources ...string) (fapi.Secret, error) {
+	grant.IssueRefreshToken, grant.Resources = true, resources
+	result, err := srv.IssueAccessToken(ctx, grant)
+	if err != nil {
+		return fapi.Secret{}, err
+	}
+	return result.RefreshToken, nil
 }
 
 // sharedASInvalidTarget reports whether err is fapigo/server's

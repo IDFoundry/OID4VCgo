@@ -594,7 +594,7 @@ which reaches loopback and private addresses and, for walletflow,
 skips production's checks. Three runs drive it again at production
 assurance, each in a job of its own (`WALLET_ASSURANCE=production`):
 walletflow's `Development` false and its own HTTP client, or `wallet`
-and `fapigo/client` at `AssuranceProduction` over `fapihttp.NewClient`'s;
+and `fapigo/client` at `AssuranceProduction` over `fapihttp.NewHTTPClient`'s;
 sqlstore's durable stores where receiving credentials requires them
 (`internal/prodwallet`); every certificate checked against its CA's
 CRL; no trust relaxed. Production's clients never dial loopback, and

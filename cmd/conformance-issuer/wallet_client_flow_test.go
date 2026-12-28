@@ -188,7 +188,7 @@ func requestCredentialViaRealClient(t *testing.T, ctx context.Context, httpClien
 	w, err := wallet.New(wallet.Config{
 		Assurance:       wallet.AssuranceDevelopment,
 		ProofSigningAlg: jose.ES256,
-		Fetch: fapihttp.Config{
+		Fetch: fapihttp.FetcherConfig{
 			MaxResponseBytes: 1 << 16,
 			RequestTimeout:   10 * time.Second,
 			MaxRedirects:     2,

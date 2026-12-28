@@ -49,7 +49,7 @@ func TestMetadataHandler_WalletDiscovery(t *testing.T) {
 		mux.Handle("GET "+route.pattern, handler)
 	}
 
-	fetch := fapihttp.RecommendedConfig()
+	fetch := fapihttp.RecommendedFetcherConfig()
 	fetch.AllowLoopbackHosts = true
 	fetch.MaxRedirects = 0
 	w, err := wallet.New(wallet.Config{

@@ -54,7 +54,7 @@ func newWallet(httpClient *http.Client) (*wallet.Wallet, error) {
 	return wallet.New(wallet.Config{
 		Assurance:       wallet.AssuranceDevelopment,
 		ProofSigningAlg: jose.ES256,
-		Fetch: fapihttp.Config{
+		Fetch: fapihttp.FetcherConfig{
 			MaxResponseBytes: 1 << 20,
 			RequestTimeout:   20 * time.Second,
 			MaxRedirects:     2,

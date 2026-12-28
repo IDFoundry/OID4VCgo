@@ -66,7 +66,7 @@ func credentialAuthorizationDetails(issuerURL fapi.URL) (*extension.RARRegistry,
 	scopes := issuer.Config{Issuer: issuerURL, CredentialConfigurationsSupported: map[string]issuer.CredentialConfiguration{
 		MdocConfigurationID: {Scope: MdocScope}, SDJWTConfigurationID: {Scope: SDJWTScope},
 	}}
-	return extension.NewRARRegistry(maxAuthorizationDetailsBytes, maxAuthorizationDetailsDepth,
+	return extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: maxAuthorizationDetailsBytes, MaxDepth: maxAuthorizationDetailsDepth},
 		issuer.AuthorizationDetailRARDefinition(scopes, maxCredentialAuthorizationDetails, maxAuthorizationDetailBytes))
 }
 
@@ -174,21 +174,21 @@ func (a *App) handlePreAuthorizedToken(w http.ResponseWriter, r *http.Request, r
 		server.WriteError(w, err)
 		return
 	}
+	// A passport kept for refresh gets a refresh token too, as
+	// handleDecision grants one, issued with the access token.
+	grant.IssueRefreshToken = a.transactions.keeps(redeemed.Subject)
 	result, err := a.server.IssueAccessToken(ctx, grant)
+	if err != nil && grant.IssueRefreshToken {
+		// A refresh token that can't be issued fails the call, and the
+		// code is spent. Without one the wallet still gets its
+		// credentials, and the passport is dropped once they're issued.
+		a.transactions.dontKeep(redeemed.Subject)
+		grant.IssueRefreshToken = false
+		result, err = a.server.IssueAccessToken(ctx, grant)
+	}
 	if err != nil {
 		server.WriteError(w, err)
 		return
-	}
-	// A passport kept for refresh gets a refresh token too, as
-	// handleDecision grants one. Without one the wallet still gets its
-	// credentials, and the passport is dropped once they're issued.
-	if a.transactions.keeps(redeemed.Subject) {
-		refresh, err := a.server.IssueRefreshToken(ctx, server.IssueRefreshTokenRequest(grant))
-		if err != nil {
-			a.transactions.dontKeep(redeemed.Subject)
-		} else {
-			result.RefreshToken, result.HasRefreshToken = refresh, true
-		}
 	}
 	result.WriteJSON(w)
 }
@@ -197,7 +197,7 @@ func (a *App) handlePreAuthorizedToken(w http.ResponseWriter, r *http.Request, r
 // code granted, to the client and DPoP key the token request verified,
 // restricted to the Credential Issuer that redeemed it and named by the
 // transaction ID.
-func preAuthorizedGrant(attested server.AttestedClient, binding server.TokenBinding, redeemed issuer.RedeemedPreAuthorizedCode) (server.IssueAccessTokenRequest, error) {
+func preAuthorizedGrant(attested server.AuthenticatedClient, binding server.TokenBinding, redeemed issuer.RedeemedPreAuthorizedCode) (server.IssueAccessTokenRequest, error) {
 	subject, err := server.NewSubjectID(redeemed.Subject)
 	if err != nil {
 		return server.IssueAccessTokenRequest{}, err

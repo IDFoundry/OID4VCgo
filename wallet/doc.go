@@ -201,12 +201,12 @@
 // (*Wallet).SubmitDirectPostResponse, Respond and RespondSelection send
 // through the Wallet's own hardened client, and refuse a scheme
 // Config.VerifierRedirectSchemes doesn't allow, and the package-level
-// forms need one fapihttp.NewClient built in production — and fetching
+// forms need one fapihttp.NewHTTPClient built in production — and fetching
 // request_uri —
 // (*Wallet).FetchAuthorizationRequest performs §5.10's plain GET, and
 // FetchAuthorizationRequestPost its POST with a fresh wallet_nonce (a
 // link's request_uri_method=post), both through this Wallet's own
-// hardened fapihttp.Client, since request_uri comes from a QR code or
+// hardened fapihttp.Fetcher, since request_uri comes from a QR code or
 // deep link anyone can make, and verify the result with the Wallet's
 // VerifierTrust; (*Wallet).ParseAuthorizationRequestContext does that
 // verification alone for a Request Object obtained otherwise. The

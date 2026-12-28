@@ -132,7 +132,7 @@ func TestWalletAttestationStatusList_AuthorizationServer(t *testing.T) {
 				tlsRoots.AddCert(list.Certificate)
 				transport := fapihttp.RecommendedTransportConfig()
 				transport.RootCAs = tlsRoots
-				client, err := fapihttp.NewClient(transport)
+				client, err := fapihttp.NewHTTPClient(transport)
 				if err != nil {
 					t.Fatal(err)
 				}
