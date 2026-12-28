@@ -2,10 +2,6 @@ package sqlstore_test
 
 import (
 	"context"
-	"crypto/ecdh"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -267,24 +263,10 @@ func TestTransactionLookupKeysAreUnique(t *testing.T) {
 	})
 }
 
-// setResponseKey gives tx a new P-256 response decryption key. The root
-// module holds that key as an *ecdsa.PrivateKey up to v0.111.0 and as
-// an *ecdh.PrivateKey after it, and these tests build against both, so
-// the key is set in whichever type the field has.
+// setResponseKey is giveResponseKey, failing t on an error.
 func setResponseKey(t *testing.T, tx *verifier.Transaction) {
 	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
+	if err := giveResponseKey(tx); err != nil {
 		t.Fatal(err)
-	}
-	switch field := any(&tx.ResponseDecryptionKey).(type) {
-	case **ecdsa.PrivateKey:
-		*field = key
-	case **ecdh.PrivateKey:
-		if *field, err = key.ECDH(); err != nil {
-			t.Fatal(err)
-		}
-	default:
-		t.Fatalf("a transaction's response decryption key is a %T", tx.ResponseDecryptionKey)
 	}
 }

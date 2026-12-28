@@ -133,6 +133,13 @@ full import path if two packages share a name.
   `go test -race ./...` there, with `SQLSTORE_POSTGRES_DSN` set to
   test against PostgreSQL too (see [`sqlstore/README.md`](sqlstore/README.md);
   CI's `sqlstore` job).
+- A change to what a store keeps (a record's field, a new store, a
+  migration) goes into `sqlstore`'s record corpus
+  (`sqlstore/record_corpus_test.go`): its test writes one record of
+  every kind and reads back the corpora in `sqlstore/testdata/records`,
+  which earlier releases wrote. CI's `record-compat` job has the latest
+  release and the change read each other's records
+  (`.gitlab/scripts/record-corpus.sh`).
 - For a schema migration, include its strongest PostgreSQL table lock in
   the upgrade notes. Record the row count and elapsed time of a representative
   rehearsal for a scan or index build. State which earlier release can still
@@ -142,6 +149,9 @@ full import path if two packages share a name.
   `multipaz-interop.yml`, `credo-interop.yml`, `eudiplo-interop.yml`,
   `protocolsoup-interop.yml`);
   run `interop/*/run.sh` locally to see a failure before CI does.
+  CI's `wire-compat` job also pairs the latest release with the change,
+  each as issuer and Verifier to the other's wallet
+  (`.gitlab/scripts/cross-version.sh`).
 - Include tests for the behavior you're changing, not just the happy path.
 
 ## Security review of releases
@@ -218,6 +228,12 @@ Releases go through a merge request like any other change:
    its failed jobs so that it releases, or prepare a new version. The
    job authenticates with its own token and reads pipelines from the
    public API.
+
+After a release that changed what is stored (it added a migration, or
+raised the record corpus's level), keep its records for later releases
+to read: `.gitlab/scripts/record-corpus.sh keep vX.Y.Z` writes them to
+`sqlstore/testdata/records/vX.Y.Z` with the release's own code. Keep
+v1.0.0's whatever it changed.
 
 The Swift and Kotlin wallet libraries (`mobile/`) release separately;
 see AGENTS.md.
