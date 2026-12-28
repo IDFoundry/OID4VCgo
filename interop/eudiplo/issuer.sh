@@ -246,7 +246,7 @@ par() {  # then extra form fields: EUDIPLO's answer to a PAR without attestation
 }
 par --data-urlencode nonce=n > par-nonce.json
 par > par-plain.json
-if jq -e '.stage == "authorization" and (.error | contains("pushed authorization request: client: invalid_response: authorization server returned an error: HTTP 400"))' \
+if jq -e '.stage == "authorization" and (.error | contains("pushed authorization request: client: server_response: authorization server returned an error: HTTP 400"))' \
     authorization-code-wallet.json >/dev/null 2>&1 \
     && jq -e 'any(.errors[]?; .message == "Unrecognized key: \"nonce\"")' par-nonce.json >/dev/null 2>&1 \
     && jq -e '.error == "invalid_client"' par-plain.json >/dev/null 2>&1; then

@@ -1199,7 +1199,7 @@ EUDI's.
 | Metadata signed under a CA the wallet doesn't trust | walletflow refuses it at the offer: `signed metadata: signer certificate: … certificate signed by unknown authority` |
 | Credentials under an IACA the wallet doesn't trust | walletflow refuses the credential: `is invalid: wallet: verify issued credential: issuer certificate: … unknown authority` |
 | The IACA revokes the signers; publishes no current CRL | walletflow and the core engine refuse the credential: `… certrevocation: certificate is revoked`; `… no current CRL from the certificate's issuer` |
-| A Wallet Attestation whose `client_status` is revoked | Keycloak refuses the PAR: `invalid_response: Authentication failed.`, graded as in development, by elimination |
+| A Wallet Attestation whose `client_status` is revoked | Keycloak refuses the PAR: `server_response: Authentication failed.`, graded as in development, by elimination |
 
 Production's client can't be wrapped, so the run records no
 exchanges: the development run's checks of what went over the wire (a
