@@ -19,6 +19,9 @@ This file adds agent-specific process notes.
   `chore:`/`test:`/`refactor:`/`ci:` for anything that shouldn't bump the
   version) — see CONTRIBUTING.md's "Commit messages" section. Don't invent
   non-standard types.
+- Once a component is at v1.0.0, no commit to it is marked breaking and
+  none changes its Go API incompatibly: CI's `api-compat` job fails
+  either (CONTRIBUTING.md's "Commit messages", COMPATIBILITY.md).
 - Nothing is released until someone prepares a release merge request
   with `.gitlab/scripts/release-prep.sh` and it's merged (by a human, or
   on explicit instruction); the `release` job then tags it. See

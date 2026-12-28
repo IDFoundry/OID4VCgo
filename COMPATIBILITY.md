@@ -77,6 +77,14 @@ more fixes.
 - **The Go version.** A minor release may require a newer Go release, to
   take its security fixes, for example.
 
+## How it is checked
+
+From v1.0.0, each merge request is compared with the latest release. One
+that changes the Go API incompatibly fails, unless the change is to a
+package or declaration that release documented as experimental. A release
+that would need a new major version can't be prepared or tagged from
+this module path.
+
 ## FAPIgo
 
 OID4VCgo's API uses some of [FAPIgo](https://gitlab.com/idfoundry/fapigo)'s
