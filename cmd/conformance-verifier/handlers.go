@@ -317,7 +317,7 @@ func (s *server) verify(r *http.Request, sess *session, parsed verifier.ParsedRe
 	req := verifier.VerifyResponseRequest{
 		Query: sess.query, Response: parsed, ExpectedNonce: sess.nonce, ExpectedState: sess.state,
 		IssuerKeys: s.issuerKeys, MdocIssuerKeys: s.mdocIssuerKeys,
-		ResponseEncryptionKey: sess.decryptionKey,
+		ResponseEncryptionKey: sess.decryptionKey.PublicKey(),
 		MaxKeyBindingAge:      maxKeyBindingAge,
 		MaxClockSkew:          maxClockSkew,
 		// Config.StatusListTrustAnchorsPEM turns the status check on,

@@ -3,7 +3,7 @@ package wallet
 import (
 	"context"
 	"crypto"
-	"crypto/ecdsa"
+	"crypto/ecdh"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -759,12 +759,12 @@ type PresentMdocParams struct {
 
 	// ResponseEncryptionKey is the Verifier's own response-encryption
 	// public key — this package derives its own RFC 7638 JWK
-	// thumbprint internally (matching how verifier.VerifyResponseRequest.
-	// ResponseEncryptionKey takes the mirror-image private key and
-	// derives the same thumbprint on the verifying side), so a caller
+	// thumbprint internally (as verifier.VerifyResponseRequest.
+	// ResponseEncryptionKey, the same public key, has the same
+	// thumbprint derived on the verifying side), so a caller
 	// never has to pre-compute Appendix B.2.6.1/B.2.6.2's own
 	// "jwkThumbprint" input by hand.
-	ResponseEncryptionKey *ecdsa.PublicKey
+	ResponseEncryptionKey *ecdh.PublicKey
 
 	// Origin, if set, builds the DC API flow's own OpenID4VPDCAPIHandover
 	// (Appendix B.2.6.2) instead — Audience/ResponseURI are then
@@ -979,7 +979,7 @@ type PresentationRequest struct {
 	// doesn't. ResponseURI is a redirect-flow-only field (unused when
 	// Origin is set).
 	ResponseURI           string
-	ResponseEncryptionKey *ecdsa.PublicKey
+	ResponseEncryptionKey *ecdh.PublicKey
 
 	// TrustedAuthorities is MatchDCQLQuery's own trustedAuthorities
 	// parameter — REQUIRED whenever any Credential Query in Query

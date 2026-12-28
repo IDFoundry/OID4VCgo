@@ -3,6 +3,7 @@ package wallet
 import (
 	"bytes"
 	"context"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/x509"
@@ -123,7 +124,7 @@ type AuthorizationRequest struct {
 	// entries a conformant Wallet must skip past — see
 	// selectResponseEncryptionKey. Pass both straight through to
 	// BuildDirectPostResponseParams.
-	ResponseEncryptionKey   *ecdsa.PublicKey
+	ResponseEncryptionKey   *ecdh.PublicKey
 	ResponseEncryptionKeyID string
 
 	// ResponseEncryptionEnc is the response JWE content-encryption algorithm.
@@ -172,7 +173,7 @@ type RequestRejectedError struct {
 	// Request Object.
 	State                   string
 	ResponseURI             string
-	ResponseEncryptionKey   *ecdsa.PublicKey
+	ResponseEncryptionKey   *ecdh.PublicKey
 	ResponseEncryptionKeyID string
 	ResponseEncryptionEnc   string
 
@@ -492,7 +493,7 @@ func verifyByPresentedLeaf(alg jose.Alg, der []byte, requestObject string) ([]by
 
 // responseEncryption picks the response encryption key and enc from a
 // Request Object's client_metadata (§5.1).
-func responseEncryption(clientMetadata json.RawMessage) (*ecdsa.PublicKey, string, string, error) {
+func responseEncryption(clientMetadata json.RawMessage) (*ecdh.PublicKey, string, string, error) {
 	var meta wireClientMetadata
 	if err := strictjson.Unmarshal(clientMetadata, &meta); err != nil {
 		return nil, "", "", fmt.Errorf("parse client_metadata: %w", err)
@@ -649,7 +650,7 @@ func (w *Wallet) parseAuthorizationRequest(ctx context.Context, requestObject, c
 // chosen jwk"). A key without "alg", which §8.3 requires, is still
 // used, for Verifiers that leave it out. Only running out of
 // candidates is an error.
-func selectResponseEncryptionKey(keys []json.RawMessage) (*ecdsa.PublicKey, string, error) {
+func selectResponseEncryptionKey(keys []json.RawMessage) (*ecdh.PublicKey, string, error) {
 	for _, raw := range keys {
 		var kid wireJWKKid
 		if err := strictjson.Unmarshal(raw, &kid); err != nil {
@@ -663,8 +664,12 @@ func selectResponseEncryptionKey(keys []json.RawMessage) (*ecdsa.PublicKey, stri
 			continue
 		}
 		// ECDH-ES here is on P-256 only (internal/jwe).
-		encPub, ok := rawPub.(*ecdsa.PublicKey)
-		if !ok || encPub.Curve != elliptic.P256() {
+		ecPub, ok := rawPub.(*ecdsa.PublicKey)
+		if !ok || ecPub.Curve != elliptic.P256() {
+			continue
+		}
+		encPub, err := ecPub.ECDH()
+		if err != nil {
 			continue
 		}
 		return encPub, kid.Kid, nil

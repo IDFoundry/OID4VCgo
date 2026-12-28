@@ -3,6 +3,8 @@ package verifier_test
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/hex"
@@ -20,6 +22,7 @@ import (
 
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/internal/testjwk"
 	"go.idfoundry.dev/oid4vcgo/internal/testmdoc"
 	"go.idfoundry.dev/oid4vcgo/sealing"
 	"go.idfoundry.dev/oid4vcgo/verifier"
@@ -205,10 +208,7 @@ func TestTransactionCodec_Sealed(t *testing.T) {
 		t.Fatal(err)
 	}
 	encodedDER, _ := json.Marshal(der)
-	raw, err := tx.ResponseDecryptionKey.Bytes()
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := tx.ResponseDecryptionKey.Bytes()
 	for _, secret := range [][]byte{raw, der, bytes.Trim(encodedDER, `"`), []byte("Jean")} {
 		if bytes.Contains(row, secret) {
 			t.Errorf("the sealed record carries %q", secret)
@@ -596,4 +596,64 @@ func describe(r verifier.VerifyResponseResult) string {
 		fmt.Fprintf(&b, "%s: %#v status=%+v; ", vc.CredentialQueryID, vc.Claims, vc.MdocStatus)
 	}
 	return b.String()
+}
+
+// TestTransactionCodec_KeyEncodingIsUnchanged: the response decryption
+// key is a key agreement key in Go and, in a record, the PKCS #8 EC key
+// that releases holding it as an *ecdsa.PrivateKey wrote. So a record
+// either wrote is read by the other, as replicas of both do during an
+// upgrade.
+func TestTransactionCodec_KeyEncodingIsUnchanged(t *testing.T) {
+	codec := verifier.TransactionCodec{}
+	row, tx := marshalTestTransaction(t, codec, "tx-a")
+	var record map[string]json.RawMessage
+	if err := json.Unmarshal(row, &record); err != nil {
+		t.Fatal(err)
+	}
+	var der []byte
+	if err := json.Unmarshal(record["response_decryption_key"], &der); err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signingForm, ok := parsed.(*ecdsa.PrivateKey)
+	if !ok || signingForm.Curve != elliptic.P256() {
+		t.Fatalf("the record's key parses as a %T, want a P-256 *ecdsa.PrivateKey", parsed)
+	}
+	if !testjwk.AgreementKey(t, signingForm).Equal(tx.ResponseDecryptionKey) {
+		t.Error("the record's key isn't the transaction's")
+	}
+	earlier, err := x509.MarshalPKCS8PrivateKey(signingForm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(der, earlier) {
+		t.Errorf("the key is stored as\n%x\nwhich isn't its encoding as an *ecdsa.PrivateKey\n%x", der, earlier)
+	}
+
+	// A record with another key, encoded as an *ecdsa.PrivateKey is.
+	other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherDER, err := x509.MarshalPKCS8PrivateKey(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record["response_decryption_key"], err = json.Marshal(otherDER); err != nil {
+		t.Fatal(err)
+	}
+	fromEarlier, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := codec.Unmarshal(fromEarlier)
+	if err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if !testjwk.AgreementKey(t, other).Equal(got.ResponseDecryptionKey) {
+		t.Error("a key stored as an *ecdsa.PrivateKey reads back as another")
+	}
 }

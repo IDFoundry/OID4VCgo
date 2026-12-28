@@ -12,6 +12,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwe"
+	"go.idfoundry.dev/oid4vcgo/internal/testjwk"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
@@ -43,7 +44,7 @@ func TestWalletRespond_KeyBindingJWTAtWalletClock(t *testing.T) {
 	}
 	req := wallet.AuthorizationRequest{
 		ClientID: "x509_hash:clock", Nonce: "clock-nonce", ResponseURI: srv.URL + "/response",
-		Query: testPresentationQuery(t), ResponseEncryptionKey: &encKey.PublicKey, ResponseEncryptionEnc: string(jwe.A128GCM),
+		Query: testPresentationQuery(t), ResponseEncryptionKey: testjwk.Agreement(t, &encKey.PublicKey), ResponseEncryptionEnc: string(jwe.A128GCM),
 	}
 	for method, call := range map[string]func() (wallet.Responded, error){
 		"Respond": func() (wallet.Responded, error) { return w.Respond(ctx, req, []wallet.HeldCredential{f.held}, nil) },

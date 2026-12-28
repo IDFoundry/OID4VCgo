@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto"
-	"crypto/ecdsa"
+	"crypto/ecdh"
 	"crypto/subtle"
 	"crypto/x509"
 	"encoding/json"
@@ -255,15 +255,15 @@ type VerifyResponseRequest struct {
 	// Status and Accept once the response is its request's.
 	statusByTransactions bool
 
-	// ResponseEncryptionKey is the same ephemeral private key a prior
-	// BuildAuthorizationRequest/BuildDCAPIAuthorizationRequest call
-	// returned as ResponseDecryptionKey. REQUIRED if Query requests
-	// any "mso_mdoc" Credential: rebuilding SessionTranscriptBytes
-	// needs its own public key's RFC 7638 thumbprint, per Appendix
+	// ResponseEncryptionKey is the public half of the ephemeral key a
+	// prior BuildAuthorizationRequest/BuildDCAPIAuthorizationRequest
+	// call returned as ResponseDecryptionKey: its PublicKey(). REQUIRED
+	// if Query requests any "mso_mdoc" Credential: rebuilding
+	// SessionTranscriptBytes needs its RFC 7638 thumbprint, per Appendix
 	// B.2.6.1/B.2.6.2's own "jwkThumbprint" — the same value this
 	// Verifier already advertised in the Authorization Request's own
-	// client_metadata.jwks.
-	ResponseEncryptionKey *ecdsa.PrivateKey
+	// client_metadata.jwks. Verifying needs no private key.
+	ResponseEncryptionKey *ecdh.PublicKey
 
 	// Origin, if set, verifies a DC API response instead of a
 	// redirect-flow one (Appendix A): the expected audience for a
@@ -1213,7 +1213,7 @@ func (v *Verifier) verifyMdocPresentation(ctx context.Context, cq dcql.Credentia
 		return nil, nil, nil, newError(ReasonUntrustedIssuer, "check document signer", err)
 	}
 
-	thumbprintBytes, err := jwk.Thumbprint(&req.ResponseEncryptionKey.PublicKey)
+	thumbprintBytes, err := jwk.Thumbprint(req.ResponseEncryptionKey)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("response encryption key: %w", err)
 	}

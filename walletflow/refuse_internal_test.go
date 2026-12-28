@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"go.idfoundry.dev/oid4vcgo/internal/jwe"
+	"go.idfoundry.dev/oid4vcgo/internal/testjwk"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
 
@@ -44,7 +45,7 @@ func TestRefuse_SendsTheErrorResponse(t *testing.T) {
 	}
 	err = w.refuse(context.Background(), &wallet.RequestRejectedError{
 		Code: "invalid_transaction_data", Description: "unsupported", State: "s1",
-		ResponseURI: ts.URL, ResponseEncryptionKey: &key.PublicKey, ResponseEncryptionEnc: "A128GCM",
+		ResponseURI: ts.URL, ResponseEncryptionKey: testjwk.Agreement(t, &key.PublicKey), ResponseEncryptionEnc: "A128GCM",
 	})
 	var refused *RequestRefusedError
 	if !errors.As(err, &refused) || !errors.Is(err, ErrRequestRefused) || refused.RedirectURI != "https://verifier.example/done" {
@@ -58,13 +59,13 @@ func TestRefuse_SendsTheErrorResponse(t *testing.T) {
 		t.Errorf("Error() = %q", msg)
 	}
 
-	p := &Presentation{w: w, req: wallet.AuthorizationRequest{ResponseURI: ts.URL, ResponseEncryptionKey: &key.PublicKey, ResponseEncryptionEnc: "A128GCM"}}
+	p := &Presentation{w: w, req: wallet.AuthorizationRequest{ResponseURI: ts.URL, ResponseEncryptionKey: testjwk.Agreement(t, &key.PublicKey), ResponseEncryptionEnc: "A128GCM"}}
 	if _, err := p.Decline(t.Context()); err != nil || got["error"] != "access_denied" {
 		t.Fatalf("decline reached verifier: %v, %v", got, err)
 	}
 	// A request for formats the wallet doesn't present is declined with
 	// OpenID4VP §8.5's own code for that.
-	formats := &Presentation{w: w, formatsUnsupported: true, req: wallet.AuthorizationRequest{ResponseURI: ts.URL, ResponseEncryptionKey: &key.PublicKey, ResponseEncryptionEnc: "A128GCM"}}
+	formats := &Presentation{w: w, formatsUnsupported: true, req: wallet.AuthorizationRequest{ResponseURI: ts.URL, ResponseEncryptionKey: testjwk.Agreement(t, &key.PublicKey), ResponseEncryptionEnc: "A128GCM"}}
 	if _, err := formats.Decline(t.Context()); err != nil || got["error"] != "vp_formats_not_supported" {
 		t.Fatalf("decline of unsupported formats reached verifier: %v, %v", got, err)
 	}
@@ -75,8 +76,8 @@ func TestRefuse_SendsTheErrorResponse(t *testing.T) {
 	ts.Close()
 	for name, r := range map[string]*wallet.RequestRejectedError{
 		"no response_uri": {Code: "invalid_request"},
-		"bad enc":         {Code: "invalid_request", ResponseURI: ts.URL, ResponseEncryptionKey: &key.PublicKey, ResponseEncryptionEnc: "none"},
-		"unreachable":     {Code: "invalid_request", ResponseURI: ts.URL, ResponseEncryptionKey: &key.PublicKey, ResponseEncryptionEnc: "A128GCM"},
+		"bad enc":         {Code: "invalid_request", ResponseURI: ts.URL, ResponseEncryptionKey: testjwk.Agreement(t, &key.PublicKey), ResponseEncryptionEnc: "none"},
+		"unreachable":     {Code: "invalid_request", ResponseURI: ts.URL, ResponseEncryptionKey: testjwk.Agreement(t, &key.PublicKey), ResponseEncryptionEnc: "A128GCM"},
 	} {
 		err := w.refuse(context.Background(), r)
 		if !errors.As(err, &refused) || refused.sendErr == nil || !errors.Is(err, ErrRequestRefused) || !errors.Is(err, refused.sendErr) || !strings.Contains(err.Error(), "wasn't told") {

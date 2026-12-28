@@ -153,7 +153,7 @@ func TestMdocRedirectCertificateRenewal(t *testing.T) {
 			response := f.answerWith(old, nil, func(req wallet.AuthorizationRequest) (map[string][]string, error) {
 				vp := testmdoc.Present(t, document, oid4vpmdoc.HandoverParams{
 					ClientID: req.ClientID, Nonce: req.Nonce, ResponseURI: f.vcfg.ResponseURI.String(),
-					ResponseEncryptionJWKThumbprint: testmdoc.ResponseEncryptionThumbprint(t, tx.ResponseDecryptionKey),
+					ResponseEncryptionJWKThumbprint: testmdoc.ResponseEncryptionThumbprint(t, tx.ResponseDecryptionKey.PublicKey()),
 				})
 				return map[string][]string{"mdl": {vp}}, nil
 			})

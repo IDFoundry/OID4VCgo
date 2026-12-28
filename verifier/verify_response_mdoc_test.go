@@ -3,6 +3,7 @@ package verifier_test
 import (
 	"context"
 	"crypto"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -16,6 +17,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/testjwk"
 	"go.idfoundry.dev/oid4vcgo/internal/testmdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/testverify"
 	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
@@ -47,7 +49,7 @@ type mdocVerifyFixture struct {
 	cfg                   verifier.Config
 	query                 dcql.Query
 	nonce                 string
-	responseDecryptionKey *ecdsa.PrivateKey
+	responseDecryptionKey *ecdh.PrivateKey
 	thumbprint            []byte
 	f                     testmdoc.Fixture
 	origin                string
@@ -84,9 +86,9 @@ func newMdocDCAPIVerifyFixture(t *testing.T) mdocVerifyFixture {
 	return newMdocVerifyFixtureFromKey(t, v, verifier.Config{}, query, built.Nonce, built.ResponseDecryptionKey, origin)
 }
 
-func newMdocVerifyFixtureFromKey(t testing.TB, v *verifier.Verifier, cfg verifier.Config, query dcql.Query, nonce string, responseDecryptionKey *ecdsa.PrivateKey, origin string) mdocVerifyFixture {
+func newMdocVerifyFixtureFromKey(t testing.TB, v *verifier.Verifier, cfg verifier.Config, query dcql.Query, nonce string, responseDecryptionKey *ecdh.PrivateKey, origin string) mdocVerifyFixture {
 	t.Helper()
-	thumbprint := testmdoc.ResponseEncryptionThumbprint(t, responseDecryptionKey)
+	thumbprint := testmdoc.ResponseEncryptionThumbprint(t, responseDecryptionKey.PublicKey())
 	f := testmdoc.Issue(t)
 	return mdocVerifyFixture{
 		v: v, cfg: cfg, query: query, nonce: nonce, responseDecryptionKey: responseDecryptionKey,
@@ -121,7 +123,7 @@ func (mf mdocVerifyFixture) verifyWith(t *testing.T, nonce string, mutate func(*
 		Response:              verifier.ParsedResponse{VPToken: map[string][]string{"mdl": {presented}}},
 		ExpectedNonce:         mf.nonce,
 		MdocIssuerKeys:        fixedMdocIssuerKeyResolver{pub: &mf.f.IssuerKey.PublicKey, alg: cose.ES256},
-		ResponseEncryptionKey: mf.responseDecryptionKey,
+		ResponseEncryptionKey: mf.responseDecryptionKey.PublicKey(),
 		Origin:                mf.origin, ExpectedOrigins: []string{mf.origin},
 	}
 	mutate(&req)
@@ -191,7 +193,7 @@ func rejectCaseMdocMissingDependency(t *testing.T, v *verifier.Verifier, nonce s
 	if missingResponseEncryptionKey {
 		req.MdocIssuerKeys = fixedMdocIssuerKeyResolver{}
 	} else {
-		req.ResponseEncryptionKey = testP256Key(t)
+		req.ResponseEncryptionKey = testjwk.Agreement(t, &testP256Key(t).PublicKey)
 	}
 	return req
 }
@@ -263,7 +265,7 @@ func TestVerifyMdocResponseRejects(t *testing.T) {
 			r.MdocIssuerKeys = failingMdocIssuerKeyResolver{}
 		},
 		"response encryption key isn't P-256": func(r *verifier.VerifyResponseRequest) {
-			r.ResponseEncryptionKey = p384Key
+			r.ResponseEncryptionKey = testjwk.Agreement(t, &p384Key.PublicKey)
 		},
 		"credential doesn't satisfy the query": func(r *verifier.VerifyResponseRequest) {
 			r.Query.Credentials[0].Claims = []dcql.ClaimsQuery{{Path: dcql.Path{dcql.PathKey("org.iso.18013.5.1"), dcql.PathKey("no_such_element")}}}

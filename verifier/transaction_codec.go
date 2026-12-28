@@ -284,11 +284,15 @@ func (c TransactionCodec) UnmarshalContext(ctx context.Context, data []byte) (Tr
 		if err != nil {
 			return Transaction{}, fmt.Errorf("verifier: unmarshal transaction: response decryption key: %w", err)
 		}
+		// PKCS #8 names an EC key's curve, not its use: x509 parses one
+		// as an ECDSA key.
 		ecKey, ok := key.(*ecdsa.PrivateKey)
 		if !ok {
 			return Transaction{}, fmt.Errorf("verifier: unmarshal transaction: response decryption key is a %T, want an EC key", key)
 		}
-		tx.ResponseDecryptionKey = ecKey
+		if tx.ResponseDecryptionKey, err = ecKey.ECDH(); err != nil {
+			return Transaction{}, fmt.Errorf("verifier: unmarshal transaction: response decryption key: %w", err)
+		}
 	}
 	result := []byte(w.Result)
 	if w.SealedResult != nil {

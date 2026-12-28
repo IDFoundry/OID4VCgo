@@ -2,8 +2,7 @@ package verifiertest
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/json"
 	"reflect"
@@ -65,7 +64,7 @@ func testTxStoreUpdateKeepsEveryField(t *testing.T, store verifier.TransactionSt
 // is added here too, so the contract keeps checking every one.
 func populatedTransaction(t *testing.T, id string) verifier.Transaction {
 	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,8 +136,8 @@ func differingFields(want, got verifier.Transaction) []string {
 		switch a := w.Field(i).Interface().(type) {
 		case time.Time:
 			same = a.Equal(g.Field(i).Interface().(time.Time))
-		case *ecdsa.PrivateKey:
-			b := g.Field(i).Interface().(*ecdsa.PrivateKey)
+		case *ecdh.PrivateKey:
+			b := g.Field(i).Interface().(*ecdh.PrivateKey)
 			same = b != nil && a.Equal(b)
 		default:
 			same = reflect.DeepEqual(a, g.Field(i).Interface())

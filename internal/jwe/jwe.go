@@ -110,6 +110,25 @@ type EncryptOptions struct {
 // Key) is always empty, since ECDH-ES Direct Key Agreement derives the
 // content encryption key itself rather than wrapping one.
 func Encrypt(recipientPub *ecdsa.PublicKey, enc Enc, payload []byte, opts EncryptOptions) (string, error) {
+	if _, err := encKeyLen(enc); err != nil {
+		return "", err
+	}
+	if opts.Zip != "" && opts.Zip != DEF {
+		return "", fmt.Errorf("jwe: unsupported zip %q", opts.Zip)
+	}
+	if recipientPub == nil || recipientPub.Curve != elliptic.P256() {
+		return "", errors.New("jwe: the recipient key must be an EC P-256 key")
+	}
+	recipientECDH, err := recipientPub.ECDH()
+	if err != nil {
+		return "", fmt.Errorf("jwe: recipient public key: %w", err)
+	}
+	return EncryptTo(recipientECDH, enc, payload, opts)
+}
+
+// EncryptTo is Encrypt for a recipient key held as a key agreement key:
+// the same P-256 point, and the same JWE.
+func EncryptTo(recipientECDH *ecdh.PublicKey, enc Enc, payload []byte, opts EncryptOptions) (string, error) {
 	keyLen, err := encKeyLen(enc)
 	if err != nil {
 		return "", err
@@ -117,13 +136,8 @@ func Encrypt(recipientPub *ecdsa.PublicKey, enc Enc, payload []byte, opts Encryp
 	if opts.Zip != "" && opts.Zip != DEF {
 		return "", fmt.Errorf("jwe: unsupported zip %q", opts.Zip)
 	}
-
-	if recipientPub == nil || recipientPub.Curve != elliptic.P256() {
+	if recipientECDH == nil || recipientECDH.Curve() != ecdh.P256() {
 		return "", errors.New("jwe: the recipient key must be an EC P-256 key")
-	}
-	recipientECDH, err := recipientPub.ECDH()
-	if err != nil {
-		return "", fmt.Errorf("jwe: recipient public key: %w", err)
 	}
 	ephemeralPriv, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
@@ -212,6 +226,15 @@ func DecryptLimits(priv *ecdsa.PrivateKey, compact string, maxBytes, maxInflated
 		}
 		return key.ECDH(peer)
 	})
+}
+
+// DecryptWith is Decrypt for a recipient key held as a key agreement
+// key: the same P-256 scalar, and the same plaintext.
+func DecryptWith(priv *ecdh.PrivateKey, compact string) ([]byte, error) {
+	if priv == nil || priv.Curve() != ecdh.P256() {
+		return nil, errors.New("jwe: the recipient key must be an EC P-256 key")
+	}
+	return DecryptWithAgreement(compact, MaxCompactBytes, maxInflatedSize, priv.ECDH)
 }
 
 // DecryptWithAgreement verifies a compact JWE using the recipient's P-256

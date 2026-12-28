@@ -235,7 +235,7 @@ func TestHandleRequestObject_RecordsTheFetch(t *testing.T) {
 // Wallet's direct_post.jwt or dc_api.jwt response.
 func encryptTo(t *testing.T, sess *session, payload string) string {
 	t.Helper()
-	compact, err := jwe.Encrypt(&sess.decryptionKey.PublicKey, jwe.A128GCM, []byte(payload), jwe.EncryptOptions{KeyID: sess.keyID})
+	compact, err := jwe.EncryptTo(sess.decryptionKey.PublicKey(), jwe.A128GCM, []byte(payload), jwe.EncryptOptions{KeyID: sess.keyID})
 	if err != nil {
 		t.Fatalf("jwe.Encrypt: %v", err)
 	}
@@ -322,17 +322,17 @@ func TestHandleResponse_RoutesByKeyID(t *testing.T) {
 		t.Fatalf("key IDs %q and %q, want two distinct ones", a.keyID, b.keyID)
 	}
 
-	noKID, err := jwe.Encrypt(&a.decryptionKey.PublicKey, jwe.A128GCM, []byte(`{"error":"access_denied"}`), jwe.EncryptOptions{})
+	noKID, err := jwe.EncryptTo(a.decryptionKey.PublicKey(), jwe.A128GCM, []byte(`{"error":"access_denied"}`), jwe.EncryptOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Encrypted to a's key but naming b's: only b's key is tried, so it
 	// doesn't decrypt, and b stays pending.
-	misrouted, err := jwe.Encrypt(&a.decryptionKey.PublicKey, jwe.A128GCM, []byte(`{"error":"access_denied"}`), jwe.EncryptOptions{KeyID: b.keyID})
+	misrouted, err := jwe.EncryptTo(a.decryptionKey.PublicKey(), jwe.A128GCM, []byte(`{"error":"access_denied"}`), jwe.EncryptOptions{KeyID: b.keyID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	unknown, err := jwe.Encrypt(&a.decryptionKey.PublicKey, jwe.A128GCM, []byte(`{"error":"access_denied"}`), jwe.EncryptOptions{KeyID: "unknown"})
+	unknown, err := jwe.EncryptTo(a.decryptionKey.PublicKey(), jwe.A128GCM, []byte(`{"error":"access_denied"}`), jwe.EncryptOptions{KeyID: "unknown"})
 	if err != nil {
 		t.Fatal(err)
 	}

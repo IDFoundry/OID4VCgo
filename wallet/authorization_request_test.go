@@ -2,6 +2,7 @@ package wallet_test
 
 import (
 	"context"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -372,13 +373,13 @@ func TestBuildDirectPostErrorResponse_RequiresError(t *testing.T) {
 	}
 }
 
-func testP256PublicKey(t *testing.T) *ecdsa.PublicKey {
+func testP256PublicKey(t *testing.T) *ecdh.PublicKey {
 	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatalf("generate key: %v", err)
 	}
-	return &key.PublicKey
+	return key.PublicKey()
 }
 
 // newTestWalletTrusting is newTestWallet with Config.VerifierTrust set.

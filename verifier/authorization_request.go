@@ -1,6 +1,7 @@
 package verifier
 
 import (
+	"crypto/ecdh"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -8,9 +9,6 @@ import (
 	"io"
 	"time"
 	"unicode/utf8"
-
-	"crypto/ecdsa"
-	"crypto/elliptic"
 
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
@@ -112,8 +110,10 @@ type BuildAuthorizationRequestResult struct {
 	// ResponseDecryptionKey is the ephemeral P-256 private key
 	// generated for this one request's own response encryption — the
 	// caller must retain it to decrypt the eventual direct_post.jwt
-	// response via ParseDirectPostJWTResponse.
-	ResponseDecryptionKey *ecdsa.PrivateKey
+	// response via ParseDirectPostJWTResponse. To keep it outside this
+	// process, store its Bytes and restore it with
+	// ecdh.P256().NewPrivateKey.
+	ResponseDecryptionKey *ecdh.PrivateKey
 
 	// ResponseEncryptionKeyID is the "kid" of ResponseDecryptionKey's
 	// public half in the Request Object's client_metadata.jwks. The
@@ -187,7 +187,7 @@ type authorizationRequest struct {
 	query       dcql.Query
 	state       string
 	nonce       string
-	encKey      *ecdsa.PrivateKey
+	encKey      *ecdh.PrivateKey
 	walletNonce string
 	fit         *walletFit
 	times       requestObjectTimes
@@ -262,7 +262,7 @@ func (v *Verifier) signAuthorizationRequest(req authorizationRequest) (requestOb
 // its "kid" — what BuildDCAPIAuthorizationRequest needs, as
 // BuildAuthorizationRequest does, since both flows decrypt whichever
 // of direct_post.jwt/dc_api.jwt the Wallet responds with the same way.
-func (v *Verifier) buildResponseEncryptionMetadata() (map[string]any, *ecdsa.PrivateKey, string, error) {
+func (v *Verifier) buildResponseEncryptionMetadata() (map[string]any, *ecdh.PrivateKey, string, error) {
 	encKey, err := v.newResponseEncryptionKey()
 	if err != nil {
 		return nil, nil, "", err
@@ -276,8 +276,8 @@ func (v *Verifier) buildResponseEncryptionMetadata() (map[string]any, *ecdsa.Pri
 
 // newResponseEncryptionKey generates a request's ephemeral P-256
 // response encryption key (HAIP 1.0 §5).
-func (v *Verifier) newResponseEncryptionKey() (*ecdsa.PrivateKey, error) {
-	encKey, err := ecdsa.GenerateKey(elliptic.P256(), v.deps.Random)
+func (v *Verifier) newResponseEncryptionKey() (*ecdh.PrivateKey, error) {
+	encKey, err := ecdh.P256().GenerateKey(v.deps.Random)
 	if err != nil {
 		return nil, fmt.Errorf("generate response encryption key: %w", err)
 	}
@@ -289,8 +289,11 @@ func (v *Verifier) newResponseEncryptionKey() (*ecdsa.PrivateKey, error) {
 // Verifier's own encrypted_response_enc_values_supported and
 // vp_formats_supported, or the values fitWalletMetadata selected for the
 // Wallet's request_uri POST (OpenID4VP 1.0 §5.10).
-func (v *Verifier) responseEncryptionMetadata(encKey *ecdsa.PrivateKey, fit *walletFit) (map[string]any, string, error) {
-	encJWK, err := jwk.Marshal(&encKey.PublicKey)
+func (v *Verifier) responseEncryptionMetadata(encKey *ecdh.PrivateKey, fit *walletFit) (map[string]any, string, error) {
+	if encKey == nil || encKey.Curve() != ecdh.P256() {
+		return nil, "", errors.New("the response encryption key must be a P-256 key")
+	}
+	encJWK, err := jwk.Marshal(encKey.PublicKey())
 	if err != nil {
 		return nil, "", fmt.Errorf("marshal response encryption key: %w", err)
 	}

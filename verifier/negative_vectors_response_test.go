@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"go.idfoundry.dev/oid4vcgo/internal/testjwk"
 	"go.idfoundry.dev/oid4vcgo/verifier"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 )
@@ -38,7 +39,9 @@ var responseNegativeVectors = []responseVector{
 	{
 		id: "response-encrypted-to-another-key", clause: "OpenID4VP 1.0 §8.3 (response encryption)", want: verifier.ReasonMalformed,
 		answer: func(t *testing.T, f *txFixture, begun verifier.Begun) string {
-			return f.answer(begun, func(r *wallet.AuthorizationRequest) { r.ResponseEncryptionKey = &otherP256(t).PublicKey })
+			return f.answer(begun, func(r *wallet.AuthorizationRequest) {
+				r.ResponseEncryptionKey = testjwk.Agreement(t, &otherP256(t).PublicKey)
+			})
 		},
 	},
 	{

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/internal/testjwk"
 	"go.idfoundry.dev/oid4vcgo/internal/testmdoc"
 	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
 	"go.idfoundry.dev/oid4vcgo/wallet"
@@ -28,7 +29,7 @@ func mdocSelectiveParams(t *testing.T) wallet.PresentMdocParams {
 	}
 	return wallet.PresentMdocParams{
 		Audience: "x509_hash:verifier", Nonce: "nonce-1",
-		ResponseURI: "https://verifier.example.com/response", ResponseEncryptionKey: &key.PublicKey,
+		ResponseURI: "https://verifier.example.com/response", ResponseEncryptionKey: testjwk.Agreement(t, &key.PublicKey),
 	}
 }
 
@@ -144,7 +145,7 @@ func TestPresentCredentialsTrimsMdocToMatchedCredentialQuery(t *testing.T) {
 		Audience:              "x509_hash:verifier",
 		Nonce:                 "nonce-1",
 		ResponseURI:           "https://verifier.example.com/response",
-		ResponseEncryptionKey: &key.PublicKey,
+		ResponseEncryptionKey: testjwk.Agreement(t, &key.PublicKey),
 	})
 	if err != nil {
 		t.Fatalf("PresentCredentials: %v", err)

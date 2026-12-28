@@ -21,6 +21,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/certrevocation"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/testjwk"
 )
 
 // Polaris negative vectors for mso_mdoc presentations under OpenID4VP 1.0:
@@ -342,7 +343,7 @@ func polarisMdocJudge(t *testing.T, name string, v polarisMdocVector, in polaris
 		// The validity window and the certificates are checked at the
 		// vector's instant, with no clock skew.
 		Clock:                 oid4vci.ClockFunc(func() time.Time { return at }),
-		ResponseEncryptionKey: &ecdsa.PrivateKey{PublicKey: *encPub},
+		ResponseEncryptionKey: testjwk.Agreement(t, encPub),
 		Origin:                origin,
 		ExpectedOrigins:       expectedOrigins,
 		// The vectors pin no issuer per type, and test no status: the

@@ -1,7 +1,7 @@
 package verifier
 
 import (
-	"crypto/ecdsa"
+	"crypto/ecdh"
 	"fmt"
 	"slices"
 
@@ -64,7 +64,7 @@ type BuildDCAPIAuthorizationRequestResult struct {
 	// generated for this one request's own response encryption — the
 	// caller must retain it to decrypt the eventual dc_api.jwt
 	// response.
-	ResponseDecryptionKey *ecdsa.PrivateKey
+	ResponseDecryptionKey *ecdh.PrivateKey
 
 	// ExpectedOrigins are the request's expected_origins: keep them for
 	// VerifyResponseRequest.ExpectedOrigins.

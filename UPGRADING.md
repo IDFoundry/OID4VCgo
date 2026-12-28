@@ -96,6 +96,49 @@ func Issue(r Registration, signer crypto.Signer, chain []*x509.Certificate) (str
 A call that passes an `*ecdsa.PrivateKey` compiles unchanged. The key
 must still be on P-256, and the registration it signs is the same.
 
+### Response encryption keys are crypto/ecdh keys after v0.111.0
+
+The key an OpenID4VP response is encrypted to is a key agreement key, and
+the API now holds it as a `crypto/ecdh` key, not as a `crypto/ecdsa`
+signing key. What is sent and stored is unchanged: a transaction record
+holds the key in the same encoding, and v0.111.0 and this release read
+each other's records.
+
+In `verifier`:
+
+- `BuildAuthorizationRequestResult.ResponseDecryptionKey`,
+  `BuildDCAPIAuthorizationRequestResult.ResponseDecryptionKey`,
+  `Transaction.ResponseDecryptionKey` and the key that
+  `Verifier.ParseDirectPostJWTResponse` takes are an `*ecdh.PrivateKey`,
+  in place of an `*ecdsa.PrivateKey`.
+- `VerifyResponseRequest.ResponseEncryptionKey` is the key's public half,
+  an `*ecdh.PublicKey`, since verifying needs no private key:
+
+```go
+// Before
+verifier.VerifyResponseRequest{ResponseEncryptionKey: built.ResponseDecryptionKey}
+// After
+verifier.VerifyResponseRequest{ResponseEncryptionKey: built.ResponseDecryptionKey.PublicKey()}
+```
+
+Code that uses `verifier.Transactions` changes nothing, and neither does
+a `TransactionStore` that keeps its records with
+`verifier.TransactionCodec`. If you keep the key yourself, store
+`key.Bytes()` and restore it with `ecdh.P256().NewPrivateKey`. A key you
+stored earlier with `x509.MarshalECPrivateKey` or
+`x509.MarshalPKCS8PrivateKey` still parses as an `*ecdsa.PrivateKey`:
+call its `ECDH` method.
+
+In `wallet`, the Verifier's key is an `*ecdh.PublicKey`, in place of an
+`*ecdsa.PublicKey`: `AuthorizationRequest.ResponseEncryptionKey`,
+`RequestRejectedError.ResponseEncryptionKey`,
+`PresentationRequest.ResponseEncryptionKey`,
+`PresentMdocParams.ResponseEncryptionKey`,
+`BuildDirectPostResponseParams.EncryptionKey` and
+`BuildDirectPostErrorResponseParams.EncryptionKey`. Code that passes the
+parsed request's key on compiles unchanged. An application that uses
+`walletflow` or the Swift and Kotlin libraries changes nothing.
+
 ### Credential offers stored before v0.94.0
 
 `issuer.LegacyOfferStorage` and `issuer.Dependencies.LegacyOfferStorage`

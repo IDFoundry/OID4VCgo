@@ -1379,9 +1379,10 @@ changes whether *every* bullet below is `(done)`.
   `TestBuildAuthorizationRequest`'s own assertions, so they aren't
   re-proven a second time.
   `ParseDirectPostJWTResponse` decrypts a Wallet's own `direct_post.jwt`
-  response body (`internal/jwe.Decrypt`, using the ephemeral private
+  response body (`internal/jwe.DecryptWith`, using the ephemeral private
   key `BuildAuthorizationRequestResult.ResponseDecryptionKey` returned
-  for that same request) and parses its own `vp_token`/`state`, or
+  for that same request, a `crypto/ecdh` key as every encryption key of
+  the public API is) and parses its own `vp_token`/`state`, or
   returns a new `*ResponseError` when the Wallet reported one instead
   (§8.1) — reusable as-is for a `dc_api.jwt` response too (its own
   `BuildDCAPIAuthorizationRequestResult.ResponseDecryptionKey`), since
@@ -1449,10 +1450,10 @@ changes whether *every* bullet below is `(done)`.
   `oid4vpmdoc.BuildSessionTranscriptBytes` (redirect flow) or
   `BuildDCAPISessionTranscriptBytes` (DC API flow) on the same
   `req.Origin` check `expectedAudience` uses, both using a new
-  `VerifyResponseRequest.ResponseEncryptionKey` — the same ephemeral
-  key `BuildAuthorizationRequestResult`/`BuildDCAPIAuthorizationRequestResult`'s
-  own `ResponseDecryptionKey` already returned — to recompute its own
-  public key's RFC 7638 thumbprint), verifies `DeviceSigned` against
+  `VerifyResponseRequest.ResponseEncryptionKey` — the public half of
+  the ephemeral key `BuildAuthorizationRequestResult`/`BuildDCAPIAuthorizationRequestResult`'s
+  own `ResponseDecryptionKey` already returned — to recompute its
+  RFC 7638 thumbprint), verifies `DeviceSigned` against
   the now-trusted `DeviceKeyInfo.DeviceKey`
   (`credential/mdoc.VerifyDeviceSignature` — `DeviceAuthMAC` isn't
   supported: it needs an `EReaderKey` for ECDH agreement, but neither

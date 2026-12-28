@@ -89,7 +89,7 @@ func TestDCAPIPresentation_KeyBindingJWTAtWalletClock(t *testing.T) {
 	if err := json.Unmarshal(presented.DCAPIResponse, &answer); err != nil || answer.Response == "" {
 		t.Fatalf("DCAPIResponse = %s, %v; want {\"response\": JWE}", presented.DCAPIResponse, err)
 	}
-	plain, err := jwe.Decrypt(built.ResponseDecryptionKey, answer.Response)
+	plain, err := jwe.DecryptWith(built.ResponseDecryptionKey, answer.Response)
 	if err != nil {
 		t.Fatal(err)
 	}

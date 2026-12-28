@@ -6,8 +6,11 @@
 package testjwk
 
 import (
+	"crypto/ecdh"
+	"crypto/ecdsa"
 	"encoding/json"
 	"fmt"
+	"testing"
 )
 
 // rsaModulus and the EC coordinates are RFC 7517 Appendix A.1's
@@ -64,4 +67,25 @@ func Unreadable() map[string]json.RawMessage {
 		"an array":            json.RawMessage(`[]`),
 		"null":                json.RawMessage(`null`),
 	}
+}
+
+// Agreement is pub as the key agreement key a response encryption field
+// takes: the same point.
+func Agreement(t testing.TB, pub *ecdsa.PublicKey) *ecdh.PublicKey {
+	t.Helper()
+	key, err := pub.ECDH()
+	if err != nil {
+		t.Fatalf("testjwk: %v", err)
+	}
+	return key
+}
+
+// AgreementKey is key as a key agreement key: the same scalar.
+func AgreementKey(t testing.TB, key *ecdsa.PrivateKey) *ecdh.PrivateKey {
+	t.Helper()
+	agreement, err := key.ECDH()
+	if err != nil {
+		t.Fatalf("testjwk: %v", err)
+	}
+	return agreement
 }
