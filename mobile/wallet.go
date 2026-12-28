@@ -21,6 +21,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/defaulttransport"
 	"go.idfoundry.dev/oid4vcgo/mdocdcapi"
+	"go.idfoundry.dev/oid4vcgo/svglogo"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
@@ -428,6 +429,8 @@ func NewWalletWithPlatformTrust(configJSON string, keys KeyStore, credentials Cr
 		// refresh grants, kept beside the credentials.
 		Deferred: deferredStore{credentials}, Authorizations: authorizationStore{credentials}, Grants: grantStore{credentials},
 		HTTP: testHTTP.Load(), // nil: walletflow's own client
+		// An issuer's SVG logos reach the app as PNGs, as LogoImage's do.
+		SVGRenderer: svglogo.Render,
 	}
 	// Every record goes to the app's CredentialStore, which keeps them
 	// under the platform's data protection (the libraries' own

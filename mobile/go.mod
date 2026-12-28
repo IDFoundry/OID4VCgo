@@ -6,11 +6,12 @@ require (
 	github.com/fxamacker/cbor/v2 v2.10.0
 	go.idfoundry.dev/fapigo v0.102.0
 	go.idfoundry.dev/oid4vcgo v0.0.0
+	go.idfoundry.dev/oid4vcgo/svglogo v0.0.0
 )
 
 require (
 	github.com/cloudflare/circl v1.6.5 // indirect
-	github.com/srwiley/oksvg v0.0.0-20261210181853-9c80e0ef424a // indirect
+	github.com/srwiley/oksvg v0.1.0 // indirect
 	github.com/srwiley/rasterx v0.0.0-20261128054241-78f2104be592 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
@@ -23,7 +24,10 @@ require (
 	golang.org/x/tools v0.53.0 // indirect
 )
 
-replace go.idfoundry.dev/oid4vcgo => ..
+replace (
+	go.idfoundry.dev/oid4vcgo => ..
+	go.idfoundry.dev/oid4vcgo/svglogo => ../svglogo
+)
 
 tool (
 	golang.org/x/mobile/cmd/gobind

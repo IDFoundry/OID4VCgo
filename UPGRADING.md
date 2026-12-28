@@ -15,6 +15,8 @@ sections.
 These changes settle parts of the API before v1. None changes what is
 stored or sent. One stops reading records from before v0.94.0:
 [Credential offers stored before v0.94.0](#credential-offers-stored-before-v0940).
+One takes a line of code to keep an issuer's SVG logos:
+[SVG logos are drawn by a module of their own after v0.111.0](#svg-logos-are-drawn-by-a-module-of-their-own-after-v01110).
 
 ### The wallet package's token requests after v0.111.0
 
@@ -172,6 +174,43 @@ documentation shows what they are and the compatibility promise covers
 them. Only `%T` and reflection print the public name where they printed
 the internal one, and a tool that compares the API of two releases
 reports each as changed.
+
+### SVG logos are drawn by a module of their own after v0.111.0
+
+The library no longer draws SVG, and no longer requires
+`github.com/srwiley/oksvg`, `github.com/srwiley/rasterx` or
+`golang.org/x/image`. The renderer is in a module of its own,
+`go.idfoundry.dev/oid4vcgo/svglogo`, which a wallet that shows an
+issuer's SVG logos gives to `walletflow`:
+
+- `walletflow.LogoImage` takes the renderer as its second argument:
+  `walletflow.LogoImage(data, render)`. With `nil` it passes raster
+  images through, as before, and returns an error for an SVG.
+- `walletflow.Dependencies` has an `SVGRenderer` field. Without one, the
+  SVG `data:` logos in an issuer's metadata are left out of `Offer` and
+  `Display`, as a logo in an unsupported format is. The issuer's name
+  and the credential's are shown as before. The field is a function, so
+  two `walletflow.Dependencies` values no longer compare with `==`.
+
+```go
+import "go.idfoundry.dev/oid4vcgo/svglogo" // go get go.idfoundry.dev/oid4vcgo/svglogo
+
+w, err := walletflow.New(cfg, walletflow.Dependencies{
+	// …
+	SVGRenderer: svglogo.Render,
+})
+
+image, err := walletflow.LogoImage(downloaded, svglogo.Render)
+```
+
+`svglogo.Render` is the code that drew them in v0.111.0, with the same
+bounds on what it accepts. Raster logos and `https` logo URIs are
+unaffected, and so is an app on the Swift or Kotlin library, which is
+built with the renderer.
+
+A program that only issues, verifies or stores no longer builds an SVG
+parser and a rasterizer: `sqlstore` imports `walletflow`, so every
+program using it did.
 
 ### Credential offers stored before v0.94.0
 

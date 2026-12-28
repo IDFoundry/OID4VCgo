@@ -51,7 +51,7 @@ func TestLogoOf(t *testing.T) {
 		"https://issuer.lan.example/l.png":    true,
 		"https://internal.issuer.example/l.p": true,
 	} {
-		if got := logoOf(&oid4vci.Logo{URI: uri}) != nil; got != keep {
+		if got := logoOf(&oid4vci.Logo{URI: uri}, nil) != nil; got != keep {
 			t.Errorf("logoOf(%q) kept = %v, want %v", uri, got, keep)
 		}
 	}
@@ -95,7 +95,7 @@ func TestLogoOf_MappedHosts(t *testing.T) {
 		wide("2130706433") + ".example":                     true,
 	} {
 		uri := "https://" + host + "/logo.png"
-		if got := logoOf(&oid4vci.Logo{URI: uri}) != nil; got != keep {
+		if got := logoOf(&oid4vci.Logo{URI: uri}, nil) != nil; got != keep {
 			t.Errorf("logoOf(%q) kept = %v, want %v", uri, got, keep)
 		}
 	}

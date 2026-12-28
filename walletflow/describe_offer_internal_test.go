@@ -15,7 +15,7 @@ func TestDescribeOffer_CleansTxCodeDescription(t *testing.T) {
 		CredentialIssuer: "https://issuer.example",
 		Grants:           &oid4vci.Grants{PreAuthorizedCode: &oid4vci.GrantPreAuthorizedCode{PreAuthorizedCode: "c", TxCode: tx}},
 	}
-	o := describeOffer(offer, oid4vci.Metadata{}, GrantPreAuthorizedCode, nil)
+	o := describeOffer(offer, oid4vci.Metadata{}, GrantPreAuthorizedCode, nil, nil)
 	if o.TxCode == nil || o.TxCode.Description != "Enter the code your bank sent" || o.TxCode.Length != 6 {
 		t.Errorf("TxCode = %+v", o.TxCode)
 	}

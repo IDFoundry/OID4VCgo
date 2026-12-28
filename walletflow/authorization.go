@@ -351,7 +351,7 @@ func (w *Wallet) rebuild(ctx context.Context, a PendingAuthorization) (*Issuance
 		return nil, errors.New("walletflow: the issuer no longer names the authorization server the authorization began at")
 	}
 	s := &Issuance{w: w, offer: a.Offer, metadata: metadata, step: stepAuthorizing, grant: GrantAuthorizationCode, auth: clientAuthAttestation}
-	s.details = describeOffer(a.Offer, metadata, GrantAuthorizationCode, w.cfg.Locales)
+	s.details = describeOffer(a.Offer, metadata, GrantAuthorizationCode, w.cfg.Locales, w.deps.SVGRenderer)
 	if s.instanceKey, err = w.deps.Keys.Key(ctx, a.InstanceKeyID); err != nil {
 		return nil, fmt.Errorf("walletflow: the authorization's instance key: %w", err)
 	}

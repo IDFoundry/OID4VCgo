@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.idfoundry.dev/oid4vcgo/svglogo"
 	"go.idfoundry.dev/oid4vcgo/wallet"
 	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
@@ -32,7 +33,7 @@ func LogoImage(data []byte) (out []byte) {
 			out = nil
 		}
 	}()
-	image, err := walletflow.LogoImage(data)
+	image, err := walletflow.LogoImage(data, svglogo.Render)
 	if err != nil {
 		return nil
 	}

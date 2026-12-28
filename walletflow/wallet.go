@@ -659,6 +659,11 @@ type Dependencies struct {
 	// own trust. nil means a Cache of the Wallet's own, with
 	// statuslist's defaults, expiring entries by Clock.
 	StatusCache *statuslist.Cache
+	// SVGRenderer draws the SVG logos an issuer's metadata holds as
+	// data: URIs, which then reach the app as PNG ones (Logo). nil
+	// means such a logo is dropped, as one in an unsupported format
+	// is. svglogo.Render is one (go.idfoundry.dev/oid4vcgo/svglogo).
+	SVGRenderer SVGRenderer
 }
 
 // Wallet is a holder's wallet. Its methods are safe for concurrent use;
