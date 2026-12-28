@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/x509"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -25,10 +27,12 @@ func TestNew_GivenClientTimesOutAfterRequestTimeout(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		w.(http.Flusher).Flush()
-		select { // never finish the body
-		case <-r.Context().Done():
-		case <-release:
-		}
+		// Never finish the body, even after the Wallet has given up and
+		// closed its connection. A handler that returned then would have
+		// the server end the body, and a Wallet that reads that ending
+		// before its connection has gone has a whole, empty reply: no
+		// error, about once in 500 requests.
+		<-release
 	}))
 	defer srv.Close()
 	defer close(release)
@@ -52,8 +56,9 @@ func TestNew_GivenClientTimesOutAfterRequestTimeout(t *testing.T) {
 	defer cancel()
 	start := time.Now()
 	_, err = w.SubmitDirectPostResponse(ctx, srv.URL+"/response", "the-jwe")
-	if err == nil {
-		t.Fatal("SubmitDirectPostResponse = nil error, want a timeout")
+	var timeout net.Error
+	if !errors.As(err, &timeout) || !timeout.Timeout() {
+		t.Fatalf("SubmitDirectPostResponse = %v, want a timeout", err)
 	}
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Errorf("returned after %v, want about Fetch.RequestTimeout", elapsed)
