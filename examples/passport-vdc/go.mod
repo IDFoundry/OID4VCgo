@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/fxamacker/cbor/v2 v2.10.0
-	github.com/gmrtd/gmrtd v1.11.10
+	github.com/gmrtd/gmrtd v1.15.0
 	github.com/mrjoshuak/go-jpeg2000 v1.5.12
 	go.idfoundry.dev/fapigo v0.102.0
 	go.idfoundry.dev/fapigo/sqlstore v0.17.1
@@ -15,13 +15,13 @@ require (
 )
 
 require (
+	filippo.io/nistec v0.0.4 // indirect
 	github.com/aead/cmac v0.0.0-20160719120800-7af84192f0b1 // indirect
 	github.com/cloudflare/circl v1.6.5 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
-	github.com/osanderson/brainpool v1.0.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/srwiley/oksvg v0.0.0-20261210181853-9c80e0ef424a // indirect
 	github.com/srwiley/rasterx v0.0.0-20261128054241-78f2104be592 // indirect
