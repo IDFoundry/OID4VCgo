@@ -328,7 +328,8 @@ Installing sqlstore v0.34.0 alone selects root v0.110.1-0.20261227020058-483b6f3
 the pre-release commit that moved to FAPIgo v0.101.0, as listed below,
 with the FAPIgo v0.102.0 that sqlstore requires. Use the paired command
 above for the v0.111.0 root, whose packages are the same. The SQL module
-on `main` requires root v0.111.0.
+on `main` requires root v0.111.1-0.20261228110110-e26352b85a5a, the
+commit that moved to FAPIgo v0.104.0 (the next root release once tagged).
 
 ```sh
 go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.34.0
