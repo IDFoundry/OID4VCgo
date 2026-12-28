@@ -53,6 +53,8 @@ commit_parsers = [
 
 [bump]
 # Pre-1.0: feat and breaking changes bump the minor version, fix the
-# patch (release-please's bump-minor-pre-major).
+# patch (release-please's bump-minor-pre-major). From 1.0.0 a breaking
+# change computes the next major version, which release-prep.sh refuses
+# for a module whose path doesn't name it: see there.
 features_always_bump_minor = true
 breaking_always_bump_major = false
