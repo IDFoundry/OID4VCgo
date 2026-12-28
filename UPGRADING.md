@@ -13,7 +13,11 @@ sections.
 ## Unreleased
 
 These changes settle parts of the API before v1. None changes what is
-stored or sent. One stops reading records from before v0.94.0:
+stored, and one changes what is sent: a wallet ends an in-person
+session whose request carries a reader signature that doesn't verify,
+where it used to show the request:
+[Reader signatures that fail to verify end an in-person session after v0.111.0](#reader-signatures-that-fail-to-verify-end-an-in-person-session-after-v01110).
+One stops reading records from before v0.94.0:
 [Credential offers stored before v0.94.0](#credential-offers-stored-before-v0940).
 One takes a line of code to keep an issuer's SVG logos:
 [SVG logos are drawn by a module of their own after v0.111.0](#svg-logos-are-drawn-by-a-module-of-their-own-after-v01110).
@@ -211,6 +215,45 @@ built with the renderer.
 A program that only issues, verifies or stores no longer builds an SVG
 parser and a rasterizer: `sqlstore` imports `walletflow`, so every
 program using it did.
+
+### Reader signatures that fail to verify end an in-person session after v0.111.0
+
+A reader can sign its request (ISO/IEC 18013-5 reader authentication,
+§9.1.4). A signature that doesn't verify for the session proves
+nothing: the request may have been changed since it was signed, to say
+an element isn't kept for one, or replayed from another session. A
+working reader never sends one.
+
+- `walletflow` no longer shows such a request. The in-person session
+  ends: `ProximityPresentation.HandleMessage` returns a `ProximityEvent`
+  whose `Err` wraps `ErrUntrustedVerifier` and whose `Send` is a
+  termination for the reader, as for a reader
+  `Config.RequireTrustedMdocReader` refuses, but whatever the `Config`.
+  `Reader().Status` is then `proximity.ReaderInvalid`, with the reason
+  in its `Err`. Before, the request was shown with that status. An
+  unsigned request, and one an unrecognized reader signed, are shown as
+  before.
+- `proximity.VerifyReaderAuthContext` returns no `Chain` with
+  `ReaderInvalid`, as `VerifyDeviceRequest` already did for a request
+  signed as a whole: the certificates on a signature that doesn't
+  verify are whatever its sender attached. `Chain` is set for
+  `ReaderTrusted` and `ReaderUntrusted` only, so check the status before
+  reading `Chain[0]`.
+- A wallet built on `proximity` directly decides for itself: end the
+  session on `ReaderInvalid` without showing the request
+  (`proximity/README.md`).
+
+An app on the Swift or Kotlin library gets the session's end with
+`untrustedVerifier`, where it got a request from an `invalid` reader.
+The gomobile calls and their JSON are unchanged (ABI 20). Requests over
+the Digital Credentials API (`org-iso-mdoc`) are unchanged too: there
+the page's origin, which the platform reports, says who asks.
+
+A request's retention flags (`proximity.DocRequest.IntentToRetain`,
+`walletflow.MdocElement.Retain`) are the reader's word, which its
+signature covers. Show a true flag whoever asks, and never a false one
+as a promise: an unsigned or untrusted reader's is as unproven as its
+name.
 
 ### Credential offers stored before v0.94.0
 

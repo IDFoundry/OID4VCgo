@@ -1584,6 +1584,10 @@ Decisions taken 2026-10-06 (tracked in [#482](https://github.com/IDFoundry/OID4V
   `VerifyReaderAuth` sorts a request into trusted, untrusted (it
   verifies by its own certificate, which doesn't chain), unauthenticated
   (no readerAuth) or invalid (it doesn't sign this session's request).
+  An invalid request is no longer shown (found from an integrator's
+  test, which changed a retention flag after signing): the session
+  ends as `untrusted_verifier`, and the certificates on its signature,
+  which anyone could have attached, aren't reported.
   Annex D's readerAuth verifies over its own transcript. The signing
   and verification are now shared with `mdocdcapi`, in
   `internal/readerauth`.

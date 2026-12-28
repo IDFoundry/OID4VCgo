@@ -28,6 +28,13 @@ func wholeRequest(t *testing.T, p *ProximityPresentation, docSigner *testReader,
 // as the document request's requestInfo.
 func wholeRequestWithDocInfo(t *testing.T, p *ProximityPresentation, docSigner *testReader, allSigners []testReader, info []byte, docInfo any) []byte {
 	t.Helper()
+	return builtRequest(t, p, docSigner, allSigners, info, docInfo, false)
+}
+
+// builtRequest is wholeRequestWithDocInfo. With changed, the request
+// says the family_name isn't kept, after docSigner signed that it is.
+func builtRequest(t *testing.T, p *ProximityPresentation, docSigner *testReader, allSigners []testReader, info []byte, docInfo any, changed bool) []byte {
+	t.Helper()
 	qr := decode[struct {
 		QRCode string `json:"qr_code"`
 	}](t, p.Engagement()).QRCode
@@ -65,6 +72,14 @@ func wholeRequestWithDocInfo(t *testing.T, p *ProximityPresentation, docSigner *
 			if doc["readerAuth"], err = sign(*docSigner, []any{"ReaderAuthentication", transcript, itemsBytes}); err != nil {
 				return nil, err
 			}
+		}
+		if changed {
+			itemsRequest["nameSpaces"] = map[string]map[string]bool{walletflowtest.NameSpace: {"family_name": false}}
+			if items, err = cbor.Marshal(itemsRequest); err != nil {
+				return nil, err
+			}
+			itemsBytes = tag24(items)
+			doc["itemsRequest"] = itemsBytes
 		}
 		req := map[string]any{"version": "1.1", "docRequests": []any{doc}}
 		var infoItem any
@@ -251,6 +266,58 @@ func TestSessions_ProximityRequestInfoRefused(t *testing.T) {
 			}
 			if got := string(decode[requestJSON](t, p.Request()).RequestInfo); got != "null" {
 				t.Errorf("request_info %s, want null", got)
+			}
+		})
+	}
+}
+
+// A request changed after its reader signed it ends the session as
+// untrusted_verifier, with a termination to send, whether or not
+// require_trusted_mdoc_reader is set: here it says the family_name
+// isn't kept, where the trusted reader signed that it is. Request then
+// has no reader name, claimed name or certificate, and no document.
+func TestSessions_ProximityChangedRequestRefused(t *testing.T) {
+	trusted := newTestReader(t)
+	h := newHarness(t, false).withReaderRoots(t, trusted)
+	h.receive(t)
+	strict := h.withConfig(t, map[string]any{"mdoc_reader_roots": trusted.caPEM, "require_trusted_mdoc_reader": true})
+	type request struct {
+		Reader struct {
+			Status      string   `json:"status"`
+			Name        string   `json:"name"`
+			ClaimedName string   `json:"claimed_name"`
+			Chain       []string `json:"chain"`
+		} `json:"reader"`
+		Documents []struct {
+			Elements []struct {
+				Retain bool `json:"retain"`
+			} `json:"elements"`
+		} `json:"documents"`
+	}
+
+	p, err := h.w.StartProximityPresentation()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := decode[proximityEvent](t, p.HandleMessage(NewOperation(0), builtRequest(t, p, &trusted, nil, nil, nil, false)))
+	got := decode[request](t, p.Request())
+	if ev.Event != "request" || got.Reader.Status != "trusted" || got.Reader.Name == "" || len(got.Documents) != 1 || len(got.Documents[0].Elements) != 1 || !got.Documents[0].Elements[0].Retain {
+		t.Fatalf("as signed: %+v, %+v; want a request from the trusted reader, the element kept", ev, got)
+	}
+
+	for name, hh := range map[string]harness{"by default": h, "require_trusted_mdoc_reader": strict} {
+		t.Run(name, func(t *testing.T) {
+			p, err := hh.w.StartProximityPresentation()
+			if err != nil {
+				t.Fatal(err)
+			}
+			ev := decode[proximityEvent](t, p.HandleMessage(NewOperation(0), builtRequest(t, p, &trusted, nil, nil, nil, true)))
+			if ev.Event != "ended" || ev.Send == "" || ev.Reason != "error" || !strings.HasPrefix(ev.Error, "["+CodeUntrustedVerifier+"]") {
+				t.Errorf("HandleMessage = %+v, want ended with a termination and %s", ev, CodeUntrustedVerifier)
+			}
+			got := decode[request](t, p.Request())
+			if got.Reader.Status != "invalid" || got.Reader.Name != "" || got.Reader.ClaimedName != "" || len(got.Reader.Chain) != 0 || len(got.Documents) != 0 {
+				t.Errorf("Request = %+v, want an invalid reader with no name, no certificate and no document", got)
 			}
 		})
 	}

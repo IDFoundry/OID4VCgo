@@ -24,10 +24,13 @@ func cborTag24(t *testing.T, b []byte) []byte {
 }
 
 // proximityDoc is one DocRequest of a test request: a document type and
-// one element of it, signed on its own by signer if not nil.
+// one element of it, which the reader says it won't keep, signed on
+// its own by signer if not nil. changed sends it saying the element is
+// kept instead, after signer signed.
 type proximityDoc struct {
 	docType, ns, element string
 	signer               *mdocReader
+	changed              bool
 }
 
 // deviceRequest is a DeviceRequest to send a holder: its documents,
@@ -45,11 +48,11 @@ type deviceRequest struct {
 // harmless and held are the two documents the trust tests ask for: one
 // the holder has no credential for, and the held mdoc's family_name.
 func harmless(signer *mdocReader) proximityDoc {
-	return proximityDoc{"org.example.harmless", "x", "y", signer}
+	return proximityDoc{"org.example.harmless", "x", "y", signer, false}
 }
 
 func held(signer *mdocReader) proximityDoc {
-	return proximityDoc{walletflowtest.DocType, walletflowtest.NameSpace, "family_name", signer}
+	return proximityDoc{walletflowtest.DocType, walletflowtest.NameSpace, "family_name", signer, false}
 }
 
 // establishment is r as the reader's SessionEstablishment for p. The
@@ -82,6 +85,13 @@ func (r deviceRequest) establishment(t *testing.T, p *walletflow.ProximityPresen
 				if doc["readerAuth"], err = sign(*d.signer, []any{"ReaderAuthentication", transcript, itemsBytes}); err != nil {
 					return nil, err
 				}
+			}
+			if d.changed {
+				if encoded, err = cbor.Marshal(map[string]any{"docType": d.docType, "nameSpaces": map[string]map[string]bool{d.ns: {d.element: true}}}); err != nil {
+					return nil, err
+				}
+				itemsBytes = cbor.RawMessage(cborTag24(t, encoded))
+				doc["itemsRequest"] = itemsBytes
 			}
 			docRequests = append(docRequests, doc)
 			items = append(items, itemsBytes)
@@ -195,10 +205,55 @@ func TestProximityPresentation_TrustCoversEveryDocRequest(t *testing.T) {
 	}
 }
 
+// A request changed after its reader signed it is never shown, with
+// RequireTrustedMdocReader or without. The reader signed that it won't
+// keep the family name; the request that arrives says it will. The
+// session ends, the reader is sent a termination, and nothing names a
+// reader. The same flag on a request nobody signed is shown, as an
+// unauthenticated reader's.
+func TestProximityPresentation_ChangedRequestIsRefused(t *testing.T) {
+	pw := newProximityWallet(t)
+	r := pw.reader
+	retained := func(p *walletflow.ProximityPresentation) []bool {
+		var out []bool
+		for _, req := range p.Requests() {
+			for _, el := range req.Elements {
+				out = append(out, el.Retain)
+			}
+		}
+		return out
+	}
+
+	p, ev := pw.start(t, false, deviceRequest{docs: []proximityDoc{held(&r)}})
+	if got := retained(p); !ev.Request || p.Reader().Status != proximity.ReaderTrusted || len(got) != 1 || got[0] {
+		t.Fatalf("as signed: %+v, reader %v, retained %v; want shown, trusted, not kept", ev, p.Reader().Status, got)
+	}
+
+	changed := held(&r)
+	changed.changed = true
+	for _, require := range []bool{false, true} {
+		p, ev := pw.start(t, require, deviceRequest{docs: []proximityDoc{changed}})
+		if ev.Request || !ev.Ended || ev.Send == nil || !errors.Is(ev.Err, walletflow.ErrUntrustedVerifier) {
+			t.Errorf("changed after signing, RequireTrustedMdocReader %v: %+v; want ended with a termination, as untrusted", require, ev)
+		}
+		if got := p.Reader(); got.Status != proximity.ReaderInvalid || got.Chain != nil || len(p.Requests()) != 0 {
+			t.Errorf("changed after signing, RequireTrustedMdocReader %v: reader %v, chain %d, %d requests; want invalid, no chain, nothing published", require, got.Status, len(got.Chain), len(p.Requests()))
+		}
+	}
+
+	unsigned := held(nil)
+	unsigned.changed = true
+	p, ev = pw.start(t, false, deviceRequest{docs: []proximityDoc{unsigned}})
+	if got := retained(p); !ev.Request || p.Reader().Status != proximity.ReaderUnauthenticated || len(got) != 1 || !got[0] {
+		t.Errorf("unsigned: %+v, reader %v, retained %v; want shown, unauthenticated, kept", ev, p.Reader().Status, got)
+	}
+}
+
 // The reader's status and the information's coverage for every
 // approved combination of whole-request and per-document signatures,
 // with RequireTrustedMdocReader and without: a refused request
-// publishes no request event and no information.
+// publishes no request event and no information. One with a signature
+// that doesn't verify is refused either way.
 func TestProximityPresentation_WholeRequestTrust(t *testing.T) {
 	pw := newProximityWallet(t)
 	trusted, untrusted := pw.reader, newMdocReader(t)
@@ -236,12 +291,18 @@ func TestProximityPresentation_WholeRequestTrust(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, ev := pw.start(t, false, tc.req)
-			if !ev.Request || p.Reader().Status != tc.want {
-				t.Fatalf("enforcement off: %+v, reader %v (%v); want a request, %v", ev, p.Reader().Status, p.Reader().Err, tc.want)
-			}
-			got := p.RequestInfo()
-			if got == nil || got.Signed != tc.wantSigned || len(got.UseCases) != 1 || got.UseCases[0].PurposeHints["org.example.controller"] != 3 {
-				t.Errorf("RequestInfo = %+v, want the use case, signed %v", got, tc.wantSigned)
+			if tc.want == proximity.ReaderInvalid {
+				if ev.Request || !ev.Ended || !errors.Is(ev.Err, walletflow.ErrUntrustedVerifier) || p.Reader().Status != tc.want || p.RequestInfo() != nil || len(p.Requests()) != 0 {
+					t.Fatalf("enforcement off: %+v, reader %v, info %+v; want refused, nothing published", ev, p.Reader().Status, p.RequestInfo())
+				}
+			} else {
+				if !ev.Request || p.Reader().Status != tc.want {
+					t.Fatalf("enforcement off: %+v, reader %v (%v); want a request, %v", ev, p.Reader().Status, p.Reader().Err, tc.want)
+				}
+				got := p.RequestInfo()
+				if got == nil || got.Signed != tc.wantSigned || len(got.UseCases) != 1 || got.UseCases[0].PurposeHints["org.example.controller"] != 3 {
+					t.Errorf("RequestInfo = %+v, want the use case, signed %v", got, tc.wantSigned)
+				}
 			}
 
 			p, ev = pw.start(t, true, tc.req)

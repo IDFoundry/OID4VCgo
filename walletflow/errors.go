@@ -103,7 +103,9 @@ var (
 	// StartPresentation for a request from a Verifier VerifierTrust
 	// doesn't accept, and by StartMdocPresentation, under
 	// Config.RequireTrustedMdocReader, for one no recognized reader
-	// signed.
+	// signed. An in-person session's ProximityEvent.Err wraps it for
+	// such a reader too, and, whatever the Config, for a request
+	// carrying a reader signature that doesn't verify.
 	ErrUntrustedVerifier = wallet.ErrUntrustedVerifier
 	// ErrUntrustedIssuer is wallet.ErrUntrustedIssuer. It's wrapped by
 	// StartIssuance for an offer from a Credential Issuer outside

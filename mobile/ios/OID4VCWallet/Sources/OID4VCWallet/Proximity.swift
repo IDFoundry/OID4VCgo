@@ -130,7 +130,11 @@ public struct ProximityReaderIdentity: Sendable {
         case untrusted
         /// Not signed: anyone who scanned the QR code could have asked.
         case unauthenticated
-        /// A signature that doesn't verify for this session: possibly replayed.
+        /// A signature that doesn't verify for this session: possibly
+        /// replayed, or on a request changed since it was signed. Such a
+        /// request is never shown: it ends the session, as a reader
+        /// `WalletConfiguration.verifiers.requireTrustedMdocReader`
+        /// refuses does.
         case invalid
     }
 
@@ -151,7 +155,7 @@ public struct ProximityReaderIdentity: Sendable {
     /// `MobileDetailNoCurrentCRL`) when `error` is the reader certificate's
     /// revocation check, nil otherwise. From OID4VCWallet 0.27.0.
     public var errorDetail: String? = nil
-    /// The name an untrusted or invalid request's certificate gives
+    /// The name an untrusted request's certificate gives
     /// itself: anyone can claim any name, so never show it as the
     /// reader's. "" when the reader is trusted or didn't sign.
     public var claimedName: String = ""

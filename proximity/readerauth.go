@@ -69,7 +69,10 @@ const (
 	ReaderUntrusted
 	// ReaderInvalid: readerAuth is malformed, or its signature doesn't
 	// verify over this session's request: it proves nothing, and may
-	// be replayed from another session.
+	// be replayed from another session or sit on a request changed
+	// since it was signed. Nothing in the request, its IntentToRetain
+	// flags among it, can be put to anyone, and no certificate it
+	// carries is returned: end the session without showing it.
 	ReaderInvalid
 )
 
@@ -95,8 +98,9 @@ type ReaderAuthentication struct {
 	Status ReaderStatus
 	// Chain is the certificate chain readerAuth carries, leaf first, as
 	// received: for ReaderTrusted the reader's verified identity; for
-	// ReaderUntrusted the claims of whoever signed; and nil otherwise,
-	// unless ReaderInvalid's certificates parsed.
+	// ReaderUntrusted the claims of whoever signed; and nil otherwise.
+	// A signature that doesn't verify (ReaderInvalid) has none: anyone
+	// can put a known reader's certificates on one.
 	Chain []*x509.Certificate
 	// Err is why Status isn't ReaderTrusted; nil when it is.
 	Err error
@@ -122,12 +126,14 @@ func VerifyReaderAuthContext(ctx context.Context, req DocRequest, sessionTranscr
 	if err != nil {
 		return ReaderAuthentication{Status: ReaderInvalid, Err: err}
 	}
+	// The chain is given only with a signature that verifies: until
+	// then it is what anyone could have attached.
 	detached, err := readerAuthenticationBytes(sessionTranscriptBytes, req.ItemsRequestBytes)
 	if err != nil {
-		return ReaderAuthentication{Status: ReaderInvalid, Chain: chain, Err: err}
+		return ReaderAuthentication{Status: ReaderInvalid, Err: err}
 	}
 	if err := readerauth.VerifySignature(req.ReaderAuth, detached, chain[0]); err != nil {
-		return ReaderAuthentication{Status: ReaderInvalid, Chain: chain, Err: err}
+		return ReaderAuthentication{Status: ReaderInvalid, Err: err}
 	}
 	if _, err := readerauth.VerifyTrust(ctx, ders, t.internal()); err != nil {
 		return ReaderAuthentication{Status: ReaderUntrusted, Chain: chain, Err: err}

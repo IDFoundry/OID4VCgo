@@ -160,8 +160,18 @@ notifications.
      QR code can send a request. Reader authentication is optional, and
      an mDL must release its mandatory elements without it (§7.2.1).
    - **`ReaderInvalid`:** a readerAuth that's malformed, or doesn't sign
-     this session's request: possibly replayed. Refuse it, or treat it
-     as unauthenticated.
+     this session's request: possibly replayed, or the request changed
+     since it was signed. It has no `Chain`. End the session without
+     showing the request, as `walletflow` does: nothing in it is
+     anyone's word.
+
+   The retention flags (`DocRequest.IntentToRetain`) are the reader's
+   word, which nothing enforces. Reader authentication signs them with
+   the rest of the request, so they are as good as the status: a
+   `ReaderTrusted` reader said them, a `ReaderUntrusted` one's are
+   whoever holds that key's, and a `ReaderUnauthenticated` request's
+   are anyone's. Show a true flag whoever asks, and never a false one
+   as a promise that the value won't be kept.
 6. **Respond.** If the user consents, the mdoc sends
    `Encrypt(BuildDeviceResponse(req, ...), false)`, disclosing only
    elements the request lists (any other is refused). If they decline, or

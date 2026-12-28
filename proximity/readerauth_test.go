@@ -127,9 +127,110 @@ func TestReaderAuth(t *testing.T) {
 	}
 }
 
+// The reader's signature covers what it says it will keep. A request
+// whose flag for one element changed after it was signed is invalid,
+// with no certificate to name anyone by, whichever way it's checked.
+// Decoding it still gives the changed flag: only the status tells it
+// from the reader's own.
+func TestReaderAuthCoversRetention(t *testing.T) {
+	key, chain, roots := testReader(t, ReaderAuthenticationEKU)
+	trust := ReaderTrust{Roots: roots}
+	holder, err := NewDeviceSession(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, err := NewReaderSession(holder.QRCode(), devReader(WithReaderAuth(key, chain))...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := [2]string{mDLNS, "given_name"}
+	est, err := reader.EstablishmentDocumentsWithRetention([]DocumentRequestWithRetention{{
+		DocType: mDL, Elements: map[string]map[string]bool{mDLNS: {"family_name": false, kept[1]: true}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := holder.HandleSessionEstablishment(est)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(deviceRequest []byte) (DocRequest, RequestAuthentication, ReaderAuthentication) {
+		t.Helper()
+		req, err := DecodeDeviceRequest(deviceRequest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		docs := req.DocRequests()
+		if len(docs) != 1 {
+			t.Fatalf("got %d DocRequests", len(docs))
+		}
+		return docs[0], holder.VerifyDeviceRequest(req, trust), holder.VerifyReaderAuthContext(context.Background(), docs[0], trust)
+	}
+
+	doc, whole, one := check(plain)
+	if !doc.IntentToRetain[kept] || whole.Reader.Status != ReaderTrusted || one.Status != ReaderTrusted || len(one.Chain) == 0 {
+		t.Fatalf("as signed: retain %v, reader %v and %v; want kept, trusted", doc.IntentToRetain[kept], whole.Reader.Status, one.Status)
+	}
+
+	doc, whole, one = check(flipRetention(t, plain, kept))
+	if doc.IntentToRetain[kept] {
+		t.Fatal("the request still says the element is kept: nothing was changed")
+	}
+	for name, got := range map[string]ReaderAuthentication{"VerifyDeviceRequest": whole.Reader, "VerifyReaderAuthContext": one} {
+		if got.Status != ReaderInvalid || got.Chain != nil || got.Err == nil {
+			t.Errorf("%s of the changed request: %v, chain %d, error %v; want invalid, no chain, an error", name, got.Status, len(got.Chain), got.Err)
+		}
+	}
+}
+
+// flipRetention is deviceRequest, of one document, with element's
+// intentToRetain flag turned over and its readerAuth left as it was.
+func flipRetention(t *testing.T, deviceRequest []byte, element [2]string) []byte {
+	t.Helper()
+	var wire wireDeviceRequest
+	if err := cbor.Unmarshal(deviceRequest, &wire); err != nil {
+		t.Fatal(err)
+	}
+	if len(wire.DocRequests) != 1 || wire.DocRequests[0].ReaderAuth == nil {
+		t.Fatalf("want one signed DocRequest, got %d", len(wire.DocRequests))
+	}
+	items, err := unwrapTag24(wire.DocRequests[0].ItemsRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		DocType    string                     `cbor:"docType"`
+		NameSpaces map[string]map[string]bool `cbor:"nameSpaces"`
+	}
+	if err := cbor.Unmarshal(items, &m); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.NameSpaces[element[0]][element[1]]; !ok {
+		t.Fatalf("%v isn't requested", element)
+	}
+	m.NameSpaces[element[0]][element[1]] = !m.NameSpaces[element[0]][element[1]]
+	altered, err := encMode.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tagged, err := wrapTag24(altered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire.DocRequests[0].ItemsRequest = tagged
+	out, err := encMode.Marshal(wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 // A readerAuth proves nothing outside its own session: taken into
 // another session, or over altered ItemsRequestBytes, its signature
-// doesn't verify, and a malformed one is invalid too.
+// doesn't verify, and a malformed one is invalid too. None names
+// anyone: the certificates on a signature that doesn't verify are
+// whatever its sender attached.
 func TestReaderAuthInvalid(t *testing.T) {
 	key, chain, roots := testReader(t, ReaderAuthenticationEKU)
 	trust := ReaderTrust{Roots: roots}
@@ -137,8 +238,8 @@ func TestReaderAuthInvalid(t *testing.T) {
 	other := establishReader(t, mDL, ageOver18, WithReaderAuth(key, chain))
 
 	t.Run("another session", func(t *testing.T) {
-		if got := other.holder.VerifyReaderAuthContext(context.Background(), f.req, trust); got.Status != ReaderInvalid {
-			t.Errorf("Status = %v, want invalid", got.Status)
+		if got := other.holder.VerifyReaderAuthContext(context.Background(), f.req, trust); got.Status != ReaderInvalid || got.Chain != nil {
+			t.Errorf("Status = %v, Chain %d; want invalid, no chain", got.Status, len(got.Chain))
 		}
 	})
 	t.Run("altered request", func(t *testing.T) {
@@ -156,8 +257,8 @@ func TestReaderAuthInvalid(t *testing.T) {
 		if req.ItemsRequestBytes, err = wrapTag24(altered); err != nil {
 			t.Fatal(err)
 		}
-		if got := f.holder.VerifyReaderAuthContext(context.Background(), req, trust); got.Status != ReaderInvalid {
-			t.Errorf("Status = %v, want invalid", got.Status)
+		if got := f.holder.VerifyReaderAuthContext(context.Background(), req, trust); got.Status != ReaderInvalid || got.Chain != nil {
+			t.Errorf("Status = %v, Chain %d; want invalid, no chain", got.Status, len(got.Chain))
 		}
 	})
 	t.Run("malformed", func(t *testing.T) {

@@ -49,7 +49,13 @@ type MdocRequest struct {
 type MdocElement struct {
 	// Namespace and Identifier name the element.
 	Namespace, Identifier string
-	// Retain is whether the reader says it will keep the value.
+	// Retain is whether the reader says it will keep the value. It is
+	// the reader's word, which nothing enforces: show a true one whoever
+	// asks, and never a false one as a promise. Whose word it is, is
+	// who asks: an org-iso-mdoc request's origin
+	// (MdocPresentation.Origin), and in person the reader, whose
+	// unsigned or untrusted request is as unproven as its name
+	// (ProximityPresentation.Reader).
 	Retain bool
 }
 

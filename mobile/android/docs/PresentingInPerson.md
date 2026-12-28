@@ -113,6 +113,17 @@ unsigned request could come from anyone who scanned the code.
 `WalletConfiguration.verifiers.requireTrustedMdocReader` ends a session from any
 other reader before the holder sees it.
 
+A request carrying a reader signature that doesn't verify ends the
+session the same way, whatever the configuration: it may have been
+changed since it was signed, or replayed.
+
+Each element's `retain` is whether the reader says it will keep the
+value. That is the reader's word, and its signature covers it: only a
+`Trusted` reader's ties it to a reader you can name, and an `Untrusted`
+or `Unauthenticated` reader's is as unproven as its name. Show it when
+it's set, whoever asks, and never show its absence as a promise that
+nothing is kept.
+
 ### Use cases and purpose hints
 
 A reader following the ISO/IEC 18013-5 second-edition draft may sign
