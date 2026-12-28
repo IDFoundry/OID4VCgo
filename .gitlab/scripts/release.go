@@ -20,6 +20,9 @@
 // No version is tagged under a major version its module's path doesn't
 // name (checkMajorVersion): v2.0.0 of a module without a /v2 path, say.
 //
+// A component the manifest has at 0.0.0 has no release yet, and gets
+// none until release-prep.sh gives it a version.
+//
 // Usage (from the repository root): go run .gitlab/scripts/release.go [-dry-run]
 package main
 
@@ -51,7 +54,12 @@ type component struct {
 var components = []component{
 	{name: "oid4vcgo", tagPrefix: "v", changelog: "CHANGELOG.md", gomod: "go.mod"},
 	{name: "sqlstore", tagPrefix: "sqlstore/v", changelog: "sqlstore/CHANGELOG.md", gomod: "sqlstore/go.mod"},
+	{name: "svglogo", tagPrefix: "svglogo/v", changelog: "svglogo/CHANGELOG.md", gomod: "svglogo/go.mod"},
 }
+
+// unreleased is the version .release-manifest.json gives a component
+// before its first release.
+const unreleased = "0.0.0"
 
 func main() {
 	dryRun := flag.Bool("dry-run", false, "print what would be released without calling the API")
@@ -99,6 +107,10 @@ func run(dryRun bool) error {
 		version, ok := manifest[c.name]
 		if !ok || version == "" {
 			return fmt.Errorf(".release-manifest.json has no version for %s", c.name)
+		}
+		if version == unreleased {
+			fmt.Printf("%s: no release yet\n", c.name)
+			continue
 		}
 		tag := c.tagPrefix + version
 		var changelog, gomod []byte
@@ -213,6 +225,7 @@ var releaseFiles = map[string]bool{
 	"UPGRADING.md":           true,
 	"sqlstore/CHANGELOG.md":  true,
 	"sqlstore/README.md":     true,
+	"svglogo/CHANGELOG.md":   true,
 }
 
 // How far back sameCodeCommits looks: the release branch's head and main

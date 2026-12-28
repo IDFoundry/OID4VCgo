@@ -47,8 +47,9 @@ class Component:
 
 
 COMPONENTS = (
-    Component("oid4vcgo", ".", "v", exclude=("examples/", "mobile/", "sqlstore/")),
+    Component("oid4vcgo", ".", "v", exclude=("examples/", "mobile/", "sqlstore/", "svglogo/")),
     Component("sqlstore", "sqlstore", "sqlstore/v", include=("sqlstore/",)),
+    Component("svglogo", "svglogo", "svglogo/v", include=("svglogo/",)),
 )
 
 # The apidiff release-prep.sh compares releases with.

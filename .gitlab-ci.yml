@@ -333,6 +333,10 @@ test-32-bit:
     - GOOS=linux GOARCH=arm go vet ./...
     - GOOS=linux GOARCH=arm go vet -tags mobiletest ./...
     - GOOS=linux GOARCH=386 go vet -tags mobiletest ./...
+    # The renderer the mobile libraries draw SVG logos with.
+    - cd ../svglogo
+    - GOOS=linux GOARCH=arm go vet ./...
+    - GOOS=linux GOARCH=386 go vet ./...
 
 # The tests where int is 32 bits, as on the Kotlin library's armeabi-v7a
 # and x86 (mobile/build-aar.sh): GOARCH=386, on a hosted amd64 runner,
@@ -348,6 +352,8 @@ test-386:
     - GOOS=linux GOARCH=386 go test ./...
     - cd mobile
     - GOOS=linux GOARCH=386 go test -tags mobiletest ./...
+    - cd ../svglogo
+    - GOOS=linux GOARCH=386 go test ./...
 
 # examples/passport-vdc is its own Go module.
 examples:
@@ -363,6 +369,23 @@ examples:
                   custom.sqlite custom.sqlite3 .demo-state-issuer/custom; do
         git check-ignore -v -- "$path"
       done
+    - go vet ./...
+    - go test -race ./...
+    - !reference [.golangci-lint, script]
+
+# svglogo/ is its own module, so that the library requires no SVG
+# parser or rasterizer: the root go.mod must name neither it nor them.
+svglogo:
+  stage: test
+  extends: [.min-go, .mr]
+  variables:
+    MODULE_DIR: svglogo
+  script:
+    - |
+      if grep -E 'oid4vcgo/svglogo|github\.com/srwiley/|golang\.org/x/image' ../go.mod; then
+        echo "the root go.mod requires the SVG renderer or its libraries: they belong to svglogo/ alone"
+        exit 1
+      fi
     - go vet ./...
     - go test -race ./...
     - !reference [.golangci-lint, script]
@@ -529,6 +552,7 @@ mobile:
           - storage/**/*
           - verifier/**/*
           - wallet/**/*
+          - svglogo/**/*
           - walletflow/**/*
           - walletprovider/**/*
 
@@ -789,8 +813,9 @@ protocolsoup-native-ios:
         - go.mod
         - go.sum
         - "*.go"
-        - "{attestation,audittrail,certrevocation,credential,dcql,haip,identifierlist,internal,issuer,mdocdcapi,oid4vpmdoc,proximity,registration,sealing,statuslist,storage,verifier,wallet,walletflow,walletprovider}/**/*.{go,pem}"
+        - "{attestation,audittrail,certrevocation,credential,dcql,haip,identifierlist,internal,issuer,mdocdcapi,oid4vpmdoc,proximity,registration,sealing,statuslist,storage,svglogo,verifier,wallet,walletflow,walletprovider}/**/*.{go,pem}"
         - mobile/{go.mod,go.sum}
+        - svglogo/{go.mod,go.sum}
         - mobile/**/*.go
         - mobile/build-{aar,xcframework}.sh
         - mobile/ios/**/*.{swift,xcprivacy,plist,entitlements,pbxproj,xcscheme}
@@ -1530,7 +1555,7 @@ govulncheck:
     - when: on_success
   parallel:
     matrix:
-      - MODULE_DIR: [".", mobile, sqlstore, examples/passport-vdc]
+      - MODULE_DIR: [".", mobile, sqlstore, svglogo, examples/passport-vdc]
   script:
     - go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
 
@@ -1573,7 +1598,7 @@ sonar:
     # The timeout is for SonarCloud to process the report, in seconds.
     - sonar-scanner -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=600
 
-# Native Go fuzzing (go test -fuzz) of every FuzzXxx target in the four
+# Native Go fuzzing (go test -fuzz) of every FuzzXxx target in the five
 # modules, found at run time, for FUZZTIME each, split across the shards
 # (target n goes to shard n mod shards). SCHEDULE=fuzz, nightly. Each
 # target runs as fuzz.yml runs it: stopped with SIGQUIT (a goroutine
@@ -1599,10 +1624,10 @@ fuzz:
     - |
       # Each module's own targets: the root's exclude the directories
       # that are modules of their own.
-      for dir in . mobile sqlstore examples/passport-vdc; do
+      for dir in . mobile sqlstore svglogo examples/passport-vdc; do
         (cd "$dir" && grep -rE --include='*_test.go' -o '^func Fuzz[A-Za-z0-9_]*\(f \*testing\.F\)' . |
           sed -E 's#^(\./)?#./#; s#^(.*)/[^/]+_test\.go:func (Fuzz[A-Za-z0-9_]*)\(.*#\1 \2#' |
-          { if [ "$dir" = . ]; then grep -vE '^\./(mobile|sqlstore|examples)[/ ]'; else cat; fi; } |
+          { if [ "$dir" = . ]; then grep -vE '^\./(mobile|sqlstore|svglogo|examples)[/ ]'; else cat; fi; } |
           sed "s#^#$dir #")
       done | sort -u > /tmp/fuzz-targets
       echo "$(wc -l < /tmp/fuzz-targets) fuzz targets; this is shard $CI_NODE_INDEX of $CI_NODE_TOTAL"

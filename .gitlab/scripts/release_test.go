@@ -198,7 +198,7 @@ func TestReleaseRetriesUseEachComponentsMainCommit(t *testing.T) {
 	doGit("config", "user.name", "Release test")
 	doGit("config", "user.email", "release@example.test")
 	doGit("config", "commit.gpgsign", "false")
-	write(".release-manifest.json", `{"oid4vcgo":"1.0","sqlstore":"1.0"}`)
+	write(".release-manifest.json", `{"oid4vcgo":"1.0","sqlstore":"1.0","svglogo":"0.0.0"}`)
 	if err := os.Mkdir("sqlstore", 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -210,12 +210,12 @@ func TestReleaseRetriesUseEachComponentsMainCommit(t *testing.T) {
 	doGit("commit", "-m", "chore: initialize versions")
 	initial := doGit("rev-parse", "HEAD")
 	doGit("switch", "-c", "release-root")
-	write(".release-manifest.json", `{"oid4vcgo":"1.1","sqlstore":"1.0"}`)
+	write(".release-manifest.json", `{"oid4vcgo":"1.1","sqlstore":"1.0","svglogo":"0.0.0"}`)
 	doGit("commit", "-am", "chore: release root")
 	doGit("switch", "main")
 	doGit("merge", "--no-ff", "release-root", "-m", "chore: merge reviewed root release")
 	root := doGit("rev-parse", "HEAD")
-	write(".release-manifest.json", "{\n  \"sqlstore\": \"1.1\",\n  \"oid4vcgo\": \"1.1\"\n}")
+	write(".release-manifest.json", "{\n  \"sqlstore\": \"1.1\",\n  \"oid4vcgo\": \"1.1\",\n  \"svglogo\": \"0.0.0\"\n}")
 	doGit("commit", "-am", "chore: release sqlstore")
 	sql := doGit("rev-parse", "HEAD")
 	write("CHANGELOG.md", "## [1.1] Later wording")
@@ -309,7 +309,7 @@ func TestReleaseRetriesUseEachComponentsMainCommit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if posts["v1.1"] != 1 || posts["sqlstore/v1.1"] != 2 {
+	if posts["v1.1"] != 1 || posts["sqlstore/v1.1"] != 2 || len(posts) != 2 {
 		t.Errorf("creation attempts after retries: %v", posts)
 	}
 }
@@ -317,15 +317,19 @@ func TestReleaseRetriesUseEachComponentsMainCommit(t *testing.T) {
 func TestLocalDryRunPreviewsUncommittedNotes(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("CI_COMMIT_SHA", "")
-	if err := os.Mkdir("sqlstore", 0700); err != nil {
-		t.Fatal(err)
+	for _, dir := range []string{"sqlstore", "svglogo"} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for path, data := range map[string]string{
-		".release-manifest.json": `{"oid4vcgo":"1.2","sqlstore":"1.0"}`,
+		".release-manifest.json": `{"oid4vcgo":"1.2","sqlstore":"1.0","svglogo":"0.1.0"}`,
 		"CHANGELOG.md":           "## [1.2] Root release",
 		"sqlstore/CHANGELOG.md":  "## [1.0] SQL release",
+		"svglogo/CHANGELOG.md":   "## 0.1.0 (2026-12-28)\n\nThe first release",
 		"go.mod":                 "module example.test/kit\n",
 		"sqlstore/go.mod":        "module example.test/kit/sqlstore\n",
+		"svglogo/go.mod":         "module example.test/kit/svglogo\n",
 	} {
 		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
 			t.Fatal(err)
@@ -333,6 +337,46 @@ func TestLocalDryRunPreviewsUncommittedNotes(t *testing.T) {
 	}
 	if err := run(true); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A component the manifest has at 0.0.0 has no release yet: nothing of
+// it is read or tagged, and the others are released as ever. A manifest
+// that leaves a component out is still an error.
+func TestReleaseLeavesAComponentWithNoReleaseYet(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("CI_COMMIT_SHA", "")
+	if err := os.Mkdir("sqlstore", 0700); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		".release-manifest.json": `{"oid4vcgo":"1.2","sqlstore":"1.0","svglogo":"0.0.0"}`,
+		"CHANGELOG.md":           "## [1.2] Root release",
+		"sqlstore/CHANGELOG.md":  "## [1.0] SQL release",
+		"go.mod":                 "module example.test/kit\n",
+		"sqlstore/go.mod":        "module example.test/kit/sqlstore\n",
+	}
+	for path, data := range files {
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// svglogo has no directory here: a run that read its changelog or
+	// its go.mod would fail.
+	if err := run(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(".release-manifest.json", []byte(`{"oid4vcgo":"1.2","sqlstore":"1.0"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(true); err == nil || !strings.Contains(err.Error(), "no version for svglogo") {
+		t.Errorf("a manifest without svglogo: %v", err)
+	}
+	if err := os.WriteFile(".release-manifest.json", []byte(`{"oid4vcgo":"1.2","sqlstore":"1.0","svglogo":"0.1.0"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(true); err == nil || !strings.Contains(err.Error(), "svglogo/v0.1.0") {
+		t.Errorf("a first release without its changelog: %v", err)
 	}
 }
 
@@ -379,8 +423,8 @@ func TestCheckMajorVersion(t *testing.T) {
 // computes.
 func TestReleaseRefusesAMajorVersionTheModulePathDoesNotName(t *testing.T) {
 	for name, versions := range map[string]string{
-		"the library": `{"oid4vcgo":"2.0.0","sqlstore":"0.34.0"}`,
-		"sqlstore":    `{"oid4vcgo":"1.4.0","sqlstore":"2.0.0"}`,
+		"the library": `{"oid4vcgo":"2.0.0","sqlstore":"0.34.0","svglogo":"0.0.0"}`,
+		"sqlstore":    `{"oid4vcgo":"1.4.0","sqlstore":"2.0.0","svglogo":"0.0.0"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -534,7 +578,7 @@ func TestSameCodeCommits(t *testing.T) {
 		t.Helper()
 		doGit("switch", "-c", "release-"+version)
 		write(".release-manifest.json", `{"oid4vcgo":"`+version+`"}`)
-		for _, path := range []string{"CHANGELOG.md", "UPGRADING.md", "sqlstore/CHANGELOG.md", "sqlstore/README.md"} {
+		for _, path := range []string{"CHANGELOG.md", "UPGRADING.md", "sqlstore/CHANGELOG.md", "sqlstore/README.md", "svglogo/CHANGELOG.md"} {
 			write(path, version)
 		}
 		if code != "" {
@@ -574,8 +618,10 @@ func TestSameCodeCommits(t *testing.T) {
 	doGit("config", "user.name", "Release test")
 	doGit("config", "user.email", "release@example.test")
 	doGit("config", "commit.gpgsign", "false")
-	if err := os.Mkdir("sqlstore", 0700); err != nil {
-		t.Fatal(err)
+	for _, dir := range []string{"sqlstore", "svglogo"} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	write("code.go", "package one")
 	doGit("add", ".")
@@ -597,7 +643,8 @@ func TestSameCodeCommits(t *testing.T) {
 	for paths, want := range map[string]bool{
 		"":                 true,
 		"CHANGELOG.md\x00": true,
-		".release-manifest.json\x00UPGRADING.md\x00sqlstore/CHANGELOG.md\x00sqlstore/README.md\x00": true,
+		".release-manifest.json\x00UPGRADING.md\x00sqlstore/CHANGELOG.md\x00sqlstore/README.md\x00svglogo/CHANGELOG.md\x00": true,
+		"svglogo/README.md\x00":       false,
 		"CHANGELOG.md\x00code.go\x00": false,
 		"docs/CHANGELOG.md\x00":       false,
 		"README.md\x00":               false,

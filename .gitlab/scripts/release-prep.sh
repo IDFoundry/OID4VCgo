@@ -10,8 +10,12 @@
 # creates its GitLab release from the CHANGELOG.md section.
 #
 # Components (tag, CHANGELOG, which commits count):
-#   oid4vcgo  vX.Y.Z           CHANGELOG.md           all but examples/, mobile/, sqlstore/
+#   oid4vcgo  vX.Y.Z           CHANGELOG.md           all but examples/, mobile/, sqlstore/, svglogo/
 #   sqlstore  sqlstore/vX.Y.Z  sqlstore/CHANGELOG.md  sqlstore/ only
+#   svglogo   svglogo/vX.Y.Z   svglogo/CHANGELOG.md   svglogo/ only
+#
+# A component .release-manifest.json has at 0.0.0 has no release yet:
+# its first is 0.1.0, or what --release-as names.
 #
 # The Swift and Kotlin wallet libraries (mobile/) are released separately.
 #
@@ -103,9 +107,13 @@ git_cliff() {
 
 # component|tag prefix|CHANGELOG|git-cliff path arguments
 components=(
-	"oid4vcgo|v|CHANGELOG.md|--exclude-path examples/** --exclude-path mobile/** --exclude-path sqlstore/**"
+	"oid4vcgo|v|CHANGELOG.md|--exclude-path examples/** --exclude-path mobile/** --exclude-path sqlstore/** --exclude-path svglogo/**"
 	"sqlstore|sqlstore/v|sqlstore/CHANGELOG.md|--include-path sqlstore/**"
+	"svglogo|svglogo/v|svglogo/CHANGELOG.md|--include-path svglogo/**"
 )
+
+# The version .release-manifest.json gives a component with no release yet.
+unreleased=0.0.0
 
 manifest_version() { sed -nE "s/^[[:space:]]*\"$1\":[[:space:]]*\"([^\"]+)\".*/\\1/p" .release-manifest.json; }
 
@@ -156,10 +164,23 @@ for entry in "${components[@]}"; do
 	# shellcheck disable=SC2206 # the path arguments split on spaces, unglobbed
 	set -f; args=(--config cliff.toml --tag-pattern "^${prefix}[0-9]" $paths); set +f
 	current=$(manifest_version "$name")
-	# Calculate the version from the same unreleased commits as its changelog.
-	next=$(git_cliff "${args[@]}" --unreleased --bumped-version 2>/dev/null)
-	next=${next#"$prefix"}
-	computed=$next
+	if [[ "$current" == "$unreleased" ]]; then
+		# git-cliff computes a version from the tag before it, and there
+		# is none: the first release is 0.1.0, once a commit to release
+		# is in.
+		next=$current
+		computed=""
+		if [[ "$(git_cliff "${args[@]}" --unreleased --context 2>/dev/null | python3 -c '
+import json, sys
+print(sum(len(release["commits"]) for release in json.load(sys.stdin)))')" -gt 0 ]]; then
+			next=0.1.0
+		fi
+	else
+		# Calculate the version from the same unreleased commits as its changelog.
+		next=$(git_cliff "${args[@]}" --unreleased --bumped-version 2>/dev/null)
+		next=${next#"$prefix"}
+		computed=$next
+	fi
 	chosen=$(chosen_version "$name")
 	if [[ -n "$chosen" ]]; then
 		if [[ "$chosen" == "$current" || "$(printf '%s\n%s\n' "$current" "$chosen" | sort -V | tail -n 1)" != "$chosen" ]]; then
@@ -169,7 +190,11 @@ for entry in "${components[@]}"; do
 		next=$chosen
 	fi
 	if [[ "$next" == "$current" ]]; then
-		echo "$name: nothing to release since $prefix$current"
+		if [[ "$current" == "$unreleased" ]]; then
+			echo "$name: nothing to release yet"
+		else
+			echo "$name: nothing to release since $prefix$current"
+		fi
 		continue
 	fi
 	module=$(module_path "$(dirname "$changelog")")
@@ -200,6 +225,7 @@ for release in json.load(sys.stdin):
 	fi
 	git_cliff "${args[@]}" --unreleased --context >"$prepared/context.json"
 	# --check: from v1.0.0, an incompatible API change ends the preparation here.
+	# A first release has no tag to compare with, and the report says so.
 	python3 .gitlab/scripts/releasecompat/report.py --check "$prefix$current" "$(dirname "$changelog")" \
 		"$prepared/context.json" "$prepared/apidiff" >"$prepared/$name.report"
 	if [[ "$next" == "$computed" ]]; then
@@ -216,7 +242,11 @@ for release in json.load(sys.stdin):
 	} >"$prepared/$name.changelog"
 	sed -i.bak -E "s/(\"$name\":[[:space:]]*\")[^\"]+\"/\\1$next\"/" "$prepared/manifest"
 	changelogs+=("$changelog")
-	echo "$name: $prefix$current -> $prefix$next"
+	if [[ "$current" == "$unreleased" ]]; then
+		echo "$name: first release, $prefix$next"
+	else
+		echo "$name: $prefix$current -> $prefix$next"
+	fi
 	released+=("$name $next")
 	if [[ "$name" == oid4vcgo ]]; then
 		upgrading_range="$prefix$current → $prefix$next"
@@ -242,7 +272,7 @@ for i in "${!released[@]}"; do
 	cat "$prepared/$name.report" >>"$description"
 done
 cp "$prepared/manifest" .release-manifest.json
-git add .release-manifest.json CHANGELOG.md sqlstore/CHANGELOG.md
+git add .release-manifest.json CHANGELOG.md sqlstore/CHANGELOG.md svglogo/CHANGELOG.md
 # Changes documented under "## Unreleased" in UPGRADING.md ship in this
 # library release: the group takes the released range as its heading.
 if [[ -n "${upgrading_range:-}" ]] && grep -q '^## Unreleased$' UPGRADING.md; then

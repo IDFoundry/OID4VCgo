@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from report import api_changes, consumer, migration_sections, render, sections
+from report import api_changes, consumer, first_release, migration_sections, released, render, sections
 
 
 class ReleaseReportTest(unittest.TestCase):
@@ -52,6 +52,20 @@ class ReleaseReportTest(unittest.TestCase):
         text = render("v0.1.0", "head", "linux/amd64", (1, 1),
                       [("example.com/pkg", "Key: removed", ["pkg.Key"])], [], guide)
         self.assertIn("Migration link needs review", text)
+
+    def test_a_component_without_a_tag_has_a_first_release(self):
+        Path("a.go").write_text("package a\n")
+        self.commit()
+        self.git("-c", "tag.gpgsign=false", "tag", "sqlstore/v0.34.0")
+        self.assertTrue(released("sqlstore/v0.34.0"))
+        # A branch of the name isn't the tag, and nor is a tag it starts.
+        self.git("branch", "svglogo/v0.0.0")
+        for tag in ("svglogo/v0.0.0", "sqlstore/v0.34", "v0.34.0"):
+            self.assertFalse(released(tag), tag)
+        section = first_release("linux/arm64", 1)
+        self.assertTrue(section.startswith("### First release\n"))
+        self.assertIn("No earlier release to compare with.", section)
+        self.assertIn("on linux/arm64 with default build tags is 1.", section)
 
     def test_comparisons_use_only_the_released_modules_importable_packages(self):
         files = {

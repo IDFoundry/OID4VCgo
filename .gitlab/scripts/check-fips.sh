@@ -5,7 +5,7 @@ set -euo pipefail
 export GOWORK=off
 go version
 printf 'Go cryptographic module %s\n' "$GOFIPS140"
-for module in . mobile sqlstore examples/passport-vdc; do
+for module in . mobile sqlstore svglogo examples/passport-vdc; do
   (cd "$module" && GODEBUG=fips140=on go build ./...)
 done
 
