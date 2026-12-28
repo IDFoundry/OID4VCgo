@@ -85,6 +85,10 @@ package or declaration that release documented as experimental. A release
 that would need a new major version can't be prepared or tagged from
 this module path.
 
+For what is stored, the latest release and each merge request write one
+record of every kind the SQL store keeps and read each other's, and the
+records kept from earlier releases are read on every test run.
+
 ## FAPIgo
 
 OID4VCgo's API uses some of [FAPIgo](https://gitlab.com/idfoundry/fapigo)'s
