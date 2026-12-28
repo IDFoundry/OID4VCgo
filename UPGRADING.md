@@ -162,6 +162,17 @@ is the same. A key held elsewhere, through
 `oid4vci.NewEncryptionJWK` takes an `*ecdh.PublicKey` on P-256 as well as
 the `*ecdsa.PublicKey` it took.
 
+### Algorithm and status list token types after v0.111.0
+
+Nothing to change. `oid4vci.JOSEAlg`, `COSEAlg`, `JWEAlg`, `JWEEnc` and
+`JWEZip`, and `statuslist.StoredToken` and `TokenHead`, were names for
+types defined in internal packages. The packages that export them now
+define them, with the same names, values and fields, so their
+documentation shows what they are and the compatibility promise covers
+them. Only `%T` and reflection print the public name where they printed
+the internal one, and a tool that compares the API of two releases
+reports each as changed.
+
 ### Credential offers stored before v0.94.0
 
 `issuer.LegacyOfferStorage` and `issuer.Dependencies.LegacyOfferStorage`
