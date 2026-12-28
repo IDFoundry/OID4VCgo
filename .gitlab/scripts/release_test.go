@@ -204,6 +204,8 @@ func TestReleaseRetriesUseEachComponentsMainCommit(t *testing.T) {
 	}
 	write("CHANGELOG.md", "## [1.1] Root release")
 	write("sqlstore/CHANGELOG.md", "## [1.1] SQL release")
+	write("go.mod", "module example.test/kit\n")
+	write("sqlstore/go.mod", "module example.test/kit/sqlstore\n")
 	doGit("add", ".")
 	doGit("commit", "-m", "chore: initialize versions")
 	initial := doGit("rev-parse", "HEAD")
@@ -322,6 +324,8 @@ func TestLocalDryRunPreviewsUncommittedNotes(t *testing.T) {
 		".release-manifest.json": `{"oid4vcgo":"1.2","sqlstore":"1.0"}`,
 		"CHANGELOG.md":           "## [1.2] Root release",
 		"sqlstore/CHANGELOG.md":  "## [1.0] SQL release",
+		"go.mod":                 "module example.test/kit\n",
+		"sqlstore/go.mod":        "module example.test/kit/sqlstore\n",
 	} {
 		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
 			t.Fatal(err)
@@ -329,6 +333,77 @@ func TestLocalDryRunPreviewsUncommittedNotes(t *testing.T) {
 	}
 	if err := run(true); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A module's path names its major version from v2 on, so a version is
+// released only under a major version the path names.
+func TestCheckMajorVersion(t *testing.T) {
+	const plain, v2 = "module example.test/kit\n\ngo 1.27.5\n", "// The module.\nmodule example.test/kit/v2 // v2\n"
+	for _, tc := range []struct {
+		gomod, version string
+		ok             bool
+	}{
+		{plain, "0.111.0", true},
+		{plain, "1.0.0", true},
+		{plain, "1.24.3", true},
+		{plain, "2.0.0", false},
+		{plain, "10.0.0", false},
+		{"module \"example.test/kit\"\n", "1.0.0", true},
+		{"module example.test/kit/sqlstore\n", "0.34.0", true},
+		{"module example.test/kit/sqlstore\n", "2.0.0", false},
+		{"module example.test/kit/v2\n", "2.3.0", true},
+		{"module example.test/kit/v2/sqlstore\n", "2.0.0", false},
+		{"module example.test/kit/v2\n", "1.9.0", false},
+		{"module example.test/kit/v2\n", "3.0.0", false},
+		{"module example.test/kit/v1\n", "1.0.0", false},
+		{"module example.test/kit/v12\n", "12.0.0", true},
+		{plain, "", false},
+		{plain, "v1.0.0", false},
+		{plain, "-1.0.0", false},
+		{"go 1.27.5\n", "1.0.0", false},
+		{"", "1.0.0", false},
+	} {
+		err := checkMajorVersion([]byte(tc.gomod), tc.version)
+		if (err == nil) != tc.ok {
+			t.Errorf("%q as %q: %v, want ok=%v", strings.TrimSpace(tc.gomod), tc.version, err, tc.ok)
+		}
+	}
+	if err := checkMajorVersion([]byte(v2), "2.0.0"); err != nil {
+		t.Errorf("a module line with a comment after it: %v", err)
+	}
+}
+
+// A release whose version the module path doesn't name is refused before
+// anything is tagged: v2.0.0 is what a breaking change after v1.0.0
+// computes.
+func TestReleaseRefusesAMajorVersionTheModulePathDoesNotName(t *testing.T) {
+	for name, versions := range map[string]string{
+		"the library": `{"oid4vcgo":"2.0.0","sqlstore":"0.34.0"}`,
+		"sqlstore":    `{"oid4vcgo":"1.4.0","sqlstore":"2.0.0"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			t.Setenv("CI_COMMIT_SHA", "")
+			if err := os.Mkdir("sqlstore", 0700); err != nil {
+				t.Fatal(err)
+			}
+			for path, data := range map[string]string{
+				".release-manifest.json": versions,
+				"CHANGELOG.md":           "## [2.0.0] Root release\n## [1.4.0] Root release",
+				"sqlstore/CHANGELOG.md":  "## [2.0.0] SQL release\n## [0.34.0] SQL release",
+				"go.mod":                 "module example.test/kit\n",
+				"sqlstore/go.mod":        "module example.test/kit/sqlstore\n",
+			} {
+				if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := run(true)
+			if err == nil || !strings.Contains(err.Error(), "v2.0.0: module example.test/kit") || !strings.Contains(err.Error(), "v0 or v1 only") {
+				t.Errorf("run = %v, want v2.0.0 refused for its module path", err)
+			}
+		})
 	}
 }
 

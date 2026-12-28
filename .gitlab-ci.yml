@@ -206,6 +206,23 @@ lint:
     - .github/scripts/check-fuzz-matrix.sh
     - !reference [.golangci-lint, script]
 
+# What a release keeps compatible (COMPATIBILITY.md), checked against
+# each Go component's latest release (.gitlab/scripts/releasecompat/gate.py).
+# For a component at v1.0.0 or later it fails on an incompatible change
+# to the Go API outside what that release declared experimental, and on
+# a merge request commit marked as breaking, which release preparation
+# would turn into a major version the module path can't be released
+# under. A component before v1.0.0 isn't compared. GIT_DEPTH 0: it reads
+# the release tags and the merge request's commits.
+api-compat:
+  stage: check
+  extends: [.min-go, .mr]
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - git fetch --quiet --tags origin
+    - python3 .gitlab/scripts/releasecompat/gate.py ${CI_MERGE_REQUEST_DIFF_BASE_SHA:+--commits "$CI_MERGE_REQUEST_DIFF_BASE_SHA..$CI_COMMIT_SHA"}
+
 fips:
   stage: test
   extends: [.min-go, .mr]
@@ -225,6 +242,8 @@ test:
     - go test -race ./.gitlab/scripts
     # The wallet release's API helper (./... skips .gitlab).
     - go vet ./.gitlab/scripts/walletrelease && go test -race ./.gitlab/scripts/walletrelease
+    # What lists the experimental declarations for the release tooling.
+    - go vet ./.gitlab/scripts/releasecompat/experimental && go test -race ./.gitlab/scripts/releasecompat/experimental
     - go test -race -coverpkg=./... -coverprofile=coverage.out ./...
     - go tool cover -func=coverage.out | tail -1
     # A second run in go test's -json event format, for SonarCloud's

@@ -17,6 +17,9 @@
 // the release's own files alone (main before the merge, or the release
 // branch's head, where the suites run before a release merges).
 //
+// No version is tagged under a major version its module's path doesn't
+// name (checkMajorVersion): v2.0.0 of a module without a /v2 path, say.
+//
 // Usage (from the repository root): go run .gitlab/scripts/release.go [-dry-run]
 package main
 
@@ -32,6 +35,8 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -40,11 +45,12 @@ type component struct {
 	name      string // key in .release-manifest.json
 	tagPrefix string
 	changelog string
+	gomod     string // the released module's go.mod
 }
 
 var components = []component{
-	{name: "oid4vcgo", tagPrefix: "v", changelog: "CHANGELOG.md"},
-	{name: "sqlstore", tagPrefix: "sqlstore/v", changelog: "sqlstore/CHANGELOG.md"},
+	{name: "oid4vcgo", tagPrefix: "v", changelog: "CHANGELOG.md", gomod: "go.mod"},
+	{name: "sqlstore", tagPrefix: "sqlstore/v", changelog: "sqlstore/CHANGELOG.md", gomod: "sqlstore/go.mod"},
 }
 
 func main() {
@@ -95,15 +101,23 @@ func run(dryRun bool) error {
 			return fmt.Errorf(".release-manifest.json has no version for %s", c.name)
 		}
 		tag := c.tagPrefix + version
-		var changelog []byte
+		var changelog, gomod []byte
 		revision := "the reviewed release commit"
 		if ref == "" {
-			changelog, err = os.ReadFile(c.changelog)
+			if changelog, err = os.ReadFile(c.changelog); err == nil {
+				gomod, err = os.ReadFile(c.gomod)
+			}
 		} else {
 			revision, err = versionCommit(history, c.name, version)
 			if err == nil {
 				changelog, err = git("show", revision+":"+c.changelog)
 			}
+			if err == nil {
+				gomod, err = git("show", revision+":"+c.gomod)
+			}
+		}
+		if err == nil {
+			err = checkMajorVersion(gomod, version)
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", tag, err)
@@ -130,6 +144,40 @@ func git(args ...string) ([]byte, error) {
 		return nil, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
 	return out, nil
+}
+
+var (
+	modulePath  = regexp.MustCompile(`(?m)^module\s+"?([^\s"]+)"?\s*(?://.*)?$`)
+	majorSuffix = regexp.MustCompile(`/v([0-9]+)$`)
+)
+
+// checkMajorVersion refuses a version whose major version the module path
+// in gomod doesn't name. Go names a module's major version in its path from
+// v2 on, so a path without a /vN suffix has the versions v0 and v1 only: a
+// v2.0.0 tag of it is one nobody can require, and the module proxy keeps
+// every tag it has seen. A breaking change after v1.0.0 computes such a
+// version (release-prep.sh refuses it first).
+func checkMajorVersion(gomod []byte, version string) error {
+	m := modulePath.FindSubmatch(gomod)
+	if m == nil {
+		return errors.New("go.mod names no module")
+	}
+	module := string(m[1])
+	major, _, _ := strings.Cut(version, ".")
+	n, err := strconv.Atoi(major)
+	if err != nil || n < 0 {
+		return fmt.Errorf("version %q has no major version", version)
+	}
+	if suffix := majorSuffix.FindStringSubmatch(module); suffix != nil {
+		if suffix[1] != major || n < 2 {
+			return fmt.Errorf("module %s is released as v%s only, not as %s", module, suffix[1], version)
+		}
+		return nil
+	}
+	if n > 1 {
+		return fmt.Errorf("module %s is released as v0 or v1 only, not as %s: Go names a later major version in the module path (%s/v%d)", module, version, module, n)
+	}
+	return nil
 }
 
 // history lists first-parent commits that changed the manifest, newest first.

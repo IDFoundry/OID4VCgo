@@ -68,6 +68,20 @@ v1.0.0 on. Design a change to fit it now: a new production check that
 fixes neither a vulnerability nor a violation of a specification is
 opt-in, for example.
 
+Once a component is at v1.0.0, don't mark a commit to it as breaking.
+The version such a commit computes is the next major one, and a Go
+module is released under a new major version only from a new import
+path, so CI's `api-compat` job fails the merge request, as it does one
+that changes the Go API incompatibly. A change COMPATIBILITY.md allows in
+a minor release (a stricter check that fixes a vulnerability or a
+violation of a specification) is a plain `fix:` with its entry in
+UPGRADING.md.
+
+A package or a declaration that COMPATIBILITY.md leaves out says so in
+its documentation, in a paragraph that starts with `Experimental:` (as
+`Deprecated:` starts one). The release tooling reads those paragraphs,
+and leaves what the release before marked out of its API comparison.
+
 A breaking change also gets an entry in [UPGRADING.md](UPGRADING.md):
 what a caller has to change, grouped by role. The guide is grouped by
 release, newest first, one `## vA → vB` section per library release
@@ -159,7 +173,10 @@ Releases go through a merge request like any other change:
    (`cliff.toml`), adds the section to the top of the component's
    `CHANGELOG.md`, records the version in `.release-manifest.json`, and
    commits that on a `release/` branch. The script fetches a pinned
-   git-cliff itself.
+   git-cliff itself. `--release-as oid4vcgo=1.0.0` names a component's
+   version by hand: for v1.0.0, which no commit message computes, and
+   for a commit marked as breaking whose change COMPATIBILITY.md allows
+   in a minor release.
 2. Review each component's compatibility report in the merge request
    description. Release preparation uses a pinned Go `apidiff` to compare
    importable packages under the host platform's default build tags. Each
@@ -167,7 +184,11 @@ Releases go through a merge request like any other change:
    published dependency requirements. The report also links breaking
    commits to the upgrade sections they changed. Check any migration link
    marked for review. Local preparation prints the description file and
-   the command to open the merge request with it.
+   the command to open the merge request with it. For a component at
+   v1.0.0 or later, preparation stops if the comparison finds an
+   incompatible change outside what the release before declared
+   experimental, or if the next version is a major one that the module's
+   path can't be released under.
 3. Review the changelog sections (edit them in the merge request if
    needed: a change that repeats a breaking-change note, say). Update
    `sqlstore/README.md`'s version table in the same merge request when
@@ -188,7 +209,8 @@ Releases go through a merge request like any other change:
    and `sqlstore/README.md`), as the merge request's head and `main`
    before the merge do. Without such a run the job fails and names the
    commits it looked at; run the suites on one of them and retry the
-   job. A retry checks each tag and release
+   job. It never tags a major version the module's path doesn't name
+   (v2.0.0 of a module without a `/v2` path). A retry checks each tag and release
    against that component’s original commit. A later `main` pipeline
    finishes a release an earlier one didn't make (its `release` job
    failed, say) only if the release commit's own push pipeline passed

@@ -15,21 +15,44 @@
 #
 # The Swift and Kotlin wallet libraries (mobile/) are released separately.
 #
+# What a version may be. A Go module's path names its major version from
+# v2 on, so a component is released only under the major versions its
+# path allows: v0 and v1 for a path without a /vN suffix. From v1.0.0 a
+# component keeps its Go API (COMPATIBILITY.md), so a release that
+# changes it incompatibly, outside what the release before declared
+# experimental, is refused, and so is the major version a commit marked
+# as breaking computes.
+#
+# --release-as COMPONENT=X.Y.Z names a component's version by hand,
+# whatever its commits compute: for v1.0.0, which no commit message
+# computes, and for a change marked as breaking that COMPATIBILITY.md
+# allows in a minor release. It doesn't lift the API check.
+#
 # Run from a clean, up-to-date main. Needs Go, Python 3, git and curl. Downloads the
 # pinned git-cliff release for this platform into a cache directory and
 # checks it against the hashes below (or set GIT_CLIFF to a git-cliff
 # 2.14.2 binary). With --push, also pushes the branch and opens the merge
 # request with glab.
 #
-# Usage: .gitlab/scripts/release-prep.sh [--push]
+# Usage: .gitlab/scripts/release-prep.sh [--push] [--release-as COMPONENT=X.Y.Z]...
 set -euo pipefail
 
+usage() { echo "usage: $0 [--push] [--release-as COMPONENT=X.Y.Z]..." >&2; exit 2; }
+
 push=false
-case "${1:-}" in
-	"") ;;
-	--push) push=true ;;
-	*) echo "usage: $0 [--push]" >&2; exit 2 ;;
-esac
+release_as=()
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		--push) push=true ;;
+		--release-as)
+			shift
+			[[ "${1:-}" =~ ^[a-z0-9]+=(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || usage
+			release_as+=("$1")
+			;;
+		*) usage ;;
+	esac
+	shift
+done
 
 cd "$(git rev-parse --show-toplevel)"
 
@@ -86,6 +109,43 @@ components=(
 
 manifest_version() { sed -nE "s/^[[:space:]]*\"$1\":[[:space:]]*\"([^\"]+)\".*/\\1/p" .release-manifest.json; }
 
+for choice in ${release_as[@]+"${release_as[@]}"}; do
+	known=false
+	for entry in "${components[@]}"; do
+		[[ "${entry%%|*}" == "${choice%%=*}" ]] && known=true
+	done
+	if ! $known; then
+		echo "release-prep: --release-as names ${choice%%=*}, which isn't a component" >&2
+		exit 2
+	fi
+done
+
+# chosen_version NAME: the version --release-as names for NAME, if any
+# (the last one, if several do).
+chosen_version() {
+	local choice version=""
+	for choice in ${release_as[@]+"${release_as[@]}"}; do
+		if [[ "${choice%%=*}" == "$1" ]]; then
+			version=${choice#*=}
+		fi
+	done
+	printf '%s' "$version"
+}
+
+# module_path DIR: the module path DIR's go.mod names.
+module_path() { awk '$1 == "module" { gsub(/"/, "", $2); print $2; exit }' "$1/go.mod"; }
+
+# releasable_under MODULE VERSION: whether MODULE can be released as
+# VERSION. Go names a module's major version in its path from v2 on.
+releasable_under() {
+	local major=${2%%.*}
+	if [[ "$1" =~ /v([0-9]+)$ ]]; then
+		[[ "${BASH_REMATCH[1]}" == "$major" ]]
+	else
+		[[ "$major" -le 1 ]]
+	fi
+}
+
 released=()
 prepared=$(mktemp -d)
 trap 'rm -rf "$prepared"' EXIT
@@ -99,18 +159,54 @@ for entry in "${components[@]}"; do
 	# Calculate the version from the same unreleased commits as its changelog.
 	next=$(git_cliff "${args[@]}" --unreleased --bumped-version 2>/dev/null)
 	next=${next#"$prefix"}
+	computed=$next
+	chosen=$(chosen_version "$name")
+	if [[ -n "$chosen" ]]; then
+		if [[ "$chosen" == "$current" || "$(printf '%s\n%s\n' "$current" "$chosen" | sort -V | tail -n 1)" != "$chosen" ]]; then
+			echo "release-prep: $name: --release-as $chosen isn't later than $prefix$current" >&2
+			exit 1
+		fi
+		next=$chosen
+	fi
 	if [[ "$next" == "$current" ]]; then
 		echo "$name: nothing to release since $prefix$current"
 		continue
+	fi
+	module=$(module_path "$(dirname "$changelog")")
+	if ! releasable_under "$module" "$next"; then
+		{
+			echo "release-prep: $name: the next version would be $prefix$next, and $module can't be released"
+			echo "under that major version: Go names it in the module's path from v2 on."
+			if [[ -z "$chosen" ]]; then
+				echo "These commits since $prefix$current are marked as breaking:"
+				git_cliff "${args[@]}" --unreleased --context 2>/dev/null | python3 -c '
+import json, sys
+for release in json.load(sys.stdin):
+    for commit in release["commits"]:
+        if commit["breaking"]:
+            print(commit["id"])' | while read -r breaking; do
+					git show -s --format='  %h %s' "$breaking"
+				done
+				echo "A change that breaks the Go API can't be released from this module path (COMPATIBILITY.md):"
+				echo "make it compatible, or revert it. If each of them is a change COMPATIBILITY.md allows in a"
+				echo "minor release, name the version: $0 --release-as $name=X.Y.Z"
+			fi
+		} >&2
+		exit 1
 	fi
 	# Build the report before changing the checkout. A failed comparison can be retried.
 	if [[ ! -x "$prepared/apidiff" ]]; then
 		GOWORK=off GOBIN="$prepared" go install golang.org/x/exp/cmd/apidiff@v0.0.0-20260908205506-85c1c2202aba
 	fi
 	git_cliff "${args[@]}" --unreleased --context >"$prepared/context.json"
-	python3 .gitlab/scripts/releasecompat/report.py "$prefix$current" "$(dirname "$changelog")" \
+	# --check: from v1.0.0, an incompatible API change ends the preparation here.
+	python3 .gitlab/scripts/releasecompat/report.py --check "$prefix$current" "$(dirname "$changelog")" \
 		"$prepared/context.json" "$prepared/apidiff" >"$prepared/$name.report"
-	section=$(git_cliff "${args[@]}" --unreleased --bump 2>/dev/null)
+	if [[ "$next" == "$computed" ]]; then
+		section=$(git_cliff "${args[@]}" --unreleased --bump 2>/dev/null)
+	else
+		section=$(git_cliff "${args[@]}" --unreleased --tag "$prefix$next" 2>/dev/null)
+	fi
 	# The new section goes right under the CHANGELOG's "# Changelog" title.
 	{
 		head -n 1 "$changelog"
