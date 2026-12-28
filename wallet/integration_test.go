@@ -26,11 +26,12 @@ import (
 	fapistorage "go.idfoundry.dev/fapigo/storage"
 	"go.idfoundry.dev/fapigo/storage/memstore"
 
-	"go.idfoundry.dev/oid4vcgo"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/attestation"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwe"
+	"go.idfoundry.dev/oid4vcgo/internal/testjwk"
 	"go.idfoundry.dev/oid4vcgo/issuer"
 	"go.idfoundry.dev/oid4vcgo/storage"
 	"go.idfoundry.dev/oid4vcgo/wallet"
@@ -1022,7 +1023,7 @@ func TestWalletIssuerEncryptedRoundTrip(t *testing.T) {
 		oid4vci.ProofTypeConfiguration{ProofSigningAlgValuesSupported: []string{"ES256"}}, issuer.Dependencies{},
 		func(cfg *issuer.Config) {
 			cfg.RequestEncryption = &issuer.RequestEncryptionSupport{
-				Keys:               []issuer.RequestDecryptionKey{{KeyID: "req-1", PrivateKey: requestDecryptionKey}},
+				Keys:               []issuer.RequestDecryptionKey{{KeyID: "req-1", PrivateKey: testjwk.AgreementKey(t, requestDecryptionKey)}},
 				EncValuesSupported: []jwe.Enc{jwe.A128GCM},
 			}
 			cfg.ResponseEncryption = &issuer.ResponseEncryptionSupport{

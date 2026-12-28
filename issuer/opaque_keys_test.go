@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"go.idfoundry.dev/fapigo/keys"
-	"go.idfoundry.dev/oid4vcgo"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/jwe"
 	"go.idfoundry.dev/oid4vcgo/issuer"
 	"go.idfoundry.dev/oid4vcgo/storage"
@@ -35,11 +35,7 @@ func TestOpaqueRequestRecipients(t *testing.T) {
 	defer cancel()
 	var probe *agreementProbe
 	iss, old := newEncryptionIssuer(t, func(c *issuer.Config) {
-		priv, err := c.RequestEncryption.Keys[0].PrivateKey.ECDH()
-		if err != nil {
-			t.Fatal(err)
-		}
-		backend, err := keys.NewInMemoryECDH(priv, "hardware")
+		backend, err := keys.NewInMemoryECDH(c.RequestEncryption.Keys[0].PrivateKey, "hardware")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -55,7 +51,7 @@ func TestOpaqueRequestRecipients(t *testing.T) {
 	}
 	payload := []byte(`{"transaction_id":"queued"}`)
 	for _, kid := range []string{old.KeyID, "hardware"} {
-		compact, err := jwe.Encrypt(&old.PrivateKey.PublicKey, jwe.A128GCM, payload, jwe.EncryptOptions{KeyID: kid})
+		compact, err := jwe.EncryptTo(old.PrivateKey.PublicKey(), jwe.A128GCM, payload, jwe.EncryptOptions{KeyID: kid})
 		if err != nil {
 			t.Fatal(err)
 		}

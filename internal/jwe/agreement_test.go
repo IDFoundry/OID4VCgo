@@ -89,3 +89,36 @@ func TestAgreementKeysMustBeP256(t *testing.T) {
 		t.Error("encrypted with a zip this package doesn't support")
 	}
 }
+
+// DecryptWithLimits bounds the JWE and its inflated plaintext as
+// DecryptLimits does, and refuses the same keys as DecryptWith.
+func TestDecryptWithLimits(t *testing.T) {
+	key, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plaintext := bytes.Repeat([]byte("a"), 4096)
+	compact, err := EncryptTo(key.PublicKey(), A128GCM, plaintext, EncryptOptions{Zip: DEF})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := DecryptWithLimits(key, compact, MaxCompactBytes, len(plaintext)); err != nil || !bytes.Equal(got, plaintext) {
+		t.Errorf("within both limits: %d bytes, %v", len(got), err)
+	}
+	if _, err := DecryptWithLimits(key, compact, MaxCompactBytes, len(plaintext)-1); err == nil {
+		t.Error("a plaintext over the inflation limit was returned")
+	}
+	if _, err := DecryptWithLimits(key, compact, len(compact)-1, len(plaintext)); err == nil {
+		t.Error("a JWE over the size limit was read")
+	}
+	if _, err := DecryptWithLimits(nil, compact, MaxCompactBytes, len(plaintext)); err == nil {
+		t.Error("decrypted with no key")
+	}
+	other, err := ecdh.P384().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecryptWithLimits(other, compact, MaxCompactBytes, len(plaintext)); err == nil {
+		t.Error("decrypted with a P-384 key")
+	}
+}

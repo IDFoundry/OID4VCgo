@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -637,7 +638,7 @@ func TestFullFlow_BatchIssuanceReturnsOneCredentialPerProof(t *testing.T) {
 // Request — the shared plumbing every one of them needs before it can
 // build its own plaintext body (they differ only in exactly what that
 // body contains, and what outer "enc" it gets encrypted with).
-func setupEncryptedCredentialRequestTest(t *testing.T, clientID, defaultSubject string) (client *http.Client, cfg Config, clientKey, requestDecryptionKey *ecdsa.PrivateKey, accessToken, proofJWT string, now time.Time) {
+func setupEncryptedCredentialRequestTest(t *testing.T, clientID, defaultSubject string) (client *http.Client, cfg Config, clientKey *ecdsa.PrivateKey, requestDecryptionKey *ecdh.PrivateKey, accessToken, proofJWT string, now time.Time) {
 	t.Helper()
 	now = time.Now()
 	var attesterKey *ecdsa.PrivateKey
@@ -697,7 +698,7 @@ func buildWalletResponseEncryptionKey(t *testing.T, bogusAlg string) (walletKey 
 type credentialRequestSession struct {
 	Cfg                  Config
 	ClientKey            *ecdsa.PrivateKey
-	RequestDecryptionKey *ecdsa.PrivateKey
+	RequestDecryptionKey *ecdh.PrivateKey
 	AccessToken          string
 	Now                  time.Time
 }
@@ -714,7 +715,7 @@ func encryptAndPostCredentialRequest(t *testing.T, client *http.Client, sess cre
 	if err != nil {
 		t.Fatalf("marshal plaintext credential request: %v", err)
 	}
-	encryptedBody, err := jwe.Encrypt(&sess.RequestDecryptionKey.PublicKey, outerEnc, body, jwe.EncryptOptions{KeyID: credentialRequestDecryptionKeyID})
+	encryptedBody, err := jwe.EncryptTo(sess.RequestDecryptionKey.PublicKey(), outerEnc, body, jwe.EncryptOptions{KeyID: credentialRequestDecryptionKeyID})
 	if err != nil {
 		t.Fatalf("jwe.Encrypt (request): %v", err)
 	}

@@ -46,7 +46,7 @@ func TestParseCredentialRequest_Plain(t *testing.T) {
 // allow credential_response_encryption (§8.2).
 func TestParseCredentialRequest_Encrypted(t *testing.T) {
 	iss, key := newEncryptionIssuer(t, nil)
-	compact, err := jwe.Encrypt(&key.PrivateKey.PublicKey, jwe.A128GCM, []byte(`{"credential_identifier":"pid-1"}`), jwe.EncryptOptions{KeyID: key.KeyID})
+	compact, err := jwe.EncryptTo(key.PrivateKey.PublicKey(), jwe.A128GCM, []byte(`{"credential_identifier":"pid-1"}`), jwe.EncryptOptions{KeyID: key.KeyID})
 	if err != nil {
 		t.Fatalf("jwe.Encrypt: %v", err)
 	}

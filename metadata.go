@@ -3,6 +3,7 @@ package oid4vci
 import (
 	"bytes"
 	"crypto"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"encoding/json"
@@ -403,16 +404,23 @@ func ParsePublicJWK(raw []byte) (crypto.PublicKey, error) {
 }
 
 // NewEncryptionJWK constructs an encryption metadata entry for ECDH-ES
-// with a P-256 public key. kid identifies the recipient's decryption key.
+// with a P-256 public key: an *ecdh.PublicKey, or the *ecdsa.PublicKey
+// of the same point. kid identifies the recipient's decryption key.
 func NewEncryptionJWK(pub crypto.PublicKey, kid string, alg JWEAlg) (JWK, error) {
 	if kid == "" {
 		return JWK{}, fmt.Errorf("oid4vci: encryption JWK requires a kid")
 	}
-	key, ok := pub.(*ecdsa.PublicKey)
-	if !ok || key == nil || key.Curve != elliptic.P256() || alg != ECDHES {
+	var onP256 bool
+	switch key := pub.(type) {
+	case *ecdh.PublicKey:
+		onP256 = key != nil && key.Curve() == ecdh.P256()
+	case *ecdsa.PublicKey:
+		onP256 = key != nil && key.Curve == elliptic.P256()
+	}
+	if !onP256 || alg != ECDHES {
 		return JWK{}, fmt.Errorf("oid4vci: encryption requires a P-256 public key and %s", ECDHES)
 	}
-	wire, err := jwk.Marshal(key)
+	wire, err := jwk.Marshal(pub)
 	if err != nil {
 		return JWK{}, err
 	}

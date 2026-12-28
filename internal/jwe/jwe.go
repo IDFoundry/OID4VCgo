@@ -231,10 +231,16 @@ func DecryptLimits(priv *ecdsa.PrivateKey, compact string, maxBytes, maxInflated
 // DecryptWith is Decrypt for a recipient key held as a key agreement
 // key: the same P-256 scalar, and the same plaintext.
 func DecryptWith(priv *ecdh.PrivateKey, compact string) ([]byte, error) {
+	return DecryptWithLimits(priv, compact, MaxCompactBytes, maxInflatedSize)
+}
+
+// DecryptWithLimits is DecryptWith with DecryptLimits' bounds on the
+// JWE's size and on its plaintext's decompressed size.
+func DecryptWithLimits(priv *ecdh.PrivateKey, compact string, maxBytes, maxInflated int) ([]byte, error) {
 	if priv == nil || priv.Curve() != ecdh.P256() {
 		return nil, errors.New("jwe: the recipient key must be an EC P-256 key")
 	}
-	return DecryptWithAgreement(compact, MaxCompactBytes, maxInflatedSize, priv.ECDH)
+	return DecryptWithAgreement(compact, maxBytes, maxInflated, priv.ECDH)
 }
 
 // DecryptWithAgreement verifies a compact JWE using the recipient's P-256

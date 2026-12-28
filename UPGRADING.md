@@ -13,7 +13,8 @@ sections.
 ## Unreleased
 
 These changes settle parts of the API before v1. None changes what is
-stored or sent. The last one stops reading records from before v0.94.0.
+stored or sent. One stops reading records from before v0.94.0:
+[Credential offers stored before v0.94.0](#credential-offers-stored-before-v0940).
 
 ### The wallet package's token requests after v0.111.0
 
@@ -138,6 +139,28 @@ In `wallet`, the Verifier's key is an `*ecdh.PublicKey`, in place of an
 `BuildDirectPostErrorResponseParams.EncryptionKey`. Code that passes the
 parsed request's key on compiles unchanged. An application that uses
 `walletflow` or the Swift and Kotlin libraries changes nothing.
+
+### Request decryption keys are crypto/ecdh keys after v0.111.0
+
+`issuer.RequestDecryptionKey.PrivateKey`, the software key a Credential
+Request is encrypted to, is an `*ecdh.PrivateKey`, in place of an
+`*ecdsa.PrivateKey`, as the Verifier's response decryption key now is:
+
+```go
+// Before: key is an *ecdsa.PrivateKey
+issuer.RequestDecryptionKey{KeyID: "req-1", PrivateKey: key}
+// After
+agreement, err := key.ECDH()
+issuer.RequestDecryptionKey{KeyID: "req-1", PrivateKey: agreement}
+```
+
+A key generated for this is `ecdh.P256().GenerateKey(rand.Reader)`. The
+key must still be on P-256, and the metadata the issuer publishes for it
+is the same. A key held elsewhere, through
+`issuer.NewRequestDecryptionKey`, changes nothing.
+
+`oid4vci.NewEncryptionJWK` takes an `*ecdh.PublicKey` on P-256 as well as
+the `*ecdsa.PublicKey` it took.
 
 ### Credential offers stored before v0.94.0
 
