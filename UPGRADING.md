@@ -338,6 +338,9 @@ Issuer, its Authorization Server or a wallet:
   `ErrorInvalidResponse`), and a request that got no answer is
   `client.ErrorTransport` (it was `ErrorInternal`). `ServerResponse()`
   is set exactly for `ErrorServerResponse`. Nothing fails to build.
+  The code is the first word of the error's text after `client:`, so a
+  log search or a test that matches `client: invalid_response:` for a
+  server's refusal now finds `client: server_response:`.
   `walletflow`'s own errors are unchanged.
 - **A wallet that builds its own FAPIgo clients nests three fields.**
   `client.PublicClientConfig` has `Endpoints.Token`,
