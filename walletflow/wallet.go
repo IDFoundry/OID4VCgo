@@ -430,7 +430,10 @@ type Config struct {
 	// shown to the holder: StartMdocPresentation returns an error
 	// wrapping ErrUntrustedVerifier, and an in-person session ends with
 	// a ProximityEvent whose Err wraps it, sending the reader a
-	// termination. It needs MdocReaderRoots.
+	// termination. It needs MdocReaderRoots. Without it, an in-person
+	// request is still refused that way when it carries a reader
+	// signature that doesn't verify; an unsigned one, or one an
+	// unrecognized reader signed, is shown.
 	RequireTrustedMdocReader bool
 	// ProximityDeviceAuth is how an in-person response authenticates the
 	// mdoc (ISO/IEC 18013-5 §9.1.3). The zero value,

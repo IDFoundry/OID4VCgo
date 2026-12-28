@@ -72,7 +72,8 @@ private fun sampleInfo(): DeviceRequestInfo = DeviceRequestInfo.fromValues(
  * holder should make of it: the reader's status, whether a verified
  * whole-request signature covers the information, and, for a
  * trusted reader, whose certificate. [otherSession] signs the whole
- * request over another session's transcript: a control.
+ * request over another session's transcript: a control, whose reader is
+ * `invalid`, which the holder refuses without showing the request.
  */
 private class SecondEditionCase(
     val name: String,
@@ -115,7 +116,7 @@ private fun secondEditionCases(pki: Pki): List<SecondEditionCase> = listOf(
         "untrusted_whole_request_trusted_documents", pki.reader, listOf(pki.otherReader), sampleInfo(), "untrusted", true,
     ),
     SecondEditionCase(
-        "control: a whole-request signature over another session's transcript is invalid, its information unsigned",
+        "control: the holder refuses a whole-request signature over another session's transcript",
         "other_session", null, listOf(pki.reader), sampleInfo(), "invalid", false, otherSession = true,
     ),
 )
@@ -182,6 +183,7 @@ class ReaderAuthAllCases(private val peer: Peer, private val pki: Pki) : Checks(
         val signedOver = if (c.otherSession) buildCborArray { add(Simple.NULL); add(Simple.NULL); add(Tstr("another session")) } else transcript
         val request = buildSecondEdition(c, signedOver)
         val answer = peer.call("holder_message", "msg" to session.encryptMessage(Cbor.encode(request.toDataItem()), null).toBase64Url())
+        if (c.wantReader == "invalid") return refused(answer, session)
         answer.error?.let { return "the holder: $it" }
         val saw = answer.string("reader")
         val info = answer.string("request_info")
@@ -195,6 +197,28 @@ class ReaderAuthAllCases(private val peer: Peer, private val pki: Pki) : Checks(
         val (plaintext, _) = session.decryptMessage(answer.string("send")!!.fromBase64Url())
         plaintext ?: return "the holder sent no DeviceResponse"
         DeviceResponse.fromDataItem(Cbor.decode(plaintext)).verify(sessionTranscript = transcript, eReaderKey = AsymmetricKey.anonymous(eReaderKey))
+        return null
+    }
+
+    /**
+     * null if the holder refused the request [answer] is for, as it does
+     * one carrying a signature that doesn't verify: by its own error,
+     * with nothing of the request published and a session termination
+     * (status 20) that the reader's [session] reads.
+     */
+    private suspend fun refused(answer: Reply, session: SessionEncryption): String? {
+        val saw = answer.string("reader")
+        val error = answer.error ?: return "the holder showed the request, its reader $saw"
+        val info = answer.string("request_info")
+        when {
+            saw != "invalid" -> return "the holder took the reader as $saw, want invalid ($error)"
+            "untrusted verifier" !in error || "signature verification failed" !in error -> return "the holder: $error"
+            info != "none" -> return "the holder kept request information '$info' of a request it refused"
+        }
+        val send = answer.string("send")?.takeIf { it.isNotEmpty() } ?: return "the holder sent the reader nothing"
+        val (plaintext, status) = session.decryptMessage(send.fromBase64Url())
+        if (plaintext != null || status != 20L) return "the holder sent status $status, want a session termination (20) alone"
+        reason = error
         return null
     }
 }

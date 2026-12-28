@@ -22,7 +22,7 @@ OpenID4VCI wallet and issuer, against OID4VCgo's.
 | | Signed per document and as a whole by the trusted reader | the reader recognized; the information signed |
 | | Signed as a whole by an untrusted reader, then by the trusted one | the trusted one is the reader |
 | | Trusted per-document signatures, the whole request signed only by an untrusted reader | the holder shows the reader as untrusted (no fallback to the documents' signer), the information still signed |
-| | The whole-request signature made over another session's transcript | the holder shows the reader as invalid, the information unsigned |
+| | The whole-request signature made over another session's transcript | the holder refuses the request unshown (`untrusted verifier`, the signature doesn't verify) and sends a session termination, which Multipaz reads |
 | OID4VCgo's reader (`proximity`) → Multipaz holder (`Iso18013Presentment`) | mDL, QR engagement, reader authentication, device signature | OID4VCgo verifies it. Multipaz recognizes the reader and shows retention for `family_name` alone at consent |
 | | The same, deviceMac | OID4VCgo verifies the MAC |
 | | An X448 engagement and a signature-authenticated mDL | OID4VCgo decrypts the response and verifies the requested elements |

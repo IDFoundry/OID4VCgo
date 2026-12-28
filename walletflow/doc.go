@@ -243,7 +243,14 @@
 // org-iso-mdoc (Config.MdocReaderRoots, MdocReaderLeafPolicy), and with
 // Config.RequireTrustedMdocReader a request from any other reader ends
 // the session, with an event whose Err wraps ErrUntrustedVerifier,
-// before the holder sees it.
+// before the holder sees it. So does a request carrying a reader
+// signature that doesn't verify, whatever the Config: it may have been
+// changed since it was signed, or replayed.
+//
+// Each requested element says whether the reader will keep it
+// (MdocElement.Retain). That is the reader's word: show it with who is
+// asking (Reader), and take an unsigned or untrusted reader's "not
+// kept" for no more than that.
 //
 // When an issuer offers batch issuance, a credential arrives as several
 // copies (Config.BatchSize), each bound to its own key. Where the

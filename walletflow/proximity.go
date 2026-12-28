@@ -247,7 +247,8 @@ type ProximityEvent struct {
 	// the reader's request bounds the wait.
 	Rejected bool
 	// Err is why an Ended session ended without an answer: an error
-	// wrapping ErrReaderEnded, ErrUntrustedVerifier (a reader
+	// wrapping ErrReaderEnded, ErrUntrustedVerifier (a request with a
+	// reader signature that doesn't verify, or a reader
 	// Config.RequireTrustedMdocReader refuses), or the bad message's
 	// error from package proximity. For a Rejected message it wraps
 	// proximity.ErrEstablishmentRejected. Otherwise nil while the session
@@ -301,7 +302,11 @@ func (p *ProximityPresentation) establish(ctx context.Context, msg []byte) Proxi
 		Roots: p.w.cfg.MdocReaderRoots, LeafPolicy: p.w.cfg.MdocReaderLeafPolicy, Revocation: p.w.cfg.MdocReaderRevocation, Clock: p.w.deps.Clock,
 	})
 	p.reader = authn.Reader
-	if p.w.cfg.RequireTrustedMdocReader && p.reader.Status != proximity.ReaderTrusted {
+	// A signature that doesn't verify proves nothing about the request
+	// or its sender, and a working reader never sends one: what it
+	// asks for, and says it will keep, is nobody's word, so the holder
+	// is shown none of it, whatever the Config.
+	if p.reader.Status == proximity.ReaderInvalid || p.w.cfg.RequireTrustedMdocReader && p.reader.Status != proximity.ReaderTrusted {
 		p.state = proximityEnded
 		return ProximityEvent{Send: p.s.Termination(), Ended: true, Err: fmt.Errorf("walletflow: %w: %w", ErrUntrustedVerifier, p.reader.Err)}
 	}
@@ -398,7 +403,9 @@ func (p *ProximityPresentation) verifierID() (string, error) {
 // MdocReaderLeafPolicy. With a readerAuthAll, it is a whole-request
 // signer; without, it is trusted only when one trusted reader signs
 // every document. Only a proximity.ReaderTrusted chain is the reader's
-// verified identity.
+// verified identity. A request with a signature that doesn't verify
+// (proximity.ReaderInvalid) is never shown: it ends the session, and
+// Reader then says why.
 func (p *ProximityPresentation) Reader() proximity.ReaderAuthentication {
 	p.mu.Lock()
 	defer p.mu.Unlock()
