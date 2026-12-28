@@ -1,8 +1,7 @@
 package verifier_test
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/json"
 	"testing"
@@ -21,7 +20,7 @@ import (
 func FuzzParseDirectPostJWTResponse(f *testing.F) {
 	v := testverifier.New(f)
 
-	decryptionKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	decryptionKey, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
 		f.Fatalf("generate decryption key: %v", err)
 	}
@@ -33,7 +32,7 @@ func FuzzParseDirectPostJWTResponse(f *testing.F) {
 	if err != nil {
 		f.Fatalf("marshal vp_token body: %v", err)
 	}
-	vpToken, err := jwe.Encrypt(&decryptionKey.PublicKey, jwe.A128GCM, vpTokenBody, jwe.EncryptOptions{})
+	vpToken, err := jwe.EncryptTo(decryptionKey.PublicKey(), jwe.A128GCM, vpTokenBody, jwe.EncryptOptions{})
 	if err != nil {
 		f.Fatalf("encrypt vp_token: %v", err)
 	}
@@ -44,7 +43,7 @@ func FuzzParseDirectPostJWTResponse(f *testing.F) {
 	if err != nil {
 		f.Fatalf("marshal error body: %v", err)
 	}
-	errorResponse, err := jwe.Encrypt(&decryptionKey.PublicKey, jwe.A128GCM, errorBody, jwe.EncryptOptions{})
+	errorResponse, err := jwe.EncryptTo(decryptionKey.PublicKey(), jwe.A128GCM, errorBody, jwe.EncryptOptions{})
 	if err != nil {
 		f.Fatalf("encrypt error response: %v", err)
 	}

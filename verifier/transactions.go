@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/ecdsa"
+	"crypto/ecdh"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -90,10 +90,10 @@ type Transaction struct {
 	State string
 	Nonce string
 	Query dcql.Query
-	// ResponseDecryptionKey decrypts the request's answer: for an
-	// org-iso-mdoc request (BeginMdocDCAPI), the P-256 HPKE recipient
-	// key, as the ECDSA key of the same scalar.
-	ResponseDecryptionKey *ecdsa.PrivateKey
+	// ResponseDecryptionKey decrypts the request's answer: a P-256 key,
+	// which for an org-iso-mdoc request (BeginMdocDCAPI) is the HPKE
+	// recipient key.
+	ResponseDecryptionKey *ecdh.PrivateKey
 
 	// RequestObject is the Request Object as Begin signed it, which
 	// Transactions.RequestObject serves at the request's request_uri. A
@@ -729,7 +729,7 @@ func queryHash(q dcql.Query) ([32]byte, error) {
 	return canonicalQueryHash(raw)
 }
 
-func sameKey(a, b *ecdsa.PrivateKey) bool {
+func sameKey(a, b *ecdh.PrivateKey) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
@@ -1306,13 +1306,12 @@ func (t *Transactions) walletErrorRedirect(ctx context.Context, tx Transaction, 
 // repeat of it writes nothing (walletErrorRedirect); another request,
 // or another error, gets another.
 func errorResponseCode(tx Transaction, text string) (string, error) {
-	key, err := tx.ResponseDecryptionKey.ECDH()
-	if err != nil {
-		return "", fmt.Errorf("verifier: transactions: request %s's response decryption key: %w", tx.ID, err)
+	if tx.ResponseDecryptionKey == nil {
+		return "", fmt.Errorf("verifier: transactions: request %s has no response decryption key", tx.ID)
 	}
 	// Length-prefixed, so no two (ID, text) pairs read alike.
 	info := fmt.Sprintf("oid4vcgo verifier error response_code\x00%d:%s%d:%s", len(tx.ID), tx.ID, len(text), text)
-	code, err := hkdf.Key(nil, key.Bytes(), []byte(info), 24)
+	code, err := hkdf.Key(nil, tx.ResponseDecryptionKey.Bytes(), []byte(info), 24)
 	if err != nil {
 		return "", fmt.Errorf("verifier: transactions: error response_code: %w", err)
 	}
@@ -1340,7 +1339,10 @@ func (t *Transactions) verify(ctx context.Context, tx Transaction, responseJWE s
 // verifyParsed verifies and accepts one decrypted answer to tx.
 func (t *Transactions) verifyParsed(ctx context.Context, tx Transaction, parsed ParsedResponse) (VerifyResponseResult, error) {
 	req := t.cfg.Verify
-	req.Query, req.Response, req.ExpectedNonce, req.ResponseEncryptionKey = tx.Query, parsed, tx.Nonce, tx.ResponseDecryptionKey
+	req.Query, req.Response, req.ExpectedNonce = tx.Query, parsed, tx.Nonce
+	if tx.ResponseDecryptionKey != nil {
+		req.ResponseEncryptionKey = tx.ResponseDecryptionKey.PublicKey()
+	}
 	if tx.Origin != "" {
 		req.Origin, req.ExpectedOrigins = tx.Origin, []string{tx.Origin}
 	} else {

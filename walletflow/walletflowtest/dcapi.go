@@ -2,7 +2,7 @@ package walletflowtest
 
 import (
 	"context"
-	"crypto/ecdsa"
+	"crypto/ecdh"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,7 +23,7 @@ type DCAPIRequest struct {
 
 	query dcql.Query
 	nonce string
-	key   *ecdsa.PrivateKey
+	key   *ecdh.PrivateKey
 }
 
 // BeginDCAPI builds a signed DC API request for query, from a page at
@@ -68,7 +68,7 @@ func (v *Verifier) VerifyDCAPIResponse(ctx context.Context, r *DCAPIRequest, dat
 	}
 	req := v.verify
 	req.Query, req.Response, req.ExpectedNonce = r.query, parsed, r.nonce
-	req.Origin, req.ExpectedOrigins, req.ResponseEncryptionKey = r.Origin, []string{r.Origin}, r.key
+	req.Origin, req.ExpectedOrigins, req.ResponseEncryptionKey = r.Origin, []string{r.Origin}, r.key.PublicKey()
 	result, err := v.v.VerifyResponse(ctx, req)
 	if err != nil {
 		return verifier.VerifyResponseResult{}, fmt.Errorf("walletflowtest: %w", err)

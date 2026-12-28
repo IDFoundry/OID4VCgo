@@ -263,7 +263,7 @@ func encryptedCredentialHandlerResponse(t *testing.T, f credentialEndpointFixtur
 	if err != nil {
 		t.Fatal(err)
 	}
-	encrypted, err := jwe.Encrypt(&key.PrivateKey.PublicKey, jwe.A128GCM, body, jwe.EncryptOptions{KeyID: key.KeyID})
+	encrypted, err := jwe.EncryptTo(key.PrivateKey.PublicKey(), jwe.A128GCM, body, jwe.EncryptOptions{KeyID: key.KeyID})
 	if err != nil {
 		t.Fatal(err)
 	}

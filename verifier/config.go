@@ -111,8 +111,8 @@ type Config struct {
 // algorithm names (e.g. "ES256") this Verifier advertises for the
 // Issuer-signed SD-JWT and the Key Binding JWT respectively (that
 // format's own "sd-jwt_alg_values"/"kb-jwt_alg_values" members). Typed
-// []string, not []oid4vci.JOSEAlg: it predates that alias, when a
-// slice of internal/jose's type had no spelling outside this module.
+// []string, not []oid4vci.JOSEAlg: it predates that type's public
+// name.
 func SDJWTVCFormatSupport(sdJWTAlgs, kbJWTAlgs []string) map[string]any {
 	return map[string]any{
 		"dc+sd-jwt": map[string]any{

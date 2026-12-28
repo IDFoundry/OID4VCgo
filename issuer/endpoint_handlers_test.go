@@ -95,7 +95,7 @@ func TestDeferredCredentialHandler_EncryptsResponse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	encrypted, err := jwe.Encrypt(&requestKey.PrivateKey.PublicKey, jwe.A128GCM, plain, jwe.EncryptOptions{KeyID: "req-1"})
+	encrypted, err := jwe.EncryptTo(requestKey.PrivateKey.PublicKey(), jwe.A128GCM, plain, jwe.EncryptOptions{KeyID: "req-1"})
 	if err != nil {
 		t.Fatal(err)
 	}

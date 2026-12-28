@@ -182,7 +182,7 @@ func (f *txFixture) errorAnswerWithState(begun verifier.Begun, code, description
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	compact, err := jwe.Encrypt(req.ResponseEncryptionKey, jwe.Enc(req.ResponseEncryptionEnc), payload, jwe.EncryptOptions{KeyID: req.ResponseEncryptionKeyID})
+	compact, err := jwe.EncryptTo(req.ResponseEncryptionKey, jwe.Enc(req.ResponseEncryptionEnc), payload, jwe.EncryptOptions{KeyID: req.ResponseEncryptionKeyID})
 	if err != nil {
 		f.t.Fatalf("Encrypt: %v", err)
 	}

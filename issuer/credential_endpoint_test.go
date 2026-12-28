@@ -23,7 +23,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 
-	"go.idfoundry.dev/oid4vcgo"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/attestation"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
@@ -32,6 +32,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/jwe"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/internal/testjwk"
 	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
@@ -1169,7 +1170,7 @@ func TestRequestCredential_AttestationAlgMustBeAdvertised(t *testing.T) {
 func TestRequestCredential_RequiredResponseEncryption(t *testing.T) {
 	f := newCredentialEndpointFixture(t, func(cfg *issuer.Config, _ *issuer.Dependencies) {
 		cfg.RequestEncryption = &issuer.RequestEncryptionSupport{
-			Keys:               []issuer.RequestDecryptionKey{{KeyID: "req-1", PrivateKey: testP256Key(t)}},
+			Keys:               []issuer.RequestDecryptionKey{{KeyID: "req-1", PrivateKey: testjwk.AgreementKey(t, testP256Key(t))}},
 			EncValuesSupported: []jwe.Enc{jwe.A128GCM},
 		}
 		cfg.ResponseEncryption = &issuer.ResponseEncryptionSupport{EncValuesSupported: []jwe.Enc{jwe.A128GCM}, Required: true}
@@ -1679,7 +1680,7 @@ func TestNewRefusesKeyAttestationsOnJWTProofType(t *testing.T) {
 func TestRequestCredential_RequiredRequestEncryption(t *testing.T) {
 	f := newCredentialEndpointFixture(t, func(cfg *issuer.Config, _ *issuer.Dependencies) {
 		cfg.RequestEncryption = &issuer.RequestEncryptionSupport{
-			Keys:               []issuer.RequestDecryptionKey{{KeyID: "req-1", PrivateKey: testP256Key(t)}},
+			Keys:               []issuer.RequestDecryptionKey{{KeyID: "req-1", PrivateKey: testjwk.AgreementKey(t, testP256Key(t))}},
 			EncValuesSupported: []jwe.Enc{jwe.A128GCM}, Required: true,
 		}
 	})

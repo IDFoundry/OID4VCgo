@@ -36,9 +36,9 @@ type RequestDecryptionKey struct {
 
 	// PrivateKey is the software recipient's P-256 key. Construct an opaque
 	// recipient with NewRequestDecryptionKey instead.
-	PrivateKey *ecdsa.PrivateKey
+	PrivateKey *ecdh.PrivateKey
 	agreement  keys.ECDHAgreer
-	recipient  *ecdsa.PublicKey
+	recipient  *ecdh.PublicKey
 }
 
 // NewRequestDecryptionKey resolves an opaque provider's public recipient and
@@ -64,25 +64,21 @@ func NewRequestDecryptionKey(ctx context.Context, source keys.ECDHAgreer) (Reque
 	if err != nil || public == nil || public.Curve() != ecdh.P256() || info.KeyID == "" {
 		return RequestDecryptionKey{}, errors.New("issuer: ECDH provider needs a key ID and P-256 public key")
 	}
-	recipient, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), public.Bytes())
-	if err != nil {
-		return RequestDecryptionKey{}, err
-	}
-	return RequestDecryptionKey{KeyID: info.KeyID, agreement: source, recipient: recipient}, nil
+	return RequestDecryptionKey{KeyID: info.KeyID, agreement: source, recipient: public}, nil
 }
 
-func (k RequestDecryptionKey) publicKey() *ecdsa.PublicKey {
+func (k RequestDecryptionKey) publicKey() *ecdh.PublicKey {
 	if k.recipient != nil {
 		return k.recipient
 	}
-	return &k.PrivateKey.PublicKey
+	return k.PrivateKey.PublicKey()
 }
 
 var errAgreementProvider = errors.New("issuer: ECDH agreement provider unavailable")
 
 func (k RequestDecryptionKey) decrypt(ctx context.Context, body []byte) ([]byte, error) {
 	if k.agreement == nil {
-		return jwe.DecryptLimits(k.PrivateKey, string(body), jwe.MaxCompactBytes, MaxCredentialRequestBytes)
+		return jwe.DecryptWithLimits(k.PrivateKey, string(body), jwe.MaxCompactBytes, MaxCredentialRequestBytes)
 	}
 	return jwe.DecryptWithAgreement(string(body), jwe.MaxCompactBytes, MaxCredentialRequestBytes, func(peer *ecdh.PublicKey) ([]byte, error) {
 		z, err := k.agreement.AgreeSharedSecret(ctx, k.KeyID, peer)
@@ -109,7 +105,7 @@ func (k RequestDecryptionKey) validate() error {
 	if k.PrivateKey == nil {
 		return fmt.Errorf("private_key is required or use NewRequestDecryptionKey")
 	}
-	if k.PrivateKey.Curve != elliptic.P256() {
+	if k.PrivateKey.Curve() != ecdh.P256() {
 		return fmt.Errorf("private_key must be a P-256 key")
 	}
 	return nil

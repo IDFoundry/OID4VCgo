@@ -20,6 +20,7 @@ import (
 
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"go.idfoundry.dev/oid4vcgo/internal/testjwk"
 	"go.idfoundry.dev/oid4vcgo/internal/testmdoc"
 	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
 	"go.idfoundry.dev/oid4vcgo/wallet"
@@ -109,14 +110,14 @@ func TestParseAuthorizationRequest_X509SANDNSAccepted(t *testing.T) {
 	}
 	presented, err := wallet.PresentMdoc(heldMdoc(t, m), wallet.PresentMdocParams{
 		Audience: sanDNSClientID, Nonce: "nonce-1",
-		ResponseURI: "https://verifier.example.com/response", ResponseEncryptionKey: &encKey.PublicKey,
+		ResponseURI: "https://verifier.example.com/response", ResponseEncryptionKey: testjwk.Agreement(t, &encKey.PublicKey),
 	})
 	if err != nil {
 		t.Fatalf("PresentMdoc: %v", err)
 	}
 	transcript, err := oid4vpmdoc.BuildSessionTranscriptBytes(oid4vpmdoc.HandoverParams{
 		ClientID: sanDNSClientID, Nonce: "nonce-1",
-		ResponseURI: "https://verifier.example.com/response", ResponseEncryptionJWKThumbprint: testmdoc.ResponseEncryptionThumbprint(t, encKey),
+		ResponseURI: "https://verifier.example.com/response", ResponseEncryptionJWKThumbprint: testmdoc.ResponseEncryptionThumbprint(t, &encKey.PublicKey),
 	})
 	if err != nil {
 		t.Fatal(err)

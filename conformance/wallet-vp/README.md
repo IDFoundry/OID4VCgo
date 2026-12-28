@@ -557,9 +557,9 @@ this binary's own now-deleted `responseEncryptionJWKThumbprint`
 function was one of three near-identical copies of that exact logic
 across the codebase (`verifier`, `internal/testmdoc`) — a later code
 review consolidated all three into `internal/jwk.Thumbprint` and
-changed `wallet`'s own public fields to take the `*ecdsa.PublicKey`
-directly, matching how `verifier.VerifyResponseRequest.ResponseEncryptionKey`
-already worked on the verifying side.
+changed `wallet`'s own public fields to take the public key directly
+(now an `*ecdh.PublicKey`), as `verifier.VerifyResponseRequest.ResponseEncryptionKey`
+does on the verifying side.
 
 **Confirmed live, twice for stability, via `conformance/wallet-vp/scripts/run-modules -credential-format iso_mdl`**:
 the 14/14 result shape `sd_jwt_vc` had at the time, before the

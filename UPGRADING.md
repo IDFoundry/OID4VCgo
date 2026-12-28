@@ -13,7 +13,8 @@ sections.
 ## Unreleased
 
 These changes settle parts of the API before v1. None changes what is
-stored or sent. The last one stops reading records from before v0.94.0.
+stored or sent. One stops reading records from before v0.94.0:
+[Credential offers stored before v0.94.0](#credential-offers-stored-before-v0940).
 
 ### The wallet package's token requests after v0.111.0
 
@@ -80,6 +81,97 @@ When the last check waiting for a store read gives up, the read's context
 ends, as before. A download that has begun is no longer stopped with it,
 so a check soon after joins it instead of starting again, as with
 `DirCacheStore`.
+
+### Registrations are signed with a crypto.Signer after v0.111.0
+
+`registration.Issue` takes the registrar's key as a `crypto.Signer`, so
+the key can stay in an HSM or a key service:
+
+```go
+// Before
+func Issue(r Registration, key *ecdsa.PrivateKey, chain []*x509.Certificate) (string, error)
+// After
+func Issue(r Registration, signer crypto.Signer, chain []*x509.Certificate) (string, error)
+```
+
+A call that passes an `*ecdsa.PrivateKey` compiles unchanged. The key
+must still be on P-256, and the registration it signs is the same.
+
+### Response encryption keys are crypto/ecdh keys after v0.111.0
+
+The key an OpenID4VP response is encrypted to is a key agreement key, and
+the API now holds it as a `crypto/ecdh` key, not as a `crypto/ecdsa`
+signing key. What is sent and stored is unchanged: a transaction record
+holds the key in the same encoding, and v0.111.0 and this release read
+each other's records.
+
+In `verifier`:
+
+- `BuildAuthorizationRequestResult.ResponseDecryptionKey`,
+  `BuildDCAPIAuthorizationRequestResult.ResponseDecryptionKey`,
+  `Transaction.ResponseDecryptionKey` and the key that
+  `Verifier.ParseDirectPostJWTResponse` takes are an `*ecdh.PrivateKey`,
+  in place of an `*ecdsa.PrivateKey`.
+- `VerifyResponseRequest.ResponseEncryptionKey` is the key's public half,
+  an `*ecdh.PublicKey`, since verifying needs no private key:
+
+```go
+// Before
+verifier.VerifyResponseRequest{ResponseEncryptionKey: built.ResponseDecryptionKey}
+// After
+verifier.VerifyResponseRequest{ResponseEncryptionKey: built.ResponseDecryptionKey.PublicKey()}
+```
+
+Code that uses `verifier.Transactions` changes nothing, and neither does
+a `TransactionStore` that keeps its records with
+`verifier.TransactionCodec`. If you keep the key yourself, store
+`key.Bytes()` and restore it with `ecdh.P256().NewPrivateKey`. A key you
+stored earlier with `x509.MarshalECPrivateKey` or
+`x509.MarshalPKCS8PrivateKey` still parses as an `*ecdsa.PrivateKey`:
+call its `ECDH` method.
+
+In `wallet`, the Verifier's key is an `*ecdh.PublicKey`, in place of an
+`*ecdsa.PublicKey`: `AuthorizationRequest.ResponseEncryptionKey`,
+`RequestRejectedError.ResponseEncryptionKey`,
+`PresentationRequest.ResponseEncryptionKey`,
+`PresentMdocParams.ResponseEncryptionKey`,
+`BuildDirectPostResponseParams.EncryptionKey` and
+`BuildDirectPostErrorResponseParams.EncryptionKey`. Code that passes the
+parsed request's key on compiles unchanged. An application that uses
+`walletflow` or the Swift and Kotlin libraries changes nothing.
+
+### Request decryption keys are crypto/ecdh keys after v0.111.0
+
+`issuer.RequestDecryptionKey.PrivateKey`, the software key a Credential
+Request is encrypted to, is an `*ecdh.PrivateKey`, in place of an
+`*ecdsa.PrivateKey`, as the Verifier's response decryption key now is:
+
+```go
+// Before: key is an *ecdsa.PrivateKey
+issuer.RequestDecryptionKey{KeyID: "req-1", PrivateKey: key}
+// After
+agreement, err := key.ECDH()
+issuer.RequestDecryptionKey{KeyID: "req-1", PrivateKey: agreement}
+```
+
+A key generated for this is `ecdh.P256().GenerateKey(rand.Reader)`. The
+key must still be on P-256, and the metadata the issuer publishes for it
+is the same. A key held elsewhere, through
+`issuer.NewRequestDecryptionKey`, changes nothing.
+
+`oid4vci.NewEncryptionJWK` takes an `*ecdh.PublicKey` on P-256 as well as
+the `*ecdsa.PublicKey` it took.
+
+### Algorithm and status list token types after v0.111.0
+
+Nothing to change. `oid4vci.JOSEAlg`, `COSEAlg`, `JWEAlg`, `JWEEnc` and
+`JWEZip`, and `statuslist.StoredToken` and `TokenHead`, were names for
+types defined in internal packages. The packages that export them now
+define them, with the same names, values and fields, so their
+documentation shows what they are and the compatibility promise covers
+them. Only `%T` and reflection print the public name where they printed
+the internal one, and a tool that compares the API of two releases
+reports each as changed.
 
 ### Credential offers stored before v0.94.0
 

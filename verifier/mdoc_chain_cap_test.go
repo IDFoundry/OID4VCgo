@@ -46,7 +46,7 @@ func TestVerifyResponse_RefusesAfterTooManyFailedMdocChains(t *testing.T) {
 
 	_, err := mf.v.VerifyResponse(context.Background(), verifier.VerifyResponseRequest{
 		Query: query, Response: verifier.ParsedResponse{VPToken: map[string][]string{"mdl": presentations}},
-		ExpectedNonce: mf.nonce, ResponseEncryptionKey: mf.responseDecryptionKey,
+		ExpectedNonce: mf.nonce, ResponseEncryptionKey: mf.responseDecryptionKey.PublicKey(),
 		MdocIssuerKeys: verifier.X5ChainIssuerKeyResolver{Roots: rootsOf(ca), LeafPolicy: verifier.AnyIssuerLeaf, Revocation: certrevocation.NoCheck{}},
 	})
 	var vErr *verifier.Error

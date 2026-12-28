@@ -312,13 +312,13 @@ func (d readerDocument) openIDRedirect(t *testing.T) (verifier.VerifiedCredentia
 		ClientID:                        req.ClientID,
 		ResponseURI:                     testverifier.ResponseURI,
 		Nonce:                           req.Nonce,
-		ResponseEncryptionJWKThumbprint: testmdoc.ResponseEncryptionThumbprint(t, req.ResponseDecryptionKey),
+		ResponseEncryptionJWKThumbprint: testmdoc.ResponseEncryptionThumbprint(t, req.ResponseDecryptionKey.PublicKey()),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return d.verifyOpenID(t, v, transcript, verifier.VerifyResponseRequest{
-		Query: query, ExpectedNonce: req.Nonce, ResponseEncryptionKey: req.ResponseDecryptionKey,
+		Query: query, ExpectedNonce: req.Nonce, ResponseEncryptionKey: req.ResponseDecryptionKey.PublicKey(),
 	})
 }
 
@@ -335,13 +335,13 @@ func (d readerDocument) openIDDCAPI(t *testing.T) (verifier.VerifiedCredential, 
 	transcript, err := oid4vpmdoc.BuildDCAPISessionTranscriptBytes(oid4vpmdoc.DCAPIHandoverParams{
 		Origin:                          testOrigin,
 		Nonce:                           req.Nonce,
-		ResponseEncryptionJWKThumbprint: testmdoc.ResponseEncryptionThumbprint(t, req.ResponseDecryptionKey),
+		ResponseEncryptionJWKThumbprint: testmdoc.ResponseEncryptionThumbprint(t, req.ResponseDecryptionKey.PublicKey()),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return d.verifyOpenID(t, v, transcript, verifier.VerifyResponseRequest{
-		Query: query, ExpectedNonce: req.Nonce, ResponseEncryptionKey: req.ResponseDecryptionKey,
+		Query: query, ExpectedNonce: req.Nonce, ResponseEncryptionKey: req.ResponseDecryptionKey.PublicKey(),
 		Origin: testOrigin, ExpectedOrigins: []string{testOrigin},
 	})
 }

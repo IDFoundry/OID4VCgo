@@ -224,7 +224,7 @@ func TestVerifyResponse_StatusRunsBeforeAccept(t *testing.T) {
 	}
 	var order []string
 	req := f.verify
-	req.Query, req.Response, req.ExpectedNonce, req.ResponseEncryptionKey = tx.Query, parsed, tx.Nonce, tx.ResponseDecryptionKey
+	req.Query, req.Response, req.ExpectedNonce, req.ResponseEncryptionKey = tx.Query, parsed, tx.Nonce, tx.ResponseDecryptionKey.PublicKey()
 	cause := errors.New("application policy")
 	req.Accept = func(context.Context, string, verifier.VerifyResponseResult) error { return cause }
 	_, err = f.v.VerifyResponse(ctx, req)
@@ -305,7 +305,7 @@ func TestAcceptPreservesStatusReason(t *testing.T) {
 			t.Fatal(err)
 		}
 		req := f.verify
-		req.Query, req.ExpectedNonce, req.ResponseEncryptionKey, req.Accept = tx.Query, tx.Nonce, tx.ResponseDecryptionKey, hook
+		req.Query, req.ExpectedNonce, req.ResponseEncryptionKey, req.Accept = tx.Query, tx.Nonce, tx.ResponseDecryptionKey.PublicKey(), hook
 		req.Response, err = f.v.ParseDirectPostJWTResponse(answer, tx.ResponseDecryptionKey)
 		if err != nil {
 			t.Fatal(err)

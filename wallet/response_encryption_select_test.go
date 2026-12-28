@@ -71,7 +71,7 @@ func TestResponseEncryption_UnusableKeysInTheSet(t *testing.T) {
 	for _, use := range []string{"sig", "enc", ""} {
 		others := append(testjwk.Unusable(use), unreadable...)
 		got, kid, enc, err := responseEncryption(clientMetadata(append(others, usable)))
-		if err != nil || kid != "recipient" || enc != "A256GCM" || !key.PublicKey.Equal(got) {
+		if err != nil || kid != "recipient" || enc != "A256GCM" || !testjwk.Agreement(t, &key.PublicKey).Equal(got) {
 			t.Errorf("use %q: encrypts to %q with %q, %v; want the usable key", use, kid, enc, err)
 		}
 		if _, _, _, err := responseEncryption(clientMetadata(others)); err == nil {

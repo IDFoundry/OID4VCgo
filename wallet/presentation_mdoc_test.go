@@ -11,6 +11,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
+	"go.idfoundry.dev/oid4vcgo/internal/testjwk"
 	"go.idfoundry.dev/oid4vcgo/internal/testmdoc"
 	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
 	"go.idfoundry.dev/oid4vcgo/wallet"
@@ -100,7 +101,7 @@ func TestPresentMdoc(t *testing.T) {
 	}
 	presented, err := wallet.PresentMdoc(held, wallet.PresentMdocParams{
 		Audience: "x509_hash:verifier", Nonce: "nonce-1",
-		ResponseURI: "https://verifier.example.com/response", ResponseEncryptionKey: &encKey.PublicKey,
+		ResponseURI: "https://verifier.example.com/response", ResponseEncryptionKey: testjwk.Agreement(t, &encKey.PublicKey),
 	})
 	if err != nil {
 		t.Fatalf("PresentMdoc: %v", err)
@@ -108,7 +109,7 @@ func TestPresentMdoc(t *testing.T) {
 
 	sessionTranscriptBytes, err := oid4vpmdoc.BuildSessionTranscriptBytes(oid4vpmdoc.HandoverParams{
 		ClientID: "x509_hash:verifier", Nonce: "nonce-1",
-		ResponseURI: "https://verifier.example.com/response", ResponseEncryptionJWKThumbprint: testmdoc.ResponseEncryptionThumbprint(t, encKey),
+		ResponseURI: "https://verifier.example.com/response", ResponseEncryptionJWKThumbprint: testmdoc.ResponseEncryptionThumbprint(t, &encKey.PublicKey),
 	})
 	if err != nil {
 		t.Fatalf("BuildSessionTranscriptBytes: %v", err)
@@ -127,14 +128,14 @@ func TestPresentMdocDCAPI(t *testing.T) {
 		t.Fatalf("generate response encryption key: %v", err)
 	}
 	presented, err := wallet.PresentMdoc(held, wallet.PresentMdocParams{
-		Origin: "https://verifier.example.com", Nonce: "nonce-1", ResponseEncryptionKey: &encKey.PublicKey,
+		Origin: "https://verifier.example.com", Nonce: "nonce-1", ResponseEncryptionKey: testjwk.Agreement(t, &encKey.PublicKey),
 	})
 	if err != nil {
 		t.Fatalf("PresentMdoc: %v", err)
 	}
 
 	sessionTranscriptBytes, err := oid4vpmdoc.BuildDCAPISessionTranscriptBytes(oid4vpmdoc.DCAPIHandoverParams{
-		Origin: "https://verifier.example.com", Nonce: "nonce-1", ResponseEncryptionJWKThumbprint: testmdoc.ResponseEncryptionThumbprint(t, encKey),
+		Origin: "https://verifier.example.com", Nonce: "nonce-1", ResponseEncryptionJWKThumbprint: testmdoc.ResponseEncryptionThumbprint(t, &encKey.PublicKey),
 	})
 	if err != nil {
 		t.Fatalf("BuildDCAPISessionTranscriptBytes: %v", err)

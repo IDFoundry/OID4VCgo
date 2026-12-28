@@ -12,10 +12,12 @@ import (
 )
 
 // TestExportedDeclarationsUsePublicTypes: an exported function, method,
-// struct field or interface method mustn't name a type from this
-// module's internal packages — another module can't import it, so godoc
-// would show a type its readers can't write. The root package's aliases
-// (JOSEAlg, COSEAlg, JWEAlg, JWEEnc, JWEZip) name the same types.
+// struct field, interface method or type alias mustn't name a type from
+// this module's internal packages — another module can't import it, so
+// godoc would show a type its readers can't write, and one this
+// module's compatibility promise doesn't cover. The algorithm types are
+// the root package's (JOSEAlg, COSEAlg, JWEAlg, JWEEnc, JWEZip), which
+// the internal packages alias.
 func TestExportedDeclarationsUsePublicTypes(t *testing.T) {
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -86,7 +88,7 @@ func checkExported(t *testing.T, path string) {
 			}
 			for _, s := range d.Specs {
 				ts := s.(*ast.TypeSpec)
-				if !ts.Name.IsExported() || ts.Assign != 0 {
+				if !ts.Name.IsExported() {
 					continue
 				}
 				checkExportedType(ts, report)

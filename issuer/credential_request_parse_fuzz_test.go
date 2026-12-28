@@ -25,7 +25,7 @@ func FuzzParseCredentialRequest(f *testing.F) {
 	f.Fuzz(func(t *testing.T, body []byte, encrypt bool) {
 		contentType := "application/json"
 		if encrypt {
-			compact, err := jwe.Encrypt(&key.PrivateKey.PublicKey, jwe.A128GCM, body, jwe.EncryptOptions{KeyID: key.KeyID})
+			compact, err := jwe.EncryptTo(key.PrivateKey.PublicKey(), jwe.A128GCM, body, jwe.EncryptOptions{KeyID: key.KeyID})
 			if err != nil {
 				return
 			}
@@ -50,7 +50,7 @@ func FuzzParseDeferredCredentialRequest(f *testing.F) {
 	f.Fuzz(func(t *testing.T, body []byte, encrypt bool) {
 		contentType := "application/json"
 		if encrypt {
-			compact, err := jwe.Encrypt(&key.PrivateKey.PublicKey, jwe.A128GCM, body, jwe.EncryptOptions{KeyID: key.KeyID})
+			compact, err := jwe.EncryptTo(key.PrivateKey.PublicKey(), jwe.A128GCM, body, jwe.EncryptOptions{KeyID: key.KeyID})
 			if err != nil {
 				return
 			}

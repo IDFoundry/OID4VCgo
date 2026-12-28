@@ -3,8 +3,6 @@ package statuslist
 import (
 	"context"
 	"time"
-
-	"go.idfoundry.dev/oid4vcgo/internal/listhttp"
 )
 
 // TokenStore shares the tokens a list's Publishers sign between the
@@ -74,28 +72,39 @@ type TokenStore interface {
 	Put(ctx context.Context, uri string, form Form, holder string, token StoredToken) error
 }
 
-// StoredToken is a token in a TokenStore. Its fields:
-//
-//   - Bytes []byte: the signed token, as served.
-//   - Version int64: the list's version it was signed from.
-//   - SignedAt, Exp time.Time: when it was signed and the exclusive end
-//     of its usable life, kept to the millisecond. The status list
-//     publisher also bounds this by the signing chain's validity.
-//   - Signer []byte: the publisher's opaque signing identity. For status
-//     lists it binds the presented chain and the signed expiry policy.
-//
-// A TokenStore returns each field as Put stored it.
-type StoredToken = listhttp.Stored
+// StoredToken is a token in a TokenStore. A TokenStore returns each
+// field as Put stored it.
+type StoredToken struct {
+	// Bytes is the signed token, as served.
+	Bytes []byte
+
+	// Version is the list's version the token was signed from.
+	Version int64
+
+	// SignedAt and Exp are when the token was signed and the exclusive
+	// end of its usable life, kept to the millisecond. The status list
+	// publisher also bounds Exp by the signing chain's validity.
+	SignedAt, Exp time.Time
+
+	// Signer is the publisher's opaque signing identity. For status
+	// lists it binds the presented chain and the signed expiry policy.
+	Signer []byte
+}
 
 // TokenHead is what a TokenStore holds for one list and form, without
-// the token's bytes. Its fields:
-//
-//   - Version int64: the list's version, zero when the store keeps none
-//     or no status of the list has changed.
-//   - Stored bool: whether a token is stored for the form.
-//   - Token StoredToken: when Stored, that token's Version, SignedAt,
-//     Exp and Signer, its Bytes nil.
-type TokenHead = listhttp.Head
+// the token's bytes.
+type TokenHead struct {
+	// Version is the list's version, zero when the store keeps none or
+	// no status of the list has changed.
+	Version int64
+
+	// Stored is whether a token is stored for the form.
+	Stored bool
+
+	// Token is, when Stored, that token's Version, SignedAt, Exp and
+	// Signer, its Bytes nil.
+	Token StoredToken
+}
 
 // DefaultTokensCheck is Publisher.TokensCheck's default: how often a
 // replica asks its TokenStore for a newer token.

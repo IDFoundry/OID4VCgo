@@ -3,8 +3,6 @@ package verifier
 import (
 	"context"
 	"crypto/ecdh"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -258,15 +256,14 @@ func (t *Transactions) BeginMdocDCAPI(ctx context.Context, request MdocDCAPIRequ
 	if err != nil {
 		return BegunMdocDCAPI{}, fmt.Errorf("verifier: transactions: %w", err)
 	}
-	key, err := recipientKeyAsECDSA(built.RecipientKey)
-	if err != nil {
-		return BegunMdocDCAPI{}, fmt.Errorf("verifier: transactions: %w", err)
+	if built.RecipientKey == nil || built.RecipientKey.Curve() != ecdh.P256() {
+		return BegunMdocDCAPI{}, errors.New("verifier: transactions: the org-iso-mdoc request's response encryption key isn't a P-256 key")
 	}
 	if built.Data.EncryptionInfo == "" || built.Data.DeviceRequest == "" {
 		return BegunMdocDCAPI{}, errors.New("verifier: transactions: the org-iso-mdoc request was built without its DeviceRequest or EncryptionInfo")
 	}
 	tx := Transaction{
-		ID: id, Query: query, ResponseDecryptionKey: key, MdocEncryptionInfo: built.Data.EncryptionInfo,
+		ID: id, Query: query, ResponseDecryptionKey: built.RecipientKey, MdocEncryptionInfo: built.Data.EncryptionInfo,
 		MdocAllowWithheld: request.AllowWithheld, Origin: origin, Status: TransactionPending, Owner: t.owner,
 	}
 	tx.ExpiresAt, tx.RetainUntil = t.expiry()
@@ -370,14 +367,10 @@ func (t *Transactions) verifyMdocDCAPI(ctx context.Context, tx Transaction, data
 		// Begin wrote the query: a store that changed it.
 		return VerifyResponseResult{}, &serverFault{fmt.Errorf("verifier: transactions: %w", err)}
 	}
-	recipient, err := tx.ResponseDecryptionKey.ECDH()
-	if err != nil {
-		return VerifyResponseResult{}, &serverFault{fmt.Errorf("verifier: transactions: the response decryption key: %w", err)}
-	}
 	verify := t.cfg.Verify
 	vc, err := t.cfg.MdocDCAPI.VerifyMdocDCAPIResponse(ctx, MdocDCAPIVerify{
 		Origin: tx.Origin, DocType: docType, Elements: elements, EncryptionInfo: tx.MdocEncryptionInfo,
-		RecipientKey: recipient, ExpiresAt: tx.ExpiresAt, Response: answer.Response,
+		RecipientKey: tx.ResponseDecryptionKey, ExpiresAt: tx.ExpiresAt, Response: answer.Response,
 		IssuerKeys: verify.MdocIssuerKeys, Clock: t.clock(), MaxClockSkew: verify.MaxClockSkew,
 		IssuerAuthorized: verify.IssuerAuthorized, AnyIssuerForAnyType: verify.AnyIssuerForAnyType,
 		CredentialQueryID: cq,
@@ -514,13 +507,4 @@ func mdocDCAPIRequestOf(query dcql.Query) (id, docType string, elements map[stri
 		return "", "", nil, errors.New("an org-iso-mdoc request's query asks for no element")
 	}
 	return cq.ID, meta.DoctypeValue, elements, nil
-}
-
-// recipientKeyAsECDSA is key, a P-256 ECDH key, as the ECDSA key a
-// Transaction's ResponseDecryptionKey holds.
-func recipientKeyAsECDSA(key *ecdh.PrivateKey) (*ecdsa.PrivateKey, error) {
-	if key == nil || key.Curve() != ecdh.P256() {
-		return nil, errors.New("the org-iso-mdoc request's response encryption key isn't a P-256 key")
-	}
-	return ecdsa.ParseRawPrivateKey(elliptic.P256(), key.Bytes())
 }

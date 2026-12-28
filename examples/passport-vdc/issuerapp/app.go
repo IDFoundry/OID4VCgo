@@ -2,6 +2,7 @@ package issuerapp
 
 import (
 	"context"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -80,8 +81,8 @@ type App struct {
 	// status checks fetched (attestationStatusChecker).
 	attestationStatus *statuslist.Cache
 	endpoints         issuer.Endpoints
-	requestKey        *ecdsa.PrivateKey // decrypts Credential Requests, whichever signer signs
-	nonceKey          []byte            // tags c_nonces (issuer.Dependencies.NonceKeys), whichever signer signs
+	requestKey        *ecdh.PrivateKey // decrypts Credential Requests, whichever signer signs
+	nonceKey          []byte           // tags c_nonces (issuer.Dependencies.NonceKeys), whichever signer signs
 	caCert            *x509.Certificate
 	crlURL            string      // where the CA serves its CRL: IssuerURL + CRLPath
 	crl               *democrl.CA // the CA's revocation list
@@ -384,7 +385,7 @@ func (a *App) buildIssuer() error {
 	}
 	// Request encryption's key, kept across signer rotations: a wallet
 	// may have read it from the metadata before one.
-	if a.requestKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
+	if a.requestKey, err = ecdh.P256().GenerateKey(rand.Reader); err != nil {
 		return fmt.Errorf("issuerapp: request decryption key: %w", err)
 	}
 	// The c_nonces' key, kept across signer rotations too, so a nonce

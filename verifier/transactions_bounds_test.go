@@ -41,7 +41,7 @@ func TestTransactions_RefusesTokenDenseAnswersEarly(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		compact, err := jwe.Encrypt(req.ResponseEncryptionKey, jwe.Enc(req.ResponseEncryptionEnc), []byte(plaintext(req.State)), jwe.EncryptOptions{KeyID: req.ResponseEncryptionKeyID})
+		compact, err := jwe.EncryptTo(req.ResponseEncryptionKey, jwe.Enc(req.ResponseEncryptionEnc), []byte(plaintext(req.State)), jwe.EncryptOptions{KeyID: req.ResponseEncryptionKeyID})
 		if err != nil {
 			t.Fatal(err)
 		}

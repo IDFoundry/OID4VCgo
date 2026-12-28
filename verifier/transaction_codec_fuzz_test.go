@@ -2,8 +2,7 @@ package verifier_test
 
 import (
 	"bytes"
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/json"
 	"testing"
@@ -77,7 +76,7 @@ func FuzzTransactionCodecUnmarshal(f *testing.F) {
 // fuzzSeedTransaction is a completed transaction with an SD-JWT VC's
 // claims and an mdoc's, its status reference included.
 func fuzzSeedTransaction(f *testing.F) verifier.Transaction {
-	responseKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	responseKey, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
 		f.Fatal(err)
 	}

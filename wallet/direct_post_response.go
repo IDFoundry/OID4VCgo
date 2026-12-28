@@ -1,7 +1,7 @@
 package wallet
 
 import (
-	"crypto/ecdsa"
+	"crypto/ecdh"
 	"encoding/json"
 	"fmt"
 
@@ -24,7 +24,7 @@ type BuildDirectPostResponseParams struct {
 	// ResponseEncryptionKeyID/ResponseEncryptionEnc straight through.
 	// All REQUIRED: HAIP's own redirect-flow response_mode
 	// ("direct_post.jwt") always encrypts.
-	EncryptionKey   *ecdsa.PublicKey
+	EncryptionKey   *ecdh.PublicKey
 	EncryptionKeyID string
 	EncryptionEnc   string
 }
@@ -71,7 +71,7 @@ type BuildDirectPostErrorResponseParams struct {
 	// own response-encryption key — see
 	// BuildDirectPostResponseParams' own doc comment; the same
 	// requirement applies here.
-	EncryptionKey   *ecdsa.PublicKey
+	EncryptionKey   *ecdh.PublicKey
 	EncryptionKeyID string
 	EncryptionEnc   string
 }
@@ -111,12 +111,12 @@ func BuildDirectPostErrorResponse(params BuildDirectPostErrorResponseParams) (st
 // encryptDirectPostBody marshals body and encrypts it the same way for
 // both BuildDirectPostResponse and BuildDirectPostErrorResponse — the
 // two differ only in what body itself contains.
-func encryptDirectPostBody(body map[string]any, encryptionKey *ecdsa.PublicKey, encryptionKeyID, encryptionEnc string) (string, error) {
+func encryptDirectPostBody(body map[string]any, encryptionKey *ecdh.PublicKey, encryptionKeyID, encryptionEnc string) (string, error) {
 	bodyJSON, err := json.Marshal(body)
 	if err != nil {
 		return "", fmt.Errorf("wallet: build direct_post response: marshal body: %w", err)
 	}
-	responseJWE, err := jwe.Encrypt(encryptionKey, jwe.Enc(encryptionEnc), bodyJSON, jwe.EncryptOptions{KeyID: encryptionKeyID})
+	responseJWE, err := jwe.EncryptTo(encryptionKey, jwe.Enc(encryptionEnc), bodyJSON, jwe.EncryptOptions{KeyID: encryptionKeyID})
 	if err != nil {
 		return "", fmt.Errorf("wallet: build direct_post response: encrypt: %w", err)
 	}

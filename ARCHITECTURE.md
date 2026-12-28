@@ -168,7 +168,10 @@ changes whether *every* bullet below is `(done)`.
   For Ed25519, key-derived signing emits COSE `-8`. Callers can select
   `oid4vci.COSEEd25519` to emit the RFC 9864 identifier `-19`.
   To add a signature algorithm, define its identifiers and supported key
-  types in `internal/cose`, expose its constant in `signing_algorithms.go`,
+  types in `internal/cose`, add its constant to `signing_algorithms.go`
+  (the root package defines `COSEAlg` and `JOSEAlg`, which `internal/cose`
+  and `internal/jose` alias, so that no exported declaration names an
+  internal type),
   and update the issuer signer and OpenID4VP metadata checks. Test the wire
   identifier and signature with an independently encoded COSE_Sign1.
 - **`internal/hkdf`** (done) — HKDF (RFC 5869) using the standard library crypto/hkdf with SHA-256
@@ -1376,9 +1379,10 @@ changes whether *every* bullet below is `(done)`.
   `TestBuildAuthorizationRequest`'s own assertions, so they aren't
   re-proven a second time.
   `ParseDirectPostJWTResponse` decrypts a Wallet's own `direct_post.jwt`
-  response body (`internal/jwe.Decrypt`, using the ephemeral private
+  response body (`internal/jwe.DecryptWith`, using the ephemeral private
   key `BuildAuthorizationRequestResult.ResponseDecryptionKey` returned
-  for that same request) and parses its own `vp_token`/`state`, or
+  for that same request, a `crypto/ecdh` key as every encryption key of
+  the public API is) and parses its own `vp_token`/`state`, or
   returns a new `*ResponseError` when the Wallet reported one instead
   (§8.1) — reusable as-is for a `dc_api.jwt` response too (its own
   `BuildDCAPIAuthorizationRequestResult.ResponseDecryptionKey`), since
@@ -1446,10 +1450,10 @@ changes whether *every* bullet below is `(done)`.
   `oid4vpmdoc.BuildSessionTranscriptBytes` (redirect flow) or
   `BuildDCAPISessionTranscriptBytes` (DC API flow) on the same
   `req.Origin` check `expectedAudience` uses, both using a new
-  `VerifyResponseRequest.ResponseEncryptionKey` — the same ephemeral
-  key `BuildAuthorizationRequestResult`/`BuildDCAPIAuthorizationRequestResult`'s
-  own `ResponseDecryptionKey` already returned — to recompute its own
-  public key's RFC 7638 thumbprint), verifies `DeviceSigned` against
+  `VerifyResponseRequest.ResponseEncryptionKey` — the public half of
+  the ephemeral key `BuildAuthorizationRequestResult`/`BuildDCAPIAuthorizationRequestResult`'s
+  own `ResponseDecryptionKey` already returned — to recompute its
+  RFC 7638 thumbprint), verifies `DeviceSigned` against
   the now-trusted `DeviceKeyInfo.DeviceKey`
   (`credential/mdoc.VerifyDeviceSignature` — `DeviceAuthMAC` isn't
   supported: it needs an `EReaderKey` for ECDH agreement, but neither

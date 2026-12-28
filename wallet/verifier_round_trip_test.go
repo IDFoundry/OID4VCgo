@@ -3,6 +3,7 @@ package wallet_test
 import (
 	"context"
 	"crypto"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -77,13 +78,13 @@ func newRoundTripVerifier(t *testing.T) (*verifier.Verifier, fapi.URL) {
 // parses/decrypts it back via v — the shared middle section every
 // verifier round trip test in this file needs between building its
 // own vp_token and calling VerifyResponse on the result.
-func presentAndParse(t *testing.T, v *verifier.Verifier, vpToken map[string][]string, decryptionKey *ecdsa.PrivateKey) verifier.ParsedResponse {
+func presentAndParse(t *testing.T, v *verifier.Verifier, vpToken map[string][]string, decryptionKey *ecdh.PrivateKey) verifier.ParsedResponse {
 	t.Helper()
 	responseBody, err := json.Marshal(map[string]any{"vp_token": vpToken})
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
-	responseJWE, err := jwe.Encrypt(&decryptionKey.PublicKey, jwe.A128GCM, responseBody, jwe.EncryptOptions{})
+	responseJWE, err := jwe.EncryptTo(decryptionKey.PublicKey(), jwe.A128GCM, responseBody, jwe.EncryptOptions{})
 	if err != nil {
 		t.Fatalf("jwe.Encrypt: %v", err)
 	}
@@ -111,7 +112,7 @@ type presentationContext struct {
 // TestWalletVerifierPresentationRoundTrip and
 // TestWalletVerifierDCAPIPresentationRoundTrip both need, differing
 // only in which flow they exercise.
-func presentAndVerifySDJWTVC(t *testing.T, v *verifier.Verifier, query dcql.Query, fixture heldSDJWTVCFixture, pc presentationContext, decryptionKey *ecdsa.PrivateKey) verifier.VerifiedCredential {
+func presentAndVerifySDJWTVC(t *testing.T, v *verifier.Verifier, query dcql.Query, fixture heldSDJWTVCFixture, pc presentationContext, decryptionKey *ecdh.PrivateKey) verifier.VerifiedCredential {
 	t.Helper()
 	vpToken, err := wallet.PresentCredentials(context.Background(), wallet.PresentationRequest{
 		Query:       query,
@@ -218,7 +219,7 @@ func TestWalletVerifierMdocPresentationRoundTrip(t *testing.T) {
 		Audience:              built.ClientID,
 		Nonce:                 built.Nonce,
 		ResponseURI:           responseURI.String(),
-		ResponseEncryptionKey: &built.ResponseDecryptionKey.PublicKey,
+		ResponseEncryptionKey: built.ResponseDecryptionKey.PublicKey(),
 	})
 	if err != nil {
 		t.Fatalf("PresentCredentials: %v", err)
@@ -233,7 +234,7 @@ func TestWalletVerifierMdocPresentationRoundTrip(t *testing.T) {
 		Response:              parsed,
 		ExpectedNonce:         built.Nonce,
 		MdocIssuerKeys:        mdocIssuerKeys,
-		ResponseEncryptionKey: built.ResponseDecryptionKey,
+		ResponseEncryptionKey: built.ResponseDecryptionKey.PublicKey(),
 	})
 	vc := testverify.RequireOneCredential(t, result, err, "mdl")
 	namespace, ok := vc.Claims["org.iso.18013.5.1"].(map[string]interface{})

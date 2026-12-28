@@ -12,16 +12,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go.idfoundry.dev/oid4vcgo/internal/b64url"
-	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 	"io"
 	"strings"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
+	"go.idfoundry.dev/oid4vcgo/internal/b64url"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
 // Alg identifies a JWE key management algorithm this package supports.
-type Alg string
+// Alg, Enc and Zip are the root package's types, where this module's
+// callers name them.
+type Alg = oid4vci.JWEAlg
 
 // ECDHES is Direct Key Agreement using ECDH-ES (RFC 7518 §4.6): the
 // content encryption key is derived directly from the ECDH shared
@@ -30,7 +33,7 @@ const ECDHES Alg = "ECDH-ES"
 
 // Enc identifies a JWE content encryption algorithm this package
 // supports — all AES-GCM (RFC 7518 §5.3), varying only in key size.
-type Enc string
+type Enc = oid4vci.JWEEnc
 
 const (
 	A128GCM Enc = "A128GCM"
@@ -45,7 +48,7 @@ func ContentEncryptionPreference() []Enc {
 }
 
 // Zip identifies a JWE compression algorithm this package supports.
-type Zip string
+type Zip = oid4vci.JWEZip
 
 // DEF is raw DEFLATE (RFC 1951, no zlib/gzip wrapper) — RFC 7516's
 // only registered "zip" value.
@@ -107,6 +110,25 @@ type EncryptOptions struct {
 // Key) is always empty, since ECDH-ES Direct Key Agreement derives the
 // content encryption key itself rather than wrapping one.
 func Encrypt(recipientPub *ecdsa.PublicKey, enc Enc, payload []byte, opts EncryptOptions) (string, error) {
+	if _, err := encKeyLen(enc); err != nil {
+		return "", err
+	}
+	if opts.Zip != "" && opts.Zip != DEF {
+		return "", fmt.Errorf("jwe: unsupported zip %q", opts.Zip)
+	}
+	if recipientPub == nil || recipientPub.Curve != elliptic.P256() {
+		return "", errors.New("jwe: the recipient key must be an EC P-256 key")
+	}
+	recipientECDH, err := recipientPub.ECDH()
+	if err != nil {
+		return "", fmt.Errorf("jwe: recipient public key: %w", err)
+	}
+	return EncryptTo(recipientECDH, enc, payload, opts)
+}
+
+// EncryptTo is Encrypt for a recipient key held as a key agreement key:
+// the same P-256 point, and the same JWE.
+func EncryptTo(recipientECDH *ecdh.PublicKey, enc Enc, payload []byte, opts EncryptOptions) (string, error) {
 	keyLen, err := encKeyLen(enc)
 	if err != nil {
 		return "", err
@@ -114,13 +136,8 @@ func Encrypt(recipientPub *ecdsa.PublicKey, enc Enc, payload []byte, opts Encryp
 	if opts.Zip != "" && opts.Zip != DEF {
 		return "", fmt.Errorf("jwe: unsupported zip %q", opts.Zip)
 	}
-
-	if recipientPub == nil || recipientPub.Curve != elliptic.P256() {
+	if recipientECDH == nil || recipientECDH.Curve() != ecdh.P256() {
 		return "", errors.New("jwe: the recipient key must be an EC P-256 key")
-	}
-	recipientECDH, err := recipientPub.ECDH()
-	if err != nil {
-		return "", fmt.Errorf("jwe: recipient public key: %w", err)
 	}
 	ephemeralPriv, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
@@ -209,6 +226,21 @@ func DecryptLimits(priv *ecdsa.PrivateKey, compact string, maxBytes, maxInflated
 		}
 		return key.ECDH(peer)
 	})
+}
+
+// DecryptWith is Decrypt for a recipient key held as a key agreement
+// key: the same P-256 scalar, and the same plaintext.
+func DecryptWith(priv *ecdh.PrivateKey, compact string) ([]byte, error) {
+	return DecryptWithLimits(priv, compact, MaxCompactBytes, maxInflatedSize)
+}
+
+// DecryptWithLimits is DecryptWith with DecryptLimits' bounds on the
+// JWE's size and on its plaintext's decompressed size.
+func DecryptWithLimits(priv *ecdh.PrivateKey, compact string, maxBytes, maxInflated int) ([]byte, error) {
+	if priv == nil || priv.Curve() != ecdh.P256() {
+		return nil, errors.New("jwe: the recipient key must be an EC P-256 key")
+	}
+	return DecryptWithAgreement(compact, maxBytes, maxInflated, priv.ECDH)
 }
 
 // DecryptWithAgreement verifies a compact JWE using the recipient's P-256

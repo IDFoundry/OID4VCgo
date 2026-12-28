@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"crypto/ecdsa"
+	"crypto/ecdh"
 	"errors"
 	"fmt"
 	"io"
@@ -96,7 +96,7 @@ func (s *server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	// unconditionally is harmless for a "dc+sd-jwt"-only session
 	// (presentSDJWTVCSelectively never looks at them), and
 	// wallet.PresentCredentials now derives the JWK thumbprint itself,
-	// so authReq's own *ecdsa.PublicKey goes straight through.
+	// so authReq's own *ecdh.PublicKey goes straight through.
 	vpToken, err := wallet.PresentCredentials(r.Context(), wallet.PresentationRequest{
 		TrustedAuthorities: dcql.AKITrustedAuthoritiesChecker{},
 		Query:              authReq.Query, Credentials: []wallet.HeldCredential{s.cred},
@@ -189,7 +189,7 @@ func (s *server) respondFollowingRedirect(w http.ResponseWriter, title, leadPara
 // per-failure code/description strings.
 type errorResponseParams struct {
 	responseURI     string
-	encryptionKey   *ecdsa.PublicKey
+	encryptionKey   *ecdh.PublicKey
 	encryptionKeyID string
 	encryptionEnc   string
 	state           string

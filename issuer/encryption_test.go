@@ -3,9 +3,8 @@ package issuer_test
 import (
 	"context"
 	"crypto"
-	"crypto/ecdsa"
+	"crypto/ecdh"
 	"crypto/ed25519"
-	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -14,17 +13,18 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 
-	"go.idfoundry.dev/oid4vcgo"
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwe"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/testjwk"
 	"go.idfoundry.dev/oid4vcgo/issuer"
 )
 
 func testRequestDecryptionKey(t testing.TB, kid string) issuer.RequestDecryptionKey {
 	t.Helper()
-	return issuer.RequestDecryptionKey{KeyID: kid, PrivateKey: testP256Key(t)}
+	return issuer.RequestDecryptionKey{KeyID: kid, PrivateKey: testjwk.AgreementKey(t, testP256Key(t))}
 }
 
 func testWalletJWK(t *testing.T) json.RawMessage {
@@ -76,13 +76,13 @@ func TestNewRejectsResponseEncryptionWithoutRequestEncryption(t *testing.T) {
 }
 
 func TestNewRejectsInvalidRequestEncryption(t *testing.T) {
-	nonP256, err := ecdsa.GenerateKey(elliptic.P224(), rand.Reader)
+	nonP256, err := ecdh.P384().GenerateKey(rand.Reader)
 	if err != nil {
-		t.Fatalf("generate P224 key: %v", err)
+		t.Fatalf("generate P-384 key: %v", err)
 	}
 	cases := map[string]*issuer.RequestEncryptionSupport{
 		"no keys":                 {EncValuesSupported: []jwe.Enc{jwe.A128GCM}},
-		"key missing key_id":      {Keys: []issuer.RequestDecryptionKey{{PrivateKey: testP256Key(t)}}, EncValuesSupported: []jwe.Enc{jwe.A128GCM}},
+		"key missing key_id":      {Keys: []issuer.RequestDecryptionKey{{PrivateKey: testjwk.AgreementKey(t, testP256Key(t))}}, EncValuesSupported: []jwe.Enc{jwe.A128GCM}},
 		"key missing private key": {Keys: []issuer.RequestDecryptionKey{{KeyID: "k1"}}, EncValuesSupported: []jwe.Enc{jwe.A128GCM}},
 		"key not P-256":           {Keys: []issuer.RequestDecryptionKey{{KeyID: "k1", PrivateKey: nonP256}}, EncValuesSupported: []jwe.Enc{jwe.A128GCM}},
 		"duplicate key_id": {
@@ -326,7 +326,7 @@ func TestDecryptRequestBody_RejectsEncryptedWhenUnsupported(t *testing.T) {
 func TestDecryptRequestBody_RoundTrip(t *testing.T) {
 	iss, key := newEncryptionIssuer(t, nil)
 	payload := []byte(`{"credential_configuration_id":"IdentityCredential"}`)
-	compact, err := jwe.Encrypt(&key.PrivateKey.PublicKey, jwe.A128GCM, payload, jwe.EncryptOptions{KeyID: key.KeyID})
+	compact, err := jwe.EncryptTo(key.PrivateKey.PublicKey(), jwe.A128GCM, payload, jwe.EncryptOptions{KeyID: key.KeyID})
 	if err != nil {
 		t.Fatalf("jwe.Encrypt: %v", err)
 	}
@@ -357,7 +357,7 @@ func TestDecryptRequestBody_RejectsUnknownKeyID(t *testing.T) {
 
 func TestDecryptRequestBody_RejectsUnsupportedEnc(t *testing.T) {
 	iss, key := newEncryptionIssuer(t, nil)
-	compact, err := jwe.Encrypt(&key.PrivateKey.PublicKey, jwe.A256GCM, []byte(`{}`), jwe.EncryptOptions{KeyID: key.KeyID})
+	compact, err := jwe.EncryptTo(key.PrivateKey.PublicKey(), jwe.A256GCM, []byte(`{}`), jwe.EncryptOptions{KeyID: key.KeyID})
 	if err != nil {
 		t.Fatalf("jwe.Encrypt: %v", err)
 	}
@@ -701,7 +701,7 @@ func TestEncryptedCredentialRequestResponseRoundTrip(t *testing.T) {
 		t.Fatalf("json.Marshal request: %v", err)
 	}
 
-	compactRequest, err := jwe.Encrypt(&reqKey.PrivateKey.PublicKey, jwe.A128GCM, plainBody, jwe.EncryptOptions{
+	compactRequest, err := jwe.EncryptTo(reqKey.PrivateKey.PublicKey(), jwe.A128GCM, plainBody, jwe.EncryptOptions{
 		KeyID: md.CredentialRequestEncryption.JWKS.Keys[0].Kid,
 	})
 	if err != nil {

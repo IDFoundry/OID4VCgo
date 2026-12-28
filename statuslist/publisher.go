@@ -333,7 +333,7 @@ func (p *Publisher) shared(form Form, refresh listhttp.Refresh) listhttp.Shared 
 		check = DefaultTokensCheck
 	}
 	return listhttp.Shared{
-		Store: listhttp.StoreOf[Form](p.Tokens, p.URI, form), Holder: p.holder.Name(),
+		Store: listhttp.StoreOf[Form, StoredToken, TokenHead](p.Tokens, p.URI, form), Holder: p.holder.Name(),
 		Refresh: refresh, Check: check, Signer: p.cacheSigner(),
 	}
 }

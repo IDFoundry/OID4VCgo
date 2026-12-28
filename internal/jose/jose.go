@@ -17,14 +17,16 @@ import (
 	"strings"
 	"sync/atomic"
 
+	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/internal/b64url"
 	"go.idfoundry.dev/oid4vcgo/internal/ecdsafixed"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
-// Alg identifies a JWS signature algorithm this package supports.
-type Alg string
+// Alg identifies a JWS signature algorithm this package supports. The
+// type is the root package's, where this module's callers name it.
+type Alg = oid4vci.JOSEAlg
 
 const (
 	// ES256 is ECDSA using P-256 and SHA-256 (RFC 7518 §3.4).
@@ -52,12 +54,10 @@ const (
 // jose.Alg-typed configuration field across this module
 // (verifier.Config.SigningAlg, wallet.Config.ProofSigningAlg,
 // issuer.SDJWTSigner.Alg) is otherwise only checked for non-empty at
-// construction time, not against this set: jose.Alg can't be
-// exported for a caller to get real compile-time enum closure (an
-// internal package), and oid4vci.ES256/EdDSA — the untyped string
-// constants that work around that — are assignable from any string,
-// so they give no protection against a typo or the wrong constant
-// either. IsSupported lets each of those construction-time checks
+// construction time, not against this set: an Alg (oid4vci.JOSEAlg) is
+// any string, and oid4vci.ES256/EdDSA are untyped string constants, so
+// neither gives protection against a typo or the wrong constant.
+// IsSupported lets each of those construction-time checks
 // catch that case explicitly instead of only discovering it the first
 // time Sign/Verify actually runs.
 func IsSupported(alg Alg) bool {

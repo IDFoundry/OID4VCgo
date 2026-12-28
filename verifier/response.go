@@ -2,7 +2,7 @@ package verifier
 
 import (
 	"bytes"
-	"crypto/ecdsa"
+	"crypto/ecdh"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -86,20 +86,25 @@ type ParsedResponse struct {
 // Transactions.HandleResponse calls this for each answer, refusing
 // too, at the first, an id that isn't one of the request's query's;
 // call it directly only for flows Transactions doesn't cover.
-func (v *Verifier) ParseDirectPostJWTResponse(responseJWE string, decryptionKey *ecdsa.PrivateKey) (ParsedResponse, error) {
+func (v *Verifier) ParseDirectPostJWTResponse(responseJWE string, decryptionKey *ecdh.PrivateKey) (ParsedResponse, error) {
 	return v.parseDirectPostJWTResponse(responseJWE, decryptionKey, nil)
 }
 
 // parseDirectPostJWTResponse is ParseDirectPostJWTResponse, refusing,
 // when query isn't nil, a vp_token member whose id isn't one of its
 // Credential Queries'.
-func (v *Verifier) parseDirectPostJWTResponse(responseJWE string, decryptionKey *ecdsa.PrivateKey, query *dcql.Query) (ParsedResponse, error) {
+func (v *Verifier) parseDirectPostJWTResponse(responseJWE string, decryptionKey *ecdh.PrivateKey, query *dcql.Query) (ParsedResponse, error) {
 	// A compressed response is refused before decryption: this Verifier
 	// never offers compression, and anyone who sees the Request Object
 	// can encrypt to its response key, so inflating one would let an
 	// unauthenticated sender make it allocate far more than it sent.
 	if decryptionKey == nil {
 		return ParsedResponse{}, errors.New("verifier: parse direct_post.jwt response: a decryption key is required")
+	}
+	// The caller's key, so its own fault, before the response is read:
+	// a request's response is encrypted to a P-256 key (HAIP 1.0 §5).
+	if decryptionKey.Curve() != ecdh.P256() {
+		return ParsedResponse{}, errors.New("verifier: parse direct_post.jwt response: the decryption key isn't a P-256 key")
 	}
 	// From here on, a failure is the response's: a *Error, ReasonMalformed.
 	header, err := jwe.DecodeHeader(responseJWE)
@@ -115,7 +120,7 @@ func (v *Verifier) parseDirectPostJWTResponse(responseJWE string, decryptionKey 
 	if enc, _ := header["enc"].(string); !slices.Contains(v.cfg.EncValuesSupported, oid4vci.JWEEnc(enc)) {
 		return ParsedResponse{}, newError(ReasonMalformed, "parse direct_post.jwt response: its enc isn't one this Verifier offered", nil)
 	}
-	plaintext, err := jwe.Decrypt(decryptionKey, responseJWE)
+	plaintext, err := jwe.DecryptWith(decryptionKey, responseJWE)
 	if err != nil {
 		return ParsedResponse{}, newError(ReasonMalformed, "parse direct_post.jwt response: decrypt", err)
 	}

@@ -2,6 +2,7 @@ package jwk
 
 import (
 	"crypto"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -78,10 +79,37 @@ func Marshal(pub crypto.PublicKey) (JWK, error) {
 		}
 		size := (len(raw) - 1) / 2
 		return JWK{Kty: "EC", Crv: crv, X: b64.EncodeToString(raw[1 : 1+size]), Y: b64.EncodeToString(raw[1+size:])}, nil
+	case *ecdh.PublicKey:
+		// A key agreement key on a curve above: the same JWK as the
+		// *ecdsa.PublicKey of the same point.
+		if k == nil {
+			return JWK{}, fmt.Errorf("jwk: incomplete EC public key")
+		}
+		crv, ok := agreementCurveName(k.Curve())
+		if !ok {
+			return JWK{}, fmt.Errorf("jwk: unsupported EC curve (only P-256, P-384 and P-521 are supported)")
+		}
+		raw := k.Bytes() // SEC1 uncompressed: 0x04 || X || Y.
+		size := (len(raw) - 1) / 2
+		return JWK{Kty: "EC", Crv: crv, X: b64.EncodeToString(raw[1 : 1+size]), Y: b64.EncodeToString(raw[1+size:])}, nil
 	case ed25519.PublicKey:
 		return JWK{Kty: "OKP", Crv: "Ed25519", X: b64.EncodeToString(k)}, nil
 	default:
 		return JWK{}, fmt.Errorf("jwk: unsupported public key type %T", pub)
+	}
+}
+
+// agreementCurveName is c's JWK "crv" name, if this package supports c.
+func agreementCurveName(c ecdh.Curve) (string, bool) {
+	switch c {
+	case ecdh.P256():
+		return "P-256", true
+	case ecdh.P384():
+		return "P-384", true
+	case ecdh.P521():
+		return "P-521", true
+	default:
+		return "", false
 	}
 }
 

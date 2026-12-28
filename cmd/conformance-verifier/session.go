@@ -1,7 +1,7 @@
 package main
 
 import (
-	"crypto/ecdsa"
+	"crypto/ecdh"
 	"sync"
 	"time"
 
@@ -33,7 +33,7 @@ type session struct {
 	requestObject string
 	state         string
 	nonce         string
-	decryptionKey *ecdsa.PrivateKey
+	decryptionKey *ecdh.PrivateKey
 	// keyID is decryptionKey's kid, which a direct_post.jwt response
 	// names in its JWE header: handleResponse routes by it.
 	keyID   string

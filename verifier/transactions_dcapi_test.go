@@ -164,7 +164,7 @@ func TestTransactions_DCAPIEncryptedWalletError(t *testing.T) {
 	begun := f.beginDCAPI(testBinding)
 	req := f.dcapiRequest(begun, dcapiOrigin)
 	payload, _ := json.Marshal(map[string]string{"error": "access_denied"})
-	compact, err := jwe.Encrypt(req.ResponseEncryptionKey, jwe.Enc(req.ResponseEncryptionEnc), payload, jwe.EncryptOptions{KeyID: req.ResponseEncryptionKeyID})
+	compact, err := jwe.EncryptTo(req.ResponseEncryptionKey, jwe.Enc(req.ResponseEncryptionEnc), payload, jwe.EncryptOptions{KeyID: req.ResponseEncryptionKeyID})
 	if err != nil {
 		t.Fatal(err)
 	}

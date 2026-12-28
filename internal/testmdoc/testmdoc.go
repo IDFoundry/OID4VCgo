@@ -7,6 +7,7 @@
 package testmdoc
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -219,14 +220,14 @@ func presentWithSessionTranscript(t testing.TB, f Fixture, sessionTranscriptByte
 }
 
 // ResponseEncryptionThumbprint computes the RFC 7638 SHA-256 JWK
-// thumbprint of key's own public key as raw bytes —
+// thumbprint of the public key pub as raw bytes —
 // oid4vpmdoc.HandoverParams.ResponseEncryptionJWKThumbprint's own
 // shape, and exactly what a real Verifier/Wallet each independently
 // derive from the same key to reconstruct identical
 // SessionTranscriptBytes.
-func ResponseEncryptionThumbprint(t testing.TB, key *ecdsa.PrivateKey) []byte {
+func ResponseEncryptionThumbprint(t testing.TB, pub crypto.PublicKey) []byte {
 	t.Helper()
-	raw, err := jwk.Thumbprint(&key.PublicKey)
+	raw, err := jwk.Thumbprint(pub)
 	if err != nil {
 		t.Fatalf("testmdoc: jwk.Thumbprint: %v", err)
 	}

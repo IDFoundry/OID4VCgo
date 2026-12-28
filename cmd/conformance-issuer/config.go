@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/tls"
 	"crypto/x509"
@@ -525,8 +526,12 @@ func (c Config) credentialIssuerCertificate() (*x509.Certificate, error) {
 	return cert, nil
 }
 
-func (c Config) credentialRequestDecryptionKey() (*ecdsa.PrivateKey, error) {
-	key, err := conformancecert.ParseECPrivateKeyPEM(c.CredentialRequestDecryptionKeyPEM)
+func (c Config) credentialRequestDecryptionKey() (*ecdh.PrivateKey, error) {
+	parsed, err := conformancecert.ParseECPrivateKeyPEM(c.CredentialRequestDecryptionKeyPEM)
+	if err != nil {
+		return nil, fmt.Errorf("credential_request_decryption_key_pem: %w", err)
+	}
+	key, err := parsed.ECDH()
 	if err != nil {
 		return nil, fmt.Errorf("credential_request_decryption_key_pem: %w", err)
 	}

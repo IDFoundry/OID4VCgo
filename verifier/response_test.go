@@ -1,6 +1,8 @@
 package verifier_test
 
 import (
+	"crypto/ecdh"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -34,7 +36,7 @@ func TestParseDirectPostJWTResponse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
-	responseJWE, err := jwe.Encrypt(&built.ResponseDecryptionKey.PublicKey, jwe.A128GCM, body, jwe.EncryptOptions{})
+	responseJWE, err := jwe.EncryptTo(built.ResponseDecryptionKey.PublicKey(), jwe.A128GCM, body, jwe.EncryptOptions{})
 	if err != nil {
 		t.Fatalf("jwe.Encrypt: %v", err)
 	}
@@ -68,7 +70,7 @@ func TestParseDirectPostJWTResponseReturnsResponseError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
-	responseJWE, err := jwe.Encrypt(&built.ResponseDecryptionKey.PublicKey, jwe.A128GCM, body, jwe.EncryptOptions{})
+	responseJWE, err := jwe.EncryptTo(built.ResponseDecryptionKey.PublicKey(), jwe.A128GCM, body, jwe.EncryptOptions{})
 	if err != nil {
 		t.Fatalf("jwe.Encrypt: %v", err)
 	}
@@ -98,7 +100,7 @@ func TestParseDirectPostJWTResponseRejectsMissingVPToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
-	responseJWE, err := jwe.Encrypt(&built.ResponseDecryptionKey.PublicKey, jwe.A128GCM, body, jwe.EncryptOptions{})
+	responseJWE, err := jwe.EncryptTo(built.ResponseDecryptionKey.PublicKey(), jwe.A128GCM, body, jwe.EncryptOptions{})
 	if err != nil {
 		t.Fatalf("jwe.Encrypt: %v", err)
 	}
@@ -134,7 +136,7 @@ func TestParseDirectPostJWTResponseRejectsCompressedResponse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildAuthorizationRequest: %v", err)
 	}
-	compact, err := jwe.Encrypt(&built.ResponseDecryptionKey.PublicKey, jwe.A128GCM,
+	compact, err := jwe.EncryptTo(built.ResponseDecryptionKey.PublicKey(), jwe.A128GCM,
 		[]byte(`{"vp_token":{"cred1":["`+strings.Repeat("a", 4096)+`"]}}`), jwe.EncryptOptions{Zip: jwe.DEF})
 	if err != nil {
 		t.Fatalf("jwe.Encrypt: %v", err)
@@ -159,7 +161,7 @@ func TestParseDirectPostJWTResponseMalformed(t *testing.T) {
 	}
 	encrypt := func(body []byte) string {
 		t.Helper()
-		s, err := jwe.Encrypt(&built.ResponseDecryptionKey.PublicKey, jwe.A128GCM, body, jwe.EncryptOptions{KeyID: "k"})
+		s, err := jwe.EncryptTo(built.ResponseDecryptionKey.PublicKey(), jwe.A128GCM, body, jwe.EncryptOptions{KeyID: "k"})
 		if err != nil {
 			t.Fatalf("jwe.Encrypt: %v", err)
 		}
@@ -169,6 +171,16 @@ func TestParseDirectPostJWTResponseMalformed(t *testing.T) {
 
 	if _, err := v.ParseDirectPostJWTResponse(good, nil); err == nil || errors.As(err, new(*verifier.Error)) {
 		t.Errorf("no decryption key: %v, want a plain error", err)
+	}
+	// A key on another curve is the caller's mistake, not the Wallet's.
+	for name, curve := range map[string]ecdh.Curve{"P-384": ecdh.P384(), "X25519": ecdh.X25519()} {
+		other, err := curve.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := v.ParseDirectPostJWTResponse(good, other); err == nil || errors.As(err, new(*verifier.Error)) {
+			t.Errorf("a %s decryption key: %v, want a plain error", name, err)
+		}
 	}
 	for name, response := range map[string]string{
 		"not JSON":        encrypt([]byte("not json")),
@@ -187,7 +199,7 @@ func TestParseDirectPostJWTResponseMalformed(t *testing.T) {
 	if _, err := verifier.ResponseKeyID(encrypt([]byte(`{}`))); err != nil {
 		t.Errorf("ResponseKeyID with a kid: %v", err)
 	}
-	noKID, err := jwe.Encrypt(&built.ResponseDecryptionKey.PublicKey, jwe.A128GCM, []byte(`{}`), jwe.EncryptOptions{})
+	noKID, err := jwe.EncryptTo(built.ResponseDecryptionKey.PublicKey(), jwe.A128GCM, []byte(`{}`), jwe.EncryptOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +227,7 @@ func TestParseDirectPostJWTResponse_RefusesAnUnofferedEnc(t *testing.T) {
 	}
 	body := []byte(`{"vp_token":{"identity_credential":["x"]},"state":"s"}`)
 	for enc, ok := range map[oid4vci.JWEEnc]bool{jwe.A256GCM: true, jwe.A128GCM: false} {
-		responseJWE, err := jwe.Encrypt(&built.ResponseDecryptionKey.PublicKey, enc, body, jwe.EncryptOptions{})
+		responseJWE, err := jwe.EncryptTo(built.ResponseDecryptionKey.PublicKey(), enc, body, jwe.EncryptOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}
