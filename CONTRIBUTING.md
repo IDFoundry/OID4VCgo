@@ -149,6 +149,9 @@ full import path if two packages share a name.
   `multipaz-interop.yml`, `credo-interop.yml`, `eudiplo-interop.yml`,
   `protocolsoup-interop.yml`);
   run `interop/*/run.sh` locally to see a failure before CI does.
+  CI's `wire-compat` job also pairs the latest release with the change,
+  each as issuer and Verifier to the other's wallet
+  (`.gitlab/scripts/cross-version.sh`).
 - Include tests for the behavior you're changing, not just the happy path.
 
 ## Security review of releases

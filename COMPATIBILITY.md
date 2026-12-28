@@ -89,6 +89,10 @@ For what is stored, the latest release and each merge request write one
 record of every kind the SQL store keeps and read each other's, and the
 records kept from earlier releases are read on every test run.
 
+For what is sent, the latest release and each merge request run
+issuances and presentations against each other: one as the issuer and
+the Verifier, the other as the wallet, and the reverse.
+
 ## FAPIgo
 
 OID4VCgo's API uses some of [FAPIgo](https://gitlab.com/idfoundry/fapigo)'s
