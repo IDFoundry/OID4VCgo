@@ -33,7 +33,12 @@ type DocRequest struct {
 
 	// IntentToRetain is each requested element's intentToRetain flag:
 	// whether the reader says it will keep the value after the
-	// transaction, for the consent prompt.
+	// transaction, for the consent prompt. It is the reader's word,
+	// which nothing enforces, and only as good as the reader is known:
+	// reader authentication signs it, inside ItemsRequestBytes, so a
+	// ReaderTrusted reader said it; an unsigned request's flags are
+	// anyone's. Show a true flag whoever asks, and never a false one
+	// as a promise that the value won't be kept.
 	IntentToRetain map[[2]string]bool
 
 	// ItemsRequestBytes is the request's ItemsRequestBytes exactly as
