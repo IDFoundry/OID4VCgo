@@ -112,7 +112,8 @@ func (w *Wallet) MdocAgeAttestations(credentialID, elementsJSON string) (boundRe
 // the holder can only be shown origin. Each document is the request's,
 // in its order, with the held mdocs of its doctype a reader could
 // accept now (presentable; none when nothing can answer it); retain is
-// whether the reader says it will keep the value. Each summary says
+// whether the reader says it will keep the value: the word of whoever
+// asks, origin unless reader names one. Each summary says
 // whether this origin has been shown it
 // (shown_to_verifier) and whether presenting it now would be linkable
 // (linkable_here).

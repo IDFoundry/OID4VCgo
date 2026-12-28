@@ -183,7 +183,7 @@ public data class ProximityReaderIdentity(
     /** Why [status] isn't [Status.Trusted], for logs. */
     public val error: String?,
     /**
-     * The name an untrusted or invalid request's certificate gives itself:
+     * The name an untrusted request's certificate gives itself:
      * anyone can claim any name, so never show it as the reader's. "" when
      * the reader is trusted or didn't sign.
      */
@@ -206,7 +206,12 @@ public data class ProximityReaderIdentity(
         /** Not signed: anyone who scanned the QR code could have asked. */
         Unauthenticated,
 
-        /** A signature that doesn't verify for this session: possibly replayed. */
+        /**
+         * A signature that doesn't verify for this session: possibly replayed, or on a
+         * request changed since it was signed. Such a request is never shown: it ends
+         * the session, as a reader [WalletConfiguration.VerifierTrust.requireTrustedMdocReader]
+         * refuses does.
+         */
         Invalid,
     }
 }

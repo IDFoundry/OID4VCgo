@@ -244,6 +244,11 @@ names it; otherwise show only the website's origin.
 issued for readers, and ``WalletConfiguration/VerifierTrust/requireTrustedMdocReader``
 refuses requests from any other reader before the holder sees them.
 
+Each element's ``MdocPresentation/Element/retain`` is the word of
+whoever asks: the website at the origin iOS reports, or the reader
+named. Nothing enforces it. Show it when it's set, and never show its
+absence as a promise that nothing is kept.
+
 ### Warn of linkable presentations
 
 Warn the holder when a candidate's ``CredentialSummary/linkableHere`` is true.

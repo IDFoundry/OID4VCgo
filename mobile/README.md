@@ -87,8 +87,9 @@ has the setup, the lifecycle and the routing rules.
   scans for the reader (mdoc central client mode, checking the reader's
   Ident) until a reader connects either way. It then reports
   `requestReceived` with the reader's identity (`trusted` under
-  `mdocReaderRoots`, `untrusted`, `unauthenticated` if unsigned, or
-  `invalid`, with its certificate chain; in Swift also `certificates`,
+  `mdocReaderRoots`, `untrusted`, or `unauthenticated` if unsigned,
+  with its certificate chain; a request with a reader signature that
+  doesn't verify ends the session instead; in Swift also `certificates`,
   each certificate's fields, which iOS has no API to read) and the requested
   documents with the held mdocs that match, and, from a second-edition
   reader, `requestInfo`: its use cases, each with a mandatory flag,

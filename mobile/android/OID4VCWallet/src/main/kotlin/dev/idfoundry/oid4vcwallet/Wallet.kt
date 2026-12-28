@@ -1921,7 +1921,12 @@ public class MdocPresentation internal constructor(private val handle: MobileMdo
         val namespace: String,
         /** Its identifier in the namespace. */
         val identifier: String,
-        /** Whether the reader says it will keep the value. */
+        /**
+         * Whether the reader says it will keep the value: the word of whoever asks,
+         * which nothing enforces. Show it when it's set, and never its absence as a
+         * promise. In person, only a trusted reader's signature ties it to a reader
+         * you can name.
+         */
         val retain: Boolean = false,
     )
 

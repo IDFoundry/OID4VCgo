@@ -1640,7 +1640,10 @@ public final class MdocPresentation: @unchecked Sendable {
         public let namespace: String
         /// Its identifier in the namespace.
         public let identifier: String
-        /// Whether the reader says it will keep the value.
+        /// Whether the reader says it will keep the value: the word of
+        /// whoever asks, which nothing enforces. Show it when it's set,
+        /// and never its absence as a promise. In person, only a trusted
+        /// reader's signature ties it to a reader you can name.
         public let retain: Bool
 
         /// An element.

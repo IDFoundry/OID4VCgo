@@ -178,8 +178,9 @@ type proximityEventJSON struct {
 //     consent — show Request, then Respond or Terminate;
 //   - "ended": the session is over — disconnect after sending "send".
 //     reason is "reader_ended" (the reader ended it first) or "error"
-//     (a bad message, or a reader require_trusted_mdoc_reader
-//     refuses), with error, a failing call's text;
+//     (a bad message, a request with a reader signature that doesn't
+//     verify, or a reader require_trusted_mdoc_reader refuses), with
+//     error, a failing call's text;
 //   - "rejected": the session's first message didn't decode or decrypt
 //     for this engagement, so its sender never saw the engagement and
 //     isn't the reader. Nothing is sent: drop the device that sent it,
@@ -326,7 +327,9 @@ var extKeyUsageNames = map[x509.ExtKeyUsage]string{
 // is "trusted" (its certificate chains
 // to mdoc_reader_roots), "untrusted" (signed, by a certificate that
 // doesn't), "unauthenticated" (not signed) or "invalid" (a signature
-// that doesn't verify for this session), with error why it isn't
+// that doesn't verify for this session: its request ended the session,
+// so it's read only after "ended", with no chain and no documents),
+// with error why it isn't
 // trusted, and error_detail "certificate_revoked" or "no_current_crl"
 // (DetailCertificateRevoked, DetailNoCurrentCRL) when that's its
 // certificate's revocation check; name is the certificate's
@@ -337,7 +340,9 @@ var extKeyUsageNames = map[x509.ExtKeyUsage]string{
 // "subject_alt_names", "extended_key_usages", "key_usages", "is_ca",
 // "signature_algorithm", "extensions" (OIDs), "sha256" (hex)}.
 // Each summary has shown_to_verifier and linkable_here for this reader.
-// Before the "request" event, documents is empty.
+// Before the "request" event, documents is empty. An element's retain
+// is whether the reader says it will keep the value: the reader's
+// word, as unproven as its name unless reader.status is "trusted".
 //
 // request_info is the request's second-edition information, or null:
 // before the "request" event, after a refused request, and when the
@@ -371,9 +376,10 @@ func (p *ProximityPresentation) Request() (boundResult string) {
 		reader.Chain = append(reader.Chain, base64.StdEncoding.EncodeToString(c.Raw))
 		reader.Certificates = append(reader.Certificates, certificateOf(c))
 	}
-	// A name only for a reader its certificate vouches for: anyone can
-	// put a public chain, or a certificate naming any authority, on a
-	// garbage signature. Another's name is only what it claims.
+	// A name only for a reader its certificate vouches for: an
+	// unrecognized signer's certificate can name any authority, so its
+	// name is only what it claims. A signature that doesn't verify has
+	// no chain, and its request ended the session.
 	if len(r.Chain) > 0 {
 		cn := displayName(r.Chain[0].Subject.CommonName)
 		if r.Status == proximity.ReaderTrusted {
