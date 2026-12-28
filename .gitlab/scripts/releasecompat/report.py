@@ -1,19 +1,65 @@
-"""Build the compatibility section of a Go component's release MR."""
+"""Build the compatibility section of a Go component's release MR.
+
+With --check, also refuse the release when the component is at v1.0.0 or
+later and its Go API changed incompatibly outside what the released
+version declared experimental (COMPATIBILITY.md).
+"""
 
 import argparse
 import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 PROJECT = "https://gitlab.com/idfoundry/oid4vcgo"
 GUIDE = "UPGRADING.md"
+POLICY = "COMPATIBILITY.md"
+# Lists the packages and declarations a module's comments mark "Experimental:".
+EXPERIMENTAL = Path(__file__).resolve().parent / "experimental" / "main.go"
 
 
 def output(*args, cwd=None, env=None):
     return subprocess.check_output(args, cwd=cwd, env=env, text=True)
+
+
+def version(tag):
+    """The (major, minor, patch) a release tag names, after its component's prefix."""
+    found = re.search(r"(?:^|/)v(\d+)\.(\d+)\.(\d+)$", tag)
+    if not found:
+        raise ValueError(f"{tag} isn't a release tag")
+    return tuple(int(part) for part in found.groups())
+
+
+def enforced(tag):
+    """Whether the release tag names is one whose Go API later releases keep: v1.0.0 or later."""
+    return version(tag)[0] >= 1
+
+
+def experimental(module_dir, env):
+    """What the module in module_dir declares experimental: (packages, {package: declarations})."""
+    marks = json.loads(output("go", "run", str(EXPERIMENTAL), str(module_dir), env=env))
+    return set(marks["packages"]), {package: set(names) for package, names in marks["declarations"].items()}
+
+
+def covered(package, change, marks):
+    """Whether an API change is to what a v1 release keeps: none of what marks declares experimental.
+
+    A marked type covers its fields and methods, which apidiff names "T.Field",
+    "T.Method" or "(*T).Method".
+    """
+    packages, declarations = marks
+    if package in packages:
+        return False
+    symbol = re.sub(r"^\(\*?([^)]*)\)", r"\1", change.partition(":")[0].strip())
+    return not any(symbol == name or symbol.startswith(name + ".") for name in declarations.get(package, ()))
+
+
+def source_dir(scratch, directory):
+    """Where consumer(ref, directory, scratch, env) unpacks the module's files."""
+    return scratch / "source" / directory
 
 
 def consumer(ref, directory, scratch, env):
@@ -103,7 +149,8 @@ def migration_sections(commit):
             if any(start <= s[1] and end >= s[0] for start, end in additions)]
 
 
-def render(tag, candidate, platform, counts, changes, releases, guide):
+def render(tag, candidate, platform, counts, changes, releases, guide, exempt=frozenset()):
+    """exempt holds the (package, change) pairs that are to what tag declared experimental."""
     lines = [f"### Changes since `{tag}`", "", "**Public Go API**", "",
              f"The importable package count on {platform} with default build tags "
              f"is {counts[0]} at the tag and {counts[1]} at the candidate.", ""]
@@ -114,7 +161,10 @@ def render(tag, candidate, platform, counts, changes, releases, guide):
             if len(matches) == 1:
                 link = guide_link(candidate, matches[0])
                 break
-        lines.append(f"- `{package}` — `{change}`. {link}")
+        note = ""
+        if (package, change) in exempt:
+            note = f" Experimental in `{tag}`: outside [the compatibility promise]({PROJECT}/-/blob/{candidate}/{POLICY})."
+        lines.append(f"- `{package}` — `{change}`. {link}{note}")
     if not changes:
         lines.append("No incompatible changes to importable Go packages.")
     lines.extend(["", "**Breaking commits and migrations**", ""])
@@ -141,6 +191,9 @@ def main():
     parser.add_argument("directory", choices=[".", "sqlstore"])
     parser.add_argument("context", type=Path, help="the component's git-cliff --context JSON")
     parser.add_argument("apidiff", type=Path)
+    parser.add_argument("--check", action="store_true",
+                        help="fail if the tag is v1.0.0 or later and its API changed incompatibly "
+                             "outside what it declared experimental")
     args = parser.parse_args()
     candidate = output("git", "rev-parse", "HEAD").strip()
     env = dict(os.environ, GOWORK="off", GOFLAGS="-mod=mod")
@@ -150,9 +203,24 @@ def main():
         old = consumer(args.tag, args.directory, scratch / "old", env)
         new = consumer(candidate, args.directory, scratch / "new", env)
         changes = list(api_changes(args.apidiff.resolve(), old, new, scratch, env))
+        # What the released version declared experimental, not what the candidate now does.
+        marks = experimental(source_dir(scratch / "old", args.directory), env)
+    exempt = {(package, change) for package, change, _ in changes if not covered(package, change, marks)}
     guide = sections(output("git", "show", f"{candidate}:{GUIDE}"))
     print(render(args.tag, candidate, platform, (len(old[1]), len(new[1])), changes,
-                 json.loads(args.context.read_text()), guide))
+                 json.loads(args.context.read_text()), guide, exempt))
+    breaks = [(package, change) for package, change, _ in changes if (package, change) not in exempt]
+    if args.check and enforced(args.tag) and breaks:
+        sys.exit(refusal(args.tag, breaks))
+
+
+def refusal(tag, breaks):
+    """Why a release, or a change, that breaks a v1 component's API is refused."""
+    lines = [f"{tag} keeps its Go API in every later release of its major version ({POLICY}), and this breaks it:"]
+    lines += [f"  {package}: {change}" for package, change in breaks]
+    lines.append("Make the change compatible (add beside what exists, deprecate what it replaces), "
+                 "or keep it for the next major version, which has an import path of its own.")
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":
