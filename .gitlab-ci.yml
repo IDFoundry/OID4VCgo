@@ -223,6 +223,24 @@ api-compat:
     - git fetch --quiet --tags origin
     - python3 .gitlab/scripts/releasecompat/gate.py ${CI_MERGE_REQUEST_DIFF_BASE_SHA:+--commits "$CI_MERGE_REQUEST_DIFF_BASE_SHA..$CI_COMMIT_SHA"}
 
+# What COMPATIBILITY.md promises for stored records, between the latest
+# release and this commit (.gitlab/scripts/record-corpus.sh): each
+# writes one record of every kind a sqlstore DB stores, and the other
+# reads them, so both an upgrade and replicas of the two sharing a store
+# are covered. Against a release before v1.0.0 a failure is a warning
+# (exit code 3); a release from before sqlstore's TestRecordCorpus has
+# nothing to run. GIT_DEPTH 0: it reads the release's tag.
+record-compat:
+  stage: test
+  extends: [.mr]
+  variables:
+    GIT_DEPTH: "0"
+  allow_failure:
+    exit_codes: 3
+  script:
+    - git fetch --quiet --tags origin
+    - .gitlab/scripts/record-corpus.sh
+
 fips:
   stage: test
   extends: [.min-go, .mr]
