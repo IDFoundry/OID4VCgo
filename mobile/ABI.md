@@ -292,7 +292,7 @@ cross the binding.
 |---|---|
 | `invalid_input` | an argument or the configuration is malformed, or, with the detail `not_configured`, the configuration lacks what the call needs (`verifier_roots` to present, say): the message names the key |
 | `platform` | a callback into the app failed (its message follows); for a Wallet Provider's refusal the callback marked, the detail is the provider's error code, such as `instance_revoked` |
-| `network` | a request couldn't be made, got no answer, or timed out; retryable |
+| `network` | a request couldn't be made, got no answer, or timed out; retryable. A token request whose response couldn't be read is `network` too (within ABI 20; before, `protocol`) |
 | `unavailable` | the service answered with HTTP 5xx or 429; or, with the detail `refresh_in_progress` (ABI 13), another process sharing the CredentialStore is refreshing with the same refresh grant; or, with the detail `too_many_deferred` (within ABI 16), the wallet holds as many deferred credentials pending as it keeps; retryable later |
 | `cancelled` | the Operation was cancelled, or the holder dismissed a holder key's prompt (a `KeyStore.Sign` or `KeyAgreement.Agree` error marked `[cancelled]`) |
 | `not_found` | no key, credential or deferred credential with that ID |

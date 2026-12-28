@@ -182,6 +182,14 @@ func classifyCode(err error) error {
 		if resp, ok := clientErr.ServerResponse(); ok {
 			return refused(resp.HTTPStatus, resp.Code, "the authorization server")
 		}
+		if clientErr.Code() == client.ErrorTransport {
+			// No answer: the request wasn't sent, or its response
+			// couldn't be read. A cause that is a url.Error or a
+			// net.Error was classified above; this is any other, such as
+			// a connection dropped mid-response. Not its text, which can
+			// carry the URL.
+			return newError(CodeNetwork, errors.New("network error: the authorization server didn't answer"))
+		}
 		return newError(CodeProtocol, fmt.Errorf("the authorization server's answer couldn't be used (%s)", clientErr.Code()))
 	default:
 		return newError(CodeProtocol, err)
