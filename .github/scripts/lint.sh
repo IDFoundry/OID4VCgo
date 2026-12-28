@@ -22,7 +22,7 @@ cd "$root"
 
 modules=("$@")
 if [[ ${#modules[@]} -eq 0 ]]; then
-  modules=(. mobile sqlstore examples/passport-vdc)
+  modules=(. mobile sqlstore svglogo examples/passport-vdc)
 fi
 
 # go_version DIR: the version DIR's go.mod names in its go directive.

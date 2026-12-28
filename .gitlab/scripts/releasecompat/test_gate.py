@@ -8,7 +8,7 @@ from pathlib import Path
 from gate import APIDIFF, COMPONENTS, breaking_commits, latest_release, marked_breaking, verdict
 from report import covered, enforced, experimental, refusal, render, version
 
-ROOT, SQLSTORE = COMPONENTS
+ROOT, SQLSTORE, SVGLOGO = COMPONENTS
 
 
 class RulesTest(unittest.TestCase):
@@ -165,10 +165,13 @@ class RepositoryTest(unittest.TestCase):
         self.assertEqual(latest_release("v"), "v0.10.1")
         self.assertEqual(latest_release("sqlstore/v"), "sqlstore/v1.0.0")
         self.assertIsNone(latest_release("mobile/v"))
+        # A component before its first release.
+        self.assertIsNone(latest_release(SVGLOGO.prefix))
 
     def test_a_breaking_commit_counts_for_the_components_it_releases_in(self):
-        base = self.commit("feat: first", "a.go", "sqlstore/db.go", "mobile/m.go", "examples/x/x.go")
+        base = self.commit("feat: first", "a.go", "sqlstore/db.go", "mobile/m.go", "examples/x/x.go", "svglogo/render.go")
         mobile = self.commit("feat(mobile)!: mobile only", "mobile/m.go")
+        logo = self.commit("fix(svglogo)!: svglogo only", "svglogo/render.go")
         example = self.commit("fix!: example only", "examples/x/x.go")
         sql = self.commit("fix(sqlstore)!: sqlstore only", "sqlstore/db.go")
         plain = self.commit("fix: root, not breaking", "a.go")
@@ -186,6 +189,7 @@ class RepositoryTest(unittest.TestCase):
                          [(sql, "fix(sqlstore)!: sqlstore only"), (both, "feat!: root and sqlstore")])
         self.assertNotIn(mobile, [sha for sha, _ in breaking_commits(commits, ROOT)])
         self.assertNotIn(example, [sha for sha, _ in breaking_commits(commits, ROOT)])
+        self.assertEqual(breaking_commits(commits, SVGLOGO), [(logo, "fix(svglogo)!: svglogo only")])
         self.assertEqual(breaking_commits(f"{plain}..{plain}", ROOT), [])
 
     def test_experimental_reads_a_modules_marks(self):

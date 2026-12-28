@@ -57,6 +57,19 @@ def covered(package, change, marks):
     return not any(symbol == name or symbol.startswith(name + ".") for name in declarations.get(package, ()))
 
 
+def released(tag):
+    """Whether tag exists: a component's first release has none before it."""
+    return subprocess.run(["git", "rev-parse", "--quiet", "--verify", f"refs/tags/{tag}"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def first_release(platform, count):
+    """The section for a component with no release to compare with."""
+    return "\n".join(["### First release", "", "**Public Go API**", "",
+                      f"No earlier release to compare with. The importable package count on {platform} "
+                      f"with default build tags is {count}."])
+
+
 def source_dir(scratch, directory):
     """Where consumer(ref, directory, scratch, env) unpacks the module's files."""
     return scratch / "source" / directory
@@ -188,7 +201,7 @@ def render(tag, candidate, platform, counts, changes, releases, guide, exempt=fr
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tag")
-    parser.add_argument("directory", choices=[".", "sqlstore"])
+    parser.add_argument("directory", choices=[".", "sqlstore", "svglogo"])
     parser.add_argument("context", type=Path, help="the component's git-cliff --context JSON")
     parser.add_argument("apidiff", type=Path)
     parser.add_argument("--check", action="store_true",
@@ -200,6 +213,9 @@ def main():
     platform = "/".join(output("go", "env", "GOOS", "GOARCH", env=env).splitlines())
     with tempfile.TemporaryDirectory() as tmp:
         scratch = Path(tmp)
+        if not released(args.tag):
+            print(first_release(platform, len(consumer(candidate, args.directory, scratch / "new", env)[1])))
+            return
         old = consumer(args.tag, args.directory, scratch / "old", env)
         new = consumer(candidate, args.directory, scratch / "new", env)
         changes = list(api_changes(args.apidiff.resolve(), old, new, scratch, env))

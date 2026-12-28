@@ -61,7 +61,7 @@ PACKAGES=$(cd mobile && go list -deps . | sed -n 's|^go\.idfoundry\.dev/oid4vcgo
 # the files it changed among those above (FS, \037 between them).
 # shellcheck disable=SC2086 # PACKAGES is one pathspec per word.
 git log --reverse --no-merges --name-only --format='%x1e%h%x1f%s%x1f%B%x1f' "$PREV..$THIS" -- \
-	$PACKAGES go.mod go.sum mobile/go.mod mobile/go.sum "$LIB" "$BUILD" ':!*_test.go' |
+	$PACKAGES go.mod go.sum mobile/go.mod mobile/go.sum svglogo/go.mod svglogo/go.sum "$LIB" "$BUILD" ':!*_test.go' |
 	awk -v RS='\036' -v FS='\037' -v lib="$LIB/" -v tests="$TESTS" -v upgrading="$UPGRADING" -v platform="$PLATFORM" '
 	# Whether one of files, newline-separated paths, is under dir.
 	function touches(files, dir,    n, i, changed) {

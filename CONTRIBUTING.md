@@ -104,20 +104,21 @@ full import path if two packages share a name.
   own Go module: run `go vet`, `go test` and `golangci-lint` there too
   (CI's `examples` job).
 - `.github/scripts/lint.sh` runs CI's gofmt and golangci-lint checks in
-  every module (root, `mobile`, `sqlstore`, `examples/passport-vdc`)
+  every module (root, `mobile`, `sqlstore`, `svglogo`,
+  `examples/passport-vdc`)
   under the Go version in their `go.mod` and the golangci-lint release
   CI pins (`.gitlab-ci.yml`'s `GOLANGCI_LINT_VERSION`, which `ci.yml`'s
   lint steps pin too), building that linter once into a cache. Use it rather
   than a locally installed golangci-lint or gofmt: one built for, or
   run under, another Go release can disagree with CI or fail to load
   packages at all.
-- Run `govulncheck ./...` in the root, `mobile`, `sqlstore` and
-  `examples/passport-vdc` modules under the Go version in their `go.mod`
+- Run `govulncheck ./...` in the root, `mobile`, `sqlstore`, `svglogo`
+  and `examples/passport-vdc` modules under the Go version in their `go.mod`
   (`GOTOOLCHAIN=go<version from go.mod> govulncheck ./...`), as CI does:
   that's the oldest Go they may be built with, and the mobile module's
   standard library ships inside the Swift and Kotlin packages. A
   standard-library finding is fixed by raising the `go` directive in all
-  four `go.mod` files to a Go release that has the fix; a finding in a
+  five `go.mod` files to a Go release that has the fix; a finding in a
   dependency, by upgrading that dependency.
 - `mobile` is its own Go module too. Run `go vet ./...`,
   `go test -race ./...` and `go test -race -tags mobiletest ./...` there,
@@ -133,6 +134,11 @@ full import path if two packages share a name.
   `go test -race ./...` there, with `SQLSTORE_POSTGRES_DSN` set to
   test against PostgreSQL too (see [`sqlstore/README.md`](sqlstore/README.md);
   CI's `sqlstore` job).
+- `svglogo` is its own module too: run `go vet ./...` and
+  `go test -race ./...` there (CI's `svglogo` job). It draws SVG logos
+  for `walletflow`, and is a module so that the library requires no SVG
+  parser or rasterizer: the root `go.mod` names neither it nor them,
+  and that job fails if it does.
 - A change to what a store keeps (a record's field, a new store, a
   migration) goes into `sqlstore`'s record corpus
   (`sqlstore/record_corpus_test.go`): its test writes one record of
@@ -177,13 +183,15 @@ Releases go through a merge request like any other change:
    `.gitlab/scripts/release-prep.sh` (add `--push` to push the branch
    and open the merge request with `glab`). For each component with
    releasable commits since its last tag — the library (`vX.Y.Z`, all
-   but `examples/`, `mobile/` and `sqlstore/`) and `sqlstore`
-   (`sqlstore/vX.Y.Z`, `sqlstore/` only) — it works out the next version
+   but `examples/`, `mobile/`, `sqlstore/` and `svglogo/`), `sqlstore`
+   (`sqlstore/vX.Y.Z`, `sqlstore/` only) and `svglogo`
+   (`svglogo/vX.Y.Z`, `svglogo/` only) — it works out the next version
    and changelog section with [git-cliff](https://git-cliff.org)
    (`cliff.toml`), adds the section to the top of the component's
    `CHANGELOG.md`, records the version in `.release-manifest.json`, and
    commits that on a `release/` branch. The script fetches a pinned
-   git-cliff itself. `--release-as oid4vcgo=1.0.0` names a component's
+   git-cliff itself. A component the manifest has at `0.0.0` has no
+   release yet, and its first is `0.1.0`. `--release-as oid4vcgo=1.0.0` names a component's
    version by hand: for v1.0.0, which no commit message computes, and
    for a commit marked as breaking whose change COMPATIBILITY.md allows
    in a minor release.
@@ -215,7 +223,7 @@ Releases go through a merge request like any other change:
    (`.gitlab/scripts/release.go`). It releases a version only if both
    conformance suites have passed on its code: on the merge commit, or
    on a commit that differs from it in the release's own files alone
-   (`.release-manifest.json`, the two `CHANGELOG.md`s, `UPGRADING.md`
+   (`.release-manifest.json`, the three `CHANGELOG.md`s, `UPGRADING.md`
    and `sqlstore/README.md`), as the merge request's head and `main`
    before the merge do. Without such a run the job fails and names the
    commits it looked at; run the suites on one of them and retry the

@@ -215,7 +215,7 @@ func (w *Wallet) StartIssuance(ctx context.Context, offerURI string) (*Issuance,
 	if err := s.chooseGrant(ctx); err != nil {
 		return nil, err
 	}
-	s.details = describeOffer(offer, metadata, s.grant, w.cfg.Locales)
+	s.details = describeOffer(offer, metadata, s.grant, w.cfg.Locales, w.deps.SVGRenderer)
 	return s, nil
 }
 
@@ -387,7 +387,7 @@ func checkBindable(conf oid4vci.CredentialConfigurationMetadata) error {
 	return nil
 }
 
-func describeOffer(offer oid4vci.CredentialOffer, metadata oid4vci.Metadata, grant Grant, locales []string) Offer {
+func describeOffer(offer oid4vci.CredentialOffer, metadata oid4vci.Metadata, grant Grant, locales []string, render SVGRenderer) Offer {
 	o := Offer{CredentialIssuer: offer.CredentialIssuer, Grant: grant}
 	if g := offer.Grants; grant == GrantPreAuthorizedCode && g != nil && g.PreAuthorizedCode != nil && g.PreAuthorizedCode.TxCode != nil {
 		// Its description is shown where the holder enters the PIN, and
@@ -399,7 +399,7 @@ func describeOffer(offer oid4vci.CredentialOffer, metadata oid4vci.Metadata, gra
 	}
 	for _, id := range offer.CredentialConfigurationIDs {
 		conf := metadata.CredentialConfigurationsSupported[id]
-		d := displayFor(metadata, id, locales)
+		d := displayFor(metadata, id, locales, render)
 		o.IssuerName, o.IssuerLogo = d.IssuerName, d.IssuerLogo
 		o.Credentials = append(o.Credentials, OfferedCredential{
 			ConfigurationID: id, Format: conf.Format, VCT: conf.VCT, DocType: conf.DocType,
@@ -1566,7 +1566,7 @@ func (w *Wallet) accept(ctx context.Context, c issued) (StoredCredential, error)
 		Format: conf.Format, VCT: conf.VCT, DocType: conf.DocType,
 		Credential: copies[0].Credential, HolderKeyID: copies[0].HolderKeyID, Copies: copies,
 		ReceivedAt: now.UTC(), Claims: first.Claims,
-		Display: displayFor(c.metadata, c.configID, w.cfg.Locales), ValidUntil: earliestExpiry(copies),
+		Display: displayFor(c.metadata, c.configID, w.cfg.Locales, w.deps.SVGRenderer), ValidUntil: earliestExpiry(copies),
 		StatusList: first.StatusList, StatusListCWT: first.StatusListCWT, GrantID: c.grantID,
 		CopiesCorrelated: copiesCorrelated(conf.Format, copies, claims),
 	}

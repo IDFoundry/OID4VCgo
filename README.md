@@ -204,6 +204,10 @@ Where to start, by role:
   `sqlstore`. Apple App Attest evidence (`walletprovider/appattest`)
   is verified too; the Swift and Kotlin libraries' `HttpWalletProvider`
   are its clients.
+- **SVG logos** — the separate [`svglogo`](svglogo) module draws an
+  issuer's SVG logos as PNG for `walletflow`, within bounds on what an
+  SVG may hold. The library itself requires no SVG parser or
+  rasterizer.
 - **Durable stores** — the separate [`sqlstore`](sqlstore) module keeps
   the issuer's, the verifier's, walletflow's and the Wallet Provider's
   stores, and status list indices and tokens, in PostgreSQL or

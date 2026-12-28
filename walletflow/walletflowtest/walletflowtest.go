@@ -221,6 +221,10 @@ type Options struct {
 	// Metadata (OpenID4VCI 1.0 §12.2.3) for a wallet that asks for it,
 	// with the signer it returns given the issuer's identifier.
 	SignMetadata func(issuerURL string) *issuer.MetadataSigner
+	// LogoURI, if set, is the URI of the issuer's logo and of every
+	// credential's, in place of an inline PNG: an SVG data: URI, say,
+	// for a wallet's SVGRenderer to draw.
+	LogoURI string
 
 	// extraResources are resources the Authorization Server accepts
 	// besides the Credential Issuer, as one serving other Credential
@@ -436,6 +440,9 @@ func New(opts Options) (env *Env, err error) {
 	// Inline: a wallet drops a logo URI on an IP address, which
 	// IssuerURL is.
 	logo := &oid4vci.Logo{URI: "data:image/png;base64," + base64.StdEncoding.EncodeToString(logoPNG), AltText: LogoAltText}
+	if opts.LogoURI != "" {
+		logo.URI = opts.LogoURI
+	}
 	credentialDisplay := func(names ...string) *oid4vci.CredentialMetadata {
 		md := &oid4vci.CredentialMetadata{}
 		for i, name := range names {

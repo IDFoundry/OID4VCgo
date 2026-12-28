@@ -1,9 +1,14 @@
 package walletflow_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
+	"encoding/base64"
+	"fmt"
 	"go.idfoundry.dev/oid4vcgo/internal/testcert"
+	"image"
+	"image/png"
 	"sync"
 	"testing"
 	"time"
@@ -52,6 +57,93 @@ func TestDisplay(t *testing.T) {
 		if d.Name != want || d.IssuerName != walletflowtest.IssuerName || d.Logo == nil {
 			t.Errorf("locales %q: stored display = %+v", locales, d)
 		}
+	}
+}
+
+// An issuer's SVG logos reach the offer, the offer of an issuance
+// resumed after the app quit, and the stored credential as the PNGs
+// the wallet's SVGRenderer draws, and are left out, the names kept, by
+// a wallet without one.
+func TestDisplaySVGLogo(t *testing.T) {
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><path d="M0 0h20v10H0z"/></svg>`
+	var drawn bytes.Buffer
+	if err := png.Encode(&drawn, image.NewRGBA(image.Rect(0, 0, 4, 2))); err != nil {
+		t.Fatal(err)
+	}
+	want := "data:image/png;base64," + base64.StdEncoding.EncodeToString(drawn.Bytes())
+	logoURI := func(l *walletflow.Logo) string {
+		if l == nil {
+			return ""
+		}
+		return l.URI
+	}
+	for name, render := range map[string]walletflow.SVGRenderer{
+		"with a renderer": func(given []byte) ([]byte, error) {
+			if string(given) != svg {
+				return nil, fmt.Errorf("given %q", given)
+			}
+			return drawn.Bytes(), nil
+		},
+		"without a renderer": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, walletflowtest.Options{LogoURI: "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg))})
+			auth := walletflow.NewMemoryAuthorizationStore()
+			launch := func() *walletflow.Wallet {
+				w, err := walletflow.New(walletflow.Config{
+					ClientID: walletflowtest.ClientID, RedirectURI: walletflowtest.RedirectURI, CredentialIssuers: []string{f.env.IssuerURL}, IssuerRoots: f.env.IssuerRoots,
+					Development: true,
+				}, walletflow.Dependencies{Keys: f.keys, Credentials: f.store, Provider: f.env.Provider, HTTP: f.env.HTTP, Authorizations: auth, SVGRenderer: render})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return w
+			}
+			expected := ""
+			if render != nil {
+				expected = want
+			}
+			offered := func(step string, o walletflow.Offer) {
+				t.Helper()
+				if logoURI(o.IssuerLogo) != expected || logoURI(o.Credentials[0].Logo) != expected ||
+					o.IssuerName != walletflowtest.IssuerName || o.Credentials[0].Name != walletflowtest.SDJWTName {
+					t.Errorf("%s: offer = %+v, %+v", step, o, o.Credentials[0])
+				}
+			}
+			ctx := context.Background()
+			s, err := launch().StartIssuance(ctx, f.env.AuthorizationCodeOffer(t, walletflowtest.SDJWTConfigurationID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			offered("started", s.Offer())
+			authURL, err := s.BeginAuthorization(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			redirect, err := f.env.Approve(ctx, authURL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The app quits at the browser, and a new Wallet takes the redirect.
+			s, err = launch().ResumeIssuance(ctx, redirect)
+			if err != nil {
+				t.Fatal(err)
+			}
+			offered("resumed", s.Offer())
+			result, err := s.RequestCredentials(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = s.Close(ctx)
+			d := result.Credentials[0].Display
+			if logoURI(d.IssuerLogo) != expected || logoURI(d.Logo) != expected ||
+				d.IssuerName != walletflowtest.IssuerName || d.Name != walletflowtest.SDJWTName {
+				t.Errorf("stored display = %+v", d)
+			}
+			if render != nil && d.Logo.AltText != walletflowtest.LogoAltText {
+				t.Errorf("stored logo's alternative text = %q", d.Logo.AltText)
+			}
+		})
 	}
 }
 

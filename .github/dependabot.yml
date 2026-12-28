@@ -1,13 +1,14 @@
 version: 2
 updates:
-  # Group updates to dependencies shared by the root, mobile, SQL and
-  # passport demo modules. Each module must build from its checked-in
-  # go.mod and go.sum.
+  # Group updates to dependencies shared by the root, mobile, SQL, SVG
+  # logo and passport demo modules. Each module must build from its
+  # checked-in go.mod and go.sum.
   - package-ecosystem: gomod
     directories:
       - /
       - /mobile
       - /sqlstore
+      - /svglogo
       - /examples/passport-vdc
     schedule:
       interval: weekly

@@ -1975,6 +1975,15 @@ changes whether *every* bullet below is `(done)`.
   HAIP: an anonymous pre-authorized code and jwt proofs — for
   end-to-end tests of walletflow and the mobile module. See
   [mobile/MOBILE.md](mobile/MOBILE.md).
+- **`svglogo`** (separate module, `go.idfoundry.dev/oid4vcgo/svglogo`)
+  — draws a static SVG logo as a PNG (`Render`), within bounds on the
+  SVG's size, elements and geometry and on the time drawing takes: the
+  bytes come from whoever wrote the issuer's metadata. `walletflow` takes
+  it as `Dependencies.SVGRenderer` and `LogoImage`'s second argument,
+  and draws no SVG without one. A module of its own so the library
+  requires no SVG parser or rasterizer (`oksvg` and `rasterx`, neither
+  at v1), and so that a program that doesn't show logos builds neither:
+  it imports nothing else of OID4VCgo, and `mobile` builds it in.
 - **`mobile`** (done; its own Go module) — the gomobile façade over
   `walletflow`. [The mobile ABI](mobile/ABI.md) gives the current version
   and JSON shapes. The platform supplies its keys and stores through

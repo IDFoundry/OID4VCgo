@@ -28,10 +28,11 @@ import (
 )
 
 // Logo is an image the issuer names for display: its URI, https or a
-// data: image, and alternative text. Static SVG data URLs are rendered to PNG
-// before display, within LogoImage's bounds on their geometry and
-// drawing time; one outside them is dropped, as an unsupported image
-// is. For an HTTPS logo, pass downloaded bytes through LogoImage.
+// data: image, and alternative text. An SVG data: URI is drawn as a PNG
+// one by Dependencies.SVGRenderer before display; one it refuses is
+// dropped, as an unsupported image is, and so is every SVG data: URI
+// of a Wallet without an SVGRenderer. For an HTTPS logo, pass
+// downloaded bytes through LogoImage.
 // An HTTPS URI naming an IP address or a local name (a single label, or one under localhost, local,
 // home.arpa, internal or lan) is dropped: loading it would have the
 // phone reach into its own network for whoever wrote the metadata. So
@@ -67,12 +68,12 @@ type Display struct {
 }
 
 // displayFor is configID's Display under metadata, in locales'
-// language.
-func displayFor(metadata oid4vci.Metadata, configID string, locales []string) Display {
+// language, its SVG logos drawn by render.
+func displayFor(metadata oid4vci.Metadata, configID string, locales []string, render SVGRenderer) Display {
 	var d Display
 	if i := bestLocale(len(metadata.Display), func(i int) string { return metadata.Display[i].Locale }, locales); i >= 0 {
 		d.IssuerName = displayText(metadata.Display[i].Name, maxDisplayName)
-		d.IssuerLogo = logoOf(metadata.Display[i].Logo)
+		d.IssuerLogo = logoOf(metadata.Display[i].Logo, render)
 	}
 	cm := metadata.CredentialConfigurationsSupported[configID].CredentialMetadata
 	if cm == nil {
@@ -80,7 +81,7 @@ func displayFor(metadata oid4vci.Metadata, configID string, locales []string) Di
 	}
 	if i := bestLocale(len(cm.Display), func(i int) string { return cm.Display[i].Locale }, locales); i >= 0 {
 		c := cm.Display[i]
-		d.Name, d.Description, d.Logo = displayText(c.Name, maxDisplayName), displayText(c.Description, maxDisplayDescription), logoOf(c.Logo)
+		d.Name, d.Description, d.Logo = displayText(c.Name, maxDisplayName), displayText(c.Description, maxDisplayDescription), logoOf(c.Logo, render)
 		d.BackgroundColor, d.TextColor = displayColor(c.BackgroundColor), displayColor(c.TextColor)
 	}
 	return d
@@ -147,10 +148,11 @@ func firstIndex(n int, match func(int) bool) int {
 }
 
 // logoOf is l as a Logo, when its URI is one an app may load: https
-// from a public host name, or a data: image. Anything else — http, a
-// custom scheme, an IP address or a local name (localLogoHost) — is
-// dropped.
-func logoOf(l *oid4vci.Logo) *Logo {
+// from a public host name, or a data: image, an SVG one as the PNG
+// render draws. Anything else — http, a custom scheme, an IP address
+// or a local name (localLogoHost), an SVG data: URI render refuses or
+// there is no render for — is dropped.
+func logoOf(l *oid4vci.Logo, render SVGRenderer) *Logo {
 	if l == nil {
 		return nil
 	}
@@ -159,7 +161,7 @@ func logoOf(l *oid4vci.Logo) *Logo {
 	case err != nil:
 		return nil
 	case u.Scheme == "data" && strings.HasPrefix(strings.ToLower(u.Opaque), "image/svg"):
-		uri, err := svgLogoURI(u.Opaque)
+		uri, err := svgLogoURI(u.Opaque, render)
 		if err != nil {
 			return nil
 		}
