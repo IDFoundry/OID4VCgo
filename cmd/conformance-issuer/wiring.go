@@ -458,7 +458,7 @@ func resolveIssuerEndpoints(cfg Config) (issuerEndpoints, error) {
 // loop below, plus its own nested branches, was newServerMux's
 // second-largest contributor).
 func buildClientRegistration(cfg Config) (clientRepo *memstore.ClientRepository, clientConfigs []storage.RegisteredClientConfig, clientKeys *ephemeral.ClientKeySource, err error) {
-	fetcher, err := fapihttp.New(&http.Client{Timeout: httpFetchTimeout}, fapihttp.Config{
+	fetcher, err := fapihttp.NewFetcher(&http.Client{Timeout: httpFetchTimeout}, fapihttp.FetcherConfig{
 		MaxResponseBytes: 1 << 20, RequestTimeout: httpFetchTimeout, MaxRedirects: 2,
 	})
 	if err != nil {

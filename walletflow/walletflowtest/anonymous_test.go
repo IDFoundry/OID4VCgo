@@ -37,8 +37,8 @@ func newPublicClient(t *testing.T, env *walletflowtest.Env, asMeta wallet.Author
 		t.Fatal(err)
 	}
 	public, err := client.NewPublicClient(client.PublicClientConfig{
-		Issuer: issuer, TokenEndpoint: endpoints.Token, RevocationEndpoint: endpoints.Revocation,
-		DPoPAlgorithm: fapi.ES256, BearerTokens: client.BearerTokensRefused,
+		Issuer: issuer, Endpoints: client.Endpoints{Token: endpoints.Token, Revocation: endpoints.Revocation},
+		Algorithms: client.Algorithms{DPoP: fapi.ES256}, BearerTokens: client.BearerTokensRefused,
 		Limits:    client.Limits{HTTPTimeout: 10 * time.Second, MaxHTTPResponseBytes: 1 << 20},
 		Assurance: client.AssuranceDevelopment,
 	}, client.PublicClientDependencies{Keys: km, HTTP: env.HTTP, Clock: client.SystemClock{}, Random: rand.Reader})
@@ -64,7 +64,7 @@ func TestAnonymous(t *testing.T) {
 		ctx := context.Background()
 		w, err := wallet.New(wallet.Config{
 			Assurance: wallet.AssuranceDevelopment, ProofSigningAlg: oid4vci.ES256,
-			Fetch: fapihttp.Config{MaxResponseBytes: 1 << 20, RequestTimeout: 10 * time.Second, AllowLoopbackHTTP: true},
+			Fetch: fapihttp.FetcherConfig{MaxResponseBytes: 1 << 20, RequestTimeout: 10 * time.Second, AllowLoopbackHTTP: true},
 		}, wallet.Dependencies{HTTP: env.HTTP, Clock: wallet.ClockFunc(time.Now), Random: rand.Reader})
 		if err != nil {
 			t.Fatal(err)

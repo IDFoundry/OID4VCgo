@@ -14,7 +14,7 @@ import (
 
 func credentialRARRegistry(t *testing.T) *extension.RARRegistry {
 	t.Helper()
-	registry, err := extension.NewRARRegistry(8<<10, 6, oid4vci.AuthorizationDetailRARDefinition(2, 4<<10))
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 8 << 10, MaxDepth: 6}, oid4vci.AuthorizationDetailRARDefinition(2, 4<<10))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func credentialClaims(n int) []oid4vci.ClaimsDescription {
 // One object carries at most MaxAuthorizationDetailClaims claims,
 // whatever size the registry allows it; a registry 5 deep takes them.
 func TestAuthorizationDetailRARDefinition_ClaimsCap(t *testing.T) {
-	registry, err := extension.NewRARRegistry(64<<10, 5, oid4vci.AuthorizationDetailRARDefinition(1, 64<<10))
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 64 << 10, MaxDepth: 5}, oid4vci.AuthorizationDetailRARDefinition(1, 64<<10))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/cloudflare/circl v1.6.5
 	github.com/fxamacker/cbor/v2 v2.10.0
-	go.idfoundry.dev/fapigo v0.102.0
+	go.idfoundry.dev/fapigo v0.104.0
 )
 
 require (

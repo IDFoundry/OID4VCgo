@@ -549,8 +549,9 @@ Use each detail's `Type` to select its profile before reading its fields.
   `GrantedAuthorization.Resources` and deny the request when it fails;
   at the pre-authorized Token Endpoint, pass the request's resources as
   `ExchangePreAuthorizedCodeRequest.Resources` and issue the token with
-  `RedeemedPreAuthorizedCode.Resource` alone, and its refresh token
-  with it as `server.IssueRefreshTokenRequest.Resources`. List an
+  `RedeemedPreAuthorizedCode.Resource` alone, as
+  `server.IssueAccessTokenRequest.Resources`, which restricts the
+  refresh token issued with it (`IssueRefreshToken`) too. List an
   Authorization Server in `Config.AcceptedAccessTokenAudiences` only
   when it serves this Credential Issuer alone. Without these, on an
   Authorization Server shared with other Credential Issuers, one

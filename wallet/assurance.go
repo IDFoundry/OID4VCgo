@@ -25,7 +25,7 @@ const (
 	// development switch, which lets a fetch reach this machine's own
 	// services, and AllowedLoopbackHosts, which fapihttp counts among
 	// the same development-only loopback exceptions
-	// (fapihttp.Config.AllowsLoopback).
+	// (fapihttp.FetcherConfig.AllowsLoopback).
 	//
 	// It also rejects Config.VerifierTrust set to NoVerifierTrust{},
 	// which skips OID4VP §5.9.3's Verifier trust chain validation, and

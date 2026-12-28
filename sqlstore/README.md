@@ -150,9 +150,8 @@ issuerDB, err := sqlstore.New(sqlDB, sqlstore.Postgres, sqlstore.Options{Sealer:
 asDB, err := fapisqlstore.New(sqlDB, fapisqlstore.Postgres, fapisqlstore.Options{Sealer: sealer, ClientIssuer: asCfg.Issuer})
 // The Credential Endpoint's DPoP nonces, never the Authorization Server's:
 rsDB, err := fapisqlstore.New(sqlDB, fapisqlstore.Postgres, fapisqlstore.Options{TablePrefix: "fapigo_rs_", Sealer: sealer})
-// Migrate each; take server.Dependencies' stores from asDB (Grants and
-// Revocation as asDB.BatchingGrants() and asDB.BatchingRevocation(),
-// which batch revocation checks and token records),
+// Migrate each; take server.Dependencies' stores from asDB (Revocation
+// as asDB.BatchingRevocation(), which batches revocation checks),
 // serverresource.Options.Nonces from rsDB, issuer.Dependencies' from issuerDB.
 ```
 

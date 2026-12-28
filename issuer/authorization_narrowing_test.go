@@ -159,7 +159,7 @@ func TestAuthorizationDetailRARDefinition_ValidateOmission(t *testing.T) {
 			if tc.listsAuthorizationServers {
 				cfg.AuthorizationServers = []fapi.URL{mustIssuerURL(t, otherIssuer)}
 			}
-			registry, err := extension.NewRARRegistry(8<<10, 6, issuer.AuthorizationDetailRARDefinition(cfg, 4, 1<<10))
+			registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 8 << 10, MaxDepth: 6}, issuer.AuthorizationDetailRARDefinition(cfg, 4, 1<<10))
 			if err != nil {
 				t.Fatalf("NewRARRegistry: %v", err)
 			}

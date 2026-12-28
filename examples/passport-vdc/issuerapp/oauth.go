@@ -156,8 +156,6 @@ func (a *App) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		}
 		pending := pendingInteraction{handle: action.Handle, tag: tag, txID: txID, scopes: action.Interaction.Scope, resources: action.Interaction.Resources}
 		a.renderApproval(w, pending, action.Interaction.ClientID.String(), "")
-	case server.RedirectResponse:
-		http.Redirect(w, r, action.Destination.String(), http.StatusFound)
 	case server.LocalErrorResponse:
 		a.writeHTMLError(w, action.Error.HTTPStatus(), action.Error.PublicDescription())
 	default:

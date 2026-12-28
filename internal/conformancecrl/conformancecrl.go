@@ -369,7 +369,7 @@ func (t Trust) Refresher(onError func(url string, err error)) (*certrevocation.R
 			tc.AllowLoopbackHosts = true
 		}
 	}
-	client, err := fapihttp.NewClient(tc)
+	client, err := fapihttp.NewHTTPClient(tc)
 	if err != nil {
 		return nil, fmt.Errorf("conformancecrl: http client: %w", err)
 	}

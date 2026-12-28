@@ -61,12 +61,17 @@ func (a perClientAttesterAnchors) TrustAnchors(_ context.Context, client storage
 	return a[client.ID()], nil
 }
 
-// Capabilities implements keys.KeySourceAssurance, which
+// KeySourceCapabilities implements keys.KeySourceAssurance, which
 // server.AssuranceProduction requires of X5CAttesterChain's trust
 // anchors: the anchors are held in memory, so nothing is fetched.
-func (perClientAttesterAnchors) Capabilities() keys.KeySourceCapabilities {
+func (perClientAttesterAnchors) KeySourceCapabilities() keys.KeySourceCapabilities {
 	return keys.KeySourceCapabilities{LiveFetchHardened: true}
 }
+
+// The declaration is found by its method's name: one FAPIgo doesn't
+// look for is no declaration, and production assurance then refuses
+// the anchors at startup.
+var _ keys.KeySourceAssurance = perClientAttesterAnchors{}
 
 // attesterRoots is every client's attester_trust_anchors_pem in one
 // pool, or an empty pool for clients trusting registered attester keys.
@@ -85,8 +90,8 @@ func attesterRoots(cfg Config) *x509.CertPool {
 // attestation's key by the Attester the client is registered with,
 // never from the client's own keys, which would let a client attest for
 // itself.
-func attesterKeys(cfg Config) (keys.StaticAttesterKeys, error) {
-	attesters := keys.StaticAttesterKeys{}
+func attesterKeys(cfg Config) (*keys.StaticAttesterKeys, error) {
+	attesters := map[string][]keys.VerificationKey{}
 	for _, cc := range []*ConfigClient{&cfg.Client, cfg.Client2} {
 		if cc == nil {
 			continue
@@ -105,7 +110,13 @@ func attesterKeys(cfg Config) (keys.StaticAttesterKeys, error) {
 			attesters[cc.ExpectedAttesterIssuer] = append(attesters[cc.ExpectedAttesterIssuer], key)
 		}
 	}
-	return attesters, nil
+	// Checks each key against its algorithm, and that no kid names two
+	// keys of one attester.
+	static, err := keys.NewStaticAttesterKeys(attesters)
+	if err != nil {
+		return nil, fmt.Errorf("config: attester_jwks: %w", err)
+	}
+	return static, nil
 }
 
 // attesterKey reads one JWK of an attester_jwks: its key, "kid" and

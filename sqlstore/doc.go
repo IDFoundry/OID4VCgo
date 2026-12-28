@@ -119,7 +119,7 @@
 //	// Migrate (or CheckSchema) each of issuerDB, asDB and rsDB.
 //
 //	asDeps := server.Dependencies{
-//		Clients: asDB.Clients(), Transactions: asDB.Transactions(), Grants: asDB.BatchingGrants(),
+//		Clients: asDB.Clients(), Transactions: asDB.Transactions(), Grants: asDB.Grants(),
 //		PushedRequestLookup: asDB.PushedRequestLookup(),
 //		Replay: asDB.Replay(), Nonces: asDB.Nonces(), Revocation: asDB.BatchingRevocation(),
 //		// ...
@@ -148,9 +148,9 @@
 // revocations (take them as BatchingRevocation), replay records and
 // access tokens, and its own DPoP nonces.
 //
-// BatchingGrants and BatchingRevocation check a token's
-// revocation keys in one query and record a code exchange's tokens in
-// one write; the stores without them answer the same, a query per key.
+// BatchingRevocation checks a token's revocation keys in one query;
+// Revocation answers the same, a query per key. Grants records a code
+// exchange's tokens in one write.
 //
 // They keep apart:
 //

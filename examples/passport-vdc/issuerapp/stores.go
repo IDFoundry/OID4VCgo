@@ -112,7 +112,7 @@ func (s *stores) useAuthorizationDatabase(ctx context.Context, db *sql.DB, seale
 			return fmt.Errorf("issuerapp: database: %w", err)
 		}
 	}
-	s.transactions, s.grants = asDB.Transactions(), asDB.BatchingGrants()
+	s.transactions, s.grants = asDB.Transactions(), asDB.Grants()
 	s.replay, s.revocation = asDB.Replay(), asDB.BatchingRevocation()
 	s.dpopNonces = rsDB.Nonces()
 	s.sweep = func(ctx context.Context, now time.Time) error {

@@ -50,7 +50,7 @@ func checkCallersPrivateHosts(cfg Config, given *http.Client) error {
 		return nil
 	}
 	if !sameHosts(h.AllowedPrivateHosts(), cfg.AllowedPrivateHosts) {
-		return errors.New("walletflow: Config.AllowedPrivateHosts must be the hosts Dependencies.HTTP's transport allows: build it with fapihttp.NewClient and TransportConfig.AllowedPrivateHosts set to the same list")
+		return errors.New("walletflow: Config.AllowedPrivateHosts must be the hosts Dependencies.HTTP's transport allows: build it with fapihttp.NewHTTPClient and TransportConfig.AllowedPrivateHosts set to the same list")
 	}
 	return nil
 }
@@ -91,7 +91,7 @@ func statusHTTP(cfg Config, client *http.Client) *http.Client {
 	return &wrapped
 }
 
-// hardenedTransport is fapihttp.NewClient's transport, hidden from
+// hardenedTransport is fapihttp.NewHTTPClient's transport, hidden from
 // statuslist.Fetcher's *http.Transport check so it keeps its own
 // dial-time address policy.
 type hardenedTransport struct{ http.RoundTripper }

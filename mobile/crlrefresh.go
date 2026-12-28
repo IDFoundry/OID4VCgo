@@ -233,7 +233,7 @@ func refreshClient(cfg crlRefreshConfig) (*http.Client, error) {
 	tc := fapihttp.RecommendedTransportConfig()
 	tc.AllowLoopbackHosts = cfg.development
 	tc.AllowedPrivateHosts = cfg.privateHosts
-	return fapihttp.NewClient(tc)
+	return fapihttp.NewHTTPClient(tc)
 }
 
 // pointRefreshers returns s's points' Refreshers, building them the

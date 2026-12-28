@@ -22,7 +22,7 @@ import (
 // otherwise only keeps them; and a grant that parses narrows to itself.
 func FuzzAuthorizationDetailRARDefinition(f *testing.F) {
 	def := oid4vci.AuthorizationDetailRARDefinition(2, 4<<10)
-	registry, err := extension.NewRARRegistry(8<<10, 6, def)
+	registry, err := extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: 8 << 10, MaxDepth: 6}, def)
 	if err != nil {
 		f.Fatal(err)
 	}

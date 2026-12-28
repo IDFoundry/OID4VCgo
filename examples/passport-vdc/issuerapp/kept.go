@@ -37,7 +37,7 @@ func (a *App) handleTokenRevocation(w http.ResponseWriter, r *http.Request) {
 	}
 	if result.Revoked && result.GrantID != "" {
 		// The grant ID is the transaction ID (grantFor,
-		// issuePreAuthorizedRefreshToken).
+		// preAuthorizedGrant).
 		a.transactions.forget(result.GrantID)
 	}
 	w.WriteHeader(http.StatusOK)

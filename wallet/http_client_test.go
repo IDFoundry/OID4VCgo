@@ -20,7 +20,7 @@ import (
 func TestWalletHTTPClient_DefaultIsHardened(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	defer srv.Close()
-	fetch := fapihttp.Config{MaxResponseBytes: 1 << 20, RequestTimeout: 5 * time.Second}
+	fetch := fapihttp.FetcherConfig{MaxResponseBytes: 1 << 20, RequestTimeout: 5 * time.Second}
 
 	hardened, err := walletHTTPClient(Config{Fetch: fetch}, nil)
 	if err != nil {

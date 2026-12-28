@@ -954,7 +954,7 @@ changes whether *every* bullet below is `(done)`.
   resolution, proof-of-possession generation, deferred/notification
   handling. Built on `fapigo/client`. `ResolveCredentialOffer` decodes a
   Credential Offer either by value or by reference (§4.1.2/§4.1.3), the
-  latter via `fapigo/fapihttp.Client.Fetch`'s own SSRF/size/redirect
+  latter via `fapigo/fapihttp.Fetcher.Fetch`'s own SSRF/size/redirect
   hardening — appropriate given §13.5's own warning that an offer is
   unauthenticated, untrustworthy input regardless of how it arrived.
   `GenerateProof` signs a jwt-type key proof (Appendix F.1), binding it

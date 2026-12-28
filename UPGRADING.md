@@ -17,6 +17,9 @@ stored, and one changes what is sent: a wallet ends an in-person
 session whose request carries a reader signature that doesn't verify,
 where it used to show the request:
 [Reader signatures that fail to verify end an in-person session after v0.111.0](#reader-signatures-that-fail-to-verify-end-an-in-person-session-after-v01110).
+One moves to FAPIgo v0.104.0, whose own API changes reach a Credential
+Issuer, its Authorization Server and a wallet:
+[FAPIgo v0.104.0 after v0.111.0](#fapigo-v01040-after-v01110).
 One stops reading records from before v0.94.0:
 [Credential offers stored before v0.94.0](#credential-offers-stored-before-v0940).
 One takes a line of code to keep an issuer's SVG logos:
@@ -254,6 +257,106 @@ A request's retention flags (`proximity.DocRequest.IntentToRetain`,
 signature covers. Show a true flag whoever asks, and never a false one
 as a promise: an unsigned or untrusted reader's is as unproven as its
 name.
+
+### FAPIgo v0.104.0 after v0.111.0
+
+OID4VCgo now requires FAPIgo v0.104.0, and FAPIgo SQL v0.19.0 in
+`sqlstore`. Upgrade them together: OID4VCgo v0.111.0 and earlier doesn't
+compile with FAPIgo v0.103.0 or later, and FAPIgo SQL v0.18.0 and
+earlier doesn't compile with FAPIgo v0.104.0. Nothing stored changes,
+and there is no migration. FAPIgo v0.103.0 and v0.104.0 settle its API
+before its own v1. Of their breaking changes, these reach a Credential
+Issuer, its Authorization Server or a wallet:
+
+- **`wallet.Config.Fetch` is a `fapihttp.FetcherConfig`.** It is the
+  type it was, under FAPIgo's new name for it. FAPIgo renamed its
+  fetcher and its HTTP client, and removed the earlier names:
+
+  | Before | After |
+  |---|---|
+  | `fapihttp.Config` | `fapihttp.FetcherConfig` |
+  | `fapihttp.Client` | `fapihttp.Fetcher` |
+  | `fapihttp.New` | `fapihttp.NewFetcher` |
+  | `fapihttp.RecommendedConfig` | `fapihttp.RecommendedFetcherConfig` |
+  | `fapihttp.NewClient` | `fapihttp.NewHTTPClient` |
+
+- **A refresh token is issued with its access token.** A pre-authorized
+  code grant you serve yourself called `Server.IssueRefreshToken` after
+  `Server.IssueAccessToken`. Both `IssueRefreshToken` and
+  `IssueRefreshTokenRequest` are removed: set
+  `IssueAccessTokenRequest.IssueRefreshToken`, and the result carries
+  both tokens, ready for `WriteJSON`.
+
+  ```go
+  // Before
+  result, err := srv.IssueAccessToken(ctx, grant)
+  // ...
+  refresh, err := srv.IssueRefreshToken(ctx, server.IssueRefreshTokenRequest(grant))
+  // ...
+  result.RefreshToken, result.HasRefreshToken = refresh, true
+  // After
+  grant.IssueRefreshToken = true
+  result, err := srv.IssueAccessToken(ctx, grant)
+  ```
+
+  A refresh token that can't be issued now fails the call, and the
+  pre-authorized code is already redeemed. To answer without one, as
+  before, call `IssueAccessToken` again with the field unset.
+
+  A Token Endpoint that added a refresh token from `IssueRefreshToken`
+  to `ExchangePreAuthorizedCode`'s result can't any more: FAPIgo issues
+  a refresh token only with an access token of its own. Redeem the code
+  with `RedeemPreAuthorizedCode` and take both tokens from
+  `IssueAccessToken`, which also lets revoking the grant end the access
+  token (see "Refreshing credentials" in the `issuer` package).
+- **`server.AttestedClient` is `server.AuthenticatedClient`.** Rename it
+  where a pre-authorized Token Endpoint names the type.
+  `AuthenticateAttestedClient` keeps its name.
+- **`extension.NewRARRegistry` takes its limits as a struct.** An
+  Authorization Server that registers
+  `issuer.AuthorizationDetailRARDefinition` passes
+  `extension.RARLimits{MaxTotalBytes: 8 << 10, MaxDepth: 6}` where it
+  passed `8<<10, 6`.
+- **Attesters trusted by registered key are built with a constructor.**
+  `keys.StaticAttesterKeys` is no longer a map: pass the same map to
+  `keys.NewStaticAttesterKeys`, which checks it and returns an error.
+- **A key source of your own declares itself with
+  `KeySourceCapabilities()`.** The method was `Capabilities()`. This
+  includes the trust anchors of `server.X5CAttesterChain`. Nothing fails
+  to build: under production assurance `server.New` refuses the source
+  at startup, and says to rename the method.
+- **`server.RedirectResponse` is removed.** Delete its case from the
+  authorization endpoint's switch on `BeginAuthorization`'s result, and
+  keep a default that answers an error.
+- **`sqlstore`: wire `asDB.Grants()`.** FAPIgo SQL removed
+  `DB.BatchingGrants`, and `Grants` is what it returned.
+  `BatchingRevocation` is unchanged.
+- **A wallet's `*client.Error` codes tell more outcomes apart.** This
+  matters to code that takes a `*client.Error` from an issuance error
+  with `errors.As` and branches on `Code()`. The Authorization Server's
+  own error response is `client.ErrorServerResponse` (it was
+  `ErrorInvalidResponse`), and a request that got no answer is
+  `client.ErrorTransport` (it was `ErrorInternal`). `ServerResponse()`
+  is set exactly for `ErrorServerResponse`. Nothing fails to build.
+  `walletflow`'s own errors are unchanged.
+- **A wallet that builds its own FAPIgo clients nests three fields.**
+  `client.PublicClientConfig` has `Endpoints.Token`,
+  `Endpoints.Revocation` and `Algorithms.DPoP` where it had
+  `TokenEndpoint`, `RevocationEndpoint` and `DPoPAlgorithm`, and
+  `client.ResourceClientConfig` has `Algorithms.DPoP`.
+  `Client.ClientAttestationHeaders` returns an `http.Header` to copy
+  onto the request.
+- **FAPIgo's enums are written by name.** An audit sink that writes a
+  whole `server.AuditEvent` as JSON or through `log/slog` writes
+  `"Algorithm":"ES256"`, not a number. Change the queries and alerts
+  that look for the numbers.
+
+FAPIgo's [UPGRADING.md](https://gitlab.com/idfoundry/fapigo/-/blob/v0.104.0/UPGRADING.md)
+(v0.103.0, v0.104.0, and `sqlstore` v0.18.0 and v0.19.0) covers these in
+full. It also has the changes to stores, access token resolvers,
+authorization details policies and identity claims sources of your own,
+and to CIBA, OpenID Federation and UserInfo, for an Authorization Server
+that uses them.
 
 ### Credential offers stored before v0.94.0
 

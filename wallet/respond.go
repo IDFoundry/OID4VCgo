@@ -38,7 +38,7 @@ type Responded struct {
 // Verifier has it.
 //
 // client posts to response_uri, the Verifier's choice: in production it
-// must be one fapihttp.NewClient built, as SubmitDirectPostResponse
+// must be one fapihttp.NewHTTPClient built, as SubmitDirectPostResponse
 // says. (*Wallet).Respond uses the Wallet's own client instead, and
 // applies its Config.VerifierRedirectSchemes to the reply.
 func Respond(ctx context.Context, client fapihttp.HTTPClient, req AuthorizationRequest, credentials []HeldCredential, trustedAuthorities dcql.TrustedAuthoritiesChecker) (Responded, error) {
@@ -64,7 +64,7 @@ func (w *Wallet) Respond(ctx context.Context, req AuthorizationRequest, credenti
 // refusing a redirect_uri Config.VerifierRedirectSchemes doesn't allow,
 // and with its Key Binding JWTs issued at the Wallet's checked clock
 // (Dependencies.Clock), as (*Wallet).Respond: in production, the
-// package-level form's client must be one fapihttp.NewClient built, as
+// package-level form's client must be one fapihttp.NewHTTPClient built, as
 // SubmitDirectPostResponse says.
 func (w *Wallet) RespondSelection(ctx context.Context, req AuthorizationRequest, selection map[string][]HeldCredential, trustedAuthorities dcql.TrustedAuthoritiesChecker) (Responded, error) {
 	now, err := w.requestClock()

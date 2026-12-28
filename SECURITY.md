@@ -272,7 +272,7 @@ they're not yet closed in the library.
       every resource the wallet named;
     - each pre-authorized token is issued with
       `RedeemedPreAuthorizedCode.Resource` alone, and so is its refresh
-      token (`server.IssueRefreshTokenRequest.Resources`), and the
+      token (`server.IssueAccessTokenRequest.Resources`), and the
       Token Request's own `resource` parameters go to
       `ExchangePreAuthorizedCodeRequest.Resources`, which refuses any
       other with `invalid_target`;

@@ -58,7 +58,7 @@ func TestProductionInputPolicies(t *testing.T) {
 		{"identifierlist.Publisher", "Lifetime TTL CacheFor MaxStale Tokens TokensCheck Clock", "Independent publishers validate publication and cache lifetimes and use the store and clock chosen by the operator."},
 		{"statuslist.VerifyOptions", "Clock Age MaxClockSkew Revocation", "The relying party selects verification time, freshness and revocation through its status policy."},
 		{"identifierlist.VerifyOptions", "Clock Age MaxClockSkew Revocation", "The relying party selects verification time, freshness and revocation through its status policy."},
-		{"fapihttp.Config", "RequestTimeout", "FAPI HTTP validates the request timeout when constructing the bounded client."},
+		{"fapihttp.FetcherConfig", "RequestTimeout", "FAPI HTTP validates the request timeout when constructing the bounded client."},
 		{"certrevocation.RefresherConfig", "HTTPClient MaxInterval Clock", "Refresher configuration bounds CRL fetches and refresh cadence. The operator provides its time source."},
 	} {
 		for _, field := range strings.Fields(group.fields) {
@@ -76,7 +76,7 @@ func TestProductionInputPolicies(t *testing.T) {
 		walletprovider.Config{}, walletprovider.Dependencies{}, attestationstatus.Policy{},
 		proximity.ReaderTrust{}, mdocdcapi.ReaderTrust{}, mdocdcapi.VerifyParams{},
 		statuslist.Allocator{}, statuslist.CacheOptions{}, statuslist.Fetcher{}, statuslist.Checker{}, statuslist.Publisher{},
-		identifierlist.Checker{}, identifierlist.Publisher{}, fapihttp.Config{},
+		identifierlist.Checker{}, identifierlist.Publisher{}, fapihttp.FetcherConfig{},
 		statuslist.VerifyOptions{}, identifierlist.VerifyOptions{}, certrevocation.RefresherConfig{},
 	} {
 		typ := reflect.TypeOf(cfg)

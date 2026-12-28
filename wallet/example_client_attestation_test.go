@@ -97,11 +97,11 @@ func Example_perCredentialIssuer() {
 		}
 		// This client's ExchangePreAuthorizedCode sends its attestation and
 		// a fresh PoP with the token request, as it would these.
-		jwt, _, err := c.ClientAttestationHeaders(ctx)
+		headers, err := c.ClientAttestationHeaders(ctx)
 		if err != nil {
 			panic(err)
 		}
-		attestations[offer.CredentialIssuer] = jwt
+		attestations[offer.CredentialIssuer] = headers.Get("OAuth-Client-Attestation")
 	}
 	fmt.Println("distinct Client Instance Keys:", publicKeys[north] != publicKeys[south])
 	fmt.Println("distinct Wallet Attestations:", attestations[north] != attestations[south])

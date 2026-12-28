@@ -88,7 +88,7 @@ func (s *server) fetchAndVerifyRequestObject(ctx context.Context, link wallet.Au
 	w, err := wallet.New(wallet.Config{
 		Assurance:       wallet.AssuranceDevelopment,
 		ProofSigningAlg: oid4vci.ES256,
-		Fetch: fapihttp.Config{
+		Fetch: fapihttp.FetcherConfig{
 			MaxResponseBytes: maxRequestObjectBytes, RequestTimeout: 30 * time.Second,
 			AllowLoopbackHosts: true, AllowedPrivateHosts: []string{target.Hostname()},
 		},

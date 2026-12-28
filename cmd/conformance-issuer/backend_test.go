@@ -78,7 +78,7 @@ func TestAttesterRoots(t *testing.T) {
 	if n := len(attesterRoots(cfg).Subjects()); n != 1 { //nolint:staticcheck // as above
 		t.Errorf("%d roots, want client2's one", n)
 	}
-	if !(perClientAttesterAnchors{}).Capabilities().LiveFetchHardened {
+	if !(perClientAttesterAnchors{}).KeySourceCapabilities().LiveFetchHardened {
 		t.Error("perClientAttesterAnchors doesn't declare LiveFetchHardened")
 	}
 }

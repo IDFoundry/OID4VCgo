@@ -85,7 +85,7 @@ func platformClient(trust PlatformTrust, pins walletflow.TLSPins, privateHosts [
 	cfg.AllowLoopbackHosts = development
 	cfg.AllowedPrivateHosts = privateHosts
 	cfg.VerifyConnection = platformVerify(trust, pins)
-	c, err := fapihttp.NewClient(cfg)
+	c, err := fapihttp.NewHTTPClient(cfg)
 	if err != nil {
 		return nil, err
 	}

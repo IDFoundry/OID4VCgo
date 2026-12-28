@@ -526,7 +526,7 @@ func checkAgreement(key walletflow.Key) (string, error) {
 func newCoreWallet() (*wallet.Wallet, error) {
 	w, err := wallet.New(wallet.Config{
 		Assurance: wallet.AssuranceDevelopment, ProofSigningAlg: "ES256",
-		Fetch: fapihttp.Config{MaxResponseBytes: 1 << 20, RequestTimeout: 30 * time.Second, MaxRedirects: 2},
+		Fetch: fapihttp.FetcherConfig{MaxResponseBytes: 1 << 20, RequestTimeout: 30 * time.Second, MaxRedirects: 2},
 	}, wallet.Dependencies{HTTP: http.DefaultClient, Clock: wallet.ClockFunc(time.Now), Random: randReader{}})
 	if err != nil {
 		return nil, newError(CodeInternal, err)

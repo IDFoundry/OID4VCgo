@@ -126,7 +126,7 @@ type certBoundTokens struct {
 func (c certBoundTokens) ResolveAccessToken(context.Context, resource.ResolveAccessTokenRequest) (resource.ResolvedAccessToken, error) {
 	sum := sha256.Sum256(c.cert.Raw)
 	return resource.ResolvedAccessToken{
-		Issuer: c.issuerID, Subject: "holder-1", ClientID: c.clientID, Scopes: []string{"pid"}, Claims: c.claims, Audience: c.audience,
+		Issuer: c.issuerID, Subject: "holder-1", ClientID: fapi.ClientID(c.clientID), Scopes: []string{"pid"}, Claims: c.claims, Audience: c.audience,
 		ExpiresAt: time.Now().Add(time.Hour), Key: "token-1",
 		Thumbprint: base64.RawURLEncoding.EncodeToString(sum[:]), SenderConstrain: storage.SenderConstrainMTLS,
 	}, nil

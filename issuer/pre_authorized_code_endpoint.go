@@ -119,10 +119,8 @@ type ExchangePreAuthorizedCodeResult struct {
 	// Subject and Scope are the redeemed PreAuthorizedCodeRecord's own
 	// Subject and Scopes: what the access token was issued for, and what
 	// a refresh token for this grant should grant (with
-	// AuthorizationDetails), for an Authorization Server that issues one
-	// (fapigo/server.Server.IssueRefreshToken), restricted to
-	// Config.Issuer as the access token is (its
-	// IssueRefreshTokenRequest.Resources).
+	// AuthorizationDetails), for an Authorization Server that issues one,
+	// restricted to Config.Issuer as the access token is.
 	Subject string
 	Scope   []string
 
@@ -133,7 +131,10 @@ type ExchangePreAuthorizedCodeResult struct {
 	// access token, which names no grant, until that expires (at most
 	// MaxProductionAccessTokenLifetime later under AssuranceProduction):
 	// for a grant that may be revoked, prefer RedeemPreAuthorizedCode and
-	// server.Server.IssueAccessToken (see VerifiedPreAuthorizedCode). Issue it with server.IssueRefreshTokenRequest.Resources
+	// server.Server.IssueAccessToken (see VerifiedPreAuthorizedCode),
+	// which is also the only way fapigo/server issues a refresh token:
+	// with an access token of its own, in one call
+	// (IssueAccessTokenRequest.IssueRefreshToken). Issue it with Resources
 	// set to Config.Issuer alone: without them, the access tokens it
 	// refreshes into are addressed to the Authorization Server, and a
 	// Credential Issuer sharing that identifier takes them for its own
@@ -470,7 +471,7 @@ type RedeemedPreAuthorizedCode struct {
 // So the Authorization Server must accept the openid_credential
 // authorization_details this mints whenever req.AuthorizationDetails
 // is set (§6.1.1 lets a Wallet send them). fapigo/server's
-// IssueAccessToken and IssueRefreshToken refuse authorization_details
+// IssueAccessToken refuses authorization_details
 // unless Config.RAR registers the openid_credential type
 // (issuer.AuthorizationDetailRARDefinition), 6 deep so that it takes
 // the claims this accepts and mints, and the

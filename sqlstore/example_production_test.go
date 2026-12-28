@@ -340,7 +340,7 @@ func (e *exampleDeployment) authorizationServer(id string) *server.Server {
 		Clients:                db.Clients(),
 		ClientKeys:             exampleMust(db.ClientKeys(nil)),
 		Transactions:           db.Transactions(),
-		Grants:                 db.BatchingGrants(),
+		Grants:                 db.Grants(),
 		PushedRequestLookup:    db.PushedRequestLookup(),
 		Replay:                 db.Replay(),
 		Revocation:             db.BatchingRevocation(),

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"go.idfoundry.dev/fapigo/storage"
+	"go.idfoundry.dev/fapigo/storage/storagetest"
 	"go.idfoundry.dev/oid4vcgo"
 )
 
@@ -12,7 +13,7 @@ import (
 // AuthorizationStore, meets FAPIgo's own contract: single-use, atomic
 // consume included.
 func TestSessionStoreContract(t *testing.T) {
-	storage.TestSessionStoreContract(t, func() storage.SessionStore {
+	storagetest.TestSessionStoreContract(t, func() storage.SessionStore {
 		w, err := New(Config{Development: true}, Dependencies{Keys: NewMemoryKeyStore(), Credentials: NewMemoryCredentialStore()})
 		if err != nil {
 			t.Fatal(err)

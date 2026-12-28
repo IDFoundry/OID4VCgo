@@ -352,7 +352,7 @@ func New(opts Options) (env *Env, err error) {
 	}
 	clientCfg.AllowedScopes = []string{SDJWTConfigurationID, MdocConfigurationID, MdocConfigurationID2, MdocConfigurationID3, "offline_access"}
 	if opts.CredentialAuthorizationDetails {
-		asCfg.RAR, err = extension.NewRARRegistry(credentialAuthorizationDetailsBytes, credentialAuthorizationDetailsDepth,
+		asCfg.RAR, err = extension.NewRARRegistry(extension.RARLimits{MaxTotalBytes: credentialAuthorizationDetailsBytes, MaxDepth: credentialAuthorizationDetailsDepth},
 			issuer.AuthorizationDetailRARDefinition(e.configurationScopes(opts), 2, 4<<10))
 		must(err)
 		clientCfg.AuthorizationDetailsTypes = []string{oid4vci.AuthorizationDetailsTypeOpenIDCredential}
@@ -1178,8 +1178,11 @@ func refuseClientAuthentication(w http.ResponseWriter, r *http.Request, req serv
 }
 
 // issuePreAuthorizedRefreshToken issues a refresh token for a redeemed
-// pre-authorized code, with an ID RevokeGrants revokes.
-func (e *Env) issuePreAuthorizedRefreshToken(ctx context.Context, attested server.AttestedClient, binding server.TokenBinding, result issuer.ExchangePreAuthorizedCodeResult) (fapi.Secret, error) {
+// pre-authorized code, with an ID RevokeGrants revokes. The
+// Authorization Server issues one only with an access token of its
+// own, which is left unused here: the response carries the one
+// ExchangePreAuthorizedCode minted, which names no grant.
+func (e *Env) issuePreAuthorizedRefreshToken(ctx context.Context, attested server.AuthenticatedClient, binding server.TokenBinding, result issuer.ExchangePreAuthorizedCodeResult) (fapi.Secret, error) {
 	subject, err := server.NewSubjectID(result.Subject)
 	if err != nil {
 		return fapi.Secret{}, err
@@ -1188,8 +1191,8 @@ func (e *Env) issuePreAuthorizedRefreshToken(ctx context.Context, attested serve
 	e.mu.Lock()
 	e.grantIDs = append(e.grantIDs, grantID)
 	e.mu.Unlock()
-	return e.srv.IssueRefreshToken(ctx, server.IssueRefreshTokenRequest{
-		GrantType: preAuthorizedCodeGrantType, Client: attested, Binding: binding, Subject: subject,
+	issued, err := e.srv.IssueAccessToken(ctx, server.IssueAccessTokenRequest{
+		GrantType: preAuthorizedCodeGrantType, Client: attested, Binding: binding, Subject: subject, IssueRefreshToken: true,
 		// The grant's scope alone: the server has no openid_credential
 		// authorization details type registered, so a refreshed access
 		// token grants the configurations by scope, and the wallet then
@@ -1198,6 +1201,10 @@ func (e *Env) issuePreAuthorizedRefreshToken(ctx context.Context, attested serve
 		// As ExchangePreAuthorizedCode restricts the access token.
 		Resources: []string{e.issuerURL().String()},
 	})
+	if err != nil {
+		return fapi.Secret{}, err
+	}
+	return issued.RefreshToken, nil
 }
 
 func (e *Env) issuerURL() fapi.URL {
