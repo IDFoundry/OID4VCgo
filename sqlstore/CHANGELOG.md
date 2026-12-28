@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.35.1](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.35.0...sqlstore/v0.35.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **sqlstore:** require the released root v0.112.0 ([45b2893](https://gitlab.com/idfoundry/oid4vcgo/-/commit/45b2893a456acf6406c7a7b175eeece3cc09aae5))
+* **deps:** pin FAPIgo v0.104.1 ([50cd94b](https://gitlab.com/idfoundry/oid4vcgo/-/commit/50cd94bef38470a48007e41e01c4ee81821ccb0a))
+
 ## [0.35.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.34.0...sqlstore/v0.35.0) (2026-12-28)
 
 
