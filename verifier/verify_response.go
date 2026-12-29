@@ -223,9 +223,10 @@ type VerifyResponseRequest struct {
 	// claims path selects stays. status and cnf go even when the query
 	// names them.
 	//
-	// An mdoc keeps its Claims, every element of which the holder chose
-	// to disclose, and loses its MdocStatus. ValidFrom and ValidUntil go
-	// for both formats.
+	// An mdoc's Claims keep the data elements the query names, in any of
+	// its claim_sets, and those AgeAnswers says answer an age question.
+	// Only AllowUnrequestedClaims lets others get this far. Its
+	// MdocStatus goes, and for both formats ValidFrom and ValidUntil.
 	//
 	// Name a claim you need in the query, or keep it in Accept, as for a
 	// status reference to check again later.
@@ -333,8 +334,8 @@ type VerifiedCredential struct {
 	// "dc+sd-jwt", credential/sdjwtvc.Verify's own resolved payload
 	// (RFC 9901 §7.1's "Processed SD-JWT Payload"), including its
 	// "status" claim when the credential has one.
-	// With MinimizeResult, only the ones the query asks for, with the
-	// credential's type and issuer.
+	// With MinimizeResult, only the ones the query asks for, with an
+	// SD-JWT VC's type and issuer.
 	// To identify an account with an SD-JWT VC, configure the verified
 	// issuer namespace before using its stable subject claim. See
 	// X5CIssuerKeyResolver.IssuersByCA and OpenID4VP §14.4.

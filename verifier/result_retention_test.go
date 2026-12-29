@@ -14,14 +14,18 @@ import (
 func TestResultMinimizationPreservesNamespacesAndHookData(t *testing.T) {
 	ref := &mdoc.Status{StatusList: &mdoc.StatusListRef{URI: "https://issuer.example/list", Idx: 2}}
 	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	query := dcql.Query{Credentials: []dcql.CredentialQuery{{ID: "pid", Format: sdjwtvc.CredentialFormat, Claims: []dcql.ClaimsQuery{{Path: dcql.Path{dcql.PathKey("name")}}}}}}
+	query := dcql.Query{Credentials: []dcql.CredentialQuery{
+		{ID: "pid", Format: sdjwtvc.CredentialFormat, Claims: []dcql.ClaimsQuery{{Path: dcql.Path{dcql.PathKey("name")}}}},
+		{ID: "mdl", Format: mdoc.CredentialFormat, Claims: []dcql.ClaimsQuery{{Path: dcql.Path{dcql.PathKey("status"), dcql.PathKey("name")}}}},
+	}}
+	elements := map[string]any{"name": "Alice"}
 	result := VerifyResponseResult{Credentials: []VerifiedCredential{
 		{CredentialQueryID: "pid", Format: sdjwtvc.CredentialFormat, Claims: map[string]any{"status": "ref", "cnf": "key", "name": "Alice"}},
-		{Format: mdoc.CredentialFormat, Claims: map[string]any{"status": "a namespace"}, MdocStatus: ref, ValidFrom: from, ValidUntil: from.Add(time.Hour)},
+		{CredentialQueryID: "mdl", Format: mdoc.CredentialFormat, Claims: map[string]any{"status": elements}, MdocStatus: ref, ValidFrom: from, ValidUntil: from.Add(time.Hour)},
 	}}
 	got := result.forRetention(true, query)
 	if len(got.Credentials[0].Claims) != 1 || got.Credentials[0].Claims["name"] != "Alice" ||
-		got.Credentials[1].MdocStatus != nil || got.Credentials[1].Claims["status"] != "a namespace" {
+		got.Credentials[1].MdocStatus != nil || !reflect.DeepEqual(got.Credentials[1].Claims["status"], elements) {
 		t.Fatal("unexpected minimized result")
 	}
 	if !got.Credentials[1].ValidFrom.IsZero() || !got.Credentials[1].ValidUntil.IsZero() {
@@ -101,4 +105,21 @@ func decodeClaims(t *testing.T, raw string) map[string]any {
 		t.Fatal(err)
 	}
 	return claims
+}
+
+// A minimized mdoc keeps an element that answers an age question under
+// another name, and only the elements named otherwise.
+func TestResultMinimizationKeepsAgeAnswers(t *testing.T) {
+	const ns = "org.iso.18013.5.1"
+	query := dcql.Query{Credentials: []dcql.CredentialQuery{{ID: "mdl", Format: mdoc.CredentialFormat, Claims: []dcql.ClaimsQuery{
+		{Path: dcql.Path{dcql.PathKey(ns), dcql.PathKey("age_over_17")}},
+	}}}}
+	result := VerifyResponseResult{Credentials: []VerifiedCredential{{
+		CredentialQueryID: "mdl", Format: mdoc.CredentialFormat, AgeAnswers: map[string]string{"age_over_17": "age_over_18"},
+		Claims: map[string]any{ns: map[string]any{"age_over_18": true, "age_over_21": true}, "org.example.1": map[string]any{"age_over_18": true}},
+	}}}
+	want := map[string]any{ns: map[string]any{"age_over_18": true}}
+	if got := result.forRetention(true, query).Credentials[0].Claims; !reflect.DeepEqual(got, want) {
+		t.Errorf("minimized to %v, want %v", got, want)
+	}
 }

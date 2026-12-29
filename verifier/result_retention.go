@@ -5,8 +5,10 @@ import (
 	"slices"
 	"time"
 
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
+	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
 )
 
 // typeAndIssuerClaims are the SD-JWT VC claims a minimized result keeps
@@ -28,12 +30,15 @@ func (r VerifyResponseResult) forRetention(minimize bool, query dcql.Query) Veri
 		vc := &r.Credentials[i]
 		vc.MdocStatus = nil
 		vc.ValidFrom, vc.ValidUntil = time.Time{}, time.Time{}
-		if vc.Format == sdjwtvc.CredentialFormat {
-			var cq dcql.CredentialQuery
-			if at := slices.IndexFunc(query.Credentials, func(c dcql.CredentialQuery) bool { return c.ID == vc.CredentialQueryID }); at >= 0 {
-				cq = query.Credentials[at]
-			}
+		var cq dcql.CredentialQuery
+		if at := slices.IndexFunc(query.Credentials, func(c dcql.CredentialQuery) bool { return c.ID == vc.CredentialQueryID }); at >= 0 {
+			cq = query.Credentials[at]
+		}
+		switch vc.Format {
+		case sdjwtvc.CredentialFormat:
 			vc.Claims = requestedClaims(cq, vc.Claims)
+		case mdoc.CredentialFormat:
+			vc.Claims = requestedElements(cq, vc.AgeAnswers, vc.Claims)
 		}
 	}
 	return r
@@ -48,21 +53,48 @@ func requestedClaims(cq dcql.CredentialQuery, claims map[string]any) map[string]
 		// The claims satisfied cq when they were verified. They no
 		// longer do once minimized, if cq asks for status or cnf: go by
 		// every path it names, so the rest stays.
-		paths = nil
-		for _, claim := range cq.Claims {
-			paths = append(paths, claim.Path)
-		}
+		paths = namedPaths(cq)
 	}
-	kept := map[string]any{}
-	if part, _ := selectedPart(claims, paths); part != nil {
-		maps.Copy(kept, part.(map[string]any))
-	}
+	kept := selectedClaims(claims, paths)
 	delete(kept, "status")
 	delete(kept, "cnf")
 	for _, name := range typeAndIssuerClaims {
 		if value, ok := claims[name]; ok {
 			kept[name] = value
 		}
+	}
+	return kept
+}
+
+// requestedElements is a copy of an mdoc's claims, its data elements by
+// namespace, with those cq names and those ageAnswers says answer an age
+// question. It doesn't go by the claim_sets option the mdoc satisfies, as
+// requestedClaims does: a values filter matches the element as it was
+// encoded (mdoc.IssuerSigned.ClaimValuesForMatching), and decoding it
+// into claims can lose that, such as the offset a timestamp was written
+// with, so one asked for by its value could be dropped.
+func requestedElements(cq dcql.CredentialQuery, ageAnswers map[string]string, claims map[string]any) map[string]any {
+	paths := namedPaths(cq)
+	for _, element := range ageAnswers {
+		paths = append(paths, dcql.Path{dcql.PathKey(mdlage.Namespace), dcql.PathKey(element)})
+	}
+	return selectedClaims(claims, paths)
+}
+
+// namedPaths is every claims path cq names, whatever its claim_sets.
+func namedPaths(cq dcql.CredentialQuery) []dcql.Path {
+	var paths []dcql.Path
+	for _, claim := range cq.Claims {
+		paths = append(paths, claim.Path)
+	}
+	return paths
+}
+
+// selectedClaims is a new map of the part of claims that paths select.
+func selectedClaims(claims map[string]any, paths []dcql.Path) map[string]any {
+	kept := map[string]any{}
+	if part, _ := selectedPart(claims, paths); part != nil {
+		maps.Copy(kept, part.(map[string]any))
 	}
 	return kept
 }
