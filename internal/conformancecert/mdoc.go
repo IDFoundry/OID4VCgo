@@ -86,6 +86,11 @@ const mdocCertificateBackdate = 25 * time.Hour
 // (policy mappings/constraints, name constraints, inhibit-any-policy,
 // freshest-CRL).
 func GenerateMdocIACA(commonName, countryCode, contactURI string) (cert *x509.Certificate, key *ecdsa.PrivateKey, certPEM, keyPEM string, err error) {
+	return generateMdocIACA(pkix.Name{Country: []string{countryCode}, CommonName: commonName}, contactURI)
+}
+
+// generateMdocIACA is GenerateMdocIACA for a whole subject.
+func generateMdocIACA(subject pkix.Name, contactURI string) (cert *x509.Certificate, key *ecdsa.PrivateKey, certPEM, keyPEM string, err error) {
 	key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, nil, "", "", err
@@ -101,7 +106,7 @@ func GenerateMdocIACA(commonName, countryCode, contactURI string) (cert *x509.Ce
 
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{Country: []string{countryCode}, CommonName: commonName},
+		Subject:               subject,
 		NotBefore:             time.Now().Add(-mdocCertificateBackdate),
 		NotAfter:              time.Now().Add(mdocIACAValidity),
 		IsCA:                  true,
@@ -138,6 +143,18 @@ func GenerateMdocIACA(commonName, countryCode, contactURI string) (cert *x509.Ce
 // Points extension with a URI (required present, unlike the IACA
 // root's own optional one), and an Issuer Alternative Name.
 func GenerateMdocDocumentSigner(commonName, countryCode, contactURI, crlURI string, iacaCert *x509.Certificate, iacaKey *ecdsa.PrivateKey) (key *ecdsa.PrivateKey, keyPEM, certPEM string, err error) {
+	return generateMdocDocumentSigner(&x509.Certificate{
+		Subject:               pkix.Name{Country: []string{countryCode}, CommonName: commonName},
+		CRLDistributionPoints: []string{crlURI},
+		ExtraExtensions:       []pkix.Extension{extendedKeyUsageExtension(mdlDocumentSigningKeyPurpose)},
+	}, contactURI, iacaCert, iacaKey)
+}
+
+// generateMdocDocumentSigner issues tmpl, a Document Signer's subject
+// and extensions, under the IACA, adding what every one of them has: a
+// serial number, the validity, the key usage, the key identifiers and
+// the Issuer Alternative Name.
+func generateMdocDocumentSigner(tmpl *x509.Certificate, contactURI string, iacaCert *x509.Certificate, iacaKey *ecdsa.PrivateKey) (key *ecdsa.PrivateKey, keyPEM, certPEM string, err error) {
 	key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, "", "", err
@@ -151,17 +168,13 @@ func GenerateMdocDocumentSigner(commonName, countryCode, contactURI, crlURI stri
 		return nil, "", "", err
 	}
 
-	tmpl := &x509.Certificate{
-		SerialNumber:          serial,
-		Subject:               pkix.Name{Country: []string{countryCode}, CommonName: commonName},
-		NotBefore:             time.Now().Add(-mdocCertificateBackdate),
-		NotAfter:              time.Now().Add(mdocDocumentSignerValidity),
-		KeyUsage:              x509.KeyUsageDigitalSignature,
-		SubjectKeyId:          subjectKeyIdentifier(&key.PublicKey),
-		AuthorityKeyId:        iacaCert.SubjectKeyId,
-		CRLDistributionPoints: []string{crlURI},
-		ExtraExtensions:       []pkix.Extension{ian, extendedKeyUsageExtension(mdlDocumentSigningKeyPurpose)},
-	}
+	tmpl.SerialNumber = serial
+	tmpl.NotBefore = time.Now().Add(-mdocCertificateBackdate)
+	tmpl.NotAfter = time.Now().Add(mdocDocumentSignerValidity)
+	tmpl.KeyUsage = x509.KeyUsageDigitalSignature
+	tmpl.SubjectKeyId = subjectKeyIdentifier(&key.PublicKey)
+	tmpl.AuthorityKeyId = iacaCert.SubjectKeyId
+	tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, ian)
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, iacaCert, &key.PublicKey, iacaKey)
 	if err != nil {
 		return nil, "", "", err

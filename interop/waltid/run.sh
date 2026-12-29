@@ -201,7 +201,8 @@ build_production "$WORK" "$SRC" verifier=./cmd/conformance-verifier issuer=./cmd
   walletprovider=./interop/walletprovider splitproxy=./interop/splitproxy
 (cd "$SRC" && go build -o "$WORK/serve" ./interop/waltid/scripts/serve \
   && go build -o "$WORK/wallet" ./interop/waltid/scripts/wallet \
-  && go run ./interop/eudi/scripts/setup-issuer -out "$WORK/issuer-files" -port "$ISSUER_PORT" -offers-port "$OFFERS_PORT")
+  && go run ./interop/eudi/scripts/setup-issuer -out "$WORK/issuer-files" -port "$ISSUER_PORT" -offers-port "$OFFERS_PORT" \
+    -pid-provider-certificate)
 cd "$WORK"
 # OID4VCgo's issuer's credentials chain to these: its verifiers trust
 # them.
@@ -715,6 +716,27 @@ status_policy() {
     | {success, error: (.error // .result.error // null)}]' "status-$name-info.json" 2>/dev/null | head -c 600
 }
 STATUS_REFUSAL='Status validation failed: expected one of [0], but got 1'
+# From 1.3.2 the session gives only a generic error, and Verifier2's log
+# the error's type: StatusVerificationError for a status the policy
+# doesn't allow, StatusRetrievalError for a list it couldn't fetch.
+STATUS_REFUSAL_GENERIC="Credential did not pass the 'credential-status' policy"
+STATUS_REFUSAL_LOGGED="Credential policy 'credential-status' failed for 'pid' credential #0 (StatusVerificationError)"
+status_refusals_logged() { docker logs "$NAME-verifier2" 2>&1 | grep -cF "$STATUS_REFUSAL_LOGGED" || true; }
+# status_refused prints why Verifier2 refused the credential of the
+# session status-$1-info.json for its status, and fails if it didn't;
+# $2 is status_refusals_logged's count from before the session.
+status_refused() {
+  local name="$1" before="$2" policy
+  policy="$(status_policy "$name")"
+  [[ "$policy" == *'"success":false'* && "$policy" != *'"success":true'* ]] || return 1
+  if [[ "$policy" == *"$STATUS_REFUSAL"* ]]; then
+    echo "$STATUS_REFUSAL"
+  elif [[ "$policy" == *"$STATUS_REFUSAL_GENERIC"* ]] && (( $(status_refusals_logged) > before )); then
+    echo "$STATUS_REFUSAL_GENERIC; logged as a StatusVerificationError"
+  else
+    return 1
+  fi
+}
 for case in "pid eu.europa.ec.eudi.pid_vc_sd_jwt OUR_PID_QUERY issuer-ca.pem" "mdoc eu.europa.ec.eudi.pid_mso_mdoc OUR_MDOC_QUERY iaca.pem"; do
   read -r name config query root <<< "$case"
   status_present "$name" "$config" "${!query}" valid "$root"
@@ -726,11 +748,12 @@ for case in "pid eu.europa.ec.eudi.pid_vc_sd_jwt OUR_PID_QUERY issuer-ca.pem" "m
   # Let the previous signed list expire at the relying party before checking
   # the revoked credential. Token timestamps have whole-second precision.
   sleep "$((STATUS_LIST_TTL_SECONDS + 1))"
+  logged="$(status_refusals_logged)"
   status_present "$name-revoked" "$config" "${!query}" revoked "$root"
   if jq -e '(.revoked | length >= 1) and .stage != "done"' "status-$name-revoked.json" >/dev/null 2>&1 \
       && jq -e '.status == "FAILED"' "status-$name-revoked-info.json" >/dev/null 2>&1 \
-      && [[ "$(status_policy "$name-revoked")" == *'"success":false'*"$STATUS_REFUSAL"* ]]; then
-    ok "control: $name revoked by OID4VCgo's issuer after issuance: Verifier2 refuses it, by its credential-status policy ($STATUS_REFUSAL)"
+      && refusal="$(status_refused "$name-revoked" "$logged")"; then
+    ok "control: $name revoked by OID4VCgo's issuer after issuance: Verifier2 refuses it, by its credential-status policy ($refusal)"
   else bad "control: $name revoked by the issuer: wallet $(why "status-$name-revoked.json"), revoked $(jq -c '.revoked' "status-$name-revoked.json" 2>/dev/null), session $(jq -r '.status' "status-$name-revoked-info.json" 2>/dev/null), credential-status $(status_policy "$name-revoked")"; fi
 done
 # Each check Verifier2 made, it made by fetching the list from the
