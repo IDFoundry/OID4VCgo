@@ -210,11 +210,25 @@ type VerifyResponseRequest struct {
 	// VerifyResponse's. Nothing else checks revocation.
 	Status *StatusPolicy
 
-	// MinimizeResult removes SD-JWT status and cnf claims, mdoc MSO status, and
-	// each credential's ValidFrom and ValidUntil
-	// from the returned result after status verification and Accept. Transactions
-	// also apply this setting before storing or returning a completed result.
-	// A caller that needs later status checks can retain the reference in Accept.
+	// MinimizeResult returns only what the query asked for, after Status
+	// and Accept have seen the whole result. Transactions also apply it
+	// before storing or returning a completed result.
+	//
+	// An SD-JWT VC's Claims keep the claims the query asks for (as
+	// AllowUnrequestedClaims says what counts), with vct, aka_vcts and
+	// iss, which say what the credential is and who issued it. The rest
+	// go: an issuer can leave claims that single the holder out, such as
+	// sub, jti or iat, not selectively disclosable, so that every
+	// presentation has them. Inside an object or array too, only what a
+	// claims path selects stays. status and cnf go even when the query
+	// names them.
+	//
+	// An mdoc keeps its Claims, every element of which the holder chose
+	// to disclose, and loses its MdocStatus. ValidFrom and ValidUntil go
+	// for both formats.
+	//
+	// Name a claim you need in the query, or keep it in Accept, as for a
+	// status reference to check again later.
 	MinimizeResult bool
 
 	// AllowUnrequestedClaims accepts a presentation that discloses
@@ -319,6 +333,8 @@ type VerifiedCredential struct {
 	// "dc+sd-jwt", credential/sdjwtvc.Verify's own resolved payload
 	// (RFC 9901 §7.1's "Processed SD-JWT Payload"), including its
 	// "status" claim when the credential has one.
+	// With MinimizeResult, only the ones the query asks for, with the
+	// credential's type and issuer.
 	// To identify an account with an SD-JWT VC, configure the verified
 	// issuer namespace before using its stable subject claim. See
 	// X5CIssuerKeyResolver.IssuersByCA and OpenID4VP §14.4.
@@ -648,7 +664,7 @@ func (v *Verifier) VerifyResponse(ctx context.Context, req VerifyResponseRequest
 			return VerifyResponseResult{}, applicationRefusal(err)
 		}
 	}
-	return result.forRetention(req.MinimizeResult), nil
+	return result.forRetention(req.MinimizeResult, req.Query), nil
 }
 
 // MaxAllowedClockSkew and MaxAllowedKeyBindingAge bound
