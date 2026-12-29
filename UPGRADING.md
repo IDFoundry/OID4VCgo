@@ -10,6 +10,56 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
+## Unreleased
+
+This change adds an option for a Verifier, and changes three types that
+only code keeping transactions or `mdocdcapi` requests itself has to
+follow.
+
+### A Verifier's response keys can be held in a key service after v0.113.0
+
+`verifier.TransactionsConfig.ResponseKeys` is new and optional: an HSM or
+key management service then creates and holds each request's response
+decryption key, and nothing changes without it. See
+[DEPLOYING.md](DEPLOYING.md#verifier-response-keys-in-a-key-service)
+before setting it. `TransactionsConfig.ResponseKeyCalls` bounds the
+provider calls one request can cost, and `verifier.Reason` has a new
+value for an answer refused past that bound, `ReasonTooManyAnswers`:
+code that handles every `Reason` won't see it unless `ResponseKeys` is
+set. With it come three changes to existing declarations.
+
+`verifier.Transaction` has four more fields, `ResponseKeyRef`,
+`ResponseEncryptionKey`, `Secret` and `ResponseKeyCallsLeft`, set for a
+request whose key the provider holds, whose `ResponseDecryptionKey` is
+nil. A `TransactionStore` of your own that copies fields one by one
+must keep them: `Begin` refuses a store that loses one, and
+`verifiertest.TestTransactionStoreContract` checks. A store that keeps
+transactions through `verifier.TransactionCodec`, as `sqlstore` does,
+needs no change and no migration. A store that seals transactions by
+its own means must seal `Secret`, as it does the response decryption
+key, and bind what it seals to the other three fields, as the codec
+does (`verifier.SealingStore`). A release from before this one
+refuses such a record, so set `ResponseKeys` only once every instance
+sharing the store runs this release or a later one.
+
+`mdocdcapi.Pending.RecipientKey` and
+`verifier.MdocDCAPIVerify.RecipientKey` are now an `ecdh.KeyExchanger`,
+the standard library's interface for a key that may be held in hardware,
+which `*ecdh.PrivateKey` implements. Code that assigns one compiles
+unchanged. Code that reads the key back from a `Pending` to store it
+asserts its type:
+
+```go
+// before
+raw := pending.RecipientKey.Bytes()
+// after
+raw := pending.RecipientKey.(*ecdh.PrivateKey).Bytes()
+```
+
+`BuildRequest` still returns an `*ecdh.PrivateKey` there, unless the new
+`RequestParams.RecipientKey` names a key held elsewhere. Both packages'
+types are experimental (COMPATIBILITY.md).
+
 ## v0.112.1 → v0.113.0
 
 One of these changes what a Wallet sends:

@@ -92,8 +92,40 @@ type Transaction struct {
 	Query dcql.Query
 	// ResponseDecryptionKey decrypts the request's answer: a P-256 key,
 	// which for an org-iso-mdoc request (BeginMdocDCAPI) is the HPKE
-	// recipient key.
+	// recipient key. nil for a request whose key
+	// TransactionsConfig.ResponseKeys holds, which has the three fields
+	// below in its place.
 	ResponseDecryptionKey *ecdh.PrivateKey
+
+	// ResponseKeyRef is the ID TransactionsConfig.ResponseKeys gave the
+	// request's response decryption key, which it holds; "" for a
+	// request that has its ResponseDecryptionKey. It is the provider's
+	// name for the key, never sent to a Wallet: KeyID is the kid the
+	// request publishes.
+	ResponseKeyRef string
+
+	// ResponseEncryptionKey is the public half of the key
+	// ResponseKeyRef names: what the request's answer is encrypted to.
+	// nil without one.
+	ResponseEncryptionKey *ecdh.PublicKey
+
+	// Secret is 32 random bytes of a request whose key ResponseKeyRef
+	// names, standing where the key Transactions would have held does:
+	// a same-device request's error response codes are derived from
+	// it, and a sealing TransactionCodec seals it, and binds the record
+	// through it. nil without a ResponseKeyRef.
+	Secret []byte
+
+	// ResponseKeyCallsLeft is how many more answers to the request are
+	// decrypted with the key ResponseKeyRef names:
+	// TransactionsConfig.ResponseKeyCalls when the request begins, and
+	// one fewer with each, whichever instance it reaches and whether or
+	// not the provider's call succeeds. The answer that completes the
+	// request gives its own back, so the count doesn't tell a completed
+	// request from a pending one. At 0, answers are refused undecrypted
+	// (ReasonTooManyAnswers). Always 0 without a ResponseKeyRef, where
+	// nothing is counted.
+	ResponseKeyCallsLeft int
 
 	// RequestObject is the Request Object as Begin signed it, which
 	// Transactions.RequestObject serves at the request's request_uri. A
@@ -248,6 +280,14 @@ type StoreAssurance interface {
 // store that keeps transactions as a TransactionCodec encodes them
 // also reports that codec (CodecStore), so that what it declares is
 // checked against it.
+//
+// For a request whose key TransactionsConfig.ResponseKeys holds, a
+// store that seals by other means than the codec must seal the
+// request's Secret, which stands in the key's place, and bind what it
+// seals to the request's ResponseKeyRef, ResponseEncryptionKey and
+// ResponseKeyCallsLeft, as the codec does. Whoever can write to the
+// store could otherwise point a request at another of the provider's
+// keys, or give it more calls to the provider.
 type SealingStore interface {
 	SealsTransactions() bool
 }
@@ -370,6 +410,40 @@ type TransactionsConfig struct {
 	// MdocIssuerKeys, Clock, MaxClockSkew, IssuerAuthorized and
 	// AnyIssuerForAnyType.
 	Verify VerifyResponseRequest
+
+	// ResponseKeys, if set, creates and holds each request's response
+	// decryption key outside this process, in an HSM or a key
+	// management service, say: Begin, BeginDCAPI and BeginMdocDCAPI ask
+	// it for the key, the request's transaction records the key's ID
+	// and public half in place of the key, and each answer is decrypted
+	// with its AgreeSharedSecret. Without it, Transactions generates
+	// each key and keeps it in the transaction (ResponseDecryptionKey).
+	//
+	// Requests begun before it was set, or by an instance without it,
+	// are still answered with the keys their transactions hold. One
+	// begun with it is answered only by a Transactions that has it:
+	// set it on every instance sharing the store before any begins a
+	// request, and on each once every instance runs a release that
+	// reads such a transaction.
+	ResponseKeys ResponseKeys
+
+	// ResponseKeyCalls bounds how many answers to one request are
+	// decrypted with ResponseKeys: each costs it a call, and anyone who
+	// has seen the request can send them. Past it, an answer is refused
+	// with ReasonTooManyAnswers and no call, the holder's own among
+	// them, who then needs a new request: the bound is on what a
+	// request can cost, and someone who has seen a request can use its
+	// calls up. They are counted in the request's transaction
+	// (ResponseKeyCallsLeft), one store write for each, so the bound
+	// holds across every instance sharing the store. A call the
+	// provider fails is counted like any other, so answers resent
+	// through an outage use the request's calls up too. The answer
+	// that completes a request isn't counted against it, so that the
+	// calls a request has left don't reveal whether its holder has
+	// presented: a request costs at most ResponseKeyCalls calls and
+	// that one. Zero means DefaultResponseKeyCalls; ignored without
+	// ResponseKeys.
+	ResponseKeyCalls int
 
 	// MdocDCAPI carries out the org-iso-mdoc protocol (ISO/IEC TS
 	// 18013-7 Annex C) for BeginMdocDCAPI and HandleMdocDCAPIResponse:
@@ -595,6 +669,12 @@ func NewTransactions(v *Verifier, store TransactionStore, cfg TransactionsConfig
 	if cfg.Lifetime == 0 {
 		cfg.Lifetime = 10 * time.Minute
 	}
+	if cfg.ResponseKeyCalls < 0 {
+		errs = append(errs, errors.New("verifier: transactions: response_key_calls must not be negative"))
+	}
+	if cfg.ResponseKeyCalls == 0 {
+		cfg.ResponseKeyCalls = DefaultResponseKeyCalls
+	}
 	errs = append(errs, checkTransactionsVerify(cfg.Verify, v.cfg.Assurance))
 	if err := CheckStatusDecision(v.cfg.Assurance, cfg.Status, cfg.NoStatusCheck); err != nil {
 		errs = append(errs, fmt.Errorf("verifier: transactions: %w", err))
@@ -662,6 +742,9 @@ func (t *Transactions) create(ctx context.Context, tx Transaction) (outcomeErr e
 }
 
 // flowOf is the kind of request tx is, as a bit of Transactions.kept.
+// Whether its response decryption key is held elsewhere isn't part of
+// it: every request of one Transactions is alike in that
+// (TransactionsConfig.ResponseKeys).
 func flowOf(tx Transaction) uint32 {
 	switch {
 	case tx.MdocEncryptionInfo != "":
@@ -699,6 +782,10 @@ func lostFields(tx, saved Transaction) []string {
 	check("Nonce", saved.Nonce == tx.Nonce)
 	check("Query", sameQuery(tx.Query, saved.Query))
 	check("ResponseDecryptionKey", sameKey(tx.ResponseDecryptionKey, saved.ResponseDecryptionKey))
+	check("ResponseKeyRef", saved.ResponseKeyRef == tx.ResponseKeyRef)
+	check("ResponseEncryptionKey", samePublicKey(tx.ResponseEncryptionKey, saved.ResponseEncryptionKey))
+	check("Secret", bytes.Equal(saved.Secret, tx.Secret))
+	check("ResponseKeyCallsLeft", saved.ResponseKeyCallsLeft == tx.ResponseKeyCallsLeft)
 	check("RequestObject", saved.RequestObject == tx.RequestObject)
 	check("Origin", saved.Origin == tx.Origin)
 	check("MdocEncryptionInfo", saved.MdocEncryptionInfo == tx.MdocEncryptionInfo)
@@ -732,6 +819,13 @@ func queryHash(q dcql.Query) ([32]byte, error) {
 }
 
 func sameKey(a, b *ecdh.PrivateKey) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equal(b)
+}
+
+func samePublicKey(a, b *ecdh.PublicKey) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
@@ -776,10 +870,11 @@ func (t *Transactions) readable(tx Transaction, id string) error {
 		return &serverFault{fmt.Errorf("verifier: transactions: store: asked for transaction %q, got %q", id, tx.ID)}
 	}
 	// Every request Transactions begins has a response decryption key,
-	// and every completed one its result. A sealing TransactionCodec
-	// binds a record through those sealed fields, so one stripped of
-	// them would open with nothing checked.
-	if tx.ResponseDecryptionKey == nil {
+	// or the secret of one whose key a ResponseKeys holds, and every
+	// completed one its result. A sealing TransactionCodec binds a
+	// record through those sealed fields, so one stripped of them would
+	// open with nothing checked.
+	if !hasResponseKey(tx) {
 		return &serverFault{fmt.Errorf("verifier: transactions: store: transaction %q has no response decryption key", id)}
 	}
 	if tx.Result == nil && (tx.Status == TransactionDone || tx.Status == TransactionAwaitingRedirect) {
@@ -957,7 +1052,11 @@ func (t *Transactions) BeginWith(ctx context.Context, opts BeginOptions) (Begun,
 	// (HandleUnencryptedError); the secret part makes it unguessable.
 	state := id + stateSeparator + secret
 	expiresAt, retainUntil := t.expiry()
-	built, err := t.v.buildAuthorizationRequest(BuildAuthorizationRequestRequest{Query: query, State: state}, t.requestObjectTimes(expiresAt))
+	held, err := t.newHeldKey(ctx, expiresAt)
+	if err != nil {
+		return Begun{}, err
+	}
+	built, err := t.v.buildAuthorizationRequest(BuildAuthorizationRequestRequest{Query: query, State: state, ResponseEncryptionKey: held.publicKey()}, t.requestObjectTimes(expiresAt))
 	if err != nil {
 		return Begun{}, fmt.Errorf("verifier: transactions: %w", err)
 	}
@@ -966,6 +1065,19 @@ func (t *Transactions) BeginWith(ctx context.Context, opts BeginOptions) (Begun,
 		ResponseDecryptionKey: built.ResponseDecryptionKey, RequestObject: built.RequestObject,
 		SameDevice: sameDevice, Status: TransactionPending, Owner: t.owner,
 		ExpiresAt: expiresAt, RetainUntil: retainUntil,
+	}
+	if err := held.hold(t, &tx); err != nil {
+		return Begun{}, err
+	}
+	if held != nil {
+		// An answer is routed to its request by its key: one key for two
+		// requests would route both requests' answers to one of them.
+		switch _, err := t.store.IDByKeyID(ctx, tx.KeyID); {
+		case err == nil:
+			return Begun{}, &responseKeysFault{errors.New("new response key: it returned a key another request uses: each request needs a new one")}
+		case !errors.Is(err, ErrTransactionUnknown):
+			return Begun{}, fmt.Errorf("verifier: transactions: store: %w", err)
+		}
 	}
 	sum := sha256.Sum256([]byte(browserBinding))
 	tx.BrowserBindingHash = sum[:]
@@ -1086,7 +1198,7 @@ func (t *Transactions) RequestObjectPost(ctx context.Context, id string, post Re
 // request_uri: tx's query, state, nonce and response encryption key,
 // with fetch's wallet_nonce and client_metadata fit, if any.
 func (t *Transactions) signRequestObject(tx Transaction, post RequestURIPost) (string, error) {
-	if tx.ResponseDecryptionKey == nil {
+	if !hasResponseKey(tx) {
 		return "", &serverFault{fmt.Errorf("verifier: transactions: request %s has no response decryption key", tx.ID)}
 	}
 	v := t.transactionVerifier(tx)
@@ -1101,7 +1213,7 @@ func (t *Transactions) signRequestObject(tx Transaction, post RequestURIPost) (s
 		}
 		fetch.fit = fit
 	}
-	fetch.query, fetch.state, fetch.nonce, fetch.encKey = tx.Query, tx.State, tx.Nonce, tx.ResponseDecryptionKey
+	fetch.query, fetch.state, fetch.nonce, fetch.encKey = tx.Query, tx.State, tx.Nonce, responsePublicKey(tx)
 	fetch.times = requestObjectTimes{issuedAt: t.now(), expiresAt: tx.ExpiresAt}
 	object, kid, err := v.signAuthorizationRequest(fetch)
 	switch {
@@ -1178,6 +1290,11 @@ func (t *Transactions) HandleResponse(ctx context.Context, responseJWE string) (
 	}
 	result, err := t.verify(ctx, tx, responseJWE)
 	if err != nil {
+		if errors.As(err, new(*responseKeysFault)) {
+			// The Verifier's failure, not the answer's: nothing is
+			// recorded against the request, which stays open.
+			return Answered{}, err
+		}
 		if _, refused := err.(*acceptError); refused {
 			t.recordFailure(ctx, id, err)
 			return Answered{}, err
@@ -1196,6 +1313,7 @@ func (t *Transactions) HandleResponse(ctx context.Context, responseJWE string) (
 			return err
 		}
 		cur.Result, cur.LastError = &result, ""
+		returnKeyCall(cur)
 		if cur.SameDevice {
 			cur.Status, cur.ResponseCodeHash = TransactionAwaitingRedirect, hashToken(code)
 		} else {
@@ -1235,9 +1353,26 @@ func (t *Transactions) answerRefused(ctx context.Context, tx Transaction, err er
 // request's state is acknowledged — returned as a *ResponseError, with
 // a same-device request's redirect_uri — though not recorded, and
 // anything else is refused with notPending. It's decrypted either way,
-// as a pending request's answer is.
+// as a pending request's answer is, and a failure to decrypt it that
+// is the Verifier's own, its ResponseKeys' or its store's, is returned
+// as one, as it is for a pending request's answer: an outage mustn't
+// tell the two apart either, nor go unreported.
 func (t *Transactions) answerNotPending(ctx context.Context, tx Transaction, responseJWE string, notPending error) (Answered, error) {
-	_, err := t.v.parseDirectPostJWTResponse(responseJWE, tx.ResponseDecryptionKey, &tx.Query)
+	if tx.ResponseDecryptionKey == nil && !t.now().Before(tx.ExpiresAt) {
+		// The key is a ResponseKeys', which may have deleted it by now
+		// (ResponseKeys.NewResponseKey): it isn't asked.
+		return Answered{}, notPending
+	}
+	key, held, err := t.responseKey(ctx, tx)
+	if err != nil {
+		return Answered{}, err
+	}
+	_, err = t.v.parseDirectPostJWTResponse(responseJWE, key, &tx.Query)
+	if failure := held.failure(); errors.As(failure, new(*serverFault)) {
+		// An answer past the request's calls is refused below, as a
+		// pending request's is.
+		return Answered{}, failure
+	}
 	var walletErr *ResponseError
 	if !errors.As(err, &walletErr) || subtle.ConstantTimeCompare([]byte(walletErr.State), []byte(tx.State)) != 1 {
 		return Answered{}, notPending
@@ -1304,16 +1439,21 @@ func (t *Transactions) walletErrorRedirect(ctx context.Context, tx Transaction, 
 // the request's response decryption key — a secret of the request's
 // own, so no one who hasn't sent the error can guess it, and a key the
 // KDF leaves untouched for its own use — with the request's ID and
-// text as its info. The same error of one request gets one code, so a
+// text as its info. A request whose key a ResponseKeys holds has its
+// Secret for this instead. The same error of one request gets one code, so a
 // repeat of it writes nothing (walletErrorRedirect); another request,
 // or another error, gets another.
 func errorResponseCode(tx Transaction, text string) (string, error) {
-	if tx.ResponseDecryptionKey == nil {
+	if !hasResponseKey(tx) {
 		return "", fmt.Errorf("verifier: transactions: request %s has no response decryption key", tx.ID)
+	}
+	secret := tx.Secret
+	if tx.ResponseDecryptionKey != nil {
+		secret = tx.ResponseDecryptionKey.Bytes()
 	}
 	// Length-prefixed, so no two (ID, text) pairs read alike.
 	info := fmt.Sprintf("oid4vcgo verifier error response_code\x00%d:%s%d:%s", len(tx.ID), tx.ID, len(text), text)
-	code, err := hkdf.Key(nil, tx.ResponseDecryptionKey.Bytes(), []byte(info), 24)
+	code, err := hkdf.Key(nil, secret, []byte(info), 24)
 	if err != nil {
 		return "", fmt.Errorf("verifier: transactions: error response_code: %w", err)
 	}
@@ -1322,9 +1462,15 @@ func errorResponseCode(tx Transaction, text string) (string, error) {
 
 // verify decrypts, checks state, verifies and accepts one answer.
 func (t *Transactions) verify(ctx context.Context, tx Transaction, responseJWE string) (VerifyResponseResult, error) {
-	parsed, err := t.v.parseDirectPostJWTResponse(responseJWE, tx.ResponseDecryptionKey, &tx.Query)
+	key, held, err := t.responseKey(ctx, tx)
+	if err != nil {
+		return VerifyResponseResult{}, err
+	}
+	parsed, err := t.v.parseDirectPostJWTResponse(responseJWE, key, &tx.Query)
 	var walletErr *ResponseError
-	switch {
+	switch failure := held.failure(); {
+	case failure != nil:
+		return VerifyResponseResult{}, failure
 	case errors.As(err, &walletErr):
 		// An error response is this request's only if it echoes the
 		// request's state.
@@ -1342,9 +1488,7 @@ func (t *Transactions) verify(ctx context.Context, tx Transaction, responseJWE s
 func (t *Transactions) verifyParsed(ctx context.Context, tx Transaction, parsed ParsedResponse) (VerifyResponseResult, error) {
 	req := t.cfg.Verify
 	req.Query, req.Response, req.ExpectedNonce = tx.Query, parsed, tx.Nonce
-	if tx.ResponseDecryptionKey != nil {
-		req.ResponseEncryptionKey = tx.ResponseDecryptionKey.PublicKey()
-	}
+	req.ResponseEncryptionKey = responsePublicKey(tx)
 	if tx.Origin != "" {
 		req.Origin, req.ExpectedOrigins = tx.Origin, []string{tx.Origin}
 	} else {

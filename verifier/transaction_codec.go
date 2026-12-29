@@ -3,6 +3,7 @@ package verifier
 import (
 	"bytes"
 	"context"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/sha256"
 	"crypto/x509"
@@ -50,6 +51,9 @@ const transactionCodecV2 = 2
 // A transaction holds two things worth protecting where it's stored:
 // the response decryption key, which opens the holder's answer, and,
 // once the request completes, the claims the holder disclosed (Result).
+// A request whose key is held elsewhere (TransactionsConfig.ResponseKeys)
+// has no key to protect here: its Secret is sealed in the key's place,
+// and the key's ID and public half are bound as the fields below are.
 // With Sealer set, both are sealed, each bound to the transaction and
 // to who may read it, so a copy of the store reveals neither and one
 // transaction's sealed fields can't be moved to another's. Set it wherever the store is
@@ -76,8 +80,8 @@ const transactionCodecV2 = 2
 // to the status the transaction then has. The binding is checked
 // through the sealed fields, so a record stripped of them opens with
 // nothing checked: Transactions refuses one without its response
-// decryption key, which every request has, and a completed one without
-// its result. Nor does the binding tell one transaction's whole record
+// decryption key, or the Secret of one held elsewhere, which every
+// request has, and a completed one without its result. Nor does the binding tell one transaction's whole record
 // from another's: Transactions refuses a record whose ID isn't the one
 // it asked the store for. The signed Request Object Begin stores, which
 // Transactions serves at the request's request_uri
@@ -127,6 +131,10 @@ type wireTransaction struct {
 	Query              dcql.Query        `json:"query"`
 	Sealed             bool              `json:"sealed,omitempty"`
 	DecryptionKey      []byte            `json:"response_decryption_key,omitempty"`
+	KeyRef             string            `json:"response_key_ref,omitempty"`
+	EncryptionKey      []byte            `json:"response_encryption_key,omitempty"`
+	Secret             []byte            `json:"secret,omitempty"`
+	KeyCallsLeft       int               `json:"response_key_calls_left,omitempty"`
 	RequestObject      string            `json:"request_object,omitempty"`
 	Origin             string            `json:"origin,omitempty"`
 	MdocEncryptionInfo string            `json:"mdoc_encryption_info,omitempty"`
@@ -183,6 +191,13 @@ func (c TransactionCodec) marshal(ctx context.Context, tx Transaction, version i
 		Sealed: c.Sealer != nil, RequestObject: tx.RequestObject, Origin: tx.Origin, MdocEncryptionInfo: tx.MdocEncryptionInfo, MdocAllowWithheld: tx.MdocAllowWithheld, Owner: tx.Owner,
 		BrowserBindingHash: tx.BrowserBindingHash, SameDevice: tx.SameDevice, ExpiresAt: tx.ExpiresAt, RetainUntil: tx.RetainUntil,
 		Status: tx.Status, ResponseCodeHash: tx.ResponseCodeHash, LastError: tx.LastError,
+		KeyRef: tx.ResponseKeyRef, KeyCallsLeft: tx.ResponseKeyCallsLeft,
+	}
+	if tx.ResponseEncryptionKey != nil {
+		w.EncryptionKey = tx.ResponseEncryptionKey.Bytes()
+	}
+	if (w.KeyRef != "" || w.EncryptionKey != nil || len(tx.Secret) != 0 || w.KeyCallsLeft != 0) && version != TransactionCodecVersion {
+		return nil, fmt.Errorf("verifier: marshal transaction: a version %d record has no key held elsewhere", version)
 	}
 	var bound []byte
 	if c.Sealer != nil {
@@ -203,6 +218,12 @@ func (c TransactionCodec) marshal(ctx context.Context, tx Transaction, version i
 			return nil, err
 		}
 	}
+	if len(tx.Secret) != 0 {
+		var err error
+		if w.Secret, err = c.seal(ctx, tx.Secret, "secret", bound); err != nil {
+			return nil, err
+		}
+	}
 	if tx.Result != nil {
 		result, err := marshalResult(*tx.Result, tx.Query)
 		if err != nil {
@@ -214,7 +235,10 @@ func (c TransactionCodec) marshal(ctx context.Context, tx Transaction, version i
 			return nil, err
 		}
 	}
-	return json.Marshal(w)
+	// w.Secret is the request's secret as c.seal left it: sealed, or in
+	// clear only for a codec without a Sealer, which writes a response
+	// decryption key in clear too.
+	return json.Marshal(w) //nolint:gosec // G117: see above
 }
 
 // recordTokens bounds the tokens of a record, or of its result, only by
@@ -255,9 +279,14 @@ func (c TransactionCodec) UnmarshalContext(ctx context.Context, data []byte) (Tr
 		return Transaction{}, errors.New("verifier: unmarshal transaction: the record is sealed but its result isn't")
 	case c.Sealer == nil && w.SealedResult != nil:
 		return Transaction{}, errors.New("verifier: unmarshal transaction: the record isn't sealed but its result is")
+	case (w.KeyRef != "" || w.EncryptionKey != nil || w.Secret != nil || w.KeyCallsLeft != 0) && w.Version != TransactionCodecVersion:
+		// No release wrote one: the fields are a store writer's, added
+		// to a record whose binding doesn't cover them.
+		return Transaction{}, fmt.Errorf("verifier: unmarshal transaction: a version %d record has no key held elsewhere", w.Version)
 	}
 	tx := Transaction{
 		ID: w.ID, KeyID: w.KeyID, State: w.State, Nonce: w.Nonce, Query: w.Query, RequestObject: w.RequestObject,
+		ResponseKeyRef: w.KeyRef, ResponseKeyCallsLeft: w.KeyCallsLeft,
 		Origin: w.Origin, MdocEncryptionInfo: w.MdocEncryptionInfo, MdocAllowWithheld: w.MdocAllowWithheld, Owner: w.Owner, BrowserBindingHash: w.BrowserBindingHash, SameDevice: w.SameDevice,
 		ExpiresAt: w.ExpiresAt, RetainUntil: w.RetainUntil, Status: w.Status, ResponseCodeHash: w.ResponseCodeHash, LastError: w.LastError,
 	}
@@ -294,6 +323,18 @@ func (c TransactionCodec) UnmarshalContext(ctx context.Context, data []byte) (Tr
 		}
 		if tx.ResponseDecryptionKey, err = ecKey.ECDH(); err != nil {
 			return Transaction{}, fmt.Errorf("verifier: unmarshal transaction: response decryption key: %w", err)
+		}
+	}
+	if w.EncryptionKey != nil {
+		var err error
+		if tx.ResponseEncryptionKey, err = ecdh.P256().NewPublicKey(w.EncryptionKey); err != nil {
+			return Transaction{}, fmt.Errorf("verifier: unmarshal transaction: response encryption key: %w", err)
+		}
+	}
+	if w.Secret != nil {
+		var err error
+		if tx.Secret, err = c.open(ctx, w.Secret, "secret", bound); err != nil {
+			return Transaction{}, err
 		}
 	}
 	result := []byte(w.Result)
@@ -347,6 +388,14 @@ func (c TransactionCodec) UnmarshalContext(ctx context.Context, data []byte) (Tr
 // SHA-256 of its RequestObject, so a store can't change the Request
 // Object served at its request_uri. A version 1 record's is the array
 // alone.
+//
+// A version 3 record of a request whose response decryption key is held
+// elsewhere (Transaction.ResponseKeyRef) binds that key's ID and public
+// half too, as two more members, so a store can't have the request
+// answered with another key, and how many calls to the key's holder
+// its answers have left (Transaction.ResponseKeyCallsLeft), so a store
+// can't give it more. Every other record has none of them, and binds as
+// it did.
 func sealBinding(w *wireTransaction, query []byte) ([]byte, error) {
 	queryHash, err := canonicalQueryHash(query)
 	if err != nil {
@@ -385,7 +434,10 @@ func sealBinding(w *wireTransaction, query []byte) ([]byte, error) {
 		Status        TransactionStatus `json:"status"`
 		ExpiresAt     string            `json:"expires_at"`
 		RequestObject []byte            `json:"request_object,omitempty"`
-	}{bound, w.KeyID, w.State, w.Nonce, w.Status, w.ExpiresAt.UTC().Format(time.RFC3339Nano), requestObjectHash})
+		KeyRef        string            `json:"response_key_ref,omitempty"`
+		EncryptionKey []byte            `json:"response_encryption_key,omitempty"`
+		KeyCallsLeft  int               `json:"response_key_calls_left,omitempty"`
+	}{bound, w.KeyID, w.State, w.Nonce, w.Status, w.ExpiresAt.UTC().Format(time.RFC3339Nano), requestObjectHash, w.KeyRef, w.EncryptionKey, w.KeyCallsLeft})
 }
 
 // canonicalQueryHash is SHA-256 of query, a DCQL query's JSON, in a

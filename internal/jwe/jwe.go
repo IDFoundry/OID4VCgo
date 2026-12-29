@@ -243,6 +243,16 @@ func DecryptWithLimits(priv *ecdh.PrivateKey, compact string, maxBytes, maxInfla
 	return DecryptWithAgreement(compact, maxBytes, maxInflated, priv.ECDH)
 }
 
+// DecryptWithKey is DecryptWith for a recipient key that may be held
+// outside this process, in a hardware module, say: all it's asked for is
+// its key agreement with the sender's ephemeral key.
+func DecryptWithKey(key ecdh.KeyExchanger, compact string) ([]byte, error) {
+	if key == nil || key.Curve() != ecdh.P256() {
+		return nil, errors.New("jwe: the recipient key must be an EC P-256 key")
+	}
+	return DecryptWithAgreement(compact, MaxCompactBytes, maxInflatedSize, key.ECDH)
+}
+
 // DecryptWithAgreement verifies a compact JWE using the recipient's P-256
 // agreement operation. Header, KDF, AEAD and inflation rules are common to
 // software and opaque keys.

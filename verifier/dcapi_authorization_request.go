@@ -42,6 +42,12 @@ type BuildDCAPIAuthorizationRequestRequest struct {
 	// entirely (unrecognized-parameter handling, Appendix A.2's own
 	// closing MUST).
 	State string
+
+	// ResponseEncryptionKey is OPTIONAL: the public half of a P-256 key
+	// created for this one request and held outside this process, as
+	// BuildAuthorizationRequestRequest.ResponseEncryptionKey is. The
+	// result's ResponseDecryptionKey is then nil.
+	ResponseEncryptionKey *ecdh.PublicKey
 }
 
 // BuildDCAPIAuthorizationRequestResult is returned by a successful
@@ -63,7 +69,9 @@ type BuildDCAPIAuthorizationRequestResult struct {
 	// ResponseDecryptionKey is the ephemeral P-256 private key
 	// generated for this one request's own response encryption — the
 	// caller must retain it to decrypt the eventual dc_api.jwt
-	// response.
+	// response. nil when the request was built for a key held
+	// elsewhere
+	// (BuildDCAPIAuthorizationRequestRequest.ResponseEncryptionKey).
 	ResponseDecryptionKey *ecdh.PrivateKey
 
 	// ExpectedOrigins are the request's expected_origins: keep them for
@@ -122,7 +130,7 @@ func (v *Verifier) buildDCAPIAuthorizationRequest(req BuildDCAPIAuthorizationReq
 	if err != nil {
 		return BuildDCAPIAuthorizationRequestResult{}, fmt.Errorf("verifier: build dc api authorization request: generate nonce: %w", err)
 	}
-	clientMetadata, encKey, _, err := v.buildResponseEncryptionMetadata()
+	clientMetadata, encKey, _, err := v.buildResponseEncryptionMetadata(req.ResponseEncryptionKey)
 	if err != nil {
 		return BuildDCAPIAuthorizationRequestResult{}, fmt.Errorf("verifier: build dc api authorization request: %w", err)
 	}
