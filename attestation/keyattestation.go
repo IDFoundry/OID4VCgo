@@ -190,6 +190,8 @@ type KeyAttestation struct {
 	compact  string
 	audience []string
 	claims   wireClaims
+
+	keyStorageStatus *KeyStorageStatus
 }
 
 // Parse parses a Key Attestation JWT without verifying its signature.
@@ -202,10 +204,11 @@ func Parse(compact string) (KeyAttestation, error) {
 	// §2): read as numbers, their fraction dropped.
 	var in struct {
 		wireClaims
-		Audience  json.RawMessage `json:"aud"`
-		Status    json.RawMessage `json:"status"`
-		IssuedAt  float64         `json:"iat"`
-		ExpiresAt *float64        `json:"exp,omitempty"`
+		Audience         json.RawMessage `json:"aud"`
+		Status           json.RawMessage `json:"status"`
+		KeyStorageStatus json.RawMessage `json:"key_storage_status"`
+		IssuedAt         float64         `json:"iat"`
+		ExpiresAt        *float64        `json:"exp,omitempty"`
 	}
 	if err := strictjson.Unmarshal(payload, &in); err != nil {
 		return KeyAttestation{}, fmt.Errorf("attestation: unmarshal claims: %w", err)
@@ -218,6 +221,10 @@ func Parse(compact string) (KeyAttestation, error) {
 		if err := strictjson.Unmarshal(in.Status, &wire.Status); err != nil || wire.Status == nil {
 			return KeyAttestation{}, fmt.Errorf("attestation: status must be an object when present")
 		}
+	}
+	keyStorageStatus, err := parseKeyStorageStatus(in.KeyStorageStatus)
+	if err != nil {
+		return KeyAttestation{}, err
 	}
 	iat, err := jwtdate.FromFloat(in.IssuedAt)
 	if err != nil {
@@ -248,7 +255,33 @@ func Parse(compact string) (KeyAttestation, error) {
 	if err != nil {
 		return KeyAttestation{}, fmt.Errorf("attestation: %w", err)
 	}
-	return KeyAttestation{header: header, compact: compact, claims: wire, audience: aud}, nil
+	return KeyAttestation{header: header, compact: compact, claims: wire, audience: aud, keyStorageStatus: keyStorageStatus}, nil
+}
+
+// parseKeyStorageStatus reads a key_storage_status claim, nil when raw is.
+func parseKeyStorageStatus(raw json.RawMessage) (*KeyStorageStatus, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	var in *struct {
+		Status    map[string]any `json:"status"`
+		ExpiresAt *float64       `json:"exp"`
+	}
+	if err := strictjson.Unmarshal(raw, &in); err != nil {
+		return nil, fmt.Errorf("attestation: key_storage_status: %w", err)
+	}
+	if in == nil || in.Status == nil {
+		return nil, fmt.Errorf("attestation: key_storage_status must be an object with a status object when present")
+	}
+	out := &KeyStorageStatus{Status: in.Status}
+	if in.ExpiresAt != nil {
+		exp, err := jwtdate.FromFloat(*in.ExpiresAt)
+		if err != nil {
+			return nil, fmt.Errorf("attestation: key_storage_status: exp: %w", err)
+		}
+		out.ExpiresAt = &exp
+	}
+	return out, nil
 }
 
 // KeyID returns the header's "kid", or "" if absent. Untrusted until
@@ -319,6 +352,26 @@ type VerifiedClaims struct {
 	Certification      string
 	Nonce              string
 	Status             map[string]any
+
+	// KeyStorageStatus is the key_storage_status claim the EUDI Wallet's
+	// TS3 (Wallet Unit Attestation, from version 1.5) adds and its
+	// attestations carry instead of Status; nil when absent.
+	KeyStorageStatus *KeyStorageStatus
+}
+
+// KeyStorageStatus is a key attestation's key_storage_status claim (EUDI
+// Wallet TS3 §2.3.2): the revocation status of the key storage holding
+// the attested keys, either of its type, shared by every attestation of
+// that type, or of this Wallet's own (§2.5.2).
+type KeyStorageStatus struct {
+	// Status is a Token Status List reference, in the shape of a status
+	// claim: statuslist.ParseStatusClaim reads it.
+	Status map[string]any
+
+	// ExpiresAt is until when the Wallet Provider keeps the status up to
+	// date, often long after the attestation itself expires. TS3
+	// requires it; nil when absent.
+	ExpiresAt *time.Time
 }
 
 // KeyAttested reports whether pub is one of v's AttestedKeys — Appendix
@@ -386,5 +439,6 @@ func (a KeyAttestation) Verify(pub crypto.PublicKey, alg oid4vci.JOSEAlg, opts V
 		Issuer: c.Issuer, IssuedAt: issuedAt, ExpiresAt: exp,
 		AttestedKeys: c.AttestedKeys, KeyStorage: c.KeyStorage, UserAuthentication: c.UserAuthentication,
 		Certification: c.Certification, Nonce: c.Nonce, Status: c.Status,
+		KeyStorageStatus: a.keyStorageStatus,
 	}, nil
 }

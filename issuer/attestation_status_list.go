@@ -2,9 +2,13 @@ package issuer
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
+	"go.idfoundry.dev/oid4vcgo/attestation"
 	"go.idfoundry.dev/oid4vcgo/internal/attestationstatus"
+	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
@@ -12,7 +16,9 @@ import (
 // attestations whose "status" claim is a Token Status List reference
 // (OID4VCI 1.0 Appendix D.1, draft-ietf-oauth-status-list): it fetches
 // the Status List Token the claim names with Checker and refuses the
-// attestation unless its entry is VALID.
+// attestation unless its entry is VALID. It checks an EUDI Wallet's
+// key_storage_status claim (TS3 §2.3.2) the same way, and both when an
+// attestation has both.
 //
 //	statusCache := statuslist.NewCache(statuslist.CacheOptions{}) // one for the process
 //	...
@@ -37,8 +43,10 @@ import (
 //
 // What the Wallet sees: an attestation whose status is anything but
 // VALID (INVALID, SUSPENDED or an application-specific value), whose
-// status claim can't be read, or that has none where RequireStatus
-// requires one, is refused with an error wrapping
+// status claim can't be read, whose key_storage_status is past its exp
+// (the Wallet Provider no longer keeps it up to date), or that has
+// neither claim where RequireStatus requires one, is refused with an
+// error wrapping
 // ErrKeyAttestationRevoked — invalid_proof for a Credential Request,
 // and a denied deferred transaction. A status that can't be determined
 // — a list that couldn't be fetched, whose signature, signer or
@@ -67,9 +75,9 @@ type StatusListAttestationStatus struct {
 	// Request.
 	Checker statuslist.Checker
 
-	// RequireStatus refuses a key attestation with no status claim:
-	// one its Wallet Provider couldn't revoke before it expires. Unset,
-	// such an attestation passes.
+	// RequireStatus refuses a key attestation with neither a status nor
+	// a key_storage_status claim: one its Wallet Provider couldn't revoke
+	// before it expires. Unset, such an attestation passes.
 	RequireStatus bool
 
 	// ListSignerUnderAttesterCA also accepts a Status List Token whose
@@ -87,10 +95,37 @@ type StatusListAttestationStatus struct {
 
 // CheckAttestationStatus implements AttestationStatusChecker.
 func (s StatusListAttestationStatus) CheckAttestationStatus(ctx context.Context, a VerifiedKeyAttestation) error {
-	return s.policy().Check(ctx, attestationstatus.Attestation{
+	policy, attested := s.policy(), attestationstatus.Attestation{
 		Status: a.Claims.Status, HasStatus: a.Claims.Status != nil,
 		SignerKey: a.SignerKey, SignerCertificates: a.SignerCertificates,
-	}, ErrKeyAttestationRevoked)
+	}
+	storage := a.Claims.KeyStorageStatus
+	if storage == nil {
+		return policy.Check(ctx, attested, ErrKeyAttestationRevoked)
+	}
+	policy.RequireStatus = false // key_storage_status is one
+	err := policy.Check(ctx, attested, ErrKeyAttestationRevoked)
+	if errors.Is(err, ErrKeyAttestationRevoked) {
+		return err
+	}
+	// A refusal is final, so it comes before a status that couldn't be
+	// determined.
+	if storageErr := s.checkKeyStorage(ctx, policy, attested, *storage); err == nil || errors.Is(storageErr, ErrKeyAttestationRevoked) {
+		return storageErr
+	}
+	return err
+}
+
+// checkKeyStorage checks storage, the key_storage_status of attested.
+func (s StatusListAttestationStatus) checkKeyStorage(ctx context.Context, policy attestationstatus.Policy, attested attestationstatus.Attestation, storage attestation.KeyStorageStatus) error {
+	if storage.ExpiresAt != nil && !clocks.Now(s.Checker.Options.Clock).Before(*storage.ExpiresAt) {
+		return fmt.Errorf("%w: key_storage_status: the Wallet Provider kept it up to date only until %s", ErrKeyAttestationRevoked, storage.ExpiresAt.UTC().Format(time.RFC3339))
+	}
+	attested.Status, attested.HasStatus = storage.Status, true
+	if err := policy.Check(ctx, attested, ErrKeyAttestationRevoked); err != nil {
+		return fmt.Errorf("key_storage_status: %w", err)
+	}
+	return nil
 }
 
 // CheckConfiguration implements ConfigurationCheck: New refuses a

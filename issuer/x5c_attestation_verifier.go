@@ -21,8 +21,12 @@ import (
 // a.Claims.Status is its "status" claim, nil when it has none; a Token
 // Status List reference in it parses with statuslist.ParseStatusClaim,
 // and the list fetched from its uri checks with statuslist.Checker (or
-// statuslist.CheckX5CContext). Whether an attestation without a status claim
-// is acceptable is the implementation's decision.
+// statuslist.CheckX5CContext). a.Claims.KeyStorageStatus is its
+// "key_storage_status" claim, which an EUDI Wallet's attestation carries
+// instead (TS3 §2.3.2), nil when it has none: its Status is a reference
+// of the same kind, which the Wallet Provider keeps up to date until its
+// ExpiresAt. Check both. Whether an attestation without either is
+// acceptable is the implementation's decision.
 // StatusListAttestationStatus is a ready-made one, doing what follows.
 //
 // Bind the Status List Token's signer to the attestation's: under

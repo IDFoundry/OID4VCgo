@@ -15,9 +15,10 @@ sections.
 One of these changes what a Wallet sends:
 [A key-attested proof names its key in jwk after v0.112.1](#a-key-attested-proof-names-its-key-in-jwk-after-v01121).
 Two concern a Verifier that sets `MinimizeResult`, and change nothing
-that is sent. Two concern a Credential Issuer, which now refuses a
-request sent with the wrong `Content-Type`, and accepts a key
-attestation without a nonce in a `jwt` proof.
+that is sent. Three concern a Credential Issuer, which now refuses a
+request sent with the wrong `Content-Type`, accepts a key attestation
+without a nonce in a `jwt` proof, and checks an EUDI Wallet's
+`key_storage_status`.
 
 ### MinimizeResult keeps only the claims asked for after v0.112.1
 
@@ -133,6 +134,27 @@ proof type still needs one.
 What an attestation says of a key's storage may now be as old as its
 `exp` allows. To keep refusing one without a nonce, set
 `issuer.Config.RequireKeyAttestationNonce`.
+
+### An issuer checks key_storage_status after v0.112.1
+
+An EUDI Wallet's key attestation carries its revocation status in
+`key_storage_status` rather than `status` (TS3).
+`issuer.StatusListAttestationStatus` used to ignore it: a revoked one was
+accepted, or with `RequireStatus` every such attestation was refused. It
+now checks it as it does `status`, and both when an attestation has both,
+so if you serve EUDI Wallets:
+
+- `Checker.Roots` must hold the anchors of the Wallet Providers' status
+  list signers. A provider that signs its lists with another certificate
+  than its attestations needs `ListSignerUnderAttesterCA`. Until its
+  lists verify, its Wallets get a server error.
+- `RequireStatus` accepts either claim.
+- A `key_storage_status` past its own `exp` is refused.
+
+If you have your own `AttestationStatusChecker`, check
+`VerifiedKeyAttestation.Claims.KeyStorageStatus` too. It is nil when the
+attestation has no such claim. A malformed one is refused before your
+checker runs.
 
 ### A key-attested proof names its key in jwk after v0.112.1
 

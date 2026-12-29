@@ -871,7 +871,8 @@ type Dependencies struct {
 
 	// AttestationStatus, if set, checks each key attestation — an
 	// attestation-type proof's, or a jwt proof's key_attestation header —
-	// for revocation (its "status" claim, OID4VCI Appendix D.1) after its
+	// for revocation (its "status" claim, OID4VCI Appendix D.1, or an EUDI
+	// Wallet's "key_storage_status", TS3 §2.3.2) after its
 	// signature verifies, and refuses the proof when it returns an
 	// error; IssueDeferredCredential checks a deferred request's again.
 	// It's given the attestation's signer, to bind the Status List

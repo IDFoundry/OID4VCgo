@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"reflect"
 	"testing"
 	"time"
 
@@ -560,4 +561,63 @@ func TestKeyAttestationAudience(t *testing.T) {
 			t.Fatalf("key attestation aud %v: %v", tc.aud, err)
 		}
 	}
+}
+
+// The EUDI Wallet's key_storage_status claim (TS3 §2.3.2) survives
+// verification, its exp the status's own rather than the attestation's.
+// Present, it must be an object with a status object.
+func TestKeyStorageStatus(t *testing.T) {
+	key := testKey(t)
+	const ref = `{"status_list":{"idx":7,"uri":"https://example.org/list"}}`
+	status := map[string]any{"status_list": map[string]any{"idx": 7.0, "uri": "https://example.org/list"}}
+	until := time.Unix(1544172124, 0)
+	for claim, want := range map[string]*KeyStorageStatus{
+		"": nil,
+		`,"key_storage_status":{"status":` + ref + `,"exp":1544172124}`:   {Status: status, ExpiresAt: &until},
+		`,"key_storage_status":{"status":` + ref + `,"exp":1544172124.5}`: {Status: status, ExpiresAt: &until},
+		`,"key_storage_status":{"status":` + ref + `}`:                    {Status: status},
+	} {
+		got, err := parseAndVerifyClaims(t, key, claim)
+		if err != nil {
+			t.Errorf("%s: %v", claim, err)
+			continue
+		}
+		if (got.KeyStorageStatus == nil) != (want == nil) {
+			t.Errorf("%s: KeyStorageStatus = %+v, want %+v", claim, got.KeyStorageStatus, want)
+			continue
+		}
+		if want == nil {
+			continue
+		}
+		expiry := got.KeyStorageStatus.ExpiresAt
+		if !reflect.DeepEqual(got.KeyStorageStatus.Status, want.Status) || (expiry == nil) != (want.ExpiresAt == nil) || expiry != nil && !expiry.Equal(*want.ExpiresAt) {
+			t.Errorf("%s: KeyStorageStatus = %+v, want %+v", claim, got.KeyStorageStatus, want)
+		}
+		if got.Status != nil || got.ExpiresAt != nil {
+			t.Errorf("%s: read as the attestation's own status %v and exp %v", claim, got.Status, got.ExpiresAt)
+		}
+	}
+	for _, value := range []string{
+		`null`, `[]`, `"x"`, `{}`, `{"exp":1544172124}`, `{"status":null}`, `{"status":"revoked"}`, `{"status":[]}`,
+		`{"status":` + ref + `,"exp":"soon"}`, `{"status":` + ref + `,"exp":1e300}`, `{"status":` + ref + `,"status":` + ref + `}`,
+	} {
+		if _, err := parseAndVerifyClaims(t, key, `,"key_storage_status":`+value); err == nil {
+			t.Errorf("accepted key_storage_status %s", value)
+		}
+	}
+}
+
+// parseAndVerifyClaims parses and verifies a key attestation by key with
+// the required claims and members, more of them as JSON.
+func parseAndVerifyClaims(t *testing.T, key *ecdsa.PrivateKey, members string) (VerifiedClaims, error) {
+	t.Helper()
+	token, err := jose.Sign(jose.ES256, key, map[string]any{"typ": TypHeader}, []byte(`{"iat":1,"attested_keys":[{}]`+members+"}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := Parse(token)
+	if err != nil {
+		return VerifiedClaims{}, err
+	}
+	return parsed.Verify(&key.PublicKey, jose.ES256, VerifyOptions{})
 }
