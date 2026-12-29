@@ -68,7 +68,7 @@ as Verifier ("ProtocolSoup v4.0.0", `sd_jwt_vc` and `iso_mdl`,
 `direct_post.jwt`, 11-Aug-2026) and Wallet (v4.0.0, the same two,
 10-Aug-2026). Its [trust page](https://protocolsoup.com/trust) says the
 same, and that certification covers those named versions and profiles
-only. The pin (`v4.1.1-87-ga0be79c`) is a later, uncertified commit of
+only. The pin (`v4.1.1-96-g7df32d7`) is a later, uncertified commit of
 master.
 
 ## Cases
@@ -100,12 +100,13 @@ ProtocolSoup's issuer → OID4VCgo's wallet:
 | `issue-haip` | `UniversityDegreeCredentialSDJWTHAIP`, pre-authorized with a `tx_code`; a Wallet Attestation from OID4VCgo's Wallet Provider at the Token Endpoint, a DPoP-bound token with DPoP nonces, a `jwt` proof carrying the provider's Key Attestation (key named by `jwk`); a credential for each key it attests; the Credential Request and Response encrypted |
 | `issue-sdjwt` | `UniversityDegreeCredentialSDJWT` under walletflow's default profile: a batch (5 copies), DPoP, encrypted |
 | `deferred` | ProtocolSoup's deferred offer: 202, then issued from the Deferred Credential Endpoint |
+| `mdoc-haip` | `MobileDrivingLicenceMsoMdocHAIP`, as `issue-haip`; every copy signed within the Document Signer certificate's validity, which the wallet checks |
+| `mdoc` | `MobileDrivingLicenceMsoMdoc`, as `issue-sdjwt`, checked the same way |
 | `status` | The wallet checks the HAIP credential's Token Status List entry on ProtocolSoup's list: VALID |
 | control | A wrong `tx_code`: `invalid_grant: invalid tx_code` |
 | control | A Wallet Attestation from OID4VCgo's other provider, under a CA ProtocolSoup doesn't trust: `invalid_client`, for its chain |
 | control | The wallet trusting another issuer CA refuses the credential, for its chain |
 | note | A key-attested proof naming its key by index: finding 3 |
-| note | ProtocolSoup's mdocs, both configurations: finding 4 |
 
 OID4VCgo's issuer → ProtocolSoup's wallet harness (`POST /api/import`):
 
@@ -202,16 +203,15 @@ waits out a minute once 40 requests have gone through serve's proxy.
 
 ## ProtocolSoup's deviations
 
-Found by this run, at the pinned commit; not reported upstream, but for
-finding 4.
+Found by this run, at the pinned commit; not reported upstream.
 
 1. **Its Verifier fetches status lists only from public addresses.**
    A referenced token's status list URI must be HTTPS and resolve to
    no loopback, private or link-local address
    (`validateExternalHTTPSURL`), with no setting to allow one, so
    an SD-JWT VC whose list a CI run serves is refused,
-   `credential_status_invalid`: "status list URI must not target
-   private or local addresses". Failing closed is right; the cost is
+   `credential_status_invalid`: "status list URI resolves to an address
+   this server does not connect to". Failing closed is right; the cost is
    that revocation isn't testable against it here. From its source,
    not exercised: it also requires a status list token signed by the
    credential's own issuer key, where the Token Status List lets a
@@ -236,30 +236,22 @@ finding 4.
    requires, is refused, `proof kid "0" is not a DID URL of a method in
    cryptographic_binding_methods_supported`, as by Credo's and EUDIPLO's
    issuers: OpenID4VCI 1.0 gives such a `kid` no meaning.
-4. **Its mdocs can be signed before their Document Signer certificate is valid.**
-   Reported as [ParleSec/ProtocolSoup#245](https://github.com/ParleSec/ProtocolSoup/issues/245).
-   ProtocolSoup rounds `validityInfo.signed` and `validFrom` down to UTC
-   midnight (`roundCredentialIssuanceTime`). Its Document Signer certificate
-   starts five minutes before service startup. The wallet refuses a
-   credential signed before that boundary. If the certificate already
-   covered midnight, the wallet accepts the mdoc. This can happen when
-   issuance crosses midnight or the service starts just after midnight.
-   The run reads the signer's validity from ProtocolSoup's signed issuer
-   metadata. For each configuration it checks the signing time in the
-   wallet's refusal or in every accepted copy, along with the DPoP token,
-   encrypted response and copy count on success.
 
-Fixed upstream since the previous pin (`477f404`): the harness's Key
-Attestations carry the `exp` OpenID4VCI 1.0 Appendix D.1 requires with
-the `jwt` proof type, and its issuer requires it too.
+Fixed upstream since the previous pin (`a0be79c`), after this run found
+it and it was reported as
+[ParleSec/ProtocolSoup#245](https://github.com/ParleSec/ProtocolSoup/issues/245):
+its mdocs, whose signing time it rounds down to UTC midnight, could be
+signed before their Document Signer certificate was valid, so the wallet
+refused them on the day its PKI was made. The certificate now starts a
+day earlier, and ProtocolSoup's own mdoc check compares the two dates
+too.
 
 ## What isn't covered
 
 - **mdocs beyond issuance and a presentation to its Verifier**: no
   changed mdoc presentation, none over the Digital Credentials API, and
   none from the harness to OID4VCgo's verifier. The wallet's cases
-  against ProtocolSoup's mdoc issuer end at receipt or the signing-time
-  check (finding 4).
+  against ProtocolSoup's mdoc issuer end at receipt.
 - **Revocation against ProtocolSoup**: its Verifier can't fetch the
   run's lists (finding 1); its own status lists are all VALID, with no
   API to revoke.

@@ -559,8 +559,8 @@ signed `x509_hash` requests in its HAIP mode (`direct_post.jwt`, and
 `aud`, a disclosure, or the issuer's signature was changed on the way
 are refused, each by its policy reason code. Against its issuer,
 `walletflow` redeems pre-authorized code offers (with a `tx_code`) of
-its HAIP SD-JWT VC configuration, with OID4VCgo's Wallet Attestation
-and Key Attestation, DPoP with nonces, encrypted Credential Requests
+its HAIP SD-JWT VC and mdoc configurations, with OID4VCgo's Wallet
+Attestation and Key Attestation, DPoP with nonces, encrypted Credential Requests
 and Responses, a batch, deferred issuance, and checks its status list
 entry; a wrong `tx_code` and an untrusted attester are refused by
 ProtocolSoup, an untrusted issuer by the wallet. Its wallet harness,
@@ -570,15 +570,13 @@ to `cmd/conformance-verifier` (`x509_hash`, `direct_post.jwt`), with
 controls on each side: a wrong `tx_code` and an untrusted attester
 refused by the issuer, an untrusted issuer or Verifier by the
 harness, an untrusted issuer and a revoked PID by the verifier. The
-run checks four differences. ProtocolSoup's Verifier fetches status
+run checks three differences. ProtocolSoup's Verifier fetches status
 lists only from public addresses. Its mdoc checks require Basic
 Constraints and an organizationName in a Document Signer certificate,
 which ISO/IEC 18013-5's profile doesn't, so the run's has both. A
-key-attested proof must name its key by `jwk`, `walletflow`'s default. Its issuer rounds mdoc
-signing times to UTC midnight, so the wallet's acceptance depends on
-whether the signer was valid then. The run checks each pull request,
-daily and on each release against the pinned commit, and weekly against
-master. See
+key-attested proof must name its key by `jwk`, `walletflow`'s default.
+The run checks each pull request, daily and on each release against
+the pinned commit, and weekly against master. See
 [`interop/protocolsoup/README.md`](../interop/protocolsoup/README.md)
 for the cases, ProtocolSoup's deviations, and moving the pin.
 

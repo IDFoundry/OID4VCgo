@@ -42,7 +42,7 @@ jq -n -L "$HERE" -f "$HERE/test-mdoc-time.jq"
 
 # master on 2026-12-29. Move it only after reading what changed
 # (README.md, "Moving the pin").
-PROTOCOLSOUP_PIN=a0be79cee93052fc1161a3c7737184e626019d07
+PROTOCOLSOUP_PIN=7df32d7ad8fc3c30af9e0a67a0080098758047af
 PROTOCOLSOUP_REF="${PROTOCOLSOUP_REF:-$PROTOCOLSOUP_PIN}"
 [[ "$PROTOCOLSOUP_REF" =~ ^[0-9A-Za-z._/-]+$ ]] || { echo "bad PROTOCOLSOUP_REF: '$PROTOCOLSOUP_REF'" >&2; exit 2; }
 PROTOCOLSOUP_REPO=https://github.com/ParleSec/ProtocolSoup.git
