@@ -4,15 +4,21 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"reflect"
 	"testing"
 	"time"
 
+	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
 func TestTransactionsMinimizeResultAfterAccept(t *testing.T) {
 	var accepted map[string]any
-	f := newTxFixture(t, func(c *verifier.TransactionsConfig) {
+	exp := time.Now().Add(time.Hour).Unix()
+	f := newTxFixtureWithClaims(t, func(c *sdjwtvc.Claims) {
+		c.Iss, c.Exp = "https://issuer.example", &exp
+		c.Additional["sub"], c.Additional["iat"] = "holder-1", time.Now().Add(-time.Hour).Unix()
+	}, func(c *verifier.TransactionsConfig) {
 		c.Verify.MinimizeResult = true
 		c.Accept = func(_ context.Context, _ string, result verifier.VerifyResponseResult) error {
 			accepted = result.Credentials[0].Claims
@@ -23,16 +29,19 @@ func TestTransactionsMinimizeResultAfterAccept(t *testing.T) {
 	if _, err := f.txs.HandleResponse(t.Context(), f.answer(begun, nil)); err != nil {
 		t.Fatal(err)
 	}
-	if accepted["cnf"] == nil {
-		t.Fatal("accept hook needs holder confirmation")
+	for _, name := range []string{"cnf", "sub", "iat", "exp"} {
+		if accepted[name] == nil {
+			t.Fatalf("Accept didn't get %s: %v", name, accepted)
+		}
 	}
 	view, err := f.txs.Lookup(t.Context(), begun.ID, "browser-binding-A")
 	if err != nil || view.Result == nil {
 		t.Fatalf("lookup: %v", err)
 	}
 	claims := view.Result.Credentials[0].Claims
-	if _, kept := claims["cnf"]; kept || claims["given_name"] != accepted["given_name"] {
-		t.Fatalf("minimized claims %v", claims)
+	want := map[string]any{"vct": "urn:tx:1", "iss": "https://issuer.example", "given_name": "Jean"}
+	if !reflect.DeepEqual(claims, want) {
+		t.Fatalf("minimized claims %v, want %v", claims, want)
 	}
 }
 

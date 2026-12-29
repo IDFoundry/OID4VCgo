@@ -12,8 +12,29 @@ sections.
 
 ## Unreleased
 
-This change concerns a Verifier that sets `MinimizeResult`. It changes
-nothing that is stored or sent.
+These changes concern a Verifier that sets `MinimizeResult`. They
+change nothing that is sent.
+
+### MinimizeResult keeps only the claims asked for after v0.112.1
+
+With `VerifyResponseRequest.MinimizeResult` (for `Transactions`,
+`TransactionsConfig.Verify.MinimizeResult`), an SD-JWT VC's `Claims` now
+hold only the claims its Credential Query asks for, with `vct`,
+`aka_vcts` and `iss`. They used to hold every claim but `status` and
+`cnf`, among them those an issuer sends in every presentation, such as
+`sub`, `jti`, `iat` or `exp`. Inside an object or array, only what a
+claims path selects stays: a query for `["address", "country"]` keeps no
+other member of `address`. Stored results are read the same way, those
+from before the upgrade included.
+
+An mdoc's `Claims` keep the data elements the query names, and those that
+answer an age question it asks (`AgeAnswers`). This changes only what a
+Verifier that also sets `AllowUnrequestedClaims` gets, since other
+elements are refused without it.
+
+If you read a claim your query doesn't name, name it in the query, or
+keep it in `Accept`, which still gets them all. An account found by `sub`
+needs `sub` in the query, for example.
 
 ### mdocdcapi's MinimizeResult clears the validity dates after v0.112.1
 

@@ -1382,7 +1382,7 @@ func (t *Transactions) acceptVerified(ctx context.Context, tx Transaction, resul
 			return VerifyResponseResult{}, &acceptError{applicationRefusal(err)}
 		}
 	}
-	return result.forRetention(t.cfg.Verify.MinimizeResult), nil
+	return result.forRetention(t.cfg.Verify.MinimizeResult, tx.Query), nil
 }
 
 // acceptError is TransactionsConfig.Status's or Accept's refusal of an
@@ -1720,7 +1720,7 @@ func (t *Transactions) viewOf(tx Transaction, status TransactionStatus) Transact
 	if status == TransactionDone {
 		view.Result = tx.Result
 		if tx.Result != nil && t.cfg.Verify.MinimizeResult {
-			result := tx.Result.forRetention(true)
+			result := tx.Result.forRetention(true, tx.Query)
 			view.Result = &result
 		}
 	}

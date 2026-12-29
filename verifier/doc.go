@@ -116,9 +116,11 @@
 // an explicit NoStatusCheck is required: an Accept checking business
 // rules alone would otherwise accept revoked credentials. A policy
 // runs before result minimization. Set VerifyResponseRequest.MinimizeResult
-// (TransactionsConfig.Verify.MinimizeResult for transactions) to omit the
-// verified credentials' status references and SD-JWT cnf from published and
-// stored results. Use Accept for any separately authorized status recheck.
+// (TransactionsConfig.Verify.MinimizeResult for transactions) to publish
+// and store only what the query asked for, with each credential's type and
+// issuer: no status reference, holder key or validity dates, and no claim
+// the query doesn't name. Use Accept to keep anything else, such
+// as a reference for a separately authorized status recheck.
 // Records written before enabling it expire under their original retention.
 // A status policy passes a credential with no status reference unless its
 // RequireReference is set. RequireValidStatus and
