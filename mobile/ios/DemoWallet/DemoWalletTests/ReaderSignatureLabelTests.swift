@@ -45,3 +45,29 @@ extension ReaderSignatureLabelTests {
         XCTAssertEqual(ConsentFieldChoice.selected([omitted], in: 1, excluding: [ConsentFieldChoice(0, omitted)]), [omitted])
     }
 }
+
+extension ReaderSignatureLabelTests {
+    /// The reader shows an age question another age element answered as
+    /// answered, not as withheld.
+    func testReaderShowsAnAgeAnsweredByAnotherThreshold() {
+        let mdl = "org.iso.18013.5.1"
+        let over = AskedElements(["family_name", "portrait", "age_over_18"], in: mdl,
+                                 shared: ["family_name": .string("Doe"), "age_over_21": .bool(true)], ageAnswers: ["age_over_18": "age_over_21"])
+        XCTAssertEqual(over.ages, [.init(asked: "age_over_18", answeredBy: "age_over_21", value: true)])
+        XCTAssertEqual(over.notShared, ["portrait"])
+
+        let under = AskedElements(["age_over_18"], in: mdl, shared: ["age_over_16": .bool(false)], ageAnswers: ["age_over_18": "age_over_16"])
+        XCTAssertEqual(under.ages, [.init(asked: "age_over_18", answeredBy: "age_over_16", value: false)])
+        XCTAssertEqual(under.notShared, [])
+
+        let itself = AskedElements(["age_over_18"], in: mdl, shared: ["age_over_18": .bool(true)], ageAnswers: ["age_over_18": "age_over_18"])
+        XCTAssertTrue(itself.ages.isEmpty && itself.notShared.isEmpty)
+
+        let withheld = AskedElements(["age_over_18"], in: mdl, shared: ["family_name": .string("Doe")], ageAnswers: [:])
+        XCTAssertTrue(withheld.ages.isEmpty)
+        XCTAssertEqual(withheld.notShared, ["age_over_18"])
+
+        let elsewhere = AskedElements(["age_over_18"], in: "org.example.1", shared: ["age_over_21": .bool(true)], ageAnswers: ["age_over_18": "age_over_21"])
+        XCTAssertEqual(elsewhere.notShared, ["age_over_18"])
+    }
+}

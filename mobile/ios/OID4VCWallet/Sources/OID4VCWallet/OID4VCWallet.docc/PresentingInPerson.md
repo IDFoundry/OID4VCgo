@@ -278,6 +278,23 @@ accept on ``VerifiedMdoc/issuerChain``, the verified certificate path:
 ``VerifiedMdoc/issuer`` and ``VerifiedMdoc/trustAnchor`` are names any
 document signer under a trusted IACA can choose, for display.
 
+An mDL can answer an age question with another age element: one with no
+`age_over_18` answers with `age_over_21` when that's true, or
+`age_over_16` when that's false (ISO/IEC 18013-5 §7.2.5). The element is
+in ``VerifiedMdoc/claims`` under its own name, so look the answer up
+through ``VerifiedMdoc/ageAnswers`` rather than by the name you asked for:
+
+```swift
+/// Whether a verified mDL, asked for `age_over_18`, shows its holder is
+/// over 18. An mDL that doesn't answer doesn't.
+func showsOver18(_ mdl: VerifiedMdoc) -> Bool {
+    guard let answer = mdl.ageAnswers["age_over_18"],
+          case .object(let elements)? = mdl.claims["org.iso.18013.5.1"],
+          case .bool(let over)? = elements[answer] else { return false }
+    return over
+}
+```
+
 When the holder offers only mdoc peripheral server mode
 (``ProximityReaderSession/mode``), the reader connects to whichever
 device advertises the holder's Bluetooth service, which any device can

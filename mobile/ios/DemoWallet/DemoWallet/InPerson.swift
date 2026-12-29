@@ -102,6 +102,33 @@ func elementLabel(_ identifier: String) -> String {
     return words.prefix(1).uppercased() + words.dropFirst()
 }
 
+/// What became of the elements a reader asked a document for in one
+/// namespace that weren't shared under their own names.
+struct AskedElements: Equatable {
+    /// An mDL age question another age element answered: `age_over_21`
+    /// answers `age_over_18` when it's true.
+    struct AgeAnswer: Equatable {
+        let asked: String
+        let answeredBy: String
+        let value: Bool
+    }
+
+    private(set) var ages: [AgeAnswer] = []
+    private(set) var notShared: [String] = []
+
+    /// `ageAnswers` is `VerifiedMdoc.ageAnswers`, about the mDL's own
+    /// namespace alone.
+    init(_ asked: [String], in namespace: String, shared: [String: JSONValue], ageAnswers: [String: String]) {
+        for identifier in asked where shared[identifier] == nil {
+            if namespace == "org.iso.18013.5.1", let answer = ageAnswers[identifier], case .bool(let value)? = shared[answer] {
+                ages.append(AgeAnswer(asked: identifier, answeredBy: answer, value: value))
+            } else {
+                notShared.append(identifier)
+            }
+        }
+    }
+}
+
 /// The in-person sessions: the holder's, and reader mode's.
 @MainActor @Observable
 final class InPersonModel {
@@ -688,8 +715,12 @@ private struct ReaderOutcomeView: View {
                                 ForEach(elements.keys.sorted(), id: \.self) { identifier in
                                     ClaimRow(identifier: identifier, value: elements[identifier]!)
                                 }
-                                let missing = (asked[namespace] ?? []).filter { elements[$0] == nil }
-                                if !missing.isEmpty { LabeledContent("Not shared", value: missing.map(elementLabel).joined(separator: ", ")) }
+                                let rest = AskedElements(asked[namespace] ?? [], in: namespace, shared: elements, ageAnswers: v.ageAnswers)
+                                ForEach(rest.ages, id: \.asked) { age in
+                                    LabeledContent(elementLabel(age.asked), value: "\(age.value ? "Yes" : "No"), from “\(elementLabel(age.answeredBy))”")
+                                        .accessibilityIdentifier("reader-age-answer")
+                                }
+                                if !rest.notShared.isEmpty { LabeledContent("Not shared", value: rest.notShared.map(elementLabel).joined(separator: ", ")) }
                             }
                         }
                     }

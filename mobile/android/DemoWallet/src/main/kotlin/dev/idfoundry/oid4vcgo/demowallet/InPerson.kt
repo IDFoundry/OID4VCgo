@@ -89,6 +89,8 @@ import dev.idfoundry.oid4vcwallet.VerifiedMdoc
 import dev.idfoundry.oid4vcwallet.WalletException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import java.security.cert.X509Certificate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -143,6 +145,25 @@ val readerPresets: List<ReaderPreset> = run {
 
 /** An element identifier as a label: "age_over_18" → "Age over 18". */
 fun elementLabel(identifier: String): String = identifier.replace('_', ' ').replaceFirstChar { it.uppercase() }
+
+/** What became of the elements a reader asked a document for in one namespace that weren't shared under their own names. */
+data class AskedElements(val ages: List<AgeAnswer>, val notShared: List<String>) {
+    /** An mDL age question another age element answered: `age_over_21` answers `age_over_18` when it's true. */
+    data class AgeAnswer(val asked: String, val answeredBy: String, val value: Boolean)
+
+    companion object {
+        /** [ageAnswers] is [VerifiedMdoc.ageAnswers], about the mDL's own namespace alone. */
+        fun of(asked: List<String>, namespace: String, shared: JsonObject, ageAnswers: Map<String, String>): AskedElements {
+            val absent = asked.filter { it !in shared }
+            val ages = absent.mapNotNull { identifier ->
+                val answer = ageAnswers[identifier].takeIf { namespace == "org.iso.18013.5.1" }
+                val value = (shared[answer] as? JsonPrimitive)?.booleanOrNull
+                if (answer != null && value != null) AgeAnswer(identifier, answer, value) else null
+            }
+            return AskedElements(ages, absent - ages.map { it.asked }.toSet())
+        }
+    }
+}
 
 /** [text] as a QR code, [size] pixels square, dark on white. */
 fun qrBitmap(text: String, size: Int = 768): Bitmap {
@@ -664,9 +685,12 @@ private fun LazyListScope.claimItems(v: VerifiedMdoc, asked: Map<String, List<St
     for ((namespace, elements) in v.claims) {
         val o = elements as? JsonObject ?: continue
         for ((identifier, value) in o) item { ReaderClaim(identifier, value) }
-        // What was asked for and withheld.
-        val missing = asked[namespace].orEmpty().filter { it !in o }
-        if (missing.isNotEmpty()) item { Labeled("Not shared", missing.joinToString { elementLabel(it) }) }
+        // What was asked for and answered by another age element, or withheld.
+        val rest = AskedElements.of(asked[namespace].orEmpty(), namespace, o, v.ageAnswers)
+        for (age in rest.ages) item {
+            Labeled(elementLabel(age.asked), "${if (age.value) "Yes" else "No"}, from “${elementLabel(age.answeredBy)}”", Modifier.testTag("reader-age-answer"))
+        }
+        if (rest.notShared.isNotEmpty()) item { Labeled("Not shared", rest.notShared.joinToString { elementLabel(it) }) }
     }
 }
 
