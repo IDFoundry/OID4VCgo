@@ -113,7 +113,10 @@ type VerifyOptions struct {
 	Age oid4vci.AgeLimit
 
 	// MaxClockSkew is how far in the future a token's iat and nbf may
-	// be; zero means a minute.
+	// be; zero means a minute. It doesn't extend exp: an expired list is
+	// refused, since it may be from before a revocation.
+	// verifier.VerifyResponseRequest.MaxClockSkew, for credentials,
+	// differs: it extends both ends, and allows nothing when zero.
 	MaxClockSkew time.Duration
 
 	// RequireExp makes the exp claim mandatory. Checker.Check enables it for

@@ -245,7 +245,10 @@ type VerifyOptions struct {
 	Age oid4vci.AgeLimit
 
 	// MaxClockSkew is how far in the future iat and nbf may be; zero
-	// means a minute.
+	// means a minute. It doesn't extend exp: an expired list is refused,
+	// since it may be from before a revocation.
+	// verifier.VerifyResponseRequest.MaxClockSkew, for credentials,
+	// differs: it extends both ends, and allows nothing when zero.
 	MaxClockSkew time.Duration
 
 	// LeafPolicy, if set, is run on the signer's chain-verified

@@ -121,7 +121,9 @@ type VerifyResponseRequest struct {
 	// behind the issuer's. A minute is typical. It bounds, too, how far
 	// in the future a Key Binding JWT's iat may be (never by more than
 	// MaxKeyBindingAge): at zero, a holder whose clock runs a second
-	// ahead of this Verifier's is refused.
+	// ahead of this Verifier's is refused. It doesn't apply to a status
+	// or identifier list, which has a MaxClockSkew of its own
+	// (statuslist.VerifyOptions) and is always refused once expired.
 	MaxClockSkew time.Duration
 
 	// MaxKeyBindingAge bounds how old a Key Binding JWT's own "iat"
