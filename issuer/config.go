@@ -215,6 +215,24 @@ type Config struct {
 	// (haip.RecommendedJWTKeyAttestationProofType), rules that out.
 	AllowAttestationProofType bool
 
+	// RequireKeyAttestationNonce refuses, with invalid_nonce, a key
+	// attestation without a nonce in a jwt proof's key_attestation
+	// header. By default one is accepted, since OpenID4VCI 1.0 leaves
+	// the nonce there to the Wallet (Appendix D.1, F.1; SPECIFICATIONS.md
+	// has the reading): the jwt proof already carries the c_nonce, names
+	// this issuer in its aud and is signed by a key the attestation
+	// attests, and a Wallet can then obtain key attestations in advance
+	// (HAIP 1.0 §9.2). A nonce the attestation does have must be the
+	// proof's own c_nonce either way.
+	//
+	// Set it where what an attestation says of a key's storage must be
+	// as recent as the request, rather than up to its exp (which this
+	// proof type requires) old. It refuses Wallets that obtain theirs in
+	// advance, and needs Endpoints.Nonce. The attestation proof type
+	// isn't affected: with a Nonce Endpoint it always requires the nonce
+	// (Appendix F.3).
+	RequireKeyAttestationNonce bool
+
 	// AllowUnanchoredSDJWTVC lets this issuer sign SD-JWT VCs without a
 	// certificate (Dependencies.SDJWTSigner.IssuerCertificate unset, so
 	// no x5c header) under AssuranceProduction, which otherwise requires
@@ -1098,6 +1116,9 @@ func validateNonceEndpointDependencies(cfg Config, deps Dependencies) error {
 	if cfg.Endpoints.Nonce.IsZero() {
 		if cfg.Limits.MaxProofAge <= 0 {
 			return fmt.Errorf("issuer: config: limits.max_proof_age must be positive when endpoints.nonce is not set")
+		}
+		if cfg.RequireKeyAttestationNonce {
+			return fmt.Errorf("issuer: config: require_key_attestation_nonce needs endpoints.nonce, where a wallet gets the nonce")
 		}
 		return nil
 	}

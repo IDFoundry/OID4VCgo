@@ -40,7 +40,7 @@ from its published npm packages. [`run.sh`](run.sh) runs every case against it, 
 | | The issuer's `dpop-nonces` profile | issued; the Token and Credential Endpoints each challenged with `use_dpop_nonce`, and Credo retried with the nonce |
 | | The issuer's `deferred` profile | deferred (`202`), then issued from the Deferred Credential Endpoint as Credo polled it |
 | | The issuer's `key-attestation` profile (its `jwt` proofs require a Key Attestation): SD-JWT VC and mdoc PIDs, the Key Attestation from OID4VCgo's Wallet Provider over the `c_nonce` | issued, the Key Attestation sent as the `attestation` proof type |
-| | That, the Key Attestation without the `c_nonce`, which Credo then sends in a `jwt` proof's `key_attestation` header | the issuer refuses the Credential Request: `400 invalid_nonce`, `proof 0: its key_attestation's nonce isn't the proof's c_nonce` |
+| | That, the Key Attestation without the `c_nonce`, which Credo then sends in a `jwt` proof's `key_attestation` header, as it would one obtained in advance | issued |
 | Credo's holder → OID4VCgo's verifier | SD-JWT VC PID to `cmd/conformance-verifier` on its default engine: DCQL, a signed `x509_hash` request (`request_uri_method` `get`, then `post`), `direct_post.jwt` | verified (issuer, holder binding, status), only `family_name` and `given_name` disclosed |
 | | SD-JWT VC PID through `verifier.Transactions` under production assurance | verified, its result released to the browser that began the request |
 | | mdoc PID, the same | verified, only the requested elements disclosed |
@@ -258,9 +258,6 @@ Observations, not deviations:
   attester's, say): the wallet takes its Wallet Attestation and Key
   Attestations from the same provider, so an untrusted one is refused
   at the Token Endpoint first.
-- A Key Attestation from Credo's holder in a `jwt` proof's
-  `key_attestation` header, accepted: it sends one there only without
-  the `c_nonce`, which OID4VCgo's issuer refuses (a control).
 - Certificate revocation: the wallet checks none of Credo's certificates
   against a CRL (`-crl-set none`), and Credo checks none of the
   wallet's, nor OID4VCgo's issuer and verifiers Credo's holder's;

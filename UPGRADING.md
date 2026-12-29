@@ -13,8 +13,9 @@ sections.
 ## Unreleased
 
 Two of these changes concern a Verifier that sets `MinimizeResult`, and
-change nothing that is sent. One concerns a Credential Issuer, which now
-refuses a request sent with the wrong `Content-Type`.
+change nothing that is sent. Two concern a Credential Issuer, which now
+refuses a request sent with the wrong `Content-Type`, and accepts a key
+attestation without a nonce in a `jwt` proof.
 
 ### MinimizeResult keeps only the claims asked for after v0.112.1
 
@@ -64,6 +65,20 @@ If a handler of your own calls `Issuer.ParseCredentialRequest` or
 `Content-Type` header: with an empty string they now refuse every request
 that isn't encrypted. `ParseNotificationRequest` isn't given the header,
 so check it yourself before calling it.
+
+### A key attestation in a jwt proof may have no nonce after v0.112.1
+
+An issuer with a Nonce Endpoint now accepts a `jwt` proof whose
+`key_attestation` has no `nonce`, which it used to refuse with
+`invalid_nonce`. OpenID4VCI 1.0 leaves that nonce to the Wallet, so that
+key attestations can be obtained in advance; the proof itself still needs
+the `c_nonce` and the signature of an attested key. A nonce the
+attestation does have must still be the proof's, and the `attestation`
+proof type still needs one.
+
+What an attestation says of a key's storage may now be as old as its
+`exp` allows. To keep refusing one without a nonce, set
+`issuer.Config.RequireKeyAttestationNonce`.
 
 ## v0.111.0 → v0.112.0
 

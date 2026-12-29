@@ -140,13 +140,15 @@ func keyAttestationHeader(header map[string]any, i int) (string, error) {
 //     with an alg in proof_signing_alg_values_supported (F.1);
 //   - its exp, which D.1 requires "if the attestation is used with the
 //     JWT proof type";
-//   - its nonce, which must be the c_nonce the proof itself carried
+//   - its nonce, if it has one (or Config.RequireKeyAttestationNonce
+//     asks for one), which must be the c_nonce the proof itself carried
 //     (F.1: "the nonce claim in the key attestation MUST be set to a
-//     server-provided c_nonce"). Without a Nonce Endpoint its age isn't
-//     bounded beyond its exp: the proof carrying it is dated
-//     (Limits.MaxProofAge), and is signed by a key it attests, so a
-//     Wallet may present one its Wallet Provider issued earlier (HAIP
-//     1.0 §9.2), which only the key's holder can use;
+//     server-provided c_nonce"). Without one its age isn't bounded
+//     beyond its exp: the proof carrying it is dated (by its c_nonce,
+//     or by Limits.MaxProofAge without a Nonce Endpoint), and is signed
+//     by a key it attests, so a Wallet may present one its Wallet
+//     Provider issued earlier (HAIP 1.0 §9.2), which only the key's
+//     holder can use;
 //   - that the proof is "signed by a key contained in the attestation"
 //     (D.1);
 //   - key_attestations_required, and that each key it attests is of
@@ -166,8 +168,13 @@ func (iss *Issuer) resolveKeyAttestationHeader(
 	if verified.ExpiresAt == nil {
 		return nil, newError(ErrorInvalidProof, 400, fmt.Sprintf("proof %d: its key_attestation has no exp, which the jwt proof type requires (Appendix D.1)", i), nil)
 	}
-	if !iss.cfg.Endpoints.Nonce.IsZero() && verified.Nonce != nonce {
-		return nil, newError(ErrorInvalidNonce, 400, fmt.Sprintf("proof %d: its key_attestation's nonce isn't the proof's c_nonce", i), nil)
+	if !iss.cfg.Endpoints.Nonce.IsZero() {
+		switch {
+		case verified.Nonce == "" && iss.cfg.RequireKeyAttestationNonce:
+			return nil, newError(ErrorInvalidNonce, 400, fmt.Sprintf("proof %d: its key_attestation has no nonce, which this issuer requires", i), nil)
+		case verified.Nonce != "" && verified.Nonce != nonce:
+			return nil, newError(ErrorInvalidNonce, 400, fmt.Sprintf("proof %d: its key_attestation's nonce isn't the proof's c_nonce", i), nil)
+		}
 	}
 	attested, err := verified.KeyAttested(proofKey)
 	if err != nil || !attested {

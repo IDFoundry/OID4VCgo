@@ -1758,7 +1758,7 @@ changes whether *every* bullet below is `(done)`.
   key-attestation-level interoperability. §4.5.1's other combination,
   "jwt proof type using key_attestation," is
   `RecommendedJWTKeyAttestationProofType()`: `issuer` verifies the
-  header's attestation (its signer, exp, the proof's c_nonce, and that
+  header's attestation (its signer, exp, its nonce if it has one, and that
   it attests the proof's key) and issues for each key it attests.
   `RecommendedIssuerConfig()` takes only the jwt combination, since the
   attestation proof type names no audience and so can be relayed between
