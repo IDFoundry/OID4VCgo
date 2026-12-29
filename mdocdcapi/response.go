@@ -116,7 +116,10 @@ type VerifyParams struct {
 	// Verified.Credential, and id is "".
 	Accept func(ctx context.Context, id string, result verifier.VerifyResponseResult) error
 
-	// MinimizeResult omits each MSO status reference after Status and Accept run.
+	// MinimizeResult omits each document's Status and ValidityInfo from
+	// what is returned, after Status and Accept have run: both are the
+	// same in every presentation of an mdoc, so they can link one to its
+	// others. Accept can keep what a Verifier still needs of them.
 	MinimizeResult bool
 
 	// credentialQueryID, when set (ForTransactions), is the
@@ -140,6 +143,7 @@ type Verified struct {
 	// value isn't a refusal.
 	Missing map[string][]string
 	// ValidityInfo is the MSO's: when it was signed, and its validity.
+	// Zero under VerifyParams.MinimizeResult.
 	ValidityInfo mdoc.ValidityInfo
 	// IssuerChain is the issuer certificate path IssuerKeys (an
 	// verifier.MdocIssuerChainResolver) verified, document signer first,
@@ -153,14 +157,20 @@ type Verified struct {
 	// nil when IssuerKeys verifies no chain.
 	IssuerAnchor []byte
 	// Status is the MSO's revocation reference, nil if it has none;
-	// VerifyParams.Status checks it.
+	// VerifyParams.Status checks it. nil under
+	// VerifyParams.MinimizeResult.
 	Status *mdoc.Status
+}
+
+// minimize removes from v what VerifyParams.MinimizeResult omits.
+func (v *Verified) minimize() {
+	v.Status, v.ValidityInfo = nil, mdoc.ValidityInfo{}
 }
 
 // Credential is v as a verifier.VerifiedCredential, of Format
 // "mso_mdoc" — its NameSpaces as Claims, its Status, ValidityInfo's
-// validity period, IssuerChain, IssuerAnchor and Missing (as Withheld) — for what takes one, such as
-// verifier.StatusPolicy.Check. An Annex C request has no DCQL query, so
+// validity period, IssuerChain, IssuerAnchor and Missing (as Withheld)
+// — for what takes one, such as verifier.StatusPolicy.Check. An Annex C request has no DCQL query, so
 // its CredentialQueryID is the document's type, which names it: a
 // response has at most one document of each type. Namespaces aren't
 // tied to a type, so tell the documents of a response apart by it, not
@@ -223,7 +233,7 @@ func VerifyResponse(ctx context.Context, p VerifyParams) (Verified, error) {
 		}
 	}
 	if p.MinimizeResult {
-		verified.Status = nil
+		verified.minimize()
 	}
 	return verified, nil
 }
@@ -289,7 +299,7 @@ func VerifyResponseDocuments(ctx context.Context, p VerifyParams) ([]Verified, e
 	}
 	if p.MinimizeResult {
 		for i := range out {
-			out[i].Status = nil
+			out[i].minimize()
 		}
 	}
 	return out, nil
