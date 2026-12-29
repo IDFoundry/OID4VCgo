@@ -70,7 +70,9 @@ case "$WALLET_ASSURANCE" in
   production)
     # shellcheck source=../prodnet.sh
     . "$HERE/../prodnet.sh"
-    PUBLIC_HOST=pid-issuer.eudi.test
+    # No hyphen: HAProxy would send the issuer an empty host (README.md,
+    # finding 9).
+    PUBLIC_HOST=pidissuer.eudi.test
     PUBLIC_ORIGIN="https://$PUBLIC_HOST"
     # The script's own requests reach HAProxy on loopback by that name.
     CURL_TO=(--connect-to "$PUBLIC_HOST:443:127.0.0.1:$PORT")
