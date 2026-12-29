@@ -7,6 +7,7 @@ import (
 
 	"go.idfoundry.dev/fapigo/server"
 
+	"go.idfoundry.dev/oid4vcgo/attestation"
 	"go.idfoundry.dev/oid4vcgo/issuer"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
@@ -17,7 +18,9 @@ import (
 // (draft-ietf-oauth-status-list): set it as the Authorization Server's
 // server.Dependencies.ClientAttestationStatus. It fetches the Status
 // List Token the claim names with Checker and refuses the attestation
-// unless its entry is VALID.
+// unless its entry is VALID. It checks an EUDI Wallet's client_status
+// claim (TS3 §2.3.1) the same way, and both when an attestation has
+// both.
 //
 //	statusCache := statuslist.NewCache(statuslist.CacheOptions{}) // one for the process
 //	walletStatus := haip.WalletAttestationStatusList{
@@ -50,8 +53,10 @@ import (
 //
 // What the Wallet sees: an attestation whose status is anything but
 // VALID (INVALID, SUSPENDED or an application-specific value), whose
-// status claim can't be read, or that has none where RequireStatus
-// requires one, is refused with an error wrapping
+// status claim can't be read, whose client_status is past its exp (the
+// Wallet Provider no longer keeps it up to date), or that has neither
+// claim where RequireStatus requires one, is refused with an error
+// wrapping
 // server.ErrClientAttestationRevoked: invalid_client (401). A status
 // that can't be determined — a list that couldn't be fetched, whose
 // signature, signer or freshness doesn't verify, or signed by someone
@@ -87,9 +92,9 @@ type WalletAttestationStatusList struct {
 	// request.
 	Checker statuslist.Checker
 
-	// RequireStatus refuses a Wallet Attestation with no status claim:
-	// one its Wallet Provider couldn't revoke before it expires. Unset,
-	// such an attestation passes.
+	// RequireStatus refuses a Wallet Attestation with neither a status
+	// nor a client_status claim: one its Wallet Provider couldn't revoke
+	// before it expires. Unset, such an attestation passes.
 	RequireStatus bool
 
 	// ListSignerUnderAttesterCA also accepts a Status List Token whose
@@ -126,6 +131,15 @@ func (s WalletAttestationStatusList) CheckClientAttestationStatus(ctx context.Co
 		// The claim as decoded from JSON, as a key attestation's is:
 		// ParseStatusClaim bounds idx to what a float64 holds exactly.
 		verified.Claims.Status = map[string]any{"status_list": map[string]any{"idx": float64(ref.Idx), "uri": ref.URI}}
+	}
+	if raw, ok := a.Claims["client_status"]; ok {
+		status := new(attestation.WalletUnitStatus)
+		if err := status.UnmarshalJSON(raw); err != nil {
+			return fmt.Errorf("%w: the attestation's client_status claim: %w", server.ErrClientAttestationRevoked, err)
+		}
+		// A key attestation's key_storage_status is the same claim under
+		// another name, checked by the same rules.
+		verified.Claims.KeyStorageStatus = status
 	}
 	err := s.checker().CheckAttestationStatus(ctx, verified)
 	if errors.Is(err, issuer.ErrKeyAttestationRevoked) {

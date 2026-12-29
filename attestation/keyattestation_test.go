@@ -571,7 +571,7 @@ func TestKeyStorageStatus(t *testing.T) {
 	const ref = `{"status_list":{"idx":7,"uri":"https://example.org/list"}}`
 	status := map[string]any{"status_list": map[string]any{"idx": 7.0, "uri": "https://example.org/list"}}
 	until := time.Unix(1544172124, 0)
-	for claim, want := range map[string]*KeyStorageStatus{
+	for claim, want := range map[string]*WalletUnitStatus{
 		"": nil,
 		`,"key_storage_status":{"status":` + ref + `,"exp":1544172124}`:   {Status: status, ExpiresAt: &until},
 		`,"key_storage_status":{"status":` + ref + `,"exp":1544172124.5}`: {Status: status, ExpiresAt: &until},

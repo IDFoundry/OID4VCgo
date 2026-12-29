@@ -1822,7 +1822,7 @@ changes whether *every* bullet below is `(done)`.
   returns the matching `storage.RegisteredClientConfig`.
   `WalletAttestationStatusList` is a `server.ClientAttestationStatusChecker`
   for a Wallet Attestation's Token Status List `status` claim
-  (Appendix E): it checks the attestation through
+  (Appendix E) and an EUDI Wallet's `client_status`: it checks the attestation through
   `issuer.StatusListAttestationStatus`, so the two "attestation" status
   checks — client authentication's and the key proof's — share one set
   of rules, and wraps `server.ErrClientAttestationRevoked` (invalid_client)

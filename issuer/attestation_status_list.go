@@ -2,13 +2,9 @@ package issuer
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"time"
 
-	"go.idfoundry.dev/oid4vcgo/attestation"
 	"go.idfoundry.dev/oid4vcgo/internal/attestationstatus"
-	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/statuslist"
 )
 
@@ -95,37 +91,10 @@ type StatusListAttestationStatus struct {
 
 // CheckAttestationStatus implements AttestationStatusChecker.
 func (s StatusListAttestationStatus) CheckAttestationStatus(ctx context.Context, a VerifiedKeyAttestation) error {
-	policy, attested := s.policy(), attestationstatus.Attestation{
-		Status: a.Claims.Status, HasStatus: a.Claims.Status != nil,
+	return s.policy().Check(ctx, attestationstatus.Attestation{
+		Status: a.Claims.Status, HasStatus: a.Claims.Status != nil, Maintained: a.Claims.KeyStorageStatus,
 		SignerKey: a.SignerKey, SignerCertificates: a.SignerCertificates,
-	}
-	storage := a.Claims.KeyStorageStatus
-	if storage == nil {
-		return policy.Check(ctx, attested, ErrKeyAttestationRevoked)
-	}
-	policy.RequireStatus = false // key_storage_status is one
-	err := policy.Check(ctx, attested, ErrKeyAttestationRevoked)
-	if errors.Is(err, ErrKeyAttestationRevoked) {
-		return err
-	}
-	// A refusal is final, so it comes before a status that couldn't be
-	// determined.
-	if storageErr := s.checkKeyStorage(ctx, policy, attested, *storage); err == nil || errors.Is(storageErr, ErrKeyAttestationRevoked) {
-		return storageErr
-	}
-	return err
-}
-
-// checkKeyStorage checks storage, the key_storage_status of attested.
-func (s StatusListAttestationStatus) checkKeyStorage(ctx context.Context, policy attestationstatus.Policy, attested attestationstatus.Attestation, storage attestation.KeyStorageStatus) error {
-	if storage.ExpiresAt != nil && !clocks.Now(s.Checker.Options.Clock).Before(*storage.ExpiresAt) {
-		return fmt.Errorf("%w: key_storage_status: the Wallet Provider kept it up to date only until %s", ErrKeyAttestationRevoked, storage.ExpiresAt.UTC().Format(time.RFC3339))
-	}
-	attested.Status, attested.HasStatus = storage.Status, true
-	if err := policy.Check(ctx, attested, ErrKeyAttestationRevoked); err != nil {
-		return fmt.Errorf("key_storage_status: %w", err)
-	}
-	return nil
+	}, ErrKeyAttestationRevoked)
 }
 
 // CheckConfiguration implements ConfigurationCheck: New refuses a

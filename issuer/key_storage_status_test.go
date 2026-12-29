@@ -113,7 +113,7 @@ func TestStatusListAttestationStatus_KeyStorageStatus(t *testing.T) {
 func TestAttestationStatusCheckerGetsKeyStorageStatus(t *testing.T) {
 	until := time.Now().Add(31 * 24 * time.Hour).Truncate(time.Second)
 	ref := map[string]any{"status_list": map[string]any{"idx": 7.0, "uri": "https://wallet-provider.example/list"}}
-	var got *attestation.KeyStorageStatus
+	var got *attestation.WalletUnitStatus
 	f := newCredentialEndpointFixture(t, func(_ *issuer.Config, deps *issuer.Dependencies) {
 		deps.AttestationStatus = attestationStatusFunc(func(_ context.Context, a issuer.VerifiedKeyAttestation) error {
 			got = a.Claims.KeyStorageStatus
