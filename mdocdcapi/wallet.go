@@ -524,7 +524,7 @@ func checkConsented(doc RequestedDocument, signed mdoc.IssuerSigned, elements []
 		return errors.New("mdocdcapi: no element to disclose")
 	}
 	var extra []string
-	age := mdlage.Resolve(doc.DocType, doc.Elements[mdlage.Namespace], mdlage.SignedValues(signed))
+	age := mdlage.Resolve(doc.DocType, doc.Elements[mdlage.Namespace], mdocresponse.SignedAges(signed))
 	for _, e := range elements {
 		if !age.Allows(e[0], e[1], doc.Requested(e[0], e[1])) {
 			extra = append(extra, e[0]+"/"+e[1])

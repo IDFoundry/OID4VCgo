@@ -12,6 +12,7 @@ import (
 
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocresponse"
 	"go.idfoundry.dev/oid4vcgo/mdocdcapi"
 	"go.idfoundry.dev/oid4vcgo/proximity"
 )
@@ -108,7 +109,7 @@ func (r MdocRequest) ageAnswers(c StoredCredential) (mdlage.Answers, map[string]
 		// display claims have changed since it was issued.
 		if raw, err := base64.RawURLEncoding.DecodeString(c.Credential); err == nil {
 			if signed, err := mdoc.UnmarshalIssuerSigned(raw); err == nil {
-				values = mdlage.SignedValues(signed)
+				values = mdocresponse.SignedAges(signed)
 			}
 		}
 	} else {

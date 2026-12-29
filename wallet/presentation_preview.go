@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
+	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
 )
@@ -21,7 +23,9 @@ type PreviewedCredential struct {
 
 	// Claims are the claim paths the query selects (OID4VP §6.4.1): the
 	// selectively disclosable claims that would be disclosed — for an
-	// mdoc, every element presented. Claims the issuer didn't make
+	// mdoc, every element presented, under its own name: an mDL without
+	// the age_over_NN asked for can answer with another that settles the
+	// question (dcql.CredentialQuery.SelectedMdocClaimPaths). Claims the issuer didn't make
 	// selectively disclosable (an SD-JWT VC's vct, iss, cnf, or any
 	// other always-visible claim) are seen by every Verifier regardless.
 	Claims []dcql.Path
@@ -58,23 +62,39 @@ type PreviewedCredential struct {
 
 	// Retained are the Claims the Verifier says it intends to keep: an
 	// mdoc's elements its query marks intent_to_retain (OpenID4VP
-	// Appendix B.2.4). Show them to the holder with Claims.
+	// Appendix B.2.4), or that answer one it marks. Show them to the
+	// holder with Claims.
 	Retained []dcql.Path
 }
 
-// retainedClaims are the paths among selected that cq marks
-// intent_to_retain.
-func retainedClaims(cq dcql.CredentialQuery, selected []dcql.Path) []dcql.Path {
-	var retained []dcql.Path
-	for _, cl := range cq.Claims {
-		if cl.IntentToRetain == nil || !*cl.IntentToRetain {
-			continue
-		}
-		if slices.ContainsFunc(selected, func(p dcql.Path) bool { return slices.Equal(p, cl.Path) }) {
-			retained = append(retained, cl.Path)
+// retainedClaims are the paths among selected, what held discloses for
+// cq, that answer a claim cq marks intent_to_retain, whatever the other
+// claims selecting the same path say.
+func retainedClaims(held HeldCredential, cq dcql.CredentialQuery, selected []dcql.Path) ([]dcql.Path, error) {
+	// An option for each marked claim, so that one held can't answer, in
+	// a claim_sets option not chosen, leaves the others.
+	marked := dcql.CredentialQuery{ID: cq.ID, Format: cq.Format, Meta: cq.Meta}
+	for i, cl := range cq.Claims {
+		if cl.IntentToRetain != nil && *cl.IntentToRetain {
+			id := strconv.Itoa(i)
+			marked.Claims = append(marked.Claims, dcql.ClaimsQuery{ID: id, Path: cl.Path})
+			marked.ClaimSets = append(marked.ClaimSets, []string{id})
 		}
 	}
-	return retained
+	if held.Format != mdoc.CredentialFormat || len(marked.Claims) == 0 {
+		return nil, nil
+	}
+	values, err := heldMdocValues(held)
+	if err != nil {
+		return nil, err
+	}
+	retained, err := marked.SatisfiedMdocClaimPaths(held.MdocDocType, values)
+	if err != nil {
+		return nil, nil //nolint:nilerr // held answers none of the marked claims
+	}
+	return slices.DeleteFunc(retained, func(path dcql.Path) bool {
+		return !slices.ContainsFunc(selected, func(p dcql.Path) bool { return slices.Equal(p, path) })
+	}), nil
 }
 
 // PreviewPresentation reports what PresentCredentials would present for
@@ -114,21 +134,29 @@ func PreviewPresentation(ctx context.Context, query dcql.Query, candidates []Hel
 	var preview []PreviewedCredential
 	for _, id := range ids {
 		for _, held := range matches[id] {
-			paths, err := selectedClaimPaths(held, byID[id])
+			p, err := previewedCredential(id, held, byID[id])
 			if err != nil {
 				return nil, fmt.Errorf("wallet: preview presentation: credential query %q: %w", id, err)
 			}
-			preview = append(preview, previewedCredential(id, held, byID[id], paths))
+			preview = append(preview, p)
 		}
 	}
 	return preview, nil
 }
 
-// previewedCredential is held, answering cq (whose ID is id) with paths.
-func previewedCredential(id string, held HeldCredential, cq dcql.CredentialQuery, paths []dcql.Path) PreviewedCredential {
-	preview := PreviewedCredential{QueryID: id, Credential: held, Claims: paths, Retained: retainedClaims(cq, paths)}
+// previewedCredential is held, answering cq, whose ID is id.
+func previewedCredential(id string, held HeldCredential, cq dcql.CredentialQuery) (PreviewedCredential, error) {
+	paths, err := selectedClaimPaths(held, cq)
+	if err != nil {
+		return PreviewedCredential{}, err
+	}
+	retained, err := retainedClaims(held, cq, paths)
+	if err != nil {
+		return PreviewedCredential{}, err
+	}
+	preview := PreviewedCredential{QueryID: id, Credential: held, Claims: paths, Retained: retained}
 	preview.addSDJWTDisclosures()
-	return preview
+	return preview, nil
 }
 
 // registeredPreviewClaims are the metadata reported separately in consent,

@@ -155,13 +155,19 @@ its sole credential-request query mechanism — the older Presentation
 Exchange draft mechanism is not part of the Final spec and is not
 implemented here.
 
-One correction of OpenID4VP 1.0's errata draft is applied ahead of its
+Two corrections of OpenID4VP 1.0's errata draft are applied ahead of its
 publication:
 
 - A Credential Query may name the same claim more than once, with other
   `values` or `intent_to_retain`. The draft drops the rule against it,
   which had wallets ignore the repeats, as a wallet built to the final
   text may still do.
+- An mDL without the `age_over_NN` a query asks for answers with the one
+  that settles the question (Appendix B.2, "Data Element Selection
+  Rules"; ISO/IEC 18013-5 §7.2.5), under its own identifier. `values` and
+  `claim_sets` go by that element, and the Verifier names it in
+  `VerifiedCredential.AgeAnswers`. A Verifier built to the final text may
+  refuse such an answer, as it would an mDL without the element.
 
 ## JOSE / crypto foundations
 
