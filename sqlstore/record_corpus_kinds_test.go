@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -58,6 +59,23 @@ func giveResponseKey(tx *verifier.Transaction) error {
 		err = fmt.Errorf("a transaction's response decryption key is a %T", tx.ResponseDecryptionKey)
 	}
 	return err
+}
+
+// readTransactions reads the verifier transactions keys, each also by
+// its response key's kid.
+func readTransactions(ctx context.Context, d *sqlstore.DB, _ corpusDatabase, keys []string) (map[string]any, error) {
+	store := d.Transactions(verifier.TransactionCodec{})
+	return each(keys, func(key string) (any, error) {
+		tx, err := store.Get(ctx, key)
+		if err != nil {
+			return nil, err
+		}
+		id, err := store.IDByKeyID(ctx, tx.KeyID)
+		if err != nil || id != tx.ID {
+			return nil, fmt.Errorf("IDByKeyID(%q) = %q, %v", tx.KeyID, id, err)
+		}
+		return tx, nil
+	})
 }
 
 // each calls read for every key and collects what it returns.
@@ -216,20 +234,35 @@ var corpusKinds = []corpusKind{
 			}
 			return []string{waiting.ID, answered.ID}, nil
 		},
-		read: func(ctx context.Context, d *sqlstore.DB, _ corpusDatabase, keys []string) (map[string]any, error) {
-			store := d.Transactions(verifier.TransactionCodec{})
-			return each(keys, func(key string) (any, error) {
-				tx, err := store.Get(ctx, key)
-				if err != nil {
-					return nil, err
-				}
-				id, err := store.IDByKeyID(ctx, tx.KeyID)
-				if err != nil || id != tx.ID {
-					return nil, fmt.Errorf("IDByKeyID(%q) = %q, %v", tx.KeyID, id, err)
-				}
-				return tx, nil
-			})
+		read: readTransactions,
+	},
+	{
+		// A request whose response decryption key is held outside the
+		// Verifier (verifier.TransactionsConfig.ResponseKeys): its
+		// transaction has the key's ID and public half, and a secret, in
+		// the key's place.
+		name: "verifier transactions with held keys",
+		write: func(ctx context.Context, d *sqlstore.DB, _ corpusDatabase) ([]string, error) {
+			key, err := ecdh.P256().GenerateKey(rand.Reader)
+			if err != nil {
+				return nil, err
+			}
+			held := verifier.Transaction{
+				ID: "transaction-3", KeyID: "key-id-3", State: "state-3", Nonce: "nonce-3",
+				Query: dcql.Query{Credentials: []dcql.CredentialQuery{{
+					ID: "pid", Format: "dc+sd-jwt", Meta: json.RawMessage(`{"vct_values":["urn:example:pid"]}`),
+				}}},
+				RequestObject: "request.object.jws.3", Owner: corpusOwner,
+				BrowserBindingHash: []byte("browser-binding-hash-3"),
+				ExpiresAt:          corpusExpiry, RetainUntil: corpusExpiry.Add(time.Hour), Status: verifier.TransactionPending,
+			}
+			setIfKnown(&held, "ResponseKeyRef", "held-key-3")
+			setIfKnown(&held, "ResponseEncryptionKey", key.PublicKey())
+			setIfKnown(&held, "Secret", []byte("a secret of the request, 32 long"))
+			setIfKnown(&held, "ResponseKeyCallsLeft", 16)
+			return []string{held.ID}, d.Transactions(verifier.TransactionCodec{}).Create(ctx, held)
 		},
+		read: readTransactions,
 	},
 	{
 		name: "status indices",
@@ -537,4 +570,15 @@ var corpusKinds = []corpusKind{
 			})
 		},
 	},
+}
+
+// setIfKnown sets the field of the struct record points to, when it has
+// that field. These tests also compile against the oid4vcgo release
+// go.mod requires, which may be from before a field was added
+// (.github/scripts/test-sqlstore-consumer.sh). Once go.mod requires a
+// release that has the field, set it in the record's literal instead.
+func setIfKnown(record any, field string, value any) {
+	if f := reflect.ValueOf(record).Elem().FieldByName(field); f.IsValid() {
+		f.Set(reflect.ValueOf(value))
+	}
 }
