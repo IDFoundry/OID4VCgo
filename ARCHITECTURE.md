@@ -692,7 +692,8 @@ changes whether *every* bullet below is `(done)`.
   `kid`/`x5c`/`trust_chain`. A verified key attestation's revocation is
   `Dependencies.AttestationStatus`'s (`AttestationStatusChecker`);
   `StatusListAttestationStatus` checks a Token Status List `status`
-  claim with a `statuslist.Checker`, binding the list's signer to the
+  claim, and an EUDI Wallet's `key_storage_status`, with a
+  `statuslist.Checker`, binding the list's signer to the
   attestation's own key (or, with `ListSignerUnderAttesterCA`, to the CA
   that issued its signing certificate) so that under shared roots one
   Wallet Provider can't decide another's attestations. Its engine is

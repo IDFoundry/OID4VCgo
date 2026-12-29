@@ -438,6 +438,18 @@ guard against a third party say so.
   asks the Issuer to issue for each attested key, which `batch_size`
   (§12.2.4) bounds as a `proofs` array. `batch_size` then bounds what
   one request has the Issuer sign, whichever way the keys arrive.
+- **An EUDI Wallet's `key_storage_status` is checked as `status` is.**
+  The EUDI Wallet's TS3 (Wallet Unit Attestation, read at 1.5.2, §2.3.2
+  and §2.4.3) has a key attestation carry its status in this claim,
+  not in OpenID4VCI 1.0 Appendix D.1's `status`, and has issuers check it
+  before issuing. `issuer.StatusListAttestationStatus` checks whichever an
+  attestation has, or both. One past the claim's own `exp` is refused:
+  the Wallet Provider no longer keeps that status up to date. TS3
+  requires that `exp`, but one without it is accepted. A malformed claim
+  makes the attestation malformed. TS3's checks after issuance, every 24
+  hours for a PID, are the application's. The Wallet Attestation's
+  counterpart, `client_status`, isn't read by
+  `haip.WalletAttestationStatusList`.
 - **A key attestation's `nonce` must be the proof's own c_nonce.**
   OpenID4VCI 1.0 Appendix F.1 asks for "a" c_nonce the server provided.
   Tying it to the one the request spends makes such an attestation as

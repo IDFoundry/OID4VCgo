@@ -48,7 +48,14 @@ func FuzzParseKeyAttestation(f *testing.F) {
 		f.Fatalf("Issue(full): %v", err)
 	}
 
+	storage, err := jose.Sign(jose.ES256, key, map[string]any{"typ": TypHeader},
+		[]byte(`{"iat":1,"attested_keys":[{}],"key_storage_status":{"status":{"status_list":{"idx":7,"uri":"https://example.org/list"}},"exp":1544172124}}`))
+	if err != nil {
+		f.Fatalf("Sign(key_storage_status): %v", err)
+	}
+
 	f.Add(minimal)
+	f.Add(storage)
 	f.Add(full)
 	f.Add("")
 	f.Add(".")
