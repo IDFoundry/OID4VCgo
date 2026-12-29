@@ -51,9 +51,9 @@ function anchors(store: TrustStore, category: CredentialCategory) {
   const issuance: string[] = [];
   const revocation: Record<string, string[]> = {};
   const base64 = (certs: { der: Uint8Array }[]) => certs.map((c) => Buffer.from(c.der).toString('base64'));
-  for (const list of [...store.lists.values()].filter(rule.lists)) {
+  for (const list of [...store.lists.values()].filter((l) => rule.lists(l))) {
     for (const entity of list.entities) {
-      for (const service of entity.services.filter(rule.issuance)) {
+      for (const service of entity.services.filter((s) => rule.issuance(s))) {
         issuance.push(...base64(service.anchors));
         // No list names its entities' issuer identifiers: the suite's own tables of test entities do.
         const known = [...ENTITIES, ...SUT_ENTITIES].find((e) => (list.kind === 'rulebook' ? e.rulebook === list.id : entity.name.split(/\s+/).includes(e.id)));

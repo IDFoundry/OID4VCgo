@@ -92,7 +92,7 @@ export NODE_EXTRA_CA_CERTS="$WORK/tls/ca.pem" PCAF_TLS_CERT="$WORK/tls/server.pe
 # Party of its own, $2 the first of its two ports.
 part() {  # $1 name, $2 port, $3 flow, $4 cases, $5 concurrency
   local name="$1" port="$2" flow="$3" cases="$4" concurrency="$5" code=0
-  "$WORK/rp" -listen "127.0.0.1:$port" -page "127.0.0.1:$((port + 1))" -tls "$WORK/tls" > "$WORK/$name-rp.log" 2>&1 &
+  "$WORK/rp" -listen "127.0.0.1:$port" -page "http://127.0.0.1:$((port + 1))" -tls "$WORK/tls" > "$WORK/$name-rp.log" 2>&1 &
   local rp=$!
   for _ in $(seq 50); do
     if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then break; fi
