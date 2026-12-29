@@ -199,6 +199,18 @@ func TestWalletAttestationStatusList_Claims(t *testing.T) {
 			t.Errorf("status %s: err = %v, want server.ErrClientAttestationRevoked", raw, err)
 		}
 	}
+	const ref = `{"status_list":{"idx":0,"uri":"https://wallet-provider.example.com/1"}}`
+	for _, raw := range []string{
+		`null`, `"revoked"`, `[]`, `{}`, ref, `{"status":null}`, `{"status":"revoked"}`, `{"status":{"identifier_list":{}}}`,
+		`{"status":` + ref + `,"exp":"soon"}`, `{"status":` + ref + `,"status":` + ref + `}`,
+	} {
+		err := s.CheckClientAttestationStatus(context.Background(), server.VerifiedClientAttestation{
+			Claims: map[string]json.RawMessage{"client_status": json.RawMessage(raw)}, SignerKey: &key.PublicKey,
+		})
+		if !errors.Is(err, server.ErrClientAttestationRevoked) {
+			t.Errorf("client_status %s: err = %v, want server.ErrClientAttestationRevoked", raw, err)
+		}
+	}
 	if err := s.CheckClientAttestationStatus(context.Background(), server.VerifiedClientAttestation{SignerKey: &key.PublicKey}); err != nil {
 		t.Errorf("no status, not required: %v", err)
 	}
