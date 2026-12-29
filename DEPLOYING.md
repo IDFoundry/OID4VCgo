@@ -340,6 +340,44 @@ table says what it refuses and why production doesn't require it.
 | Wallet | `Config.RequireSignedDCAPIRequests` | An unsigned OpenID4VP request over the Digital Credentials API | HAIP 1.0 §5.2: "The Wallet MUST support unsigned, signed, and multi-signed requests", so a wallet refusing unsigned requests outright isn't a HAIP Wallet. Set it only in an ecosystem where every Verifier is one `VerifierTrust` accepts. |
 | Wallet Provider | `walletprovider.PlatformPolicy.RequireVerifiedBoot` | Evidence from a device that didn't boot verified with a locked bootloader, and evidence that reports no boot state | No specification this library implements covers device integrity. `androidkey.Verifier` already refuses an unlocked bootloader or an unverified boot unless its `AllowUntrustedBoot`, which production logs; App Attest reports no boot state, so the flag on the iOS platform policy refuses every iOS instance. Set it on the Android policy where a custom evidence verifier, or `AllowUntrustedBoot`, would otherwise let such evidence through. |
 
+### Clock tolerance
+
+Keep every host's clock synchronized. Where two clocks still differ, each
+role allows a date to be slightly in the future, and most refuse one that
+has passed, however recently:
+
+| What is checked | Date in the future | Expired |
+| --- | --- | --- |
+| Credential, by a Verifier or an in-person reader | Refused unless `MaxClockSkew` allows it (`proximity.WithMaxClockSkew` for a reader), up to an hour | The same setting |
+| Key Binding JWT `iat`, by a Verifier | The same `MaxClockSkew`, never more than `MaxKeyBindingAge` | `MaxKeyBindingAge` bounds its age |
+| Credential, by a wallet receiving it | 1 minute | 1 minute |
+| Request Object, by a wallet | 1 minute | 1 minute |
+| Status list or identifier list | `VerifyOptions.MaxClockSkew`, 1 minute when zero | Refused |
+| CRL | 5 minutes (`certrevocation.CRLClockSkew`) | Refused |
+| Signed issuer metadata, by a wallet | 1 minute | Refused |
+| Verifier registration, by a wallet | 5 minutes | Refused |
+| Key proof or key attestation, by an issuer | `iat`: `Limits.MaxProofAge` without a Nonce Endpoint, else not checked. A key proof's `nbf`: refused | Refused |
+| Certificate | Refused | Refused |
+
+FAPIgo checks OAuth tokens and client authentication, with
+`Limits.MaxClockSkew` of its own client and server configurations.
+
+Two settings named `MaxClockSkew` differ:
+
+- `verifier.VerifyResponseRequest.MaxClockSkew` widens both ends of a
+  credential's validity period. Zero, the default, allows nothing.
+- `statuslist.VerifyOptions.MaxClockSkew` and
+  `identifierlist.VerifyOptions.MaxClockSkew` only allow a list dated in
+  the future. Zero means a minute, and an expired list is refused whatever
+  the value.
+
+A Verifier doesn't pass its own setting on to the lists it checks. So with
+a `MaxClockSkew` of a minute, it accepts a credential that expired 30
+seconds ago and refuses one whose status list did. That is deliberate: an
+expired list or CRL may be from before a revocation. Publish each list well
+before the last one expires, as `statuslist.Publisher` does by default, so
+that a Verifier whose clock runs ahead still finds a current one.
+
 ## Credential Issuer
 
 Check every active signing chain for the lead time needed to renew it. If
