@@ -199,9 +199,9 @@ func (c CredentialQuery) SatisfiedSDJWTVCPresentationPaths(claims map[string]any
 	if err := c.checkVCT(claims); err != nil {
 		return nil, err
 	}
-	return c.satisfiedClaimPaths(func(p Path) ([]any, error) {
+	return c.satisfiedClaimPaths(presentPaths(func(p Path) ([]any, error) {
 		return p.selectPresented(claims)
-	})
+	}))
 }
 
 // SatisfiedByMdocClaims reports whether docType/nameSpaces — an
@@ -237,7 +237,7 @@ func (c CredentialQuery) SatisfiedMdocClaimPaths(docType string, nameSpaces map[
 	if err := c.checkDocType(docType); err != nil {
 		return nil, err
 	}
-	return c.satisfiedClaimPaths(mdocElement(nameSpaces))
+	return c.satisfiedClaimPaths(presentPaths(mdocElement(nameSpaces)))
 }
 
 // checkDocType checks docType is the one c's meta asks for, when it
@@ -275,7 +275,8 @@ func mdocElement(nameSpaces map[string]map[string]any) func(Path) ([]any, error)
 
 // selectedClaimPaths returns all selected paths without claim_sets, or the
 // first fully satisfiable option's paths when there are alternatives
-// (OpenID4VP §6.4.1). selectClaim resolves each claim for this role.
+// (OpenID4VP §6.4.1), each path once: several claims can select one.
+// selectClaim resolves each claim for this role.
 func (c CredentialQuery) selectedClaimPaths(selectClaim claimSelector) ([]Path, error) {
 	if len(c.ClaimSets) == 0 {
 		paths := make([]Path, 0, len(c.Claims))
@@ -286,7 +287,7 @@ func (c CredentialQuery) selectedClaimPaths(selectClaim claimSelector) ([]Path, 
 			}
 			paths = append(paths, selected...)
 		}
-		return paths, nil
+		return uniquePaths(paths), nil
 	}
 
 	byID, presentOnce := c.claimLookup(selectClaim)
@@ -297,7 +298,7 @@ func (c CredentialQuery) selectedClaimPaths(selectClaim claimSelector) ([]Path, 
 			lastErr = err
 			continue
 		}
-		return paths, nil
+		return uniquePaths(paths), nil
 	}
 	return nil, fmt.Errorf("no claim_sets option is satisfied: %w", lastErr)
 }
@@ -308,33 +309,41 @@ func (c CredentialQuery) selectedClaimPaths(selectClaim claimSelector) ([]Path, 
 // alone. A Wallet sends one option's claims, the first it can satisfy;
 // a presentation that satisfies several may carry any of them, and
 // every claim of a satisfied option has passed its values filter.
-func (c CredentialQuery) satisfiedClaimPaths(present func(Path) ([]any, error)) ([]Path, error) {
-	selectClaim := presentPaths(present)
+func (c CredentialQuery) satisfiedClaimPaths(selectClaim claimSelector) ([]Path, error) {
 	if len(c.ClaimSets) == 0 {
 		return c.selectedClaimPaths(selectClaim)
 	}
 	byID, presentOnce := c.claimLookup(selectClaim)
 	paths := []Path{}
-	kept := map[string]bool{}
 	satisfied := false
 	var lastErr error
 	for _, option := range c.ClaimSets {
-		if _, err := claimSetOptionPaths(option, byID, presentOnce); err != nil {
+		selected, err := claimSetOptionPaths(option, byID, presentOnce)
+		if err != nil {
 			lastErr = err
 			continue
 		}
 		satisfied = true
-		for _, id := range option {
-			if !kept[id] {
-				kept[id] = true
-				paths = append(paths, byID[id].Path)
-			}
-		}
+		paths = append(paths, selected...)
 	}
 	if !satisfied {
 		return nil, fmt.Errorf("no claim_sets option is satisfied: %w", lastErr)
 	}
-	return paths, nil
+	return uniquePaths(paths), nil
+}
+
+// uniquePaths is paths without repeats, in the order they first appear.
+func uniquePaths(paths []Path) []Path {
+	seen := make(map[string]bool, len(paths))
+	return slices.DeleteFunc(paths, func(p Path) bool {
+		key, err := json.Marshal(p)
+		if err != nil {
+			return false
+		}
+		repeated := seen[string(key)]
+		seen[string(key)] = true
+		return repeated
+	})
 }
 
 // claimSelector returns the paths disclosed for one claim in this credential.

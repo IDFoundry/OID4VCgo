@@ -778,8 +778,8 @@ func checkRequestObjectClaims(wire wireRequestObjectPayload, now time.Time) erro
 // within its size bounds (a 1 MiB unsigned DC API request could
 // otherwise carry thousands of Credential Queries, each matched against
 // every held credential), and otherwise valid. A claims query repeating
-// an earlier one exactly is dropped first: "Wallets SHOULD ignore such
-// duplicate claim queries" (OpenID4VP 1.0 §6.1).
+// an earlier one exactly is dropped first, having nothing to add. One on
+// the same path that differs otherwise, such as in values, is kept.
 //
 // The counts are bounded before anything is de-duplicated, duplicates
 // included, and the de-duplication is a single pass, so the work done

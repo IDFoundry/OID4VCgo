@@ -1114,8 +1114,7 @@ changes whether *every* bullet below is `(done)`.
   `ClaimsQuery`/`TrustedAuthoritiesQuery`, each with a `Validate()`
   checking the spec's own structural MUSTs (non-empty arrays, `id`
   uniqueness, `meta` presence as an object, `claim_sets` referencing
-  only declared claim ids, no two `claims` entries addressing the same
-  `path`), `SDJWTVCMeta`/`MdocMeta` (Appendix B.3.5/B.2.3, the two
+  only declared claim ids), `SDJWTVCMeta`/`MdocMeta` (Appendix B.3.5/B.2.3, the two
   Credential Format Identifiers this repo issues), and `Path`/
   `PathElement` (§7's own Claims Path Pointer: string/wildcard/
   non-negative-integer components, custom JSON marshaling for the

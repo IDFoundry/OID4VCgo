@@ -263,7 +263,6 @@ func (c CredentialQuery) validateMeta() error {
 // validateClaimSets's own reference check.
 func (c CredentialQuery) validateClaims() (map[string]bool, error) {
 	claimIDs := make(map[string]bool, len(c.Claims))
-	seenPaths := make(map[string]bool, len(c.Claims))
 	requireClaimID := len(c.ClaimSets) > 0
 	if c.Claims != nil && len(c.Claims) == 0 {
 		return nil, fmt.Errorf("dcql: credential query %q: claims must be non-empty when present", c.ID)
@@ -284,14 +283,6 @@ func (c CredentialQuery) validateClaims() (map[string]bool, error) {
 			}
 			claimIDs[cl.ID] = true
 		}
-		pathKey, err := json.Marshal(cl.Path)
-		if err != nil {
-			return nil, fmt.Errorf("dcql: credential query %q: claims[%d]: path: %w", c.ID, i, err)
-		}
-		if seenPaths[string(pathKey)] {
-			return nil, fmt.Errorf("dcql: credential query %q: claims[%d]: path references the same claim as an earlier entry", c.ID, i)
-		}
-		seenPaths[string(pathKey)] = true
 	}
 	return claimIDs, nil
 }

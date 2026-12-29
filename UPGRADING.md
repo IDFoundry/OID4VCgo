@@ -38,6 +38,15 @@ If you read a claim your query doesn't name, name it in the query, or
 keep it in `Accept`, which still gets them all. An account found by `sub`
 needs `sub` in the query, for example.
 
+### A query can name a claim more than once after v0.112.1
+
+`dcql.Query.Validate` accepts two claims queries on the same path, as
+OpenID4VP 1.0's errata draft does. With `claim_sets`, that lets a Verifier
+ask for different claims depending on one claim's value. Without
+`claim_sets` every one of them must be satisfied. A Wallet built to the
+final 1.0 text may ignore the repeats, so check the Wallets you support
+before you rely on this. Nothing changes for other queries.
+
 ### mdocdcapi's MinimizeResult clears the validity dates after v0.112.1
 
 With `mdocdcapi.VerifyParams.MinimizeResult`, `VerifyResponse` and

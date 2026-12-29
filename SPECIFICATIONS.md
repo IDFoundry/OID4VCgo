@@ -155,6 +155,14 @@ its sole credential-request query mechanism — the older Presentation
 Exchange draft mechanism is not part of the Final spec and is not
 implemented here.
 
+One correction of OpenID4VP 1.0's errata draft is applied ahead of its
+publication:
+
+- A Credential Query may name the same claim more than once, with other
+  `values` or `intent_to_retain`. The draft drops the rule against it,
+  which had wallets ignore the repeats, as a wallet built to the final
+  text may still do.
+
 ## JOSE / crypto foundations
 
 The [FIPS build matrix](DEPLOYING.md#fips-builds) lists the Go cryptographic
@@ -442,9 +450,6 @@ guard against a third party say so.
   nothing is answered with an error.
 - **Answering more than one option of a credential set** is refused
   (`dcql`): §6.4.2 has the wallet return one option.
-- **Two claim queries on the same path that differ otherwise** fail
-  the request, where OpenID4VP 1.0 §6.1 has wallets ignore duplicates;
-  the wallet drops only exact duplicates.
 - **`trusted_authorities` by authority key identifier** matches an
   intermediate only by the key identifiers derived from its own key
   (RFC 5280 §4.2.1.2 method 1, RFC 7093 method 1), where OpenID4VP 1.0
