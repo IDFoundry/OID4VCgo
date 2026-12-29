@@ -54,6 +54,12 @@ func TestCheckStatusDecision(t *testing.T) {
 	noMaxAge.Checker.Options.Age = oid4vci.AgeLimit{}
 	negativeMaxAge := productionStatus()
 	negativeMaxAge.Checker.Options.Age = oid4vci.MaxAge(-time.Hour)
+	shortLived := productionStatus()
+	shortLived.RequireReference, shortLived.ReferenceOptionalWithin = true, 24*time.Hour
+	noRequirement := productionStatus()
+	noRequirement.ReferenceOptionalWithin = 24 * time.Hour
+	negativePeriod := productionStatus()
+	negativePeriod.RequireReference, negativePeriod.ReferenceOptionalWithin = true, -time.Hour
 	for name, tc := range map[string]struct {
 		assurance     verifier.AssuranceLevel
 		status        *verifier.StatusPolicy
@@ -73,6 +79,11 @@ func TestCheckStatusDecision(t *testing.T) {
 		"production, any list age":           {verifier.AssuranceProduction, anyAge, false, ""},
 		"production, no max age":             {verifier.AssuranceProduction, noMaxAge, false, "Status.Checker.Options.Age is required"},
 		"production, negative max age":       {verifier.AssuranceProduction, negativeMaxAge, false, "Status.Checker.Options.Age is -1h0m0s: it must be positive"},
+		"production, short-lived exempt":     {verifier.AssuranceProduction, shortLived, false, ""},
+		"production, nothing to exempt":      {verifier.AssuranceProduction, noRequirement, false, "without RequireReference"},
+		"production, negative period":        {verifier.AssuranceProduction, negativePeriod, false, "ReferenceOptionalWithin is -1h0m0s"},
+		"development, nothing to exempt":     {verifier.AssuranceDevelopment, noRequirement, false, "without RequireReference"},
+		"development, negative period":       {verifier.AssuranceDevelopment, negativePeriod, false, "ReferenceOptionalWithin is -1h0m0s"},
 		"development, no max age":            {verifier.AssuranceDevelopment, noMaxAge, false, ""},
 		"development, negative max age":      {verifier.AssuranceDevelopment, negativeMaxAge, false, "must be positive"},
 		"development, no cache":              {verifier.AssuranceDevelopment, noCache, false, ""},

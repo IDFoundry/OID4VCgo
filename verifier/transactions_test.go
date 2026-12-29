@@ -53,6 +53,13 @@ func newTxFixture(t *testing.T, tweak func(*verifier.TransactionsConfig)) *txFix
 
 func newTxFixtureWithStatus(t *testing.T, status map[string]any, tweak func(*verifier.TransactionsConfig)) *txFixture {
 	t.Helper()
+	return newTxFixtureWithClaims(t, func(c *sdjwtvc.Claims) { c.Status = status }, tweak)
+}
+
+// newTxFixtureWithClaims is newTxFixture, its credential's claims changed
+// by alter before it's issued.
+func newTxFixtureWithClaims(t *testing.T, alter func(*sdjwtvc.Claims), tweak func(*verifier.TransactionsConfig)) *txFixture {
+	t.Helper()
 	ca, caKey := testcert.CA(t, "tx issuer CA")
 	issuerCert, issuerKey := testcert.Leaf(t, "tx issuer", ca, caKey)
 	holderKey := testP256Key(t)
@@ -60,10 +67,12 @@ func newTxFixtureWithStatus(t *testing.T, status map[string]any, tweak func(*ver
 	if err != nil {
 		t.Fatal(err)
 	}
-	cred, _, err := sdjwtvc.Issue(issuerKey, jose.ES256, sdjwtvc.Claims{
-		VCT: "urn:tx:1", CNF: map[string]any{"jwk": holderJWK}, Status: status,
+	claims := sdjwtvc.Claims{
+		VCT: "urn:tx:1", CNF: map[string]any{"jwk": holderJWK},
 		Additional: map[string]any{"given_name": sdjwtvc.SD("Jean")},
-	}, sdjwtvc.IssueOptions{IssuerCertificate: issuerCert})
+	}
+	alter(&claims)
+	cred, _, err := sdjwtvc.Issue(issuerKey, jose.ES256, claims, sdjwtvc.IssueOptions{IssuerCertificate: issuerCert})
 	if err != nil {
 		t.Fatal(err)
 	}

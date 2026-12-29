@@ -26,6 +26,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
+	"go.idfoundry.dev/oid4vcgo/internal/jwtdate"
 	"go.idfoundry.dev/oid4vcgo/internal/mdocauth"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
@@ -209,7 +210,8 @@ type VerifyResponseRequest struct {
 	// VerifyResponse's. Nothing else checks revocation.
 	Status *StatusPolicy
 
-	// MinimizeResult removes SD-JWT status and cnf claims and mdoc MSO status
+	// MinimizeResult removes SD-JWT status and cnf claims, mdoc MSO status, and
+	// each credential's ValidFrom and ValidUntil
 	// from the returned result after status verification and Accept. Transactions
 	// also apply this setting before storing or returning a completed result.
 	// A caller that needs later status checks can retain the reference in Accept.
@@ -335,6 +337,17 @@ type VerifiedCredential struct {
 	// list with identifierlist.Checker; StatusListRef reads this (or
 	// Claims["status"]) as one reference.
 	MdocStatus *mdoc.Status
+
+	// ValidFrom and ValidUntil are the credential's validity period, as
+	// its issuer signed it and in UTC: an mdoc's MSO validFrom and
+	// validUntil, or an SD-JWT VC's nbf (its iat, when it has no nbf)
+	// and exp. Verification has checked them, but for an iat, against
+	// the Verifier's clock and its allowed skew. Either is zero when the
+	// credential doesn't say: an SD-JWT VC needs none of the three, and
+	// its holder can withhold an iat the issuer made selectively
+	// disclosable. MinimizeResult leaves both out.
+	ValidFrom  time.Time `json:",omitzero"`
+	ValidUntil time.Time `json:",omitzero"`
 
 	// IssuerChain is the credential's issuer certificate chain (DER,
 	// leaf first) when its leaf's key is the one the credential verified
@@ -798,25 +811,50 @@ func (v *Verifier) verifyCredentialQuery(ctx context.Context, cq dcql.Credential
 // verifyPresented verifies one presentation answering cq, and that its
 // issuer may issue what it claims.
 func (v *Verifier) verifyPresented(ctx context.Context, cq dcql.CredentialQuery, presented string, req VerifyResponseRequest) (VerifiedCredential, error) {
-	var claims map[string]any
-	var status *mdoc.Status
+	vc := VerifiedCredential{CredentialQueryID: cq.ID, Format: cq.Format}
 	var chain *anchoredChain
 	var err error
 	switch cq.Format {
 	case sdjwtvc.CredentialFormat:
-		claims, chain, err = v.verifySDJWTVCPresentation(ctx, cq, presented, req)
+		vc.Claims, chain, err = v.verifySDJWTVCPresentation(ctx, cq, presented, req)
+		vc.ValidFrom, vc.ValidUntil = sdjwtvcValidity(vc.Claims)
 	case mdoc.CredentialFormat:
-		claims, status, chain, err = v.verifyMdocPresentation(ctx, cq, presented, req)
+		var mso mdoc.VerifiedMSO
+		vc.Claims, mso, chain, err = v.verifyMdocPresentation(ctx, cq, presented, req)
+		vc.MdocStatus = mso.Status
+		vc.ValidFrom, vc.ValidUntil = mso.ValidityInfo.ValidFrom.UTC(), mso.ValidityInfo.ValidUntil.UTC()
 	default:
 		return VerifiedCredential{}, fmt.Errorf("format %q is not yet supported", cq.Format)
 	}
 	if err == nil {
-		err = authorizeIssuer(ctx, req, cq, claims, chain)
+		err = authorizeIssuer(ctx, req, cq, vc.Claims, chain)
 	}
 	if err != nil {
 		return VerifiedCredential{}, err
 	}
-	return VerifiedCredential{CredentialQueryID: cq.ID, Format: cq.Format, Claims: claims, MdocStatus: status, IssuerChain: chain.chain, IssuerAnchor: chain.anchor}, nil
+	vc.IssuerChain, vc.IssuerAnchor = chain.chain, chain.anchor
+	return vc, nil
+}
+
+// sdjwtvcValidity is VerifiedCredential's ValidFrom and ValidUntil for
+// an SD-JWT VC with claims: each zero for a claim that's absent, or an
+// iat that isn't a NumericDate (nbf and exp were checked to be).
+func sdjwtvcValidity(claims map[string]any) (from, until time.Time) {
+	date := func(name string) time.Time {
+		n, ok := claims[name].(float64)
+		if !ok {
+			return time.Time{}
+		}
+		at, err := jwtdate.FromFloat(n)
+		if err != nil {
+			return time.Time{}
+		}
+		return at.UTC()
+	}
+	if from = date("nbf"); from.IsZero() {
+		from = date("iat")
+	}
+	return from, date("exp")
 }
 
 // discardedAs is n presentations answering queryID discarded for
@@ -1151,30 +1189,30 @@ func (v *Verifier) expectedAudience(origin string) string {
 // identifies the credential (answerLog.identify): the holder can't
 // change it, unlike IssuerAuth's unprotected header, or its signature's
 // encoding.
-func (v *Verifier) verifyMdocPresentation(ctx context.Context, cq dcql.CredentialQuery, presented string, req VerifyResponseRequest) (claims map[string]any, status *mdoc.Status, path *anchoredChain, err error) {
+func (v *Verifier) verifyMdocPresentation(ctx context.Context, cq dcql.CredentialQuery, presented string, req VerifyResponseRequest) (map[string]any, mdoc.VerifiedMSO, *anchoredChain, error) {
 	if req.MdocIssuerKeys == nil {
-		return nil, nil, nil, fmt.Errorf("dependencies.mdoc_issuer_keys is required for a %q credential query — see X5ChainIssuerKeyResolver for a ready-made implementation backed by a trust anchor pool", mdoc.CredentialFormat)
+		return nil, mdoc.VerifiedMSO{}, nil, fmt.Errorf("dependencies.mdoc_issuer_keys is required for a %q credential query — see X5ChainIssuerKeyResolver for a ready-made implementation backed by a trust anchor pool", mdoc.CredentialFormat)
 	}
 	if req.ResponseEncryptionKey == nil {
-		return nil, nil, nil, fmt.Errorf("response_encryption_key is required for a %q credential query", mdoc.CredentialFormat)
+		return nil, mdoc.VerifiedMSO{}, nil, fmt.Errorf("response_encryption_key is required for a %q credential query", mdoc.CredentialFormat)
 	}
 
 	// Strictly: one DeviceResponse has one encoding (b64url).
 	raw, err := b64url.Encoding{}.DecodeString(presented)
 	if err != nil {
-		return nil, nil, nil, newError(ReasonMalformed, "decode device response", err)
+		return nil, mdoc.VerifiedMSO{}, nil, newError(ReasonMalformed, "decode device response", err)
 	}
 	doc, err := oid4vpmdoc.UnmarshalDeviceResponse(raw)
 	if err != nil {
-		return nil, nil, nil, newError(ReasonMalformed, "unmarshal device response", err)
+		return nil, mdoc.VerifiedMSO{}, nil, newError(ReasonMalformed, "unmarshal device response", err)
 	}
 
 	protected, unprotected, msoBytes, err := cose.DecodeUnverified(doc.IssuerSigned.IssuerAuth)
 	if err != nil {
-		return nil, nil, nil, newError(ReasonMalformed, "decode issuer auth", err)
+		return nil, mdoc.VerifiedMSO{}, nil, newError(ReasonMalformed, "decode issuer auth", err)
 	}
 	if err := req.answer.identify(cq.ID, msoBytes); err != nil {
-		return nil, nil, nil, err
+		return nil, mdoc.VerifiedMSO{}, nil, err
 	}
 	// The x5chain is normally in the unprotected header (ISO/IEC 18013-5
 	// §12.3.4), so the holder chooses it: any chain to a trusted anchor
@@ -1198,73 +1236,73 @@ func (v *Verifier) verifyMdocPresentation(ctx context.Context, cq dcql.Credentia
 	var proof *cose.Proof
 	issuer, err := resolveMdocIssuer(ctx, req.chains, req.MdocIssuerKeys, cose.X5ChainOf(protected, unprotected), doc.DocType, issuerAuthSigned(doc.IssuerSigned.IssuerAuth, &proof))
 	if errors.As(err, new(*issuerSignatureError)) {
-		return nil, nil, nil, newError(ReasonInvalidCredential, "verify issuer signed", err)
+		return nil, mdoc.VerifiedMSO{}, nil, newError(ReasonInvalidCredential, "verify issuer signed", err)
 	}
 	if err != nil {
-		return nil, nil, nil, newError(ReasonUntrustedIssuer, "resolve issuer key", err)
+		return nil, mdoc.VerifiedMSO{}, nil, newError(ReasonUntrustedIssuer, "resolve issuer key", err)
 	}
 
 	verified, err := mdoc.Verify(doc.IssuerSigned, doc.DocType, proof.For(issuer.Key, issuer.Alg), issuer.Alg, mdoc.VerifyOptions{Clock: req.Clock, MaxClockSkew: req.MaxClockSkew})
 	if err != nil {
-		return nil, nil, nil, newError(ReasonInvalidCredential, "verify issuer signed", err)
+		return nil, mdoc.VerifiedMSO{}, nil, newError(ReasonInvalidCredential, "verify issuer signed", err)
 	}
 	chain, anchor, err := issuer.CheckAnchored(ctx, verified)
 	if err != nil {
-		return nil, nil, nil, newError(ReasonUntrustedIssuer, "check document signer", err)
+		return nil, mdoc.VerifiedMSO{}, nil, newError(ReasonUntrustedIssuer, "check document signer", err)
 	}
 
 	thumbprintBytes, err := jwk.Thumbprint(req.ResponseEncryptionKey)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("response encryption key: %w", err)
+		return nil, mdoc.VerifiedMSO{}, nil, fmt.Errorf("response encryption key: %w", err)
 	}
 	sessionTranscriptBytes, err := v.buildMdocSessionTranscriptBytes(req, thumbprintBytes)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("build session transcript: %w", err)
+		return nil, mdoc.VerifiedMSO{}, nil, fmt.Errorf("build session transcript: %w", err)
 	}
 
 	if doc.DeviceSigned.AuthType != mdoc.DeviceAuthSignature {
-		return nil, nil, nil, newError(ReasonHolderBinding, fmt.Sprintf("device authentication type %d is not supported (see verifyMdocPresentation's own doc comment)", doc.DeviceSigned.AuthType), nil)
+		return nil, mdoc.VerifiedMSO{}, nil, newError(ReasonHolderBinding, fmt.Sprintf("device authentication type %d is not supported (see verifyMdocPresentation's own doc comment)", doc.DeviceSigned.AuthType), nil)
 	}
 	deviceAlg, err := mdocAlgForKey(verified.DeviceKey)
 	if err != nil {
-		return nil, nil, nil, newError(ReasonHolderBinding, "device key", err)
+		return nil, mdoc.VerifiedMSO{}, nil, newError(ReasonHolderBinding, "device key", err)
 	}
 	if err := v.checkMdocAlgorithms(issuer.Alg, deviceAlg, issuer.Key, verified.DeviceKey); err != nil {
-		return nil, nil, nil, err
+		return nil, mdoc.VerifiedMSO{}, nil, err
 	}
 	if err := mdocauth.VerifySignature(doc.DeviceSigned, verified, deviceAlg, sessionTranscriptBytes); err != nil {
 		if errors.As(err, new(*mdocauth.AuthenticationError)) {
 			// The signature binds the response to this request's nonce and client_id or origin.
-			return nil, nil, nil, newError(ReasonHolderBinding, "verify device signature", fmt.Errorf("%w: %w", errNotThisRequest, err))
+			return nil, mdoc.VerifiedMSO{}, nil, newError(ReasonHolderBinding, "verify device signature", fmt.Errorf("%w: %w", errNotThisRequest, err))
 		}
-		return nil, nil, nil, newError(ReasonHolderBinding, "check key authorizations", err)
+		return nil, mdoc.VerifiedMSO{}, nil, newError(ReasonHolderBinding, "check key authorizations", err)
 	}
 
 	values, err := doc.IssuerSigned.ClaimValuesForMatching()
 	if err != nil {
-		return nil, nil, nil, newError(ReasonNotAnswered, "mdoc claim values", err)
+		return nil, mdoc.VerifiedMSO{}, nil, newError(ReasonNotAnswered, "mdoc claim values", err)
 	}
 	allowed, err := cq.SatisfiedMdocClaimPaths(verified.DocType, values)
 	if err != nil {
-		return nil, nil, nil, newError(ReasonNotAnswered, "satisfied by mdoc claims", err)
+		return nil, mdoc.VerifiedMSO{}, nil, newError(ReasonNotAnswered, "satisfied by mdoc claims", err)
 	}
 	if !req.AllowUnrequestedClaims {
 		if err := checkRequestedElements(allowed, verified.NameSpaces); err != nil {
-			return nil, nil, nil, err
+			return nil, mdoc.VerifiedMSO{}, nil, err
 		}
 	}
 
 	if len(cq.TrustedAuthorities) > 0 {
 		if err := req.TrustedAuthorities.CheckTrustedAuthorities(ctx, cq.TrustedAuthorities, chain); err != nil {
-			return nil, nil, nil, newError(ReasonUntrustedIssuer, errCategoryTrustedAuthorities, err)
+			return nil, mdoc.VerifiedMSO{}, nil, newError(ReasonUntrustedIssuer, errCategoryTrustedAuthorities, err)
 		}
 	}
 
-	claims = make(map[string]any, len(verified.NameSpaces))
+	claims := make(map[string]any, len(verified.NameSpaces))
 	for namespace, elements := range verified.NameSpaces {
 		claims[namespace] = elements
 	}
-	return claims, verified.Status, &anchoredChain{chain, anchor}, nil
+	return claims, verified, &anchoredChain{chain, anchor}, nil
 }
 
 // buildMdocSessionTranscriptBytes rebuilds SessionTranscriptBytes
