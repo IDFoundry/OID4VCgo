@@ -1,12 +1,11 @@
 // Package mdlage selects issuer-signed age attestations during mDL device
-// retrieval (ISO/IEC 18013-5:2021 §7.2.5 and second-edition CD §13.4.6).
+// retrieval (ISO/IEC 18013-5:2021 §7.2.5 and second-edition CD §13.4.6), and
+// for an OpenID4VP query, which applies the same rule.
 package mdlage
 
 import (
 	"errors"
 	"strings"
-
-	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 )
 
 const (
@@ -45,21 +44,6 @@ func CheckRequest(docType string, elements map[string]map[string]bool) error {
 	return nil
 }
 
-// SignedValues returns the mDL age namespace from a holder's issuer-signed items.
-func SignedValues(s mdoc.IssuerSigned) map[string]any {
-	items := s.NameSpaces[Namespace]
-	if len(items) == 0 {
-		return nil
-	}
-	values := make(map[string]any)
-	for _, item := range items {
-		if _, ok := threshold(item.ElementIdentifier); ok {
-			values[item.ElementIdentifier] = item.ElementValue
-		}
-	}
-	return values
-}
-
 // Answers maps each requested mDL age identifier to the actual signed identifier
 // that answers it, or to the empty string when the available evidence cannot answer.
 type Answers map[string]string
@@ -78,6 +62,24 @@ func Resolve(docType string, requested map[string]bool, values map[string]any) A
 		}
 	}
 	return answers
+}
+
+// Element returns the identifier in values, an mdoc's data elements in
+// namespace, that a request for requested selects under OpenID4VP 1.0's data
+// element selection rules (Appendix B.2): requested itself when values has it,
+// else for an mDL age threshold the one that answers it, else the empty string.
+func Element(docType, namespace, requested string, values map[string]any) string {
+	if _, ok := values[requested]; ok {
+		return requested
+	}
+	if docType != DocType || namespace != Namespace {
+		return ""
+	}
+	age, ok := threshold(requested)
+	if !ok {
+		return ""
+	}
+	return nearest(age, values)
 }
 
 func nearest(request int, values map[string]any) string {

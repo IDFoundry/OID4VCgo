@@ -309,9 +309,9 @@ func TestRequestObjectAudienceAndTimes(t *testing.T) {
 }
 
 // A request's DCQL query is checked when it's parsed: an exact
-// duplicate claims query is ignored (OpenID4VP 1.0 §6.1: "Wallets
-// SHOULD ignore such duplicate claim queries"), and a query beyond the
-// size bounds, or otherwise invalid, is answered invalid_request.
+// duplicate claims query is dropped, one on the same path that differs
+// otherwise is kept, and a query beyond the size bounds, or otherwise
+// invalid, is answered invalid_request.
 func TestRequestObjectDCQLCheckedAtParse(t *testing.T) {
 	query := func(n int, claims ...map[string]any) map[string]any {
 		var creds []any
@@ -327,11 +327,19 @@ func TestRequestObjectDCQLCheckedAtParse(t *testing.T) {
 		ClientID:      f.clientID, VerifierTrust: f.trust,
 	})
 	if err != nil || len(req.Query.Credentials[0].Claims) != 1 {
-		t.Fatalf("a duplicate claims query: %v, %v; want it ignored", req.Query, err)
+		t.Fatalf("a duplicate claims query: %v, %v; want it dropped", req.Query, err)
+	}
+	req, err = wallet.ParseAuthorizationRequestContext(context.Background(), wallet.ParseAuthorizationRequestParams{
+		RequestObject: f.sign(t, f.key, nil, func(p map[string]any) {
+			p["dcql_query"] = query(1, map[string]any{"path": []any{"given_name"}, "values": []any{"Jean"}}, map[string]any{"path": []any{"given_name"}, "values": []any{"Jeanne"}})
+		}),
+		ClientID: f.clientID, VerifierTrust: f.trust,
+	})
+	if err != nil || len(req.Query.Credentials[0].Claims) != 2 {
+		t.Fatalf("two claims queries on one path with other values: %v, %v; want both kept", req.Query, err)
 	}
 	for name, q := range map[string]map[string]any{
-		"too many credential queries":  query(65, given),
-		"the same path, different ids": query(1, map[string]any{"id": "a", "path": []any{"given_name"}}, map[string]any{"id": "b", "path": []any{"given_name"}}),
+		"too many credential queries": query(65, given),
 		// Read as a float64, 2^53 + 1 is 2^53: the filter would match
 		// another integer than the one asked for.
 		"a values integer beyond 2^53 − 1": query(1, map[string]any{"path": []any{"n"}, "values": []any{json.Number("9007199254740993")}}),

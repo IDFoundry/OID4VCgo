@@ -624,11 +624,7 @@ func selectedClaimPaths(held HeldCredential, cq dcql.CredentialQuery) ([]dcql.Pa
 		}
 		return cq.SelectedSDJWTVCClaimPaths(claims)
 	case mdoc.CredentialFormat:
-		issuerSigned, err := decodeHeldMdoc(held)
-		if err != nil {
-			return nil, err
-		}
-		values, err := issuerSigned.ClaimValuesForMatching()
+		values, err := heldMdocValues(held)
 		if err != nil {
 			return nil, err
 		}
@@ -636,6 +632,16 @@ func selectedClaimPaths(held HeldCredential, cq dcql.CredentialQuery) ([]dcql.Pa
 	default:
 		return nil, fmt.Errorf("format %q: %w", held.Format, ErrUnsupportedCredentialFormat)
 	}
+}
+
+// heldMdocValues are held's data elements by namespace, as a query
+// matches them.
+func heldMdocValues(held HeldCredential) (map[string]map[string]any, error) {
+	issuerSigned, err := decodeHeldMdoc(held)
+	if err != nil {
+		return nil, err
+	}
+	return issuerSigned.ClaimValuesForMatching()
 }
 
 // rawSDJWTVCPayload decodes pres's own Issuer JWT payload without

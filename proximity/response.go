@@ -181,7 +181,7 @@ func checkRequested(req DocRequest, issuerSigned mdoc.IssuerSigned, elements [][
 			names[pair[1]] = true
 		}
 	}
-	age := mdlage.Resolve(req.DocType, names, mdlage.SignedValues(issuerSigned))
+	age := mdlage.Resolve(req.DocType, names, mdocresponse.SignedAges(issuerSigned))
 	for _, e := range elements {
 		if !age.Allows(e[0], e[1], slices.Contains(req.Elements, e)) {
 			return fmt.Errorf("proximity: build DeviceResponse: %s/%s wasn't requested", e[0], e[1])

@@ -40,6 +40,42 @@ If you read a claim your query doesn't name, name it in the query, or
 keep it in `Accept`, which still gets them all. An account found by `sub`
 needs `sub` in the query, for example.
 
+### An mDL can answer an age question with another threshold after v0.112.1
+
+An OpenID4VP query for `age_over_18` can now be answered by an mDL that
+has no such element but has another `age_over_NN` that settles it:
+`age_over_21` true, say, or `age_over_16` false. OpenID4VP 1.0's errata
+draft has Wallets apply this rule of ISO/IEC 18013-5 §7.2.5, which in
+person and Annex C presentations already do. Before, the Wallet offered
+no such mDL, and the Verifier refused the answer.
+
+The answer is in `VerifiedCredential.Claims` under its own name, not the
+one asked for. **If your Verifier asks an mDL (`org.iso.18013.5.1.mDL`)
+for an `age_over_NN`, look the answer up through `AgeAnswers`**, which now
+covers OpenID4VP answers too:
+
+```go
+ages, _ := vc.Claims["org.iso.18013.5.1"].(map[string]any)
+over18, _ := ages[vc.AgeAnswers["age_over_18"]].(bool)
+```
+
+Code that reads `age_over_18` alone finds nothing when another threshold
+answered. To take only the exact element, check
+`AgeAnswers["age_over_18"] == "age_over_18"` in `Accept`. Other document
+types, and an mDL that has the element asked for, are answered as before.
+
+A Wallet's consent screen needs no change: `PreviewedCredential.Claims`
+and walletflow's `Disclosure.Claims` name the element that is sent.
+
+### A query can name a claim more than once after v0.112.1
+
+`dcql.Query.Validate` accepts two claims queries on the same path, as
+OpenID4VP 1.0's errata draft does. With `claim_sets`, that lets a Verifier
+ask for different claims depending on one claim's value. Without
+`claim_sets` every one of them must be satisfied. A Wallet built to the
+final 1.0 text may ignore the repeats, so check the Wallets you support
+before you rely on this. Nothing changes for other queries.
+
 ### mdocdcapi's MinimizeResult clears the validity dates after v0.112.1
 
 With `mdocdcapi.VerifyParams.MinimizeResult`, `VerifyResponse` and

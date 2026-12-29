@@ -194,15 +194,6 @@ func TestQueryValidateRejects(t *testing.T) {
 				},
 			}}}
 		}},
-		"duplicate claim path": {"path references the same claim", func(t *testing.T) dcql.Query {
-			return dcql.Query{Credentials: []dcql.CredentialQuery{{
-				ID: "a", Format: "dc+sd-jwt", Meta: validMeta(t),
-				Claims: []dcql.ClaimsQuery{
-					{Path: dcql.Path{dcql.PathKey("x")}},
-					{Path: dcql.Path{dcql.PathKey("x")}},
-				},
-			}}}
-		}},
 		"claim_sets references unknown claim id": {"references unknown claim id", func(t *testing.T) dcql.Query {
 			return dcql.Query{Credentials: []dcql.CredentialQuery{{
 				ID: "a", Format: "dc+sd-jwt", Meta: validMeta(t),

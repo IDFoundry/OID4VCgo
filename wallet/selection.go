@@ -117,11 +117,11 @@ func PreviewSelection(ctx context.Context, query dcql.Query, selection map[strin
 	var preview []PreviewedCredential
 	for _, id := range sortedKeys(selection) {
 		for _, held := range selection[id] {
-			paths, err := selectedClaimPaths(held, byID[id])
+			p, err := previewedCredential(id, held, byID[id])
 			if err != nil {
 				return nil, fmt.Errorf("wallet: preview selection: credential query %q: %w", id, err)
 			}
-			preview = append(preview, previewedCredential(id, held, byID[id], paths))
+			preview = append(preview, p)
 		}
 	}
 	return preview, nil

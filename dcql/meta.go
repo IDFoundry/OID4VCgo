@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
@@ -199,9 +200,9 @@ func (c CredentialQuery) SatisfiedSDJWTVCPresentationPaths(claims map[string]any
 	if err := c.checkVCT(claims); err != nil {
 		return nil, err
 	}
-	return c.satisfiedClaimPaths(func(p Path) ([]any, error) {
+	return c.satisfiedClaimPaths(presentPaths(func(p Path) ([]any, error) {
 		return p.selectPresented(claims)
-	})
+	}))
 }
 
 // SatisfiedByMdocClaims reports whether docType/nameSpaces — an
@@ -214,6 +215,13 @@ func (c CredentialQuery) SatisfiedSDJWTVCPresentationPaths(claims map[string]any
 // c's Claims/ClaimSets must be satisfied per §6.4.1. Each claim has a
 // two-component mdoc path (§7.2, see Path.MdocNamespaceAndElement). The same
 // shared-check rationale as SatisfiedBySDJWTVCClaims applies.
+//
+// A claim the credential lacks can be answered by another element
+// where its document type says so (OpenID4VP 1.0 Appendix B.2, "Data
+// Element Selection Rules"): an mDL without the age_over_NN asked for
+// answers with the age_over_NN that settles the question, when it has
+// one (ISO/IEC 18013-5:2021 §7.2.5). Values are then matched against
+// that element's value.
 func (c CredentialQuery) SatisfiedByMdocClaims(docType string, nameSpaces map[string]map[string]any) error {
 	_, err := c.SelectedMdocClaimPaths(docType, nameSpaces)
 	return err
@@ -221,23 +229,26 @@ func (c CredentialQuery) SatisfiedByMdocClaims(docType string, nameSpaces map[st
 
 // SelectedMdocClaimPaths is SatisfiedByMdocClaims's own richer twin —
 // see SelectedSDJWTVCClaimPaths's own doc comment for exactly what it
-// returns and why.
+// returns and why. A claim another element answers is returned as that
+// element's path, the one to disclose.
 func (c CredentialQuery) SelectedMdocClaimPaths(docType string, nameSpaces map[string]map[string]any) ([]Path, error) {
 	if err := c.checkDocType(docType); err != nil {
 		return nil, err
 	}
-	return c.selectedClaimPaths(presentPaths(mdocElement(nameSpaces)))
+	return c.selectedClaimPaths(mdocElement(docType, nameSpaces))
 }
 
 // SatisfiedMdocClaimPaths is SatisfiedByMdocClaims for what a Verifier
 // receives, returning on success the claims paths the presentation may
 // disclose, as SatisfiedSDJWTVCPresentationPaths does: with
-// claim_sets, those of each option the presentation satisfies.
+// claim_sets, those of each option the presentation satisfies. A claim
+// another element answers (SatisfiedByMdocClaims) is returned as that
+// element's path, the one disclosed.
 func (c CredentialQuery) SatisfiedMdocClaimPaths(docType string, nameSpaces map[string]map[string]any) ([]Path, error) {
 	if err := c.checkDocType(docType); err != nil {
 		return nil, err
 	}
-	return c.satisfiedClaimPaths(mdocElement(nameSpaces))
+	return c.satisfiedClaimPaths(mdocElement(docType, nameSpaces))
 }
 
 // checkDocType checks docType is the one c's meta asks for, when it
@@ -253,29 +264,33 @@ func (c CredentialQuery) checkDocType(docType string) error {
 	return nil
 }
 
-// mdocElement is a claims path's lookup in nameSpaces, an mdoc's
-// disclosed data elements.
-func mdocElement(nameSpaces map[string]map[string]any) func(Path) ([]any, error) {
-	return func(p Path) ([]any, error) {
-		namespace, element, ok := p.MdocNamespaceAndElement()
+// mdocElement selects a claim among nameSpaces, the data elements of an
+// mdoc of type docType, by the path of the element that answers it.
+func mdocElement(docType string, nameSpaces map[string]map[string]any) claimSelector {
+	return func(cl ClaimsQuery) ([]Path, error) {
+		namespace, element, ok := cl.Path.MdocNamespaceAndElement()
 		if !ok {
-			return nil, fmt.Errorf("claims path %v is not a valid mdoc-format path (exactly two string components)", p)
+			return nil, fmt.Errorf("claims path %v is not a valid mdoc-format path (exactly two string components)", cl.Path)
 		}
 		elements, ok := nameSpaces[namespace]
 		if !ok {
-			return nil, fmt.Errorf("namespace %q is not present", namespace)
+			return nil, fmt.Errorf("claim at path %v is not present: namespace %q is not present", cl.Path, namespace)
 		}
-		value, ok := elements[element]
-		if !ok {
-			return nil, fmt.Errorf("namespace %q element %q is not present", namespace, element)
+		answer := mdlage.Element(docType, namespace, element, elements)
+		if answer == "" {
+			return nil, fmt.Errorf("claim at path %v is not present: namespace %q element %q is not present", cl.Path, namespace, element)
 		}
-		return []any{value}, nil
+		if len(cl.Values) > 0 && !anyValueMatches([]any{elements[answer]}, cl.Values) {
+			return nil, fmt.Errorf("claim at path %v has none of the requested values", cl.Path)
+		}
+		return []Path{{PathKey(namespace), PathKey(answer)}}, nil
 	}
 }
 
 // selectedClaimPaths returns all selected paths without claim_sets, or the
 // first fully satisfiable option's paths when there are alternatives
-// (OpenID4VP §6.4.1). selectClaim resolves each claim for this role.
+// (OpenID4VP §6.4.1), each path once: several claims can select one.
+// selectClaim resolves each claim for this role.
 func (c CredentialQuery) selectedClaimPaths(selectClaim claimSelector) ([]Path, error) {
 	if len(c.ClaimSets) == 0 {
 		paths := make([]Path, 0, len(c.Claims))
@@ -286,7 +301,7 @@ func (c CredentialQuery) selectedClaimPaths(selectClaim claimSelector) ([]Path, 
 			}
 			paths = append(paths, selected...)
 		}
-		return paths, nil
+		return uniquePaths(paths), nil
 	}
 
 	byID, presentOnce := c.claimLookup(selectClaim)
@@ -297,7 +312,7 @@ func (c CredentialQuery) selectedClaimPaths(selectClaim claimSelector) ([]Path, 
 			lastErr = err
 			continue
 		}
-		return paths, nil
+		return uniquePaths(paths), nil
 	}
 	return nil, fmt.Errorf("no claim_sets option is satisfied: %w", lastErr)
 }
@@ -308,33 +323,41 @@ func (c CredentialQuery) selectedClaimPaths(selectClaim claimSelector) ([]Path, 
 // alone. A Wallet sends one option's claims, the first it can satisfy;
 // a presentation that satisfies several may carry any of them, and
 // every claim of a satisfied option has passed its values filter.
-func (c CredentialQuery) satisfiedClaimPaths(present func(Path) ([]any, error)) ([]Path, error) {
-	selectClaim := presentPaths(present)
+func (c CredentialQuery) satisfiedClaimPaths(selectClaim claimSelector) ([]Path, error) {
 	if len(c.ClaimSets) == 0 {
 		return c.selectedClaimPaths(selectClaim)
 	}
 	byID, presentOnce := c.claimLookup(selectClaim)
 	paths := []Path{}
-	kept := map[string]bool{}
 	satisfied := false
 	var lastErr error
 	for _, option := range c.ClaimSets {
-		if _, err := claimSetOptionPaths(option, byID, presentOnce); err != nil {
+		selected, err := claimSetOptionPaths(option, byID, presentOnce)
+		if err != nil {
 			lastErr = err
 			continue
 		}
 		satisfied = true
-		for _, id := range option {
-			if !kept[id] {
-				kept[id] = true
-				paths = append(paths, byID[id].Path)
-			}
-		}
+		paths = append(paths, selected...)
 	}
 	if !satisfied {
 		return nil, fmt.Errorf("no claim_sets option is satisfied: %w", lastErr)
 	}
-	return paths, nil
+	return uniquePaths(paths), nil
+}
+
+// uniquePaths is paths without repeats, in the order they first appear.
+func uniquePaths(paths []Path) []Path {
+	seen := make(map[string]bool, len(paths))
+	return slices.DeleteFunc(paths, func(p Path) bool {
+		key, err := json.Marshal(p)
+		if err != nil {
+			return false
+		}
+		repeated := seen[string(key)]
+		seen[string(key)] = true
+		return repeated
+	})
 }
 
 // claimSelector returns the paths disclosed for one claim in this credential.
@@ -381,7 +404,7 @@ func claimSetOptionPaths(option []string, byID map[string]ClaimsQuery, selectCla
 }
 
 // presentPaths retains the query path when its selected values satisfy §6.3.
-// It is shared by the verifier, mdocs and unfiltered wallet paths.
+// It is shared by the verifier and unfiltered wallet paths of an SD-JWT VC.
 func presentPaths(present func(Path) ([]any, error)) claimSelector {
 	return func(cl ClaimsQuery) ([]Path, error) {
 		selected, err := present(cl.Path)

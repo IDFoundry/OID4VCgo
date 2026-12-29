@@ -151,13 +151,16 @@ func TestParseDCAPIRequestData_DedupComparesWholeQueries(t *testing.T) {
 		t.Errorf("mdoc query kept %d claims queries, want 1: %v", got, req.Query.Credentials[1].Claims)
 	}
 
-	// Differing only in intent_to_retain: not a duplicate, so the two
-	// reach Validate, which refuses a repeated path.
+	// Differing only in intent_to_retain: not a duplicate.
 	data = []byte(strings.Replace(string(data), `"intent_to_retain":false}]`, `"intent_to_retain":true}]`, 1))
-	if _, err := wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
+	req, err = wallet.ParseDCAPIRequestDataContext(context.Background(), wallet.ParseDCAPIRequestDataParams{
 		Protocol: wallet.DCAPIProtocolUnsigned, Data: data, Origin: testDCAPIOrigin,
-	}); err == nil || !strings.Contains(err.Error(), "same claim") {
-		t.Errorf("claims queries differing in intent_to_retain: err = %v, want them kept apart", err)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(req.Query.Credentials[1].Claims); got != 2 {
+		t.Errorf("claims queries differing in intent_to_retain: kept %d, want 2", got)
 	}
 }
 
