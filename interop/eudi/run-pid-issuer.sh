@@ -533,13 +533,13 @@ for c in "${SDJWT}_deferred attestation sdjwt $SDJWT_STATUS" "${MDOC}_deferred j
   check "deferred-$format" "deferred, then fetched from the Deferred Credential Endpoint" '.deferred and .deferred_polls >= 1'
 done
 
-# walletflow negotiates the proof itself; -proof jwt leaves its
-# default, naming the jwt proof's key by index, as the issuer
+# walletflow negotiates the proof itself; -proof jwt has it name the
+# jwt proof's key by index (Config.ProofKeyByIndex), as the issuer
 # requires. Its result records no exchanges, so issued's protocol
 # checks don't apply: walletflow's own tests make those.
 for c in "1 walletflow-sdjwt" "3 walletflow-batch-sdjwt"; do
   read -r count name <<< "$c"
-  echo "== walletflow, under ProfileHAIP, its default proof: $count SD-JWT VC PID(s)"
+  echo "== walletflow, under ProfileHAIP, naming the proof's key by index (Config.ProofKeyByIndex): $count SD-JWT VC PID(s)"
   wallet "$name" -engine walletflow -issuer "$ISSUER" -config "$SDJWT" -proof jwt -batch "$count"
   if ! jq -e '.ok' "result-$name.json" >/dev/null; then bad "issued ($(why "$name"))"; continue; fi
   ok "issued"
@@ -631,7 +631,7 @@ wallet jwk-proof -issuer "$ISSUER" -config "$SDJWT" -proof jwk
 JWK_PROOF_REFUSED='credential error response: invalid_proof: JWT Proof with `key_attestation` must contain header `kid` with value `0`'
 known_refusal jwk-proof "a jwk-keyed proof" "$JWK_PROOF_REFUSED"
 
-echo "== walletflow, under ProfileHAIP, naming the proof's key in jwk (Config.ProofKeyByJWK)"
+echo "== walletflow, under ProfileHAIP, naming the proof's key in jwk, its default"
 wallet walletflow-jwk -engine walletflow -issuer "$ISSUER" -config "$SDJWT" -proof jwk
 known_refusal walletflow-jwk "a jwk-keyed proof" "$JWK_PROOF_REFUSED"
 

@@ -106,8 +106,8 @@ func TestBatch_OneCopyFromSingleKeyProvider(t *testing.T) {
 			if len(got) != 1 {
 				t.Fatalf("jwt proofs = %d, want one", len(got))
 			}
-			if h := got[0]; h["key_attestation"] == nil || h["kid"] != "0" || h["jwk"] != nil {
-				t.Errorf("proof header = %v, want a key_attestation, kid 0 and no jwk", h)
+			if h := got[0]; h["key_attestation"] == nil || h["jwk"] == nil || h["kid"] != nil {
+				t.Errorf("proof header = %v, want a key_attestation, a jwk and no kid", h)
 			}
 			if n := signing.holderSigns.Load(); n != 1 {
 				t.Errorf("holder key signatures = %d, want one", n)

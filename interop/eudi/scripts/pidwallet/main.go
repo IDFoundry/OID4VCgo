@@ -14,10 +14,10 @@
 //
 //	attestation  a Key Attestation, as the attestation proof type (Appendix F.3)
 //	jwt          a jwt proof whose key_attestation header carries one, its key named by kid "0",
-//	             the index of its key among attested_keys, as ETSI TS 119 472-3 has it, as
+//	             the index of its key among attested_keys, as this issuer requires, as
 //	             wallet.Wallet.GenerateProofWithAttestedKeyIndex makes it
 //	jwk          the same, its key in jwk, as wallet.Wallet.GenerateProofWithKeyAttestation and
-//	             walletflow under Config.ProofKeyByJWK make it
+//	             walletflow by default make it
 //	jwt-each     one jwt proof (kid "0") per key, each with a Key Attestation of its key alone
 //
 // The walletflow engine takes -proof jwt or jwk, for the conveyance of

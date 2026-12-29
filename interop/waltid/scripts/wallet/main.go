@@ -28,9 +28,8 @@
 // Verifier: -tx-code redeems each pre-authorized code with that
 // Transaction Code, and -haip receives under walletflow.ProfileHAIP,
 // which gives a Wallet Attestation at every Token Request;
-// -proof-key-by-jwk names a key-attested jwt proof's key in its jwk
-// header, as Credo's issuer takes it, rather than by its index; with
-// -tamper, -verifier2-key is then Credo's request object key.
+// -proof-key-by-index names a key-attested jwt proof's key by its index
+// in the Key Attestation, rather than in its jwk header; with -tamper, -verifier2-key is then Credo's request object key.
 //
 // The result, written to -out as JSON, says how far the run got and
 // what it saw; run.sh decides whether that's what the case expects.
@@ -72,7 +71,7 @@
 // counting them, and each received credential's "copies" is how many
 // the issuer issued.
 //
-// Usage: go run ./interop/waltid/scripts/wallet -tls-ca FILE -issuer-ca FILE -verifier-ca FILE [-resolve HOST=ADDR] [-attester-config FILE | -wallet-provider URL -wallet-provider-tls FILE -client-id ID [-revoke-instance URL]] [-mdoc-issuer-ca FILE] [-haip] [-proof-key-by-jwk] [-accept-x509-san-dns] -offer URL [-tx-code CODE | -redirect-uri URI] [-revoke URL | -revoke-call FILE] [-check-status [-status-issuer ISSUER=STATUS_ISSUER]] [-tamper-dpop] [-request URL [-tamper MODE -verifier2-key FILE] | -dcapi FILE] -out FILE
+// Usage: go run ./interop/waltid/scripts/wallet -tls-ca FILE -issuer-ca FILE -verifier-ca FILE [-resolve HOST=ADDR] [-attester-config FILE | -wallet-provider URL -wallet-provider-tls FILE -client-id ID [-revoke-instance URL]] [-mdoc-issuer-ca FILE] [-haip] [-proof-key-by-index] [-accept-x509-san-dns] -offer URL [-tx-code CODE | -redirect-uri URI] [-revoke URL | -revoke-call FILE] [-check-status [-status-issuer ISSUER=STATUS_ISSUER]] [-tamper-dpop] [-request URL [-tamper MODE -verifier2-key FILE] | -dcapi FILE] -out FILE
 package main
 
 import (
@@ -287,10 +286,10 @@ type options struct {
 	// Attestation at every Token Request, even where the server allows
 	// none (HAIP 1.0 §4.4.1).
 	haip bool
-	// proofKeyByJWK names a key-attested jwt proof's key in its jwk
-	// header rather than by its index (walletflow.Config.ProofKeyByJWK),
-	// for an issuer that takes no index (Credo's).
-	proofKeyByJWK bool
+	// proofKeyByIndex names a key-attested jwt proof's key by its index
+	// in the Key Attestation rather than in its jwk header
+	// (walletflow.Config.ProofKeyByIndex).
+	proofKeyByIndex bool
 	// acceptSANDNS also answers Verifiers whose client_id has the
 	// x509_san_dns prefix (walletflow.Config.AcceptX509SANDNS), as
 	// ProtocolSoup's can send.
@@ -345,7 +344,7 @@ func main() {
 	})
 	flag.StringVar(&opts.txCode, "tx-code", "", "the Transaction Code to redeem each offer's pre-authorized code with")
 	flag.BoolVar(&opts.haip, "haip", false, "receive under walletflow.ProfileHAIP: a Wallet Attestation at every Token Request")
-	flag.BoolVar(&opts.proofKeyByJWK, "proof-key-by-jwk", false, "name a key-attested jwt proof's key in its jwk header, not by its index (walletflow.Config.ProofKeyByJWK)")
+	flag.BoolVar(&opts.proofKeyByIndex, "proof-key-by-index", false, "name a key-attested jwt proof's key by its index in the Key Attestation, not in its jwk header (walletflow.Config.ProofKeyByIndex)")
 	flag.BoolVar(&opts.acceptSANDNS, "accept-x509-san-dns", false, "answer a Verifier whose client_id has the x509_san_dns prefix too (walletflow.Config.AcceptX509SANDNS)")
 	flag.StringVar(&opts.revokeCall, "revoke-call", "", `a file of the issuer's API call that revokes the credentials received, {"url", "token", "body"} (status.go), made before -check-status`)
 	flag.StringVar(&opts.revokeInstance, "revoke-instance", "", "with -wallet-provider, its admin /revoke: revoke the wallet's instance once it's attested, so its Wallet Attestation's status reads INVALID (provider.go)")
@@ -525,7 +524,7 @@ func configure(ctx context.Context, opts options, cfg *walletflow.Config, deps *
 		cfg.IssuanceProfile = walletflow.ProfileHAIP
 	}
 	cfg.RedirectURI, cfg.StatusIssuers = opts.redirectURI, opts.statusIssuers
-	cfg.ProofKeyByJWK, cfg.AcceptX509SANDNS = opts.proofKeyByJWK, opts.acceptSANDNS
+	cfg.ProofKeyByIndex, cfg.AcceptX509SANDNS = opts.proofKeyByIndex, opts.acceptSANDNS
 	if opts.attesterConfig != "" {
 		p, err := loadProvider(opts.attesterConfig)
 		if err != nil {

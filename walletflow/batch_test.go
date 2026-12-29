@@ -505,15 +505,14 @@ func TestCopiesCorrelated_DistinctBatch(t *testing.T) {
 	}
 }
 
-// By default the one jwt proof names its key by its index in the Key
-// Attestation's attested_keys, kid "0", with no jwk (as ETSI TS 119
-// 472-3 issuers require); under ProofKeyByJWK it names it in jwk, with
-// no kid. Either way the issuer binds a copy to each attested key.
+// By default the one jwt proof names its key in jwk, with no kid; under
+// ProofKeyByIndex it names it by its index in the Key Attestation's
+// attested_keys, kid "0", with no jwk. Either way the issuer binds a copy to each attested key.
 func TestBatch_JWTProofsWithKeyAttestation_KeyNaming(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		byJWK bool
-	}{{name: "default"}, {name: "ProofKeyByJWK", byJWK: true}} {
+		name    string
+		byIndex bool
+	}{{name: "default"}, {name: "ProofKeyByIndex", byIndex: true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t, walletflowtest.Options{BatchSize: 3, JWTKeyAttestation: true})
 			headers := &proofHeaders{base: f.env.HTTP.Transport}
@@ -521,7 +520,7 @@ func TestBatch_JWTProofsWithKeyAttestation_KeyNaming(t *testing.T) {
 			httpClient.Transport = headers
 			w, err := walletflow.New(walletflow.Config{
 				ClientID: walletflowtest.ClientID, RedirectURI: walletflowtest.RedirectURI, CredentialIssuers: []string{f.env.IssuerURL}, IssuerRoots: f.env.IssuerRoots, Development: true,
-				ProofKeyByJWK: tc.byJWK,
+				ProofKeyByIndex: tc.byIndex,
 			}, walletflow.Dependencies{Keys: f.keys, Credentials: f.store, Provider: f.env.Provider, HTTP: &httpClient})
 			if err != nil {
 				t.Fatal(err)
@@ -539,9 +538,9 @@ func TestBatch_JWTProofsWithKeyAttestation_KeyNaming(t *testing.T) {
 			switch {
 			case h["key_attestation"] == nil:
 				t.Errorf("proof header = %v, want a key_attestation", h)
-			case tc.byJWK && (h["jwk"] == nil || h["kid"] != nil):
+			case !tc.byIndex && (h["jwk"] == nil || h["kid"] != nil):
 				t.Errorf("proof header = %v, want a jwk and no kid", h)
-			case !tc.byJWK && (h["kid"] != "0" || h["jwk"] != nil):
+			case tc.byIndex && (h["kid"] != "0" || h["jwk"] != nil):
 				t.Errorf("proof header = %v, want kid 0 and no jwk", h)
 			}
 		})

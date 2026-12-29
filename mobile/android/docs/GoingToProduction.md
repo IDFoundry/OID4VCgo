@@ -482,10 +482,10 @@ ecosystem, and record why:
 - `presentation.proximityDeviceAuth`: `MAC_PREFERRED` answers readers with deviceMac,
   which the reader can't show anyone else; it needs
   `holderKeyAgreement`. `SIGNATURE`, the default, signs.
-- `issuance.proofKeyByJWK`: names a key-attested jwt proof's key in `jwk`
-  instead of by its index in the key attestation (`kid` `"0"`), the
-  default, which issuers following ETSI TS 119 472-3 require and refuse
-  `jwk` in place of. Set it only for an issuer that takes no index.
+- `issuance.proofKeyByIndex`: names a key-attested jwt proof's key by its
+  index in the key attestation (`kid` `"0"`) instead of in `jwk`, the
+  default. Most issuers refuse the index: set it only for one that requires
+  it, such as the EUDI reference PID issuer.
 - `verifiers.acceptX509SANDNS`: also answers Verifiers identified by the
   `x509_san_dns` client ID prefix, as some deployments' Verifiers are,
   besides the `x509_hash` HAIP has Verifiers use. The client ID's DNS

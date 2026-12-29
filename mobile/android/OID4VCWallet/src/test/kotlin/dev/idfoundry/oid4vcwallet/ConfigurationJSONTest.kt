@@ -21,7 +21,7 @@ class ConfigurationJSONTest {
         """"accept_x509_san_dns":true,"development":true,"development_roots":"DR","locales":["de","en"],""" +
         """"batch_size":3,"request_refresh":true,"copy_policy":"per_verifier",""" +
         """"tls_pins":{"issuer.example":["pin1","pin2"]},"allowed_private_hosts":["internal.example"],""" +
-        """"issuance_profile":"haip","allow_bearer_access_tokens":true,"proof_key_by_jwk":true,""" +
+        """"issuance_profile":"haip","allow_bearer_access_tokens":true,"proof_key_by_index":true,""" +
         """"proximity_device_auth":"mac_preferred","verifier_require_eku":"1.2.3","registrar_require_eku":"1.2.4",""" +
         """"status_issuers":{"https://issuer.example":["https://status.example"]},"require_issuer_name":true,""" +
         """"issuer_metadata_roots":"IMR","require_signed_issuer_metadata":true,"require_issuer_metadata_name":true,""" +
@@ -84,7 +84,7 @@ class ConfigurationJSONTest {
                 ),
                 issuance = WalletConfiguration.IssuanceOptions(
                     locales = listOf("de", "en"), batchSize = 3, requestRefresh = true,
-                    profile = WalletConfiguration.IssuanceProfile.HAIP, proofKeyByJWK = true,
+                    profile = WalletConfiguration.IssuanceProfile.HAIP, proofKeyByIndex = true,
                     allowBearerAccessTokens = true,
                 ),
                 presentation = WalletConfiguration.PresentationOptions(

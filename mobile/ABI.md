@@ -1,7 +1,7 @@
 # OID4VCgo mobile ABI
 
 The API the Go `mobile` package exposes through gomobile: version
-**20** (`ABIVersion`). The Swift package `ios/OID4VCWallet` wraps it in
+**21** (`ABIVersion`). The Swift package `ios/OID4VCWallet` wraps it in
 typed Swift (`Wallet`, `Issuance`, `Presentation`, `WalletError`), and
 the Kotlin library `android/OID4VCWallet` in Kotlin (the same types,
 with suspend functions, `WalletException` and `StateFlow`s); this
@@ -16,6 +16,16 @@ the verifier certificate. It requires `verifier_roots`. The verifier view
 includes `certificate_der` (standard base64 DER) for signed requests.
 Apps requiring certificates for every DC API request also set
 `require_signed_dcapi_requests`.
+
+Version 21 names a key-attested jwt proof's key in `jwk` by default, and
+replaces a Wallet's `proof_key_by_jwk` with its opposite,
+`proof_key_by_index`, which names it by its index in the attestation as
+version 20 did by default. Most issuers refuse the index, which
+OpenID4VCI 1.0 doesn't define: set the key only for one that requires it,
+such as the EUDI reference PID issuer. A configuration naming
+`proof_key_by_jwk` is now `invalid_input`: drop the key. The Swift and
+Kotlin libraries' `proofKeyByJWK` is `proofKeyByIndex` in the same way,
+and the wrappers refuse a framework of another version, as before.
 
 Version 20 (OID4VCWallet 0.52.0) removes the configuration keys that
 did nothing: a ProximityReader's `require_mdl_signer_eku` (deprecated
@@ -605,7 +615,7 @@ token.
  "development": false, "development_roots": "<PEM>", "locales": ["en-AU", "en"], "batch_size": 0,
  "request_refresh": false, "copy_policy": "per_presentation", "issuance_profile": "openid4vci",
  "allow_bearer_access_tokens": false,
- "proof_key_by_jwk": false,
+ "proof_key_by_index": false,
  "tls_pins": {"issuer.example": ["<base64 SHA-256 of an SPKI>"]}, "allowed_private_hosts": ["issuer.corp.example"],
  "proximity_device_auth": "signature",
  "status_issuers": {"https://issuer.example": ["https://status.example"]},
@@ -637,12 +647,10 @@ credential kept with one). With a Wallet Attestation only a DPoP-bound
 one is taken: a Bearer one fails with `protocol`, as in the
 authorization code flow. `"haip"` also refuses an issuer that
 doesn't follow HAIP 1.0 §4 (`profile_violation`), and needs a provider
-and `client_id`. A jwt proof with a key attestation names its key by
-its index in the attestation (`kid` `"0"`), as issuers following ETSI
-TS 119 472-3 require; `proof_key_by_jwk` names it in `jwk` instead, for
-an issuer that takes no index. (`proof_key_by_index`, which asked for
-the index before it was the default, went at ABI 20: it is
-`invalid_input`, as an unknown key.) A Wallet Attestation needs a provider and `client_id`,
+and `client_id`. A jwt proof with a key attestation names its key in
+`jwk`; `proof_key_by_index` names it by its index in the attestation
+(`kid` `"0"`) instead, for an issuer that requires that. (`proof_key_by_jwk`
+went at ABI 21: it is `invalid_input`, as an unknown key.) A Wallet Attestation needs a provider and `client_id`,
 and the authorization code grant a `redirect_uri`: a wallet receiving
 credentials only from pre-authorized codes redeemed with no client
 authentication needs none of them. Outside `development`, a

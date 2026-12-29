@@ -58,14 +58,14 @@ func ListedIssuers(identifiers ...string) IssuerAcceptance {
 func AnyIssuer() IssuerAcceptance { return IssuerAcceptance{allowAny: true} }
 
 // IssuanceConfig controls offers, proof keys, credential copies and deferral.
-// The default proof key reference is its attested index.
+// A key-attested proof names its key in jwk by default.
 type IssuanceConfig struct {
 	Issuers                     IssuerAcceptance
 	Profile                     IssuanceProfile
 	AllowBearerAccessTokens     bool
 	Locales                     []string
 	RequestRefresh              bool
-	ProofKeyByJWK               bool
+	ProofKeyByIndex             bool
 	BatchSize                   int
 	MaxPendingDeferredPerIssuer int
 	MaxPendingDeferred          int
@@ -159,7 +159,7 @@ func (c GroupedConfig) config() Config {
 		AllowBearerAccessTokens:     c.Issuance.AllowBearerAccessTokens,
 		Locales:                     c.Issuance.Locales,
 		RequestRefresh:              c.Issuance.RequestRefresh,
-		ProofKeyByJWK:               c.Issuance.ProofKeyByJWK,
+		ProofKeyByIndex:             c.Issuance.ProofKeyByIndex,
 		BatchSize:                   c.Issuance.BatchSize,
 		MaxPendingDeferredPerIssuer: c.Issuance.MaxPendingDeferredPerIssuer,
 		MaxPendingDeferred:          c.Issuance.MaxPendingDeferred,

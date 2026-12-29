@@ -385,7 +385,7 @@ func (s *issuance) credentialRequest(ctx context.Context, cNonce string) (wallet
 		req.JWTProofs = []string{proof}
 	case "jwt":
 		// Its key named by kid "0", its index among attested_keys, as
-		// ETSI TS 119 472-3 has the issuer require.
+		// this issuer requires (README.md, Findings).
 		proof, err := s.w.GenerateProofWithAttestedKeyIndex(s.holders[0], s.offer.CredentialIssuer, cNonce, keyAttestation, 0)
 		if err != nil {
 			return wallet.CredentialRequest{}, err

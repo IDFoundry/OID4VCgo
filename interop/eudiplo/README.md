@@ -17,7 +17,7 @@ it builds on the same TypeScript libraries as Credo
 Credo, 0.21.1) and `@owf/mdoc` (0.11.0; Credo, 0.8.3). So some of its
 refusals are those libraries' (its Key Binding JWT `nonce` refusal
 reads `Verify Error: Invalid Nonce`, as Credo's does; neither verifies
-a key-attested `jwt` proof naming its key by index, finding 1), and a
+a key-attested `jwt` proof naming its key by index, observation 1), and a
 gap in them would show in both runs. What is EUDIPLO's own is around
 them: its trust lists, its status checks and status lists, its
 sessions, its authorization server, its Digital Credentials API and
@@ -76,7 +76,7 @@ Attestations, and ISO/IEC TS 18013-7 Annex C.
 | | Each Credential Request's DPoP proof signed again, its `htu` the Notification Endpoint's | EUDIPLO refuses it: `Dpop jwt contains htu value '…/vci/notification', but expected htu value '…/vci/credential'` |
 | | The wallet trusts another issuer CA | the wallet refuses the credential: `issuer certificate: certchain: certificate chain does not verify against a trusted root`; its notification fails the session (`credential_failure`) |
 | | The authorization code flow (PAR, PKCE, DPoP) | issued as a batch of 2, encrypted; the wallet follows the built-in server's redirect, which asks for no login |
-| | A key-attested `jwt` proof naming its key by its index (`kid` `0`, walletflow's default) | a note: EUDIPLO refuses it, `invalid_proof: Error verifying credential request proof jwt` (finding 1) |
+| | A key-attested `jwt` proof naming its key by its index (`kid` `0`, `-proof-key-by-index`) | a note: EUDIPLO refuses it, `invalid_proof: Error verifying credential request proof jwt` (observation 1) |
 | | EUDIPLO's status list token's `iss` | as 11.3.0 sends it (below) |
 
 Each control is checked for its reason, not just for a failure:
@@ -286,16 +286,17 @@ told of (the control above).
 
 ## EUDIPLO's deviations
 
-Found by these runs; not reported upstream.
+None known at this pin. An observation, not a deviation:
 
 1. **A key-attested `jwt` proof naming its key by index isn't
-   verified.** A `jwt` proof carrying a Key Attestation may name its
-   key by its index in `attested_keys` (`kid` `0`, walletflow's
-   default; ETSI TS 119 472-3 asks for it, OpenID4VCI 1.0 Appendix F.1
-   allows it); EUDIPLO answers `invalid_proof`, `Error verifying credential
-   request proof jwt`, as Credo, on the same library, does (its finding
-   7). Naming it in `jwk` (`-proof-key-by-jwk`) is accepted. The run
-   notes it, and fails once it changes.
+   verified.** The EUDI reference PID issuer requires a `jwt` proof
+   carrying a Key Attestation to name its key by its index in
+   `attested_keys` (`kid` `0`, `walletflow.Config.ProofKeyByIndex`), a
+   `kid` OpenID4VCI 1.0 gives no meaning; EUDIPLO answers
+   `invalid_proof`, `Error verifying credential request proof jwt`, as
+   Credo, on the same library, does (its finding 7). Naming it in `jwk`,
+   walletflow's default, is accepted. The run notes it, and fails once it
+   changes.
 
 Fixed upstream since 10.1.0, the previous pin: a revoked mdoc was
 refused as `trust_list_unavailable`, not as revoked, and the PAR

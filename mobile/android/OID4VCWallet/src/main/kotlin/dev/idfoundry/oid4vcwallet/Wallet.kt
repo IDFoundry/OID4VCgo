@@ -392,13 +392,12 @@ public data class WalletConfiguration(
         /** The profile issuance follows. */
         val profile: IssuanceProfile = IssuanceProfile.OPENID4VCI,
         /**
-         * Names the key of a jwt proof carrying a key attestation in `jwk`
-         * rather than by its index in the attestation (`kid` `"0"`), the
-         * default, which issuers following ETSI TS 119 472-3, such as the
-         * EUDI reference PID issuer, require. Set it only for an issuer that
-         * takes no index.
+         * Names the key of a jwt proof carrying a key attestation by its
+         * index in the attestation (`kid` `"0"`) rather than in `jwk`, the
+         * default. Most issuers refuse the index: set it only for one that
+         * requires it, such as the EUDI reference PID issuer.
          */
-        val proofKeyByJWK: Boolean = false,
+        val proofKeyByIndex: Boolean = false,
         /**
          * Takes an access token an Authorization Server issues as a Bearer
          * token in place of a DPoP-bound one, for an issuer whose server
@@ -566,7 +565,7 @@ internal data class WalletConfigurationJSON(
     @SerialName("allowed_private_hosts") val allowedPrivateHosts: List<String> = emptyList(),
     @SerialName("issuance_profile") val issuanceProfile: WalletConfiguration.IssuanceProfile = WalletConfiguration.IssuanceProfile.OPENID4VCI,
     @SerialName("allow_bearer_access_tokens") val allowBearerAccessTokens: Boolean = false,
-    @SerialName("proof_key_by_jwk") val proofKeyByJWK: Boolean = false,
+    @SerialName("proof_key_by_index") val proofKeyByIndex: Boolean = false,
     @SerialName("proximity_device_auth") val proximityDeviceAuth: WalletConfiguration.ProximityDeviceAuth = WalletConfiguration.ProximityDeviceAuth.SIGNATURE,
     @SerialName("verifier_require_eku") val verifierRequireEKU: String = "",
     @SerialName("registrar_require_eku") val registrarRequireEKU: String = "",
@@ -638,7 +637,7 @@ internal object WalletConfigurationSerializer : KSerializer<WalletConfiguration>
         allowedPrivateHosts = c.network.allowedPrivateHosts,
         issuanceProfile = c.issuance.profile,
         allowBearerAccessTokens = c.issuance.allowBearerAccessTokens,
-        proofKeyByJWK = c.issuance.proofKeyByJWK,
+        proofKeyByIndex = c.issuance.proofKeyByIndex,
         proximityDeviceAuth = c.presentation.proximityDeviceAuth,
         verifierRequireEKU = c.verifiers.requireEKU,
         registrarRequireEKU = c.verifiers.registrarRequireEKU,
@@ -731,7 +730,7 @@ internal object WalletConfigurationSerializer : KSerializer<WalletConfiguration>
             batchSize = j.batchSize,
             requestRefresh = j.requestRefresh,
             profile = j.issuanceProfile,
-            proofKeyByJWK = j.proofKeyByJWK,
+            proofKeyByIndex = j.proofKeyByIndex,
             allowBearerAccessTokens = j.allowBearerAccessTokens,
         ),
         presentation = WalletConfiguration.PresentationOptions(

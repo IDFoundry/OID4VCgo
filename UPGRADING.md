@@ -12,9 +12,11 @@ sections.
 
 ## Unreleased
 
-Two of these changes concern a Verifier that sets `MinimizeResult`, and
-change nothing that is sent. Two concern a Credential Issuer, which now
-refuses a request sent with the wrong `Content-Type`, and accepts a key
+One of these changes what a Wallet sends:
+[A key-attested proof names its key in jwk after v0.112.1](#a-key-attested-proof-names-its-key-in-jwk-after-v01121).
+Two concern a Verifier that sets `MinimizeResult`, and change nothing
+that is sent. Two concern a Credential Issuer, which now refuses a
+request sent with the wrong `Content-Type`, and accepts a key
 attestation without a nonce in a `jwt` proof.
 
 ### MinimizeResult keeps only the claims asked for after v0.112.1
@@ -79,6 +81,30 @@ proof type still needs one.
 What an attestation says of a key's storage may now be as old as its
 `exp` allows. To keep refusing one without a nonce, set
 `issuer.Config.RequireKeyAttestationNonce`.
+
+### A key-attested proof names its key in jwk after v0.112.1
+
+`walletflow` now names the key of a jwt proof carrying a Key Attestation
+in the proof's `jwk` header by default. It used to name it by its index
+in the attestation's `attested_keys` (`kid` `"0"`), which OpenID4VCI 1.0
+gives no meaning and most issuers refuse. Earlier entries here say ETSI
+TS 119 472-3 requires the index. It doesn't: V1.1.1 has the proof signed
+by the first attested key, as it still is.
+
+`walletflow.Config.ProofKeyByJWK` is gone, and so is its counterpart in
+`GroupedConfig`: drop the field. If your Wallet uses an issuer that
+requires the index, such as the EUDI reference PID issuer, set the new
+`ProofKeyByIndex`, or that issuer refuses the proof (`invalid_proof`). It
+applies to every issuer the Wallet uses.
+
+The mobile ABI is now 21 (`mobile.ABIVersion`): the configuration's
+`proof_key_by_jwk` is refused as an unknown key (`invalid_input`), and
+`proof_key_by_index` names the key by its index. Rebuild the Swift and
+Kotlin wrappers for it. Their `proofKeyByJWK` is replaced by
+`proofKeyByIndex`, also off by default. A `WalletConfiguration` your app
+stored as JSON with an earlier release no longer decodes if it holds the
+old key, which Swift always writes and Kotlin writes when it's set: build
+the configuration again rather than decoding it.
 
 ## v0.111.0 → v0.112.0
 

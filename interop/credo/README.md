@@ -20,7 +20,7 @@ from its published npm packages. [`run.sh`](run.sh) runs every case against it, 
 | | The wallet's default profile, which redeems the code anonymously as Credo's metadata allows | a note, not a case: Credo refuses it (finding 1); the run fails if that changes |
 | | SD-JWT VC PID whose `jwt` proof requires a Key Attestation (`key_attestations_required`, key storage `iso_18045_moderate`): the wallet's from OID4VCgo's Wallet Provider, in the proof's `key_attestation` header, the proof's key in its `jwk` header | issued; the Wallet Provider served the Key Attestation |
 | | That, key storage `iso_18045_high` required | Credo refuses the Credential Request: `invalid_proof: Insufficient key_storage for key attestation …` |
-| | That (`iso_18045_moderate`), the proof's key named by its index in `attested_keys` (`kid` `"0"`), `walletflow`'s default | a note, not a case: Credo refuses it (finding 7); the run fails if that changes |
+| | That (`iso_18045_moderate`), the proof's key named by its index in `attested_keys` (`kid` `"0"`, `walletflow.Config.ProofKeyByIndex`) | a note, not a case: Credo refuses it (finding 7); the run fails if that changes |
 | OID4VCgo's wallet → Credo's verifier | SD-JWT VC PID: DCQL, a signed `x509_hash` request, the response encrypted (`direct_post.jwt`) | Credo verifies it (`ResponseVerified`), only `family_name` and `birthdate` disclosed |
 | | mDL, the same | Credo verifies it, only `family_name` disclosed |
 | | SD-JWT VC PID, relayed: the response encrypted to a key of the wallet transport's own, then again to Credo's, unchanged | Credo verifies it |
@@ -132,8 +132,7 @@ the accompanying DPoP proof. [Driver signing service](driver/src/attestationpop.
   (`key_attestations_required`), of key storage `iso_18045_moderate`
   and `iso_18045_high`; OID4VCgo's Wallet Provider attests
   `iso_18045_moderate`. The wallet names the proof's key in its `jwk`
-  header (`-proof-key-by-jwk`, `walletflow.Config.ProofKeyByJWK`), as
-  Credo takes it (finding 7).
+  header, `walletflow`'s default.
 - **OID4VCgo's issuer** is `cmd/conformance-issuer` in
   [`../eudi/run-issuer.sh`](../eudi/run-issuer.sh)'s profiles (its
   config from [`../eudi/scripts/setup-issuer`](../eudi/scripts/setup-issuer):
@@ -224,20 +223,20 @@ Seen running Credo's holder, and its issuer's Key Attestations:
    Request, nor use such a Key Attestation's keys. The run's driver
    looks such keys up by thumbprint; the case without that lookup is a
    note, and fails the run if it changes.
-7. **Credo's issuer can't verify a key-attested `jwt` proof that names
-   its key by index.** OpenID4VCI 1.0 Appendix F.1 has the proof's key
-   identified by `kid`, `jwk` or `x5c`; with a `key_attestation`, ETSI
-   TS 119 472-3 has the `kid` be the key's index in `attested_keys`,
-   which is `walletflow`'s default (`kid` `"0"`). Credo's issuer
-   resolves a `kid` only as a DID URL, so it finds no key for the
-   proof: `invalid_proof`, "Unable to verify jws with unsupported jws
-   signer method 'custom'". It verifies one whose key is in its `jwk`
-   header (`walletflow.Config.ProofKeyByJWK`), which the run's key
-   attestation case sends; the default's refusal is a note, and fails
-   the run if it changes.
 
 Observations, not deviations:
 
+7. **Credo's issuer can't verify a key-attested `jwt` proof that names
+   its key by index.** The EUDI reference PID issuer requires the `kid`
+   to be the key's index in `attested_keys` (`"0"`,
+   `walletflow.Config.ProofKeyByIndex`). OpenID4VCI 1.0 Appendix F.1 has
+   the proof's key identified by `kid`, `jwk` or `x5c`, but gives such an
+   index no meaning. Credo's issuer resolves a `kid` only as a DID URL,
+   so it finds no key for the proof: `invalid_proof`, "Unable to verify
+   jws with unsupported jws signer method 'custom'". It verifies one
+   whose key is in its `jwk` header, `walletflow`'s default, which the
+   run's key attestation case sends; the index's refusal is a note, and
+   fails the run if it changes.
 8. **Credo's holder carries the Token Endpoint's DPoP nonce to the
    Credential Endpoint.** Its first Credential Request's DPoP proof has
    the nonce the Authorization Server gave it, which a Credential

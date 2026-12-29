@@ -1377,9 +1377,9 @@ func (s *Issuance) deleteKeyAttestationKey(ctx context.Context) error {
 // one per copy from a Wallet Provider attesting several keys together,
 // else one), has the provider attest them together for nonce, and
 // sends one jwt proof, signed by the first, carrying that attestation in
-// its key_attestation header (Appendix D.1, F.1), naming its key by its
-// index in the attestation, kid "0", or in jwk under
-// Config.ProofKeyByJWK. The issuer "SHOULD issue a Credential for each
+// its key_attestation header (Appendix D.1, F.1), naming its key in jwk,
+// or by its index in the attestation, kid "0", under
+// Config.ProofKeyByIndex. The issuer "SHOULD issue a Credential for each
 // cryptographic public key specified in the attested_keys claim" (F.1),
 // so one proof covers the batch: a holder key that asks for user
 // presence to sign asks once, not once per copy.
@@ -1391,11 +1391,11 @@ func (s *Issuance) jwtProofsWithKeyAttestation(ctx context.Context, nonce string
 		return nil, wallet.CredentialRequest{}, err
 	}
 	var proof string
-	if s.w.cfg.ProofKeyByJWK {
-		proof, err = s.w.core.GenerateProofWithKeyAttestation(holders[0], s.offer.CredentialIssuer, nonce, keyAttestation)
-	} else {
+	if s.w.cfg.ProofKeyByIndex {
 		// The first key attestedHolders attested is holders[0]'s.
 		proof, err = s.w.core.GenerateProofWithAttestedKeyIndex(holders[0], s.offer.CredentialIssuer, nonce, keyAttestation, 0)
+	} else {
+		proof, err = s.w.core.GenerateProofWithKeyAttestation(holders[0], s.offer.CredentialIssuer, nonce, keyAttestation)
 	}
 	if err != nil {
 		s.w.deleteKeys(context.WithoutCancel(ctx), holders)
