@@ -12,18 +12,24 @@ import (
 	"go.idfoundry.dev/oid4vcgo/verifier"
 )
 
-// An mDL can answer an age threshold it doesn't have with another that
+// An mDL or a Photo ID can answer an age threshold it doesn't have with another that
 // settles the question: AgeAnswers says which, and Claims has it under
 // its own name, minimized or not. One that settles nothing is refused.
 func TestVerifyMdocResponse_AgeAnsweredByAnotherThreshold(t *testing.T) {
+	t.Run("mDL", func(t *testing.T) { testVerifyAgeAnswer(t, "org.iso.18013.5.1.mDL", "org.iso.18013.5.1") })
+	t.Run("Photo ID", func(t *testing.T) { testVerifyAgeAnswer(t, "org.iso.23220.photoid.1", "org.iso.23220.1") })
+}
+
+func testVerifyAgeAnswer(t *testing.T, docType, namespace string) {
 	m := newMdocVerifyFixture(t)
 	verify := func(ages map[string]any, minimize bool, asked ...dcql.ClaimsQuery) (verifier.VerifyResponseResult, error) {
-		m.f = testmdoc.IssueWith(t, func(c *mdoc.Claims) { c.NameSpaces[testmdoc.Namespace] = ages })
-		m.query = testmdoc.Query(t)
-		m.query.Credentials[0].Claims = asked
+		m.f = testmdoc.IssueWith(t, func(c *mdoc.Claims) {
+			c.DocType, c.NameSpaces = docType, map[string]map[string]any{namespace: ages}
+		})
+		m.query = testmdoc.QueryFor(t, docType, asked...)
 		return m.verifyWith(t, m.nonce, func(r *verifier.VerifyResponseRequest) { r.MinimizeResult = minimize })
 	}
-	over18 := dcql.ClaimsQuery{Path: dcql.KeyPath(testmdoc.Namespace, "age_over_18")}
+	over18 := dcql.ClaimsQuery{Path: dcql.KeyPath(namespace, "age_over_18")}
 	over18True := over18
 	over18True.Values = []any{true}
 
@@ -42,7 +48,7 @@ func TestVerifyMdocResponse_AgeAnsweredByAnotherThreshold(t *testing.T) {
 			if want := map[string]string{"age_over_18": tc.answer}; !reflect.DeepEqual(vc.AgeAnswers, want) {
 				t.Errorf("%s: AgeAnswers = %v, want %v", name, vc.AgeAnswers, want)
 			}
-			if want := map[string]any{testmdoc.Namespace: tc.ages}; !reflect.DeepEqual(vc.Claims, want) {
+			if want := map[string]any{namespace: tc.ages}; !reflect.DeepEqual(vc.Claims, want) {
 				t.Errorf("%s, minimized %v: Claims = %v, want %v", name, minimize, vc.Claims, want)
 			}
 		}

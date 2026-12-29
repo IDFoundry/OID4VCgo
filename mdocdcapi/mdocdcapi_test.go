@@ -2,6 +2,7 @@ package mdocdcapi
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto"
 	"crypto/ecdsa"
@@ -83,7 +84,7 @@ func respondSignedOver(t testing.TB, data RequestData, sealTranscript, signTrans
 	if err != nil {
 		t.Fatal(err)
 	}
-	deviceSigned, err := mdoc.SignDeviceSignature(f.DeviceKey, cose.ES256, stBytes, testmdoc.DocType, map[string]map[string]interface{}{})
+	deviceSigned, err := mdoc.SignDeviceSignature(f.DeviceKey, cose.ES256, stBytes, cmp.Or(f.DocType, testmdoc.DocType), map[string]map[string]interface{}{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +95,7 @@ func respondSignedOver(t testing.TB, data RequestData, sealTranscript, signTrans
 // deviceSigned under transcript, as respond does.
 func respondWith(t testing.TB, data RequestData, transcript []byte, f testmdoc.Fixture, deviceSigned mdoc.DeviceSigned) string {
 	t.Helper()
-	deviceResponse, err := oid4vpmdoc.MarshalDeviceResponse(oid4vpmdoc.Document{DocType: testmdoc.DocType, IssuerSigned: f.IssuerSigned, DeviceSigned: deviceSigned})
+	deviceResponse, err := oid4vpmdoc.MarshalDeviceResponse(oid4vpmdoc.Document{DocType: cmp.Or(f.DocType, testmdoc.DocType), IssuerSigned: f.IssuerSigned, DeviceSigned: deviceSigned})
 	if err != nil {
 		t.Fatal(err)
 	}

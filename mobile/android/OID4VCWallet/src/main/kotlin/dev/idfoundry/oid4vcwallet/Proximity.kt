@@ -1563,7 +1563,10 @@ public data class VerifiedMdoc(
      * With DECLINE, this is null.
      */
     val status: MdocStatus? = null,
-    /** Each answered mDL age question and its signed claim. */
+    /**
+     * Each answered age question of an mDL or a Photo ID and its signed claim, in
+     * [MdocPresentation.ageNamespace].
+     */
     val ageAnswers: Map<String, String> = emptyMap(),
 ) {
     /**

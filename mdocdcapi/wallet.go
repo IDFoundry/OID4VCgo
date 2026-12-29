@@ -13,7 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"go.idfoundry.dev/oid4vcgo/internal/identifier"
-	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocage"
 	"go.idfoundry.dev/oid4vcgo/internal/mdocresponse"
 	"slices"
 	"sort"
@@ -240,7 +240,7 @@ func parseItemsRequest(itemsRequestBytes cbor.RawMessage) (RequestedDocument, er
 	if items.DocType == "" || len(items.NameSpaces) == 0 {
 		return RequestedDocument{}, errors.New("ItemsRequest needs a docType and at least one namespace")
 	}
-	if err := mdlage.CheckRequest(items.DocType, items.NameSpaces); err != nil {
+	if err := mdocage.CheckRequest(items.DocType, items.NameSpaces); err != nil {
 		return RequestedDocument{}, err
 	}
 	if err := identifier.Check(items.DocType); err != nil {
@@ -524,7 +524,7 @@ func checkConsented(doc RequestedDocument, signed mdoc.IssuerSigned, elements []
 		return errors.New("mdocdcapi: no element to disclose")
 	}
 	var extra []string
-	age := mdlage.Resolve(doc.DocType, doc.Elements[mdlage.Namespace], mdocresponse.SignedAges(signed))
+	age := mdocage.Resolve(doc.DocType, doc.Elements, mdocresponse.SignedAges(doc.DocType, signed))
 	for _, e := range elements {
 		if !age.Allows(e[0], e[1], doc.Requested(e[0], e[1])) {
 			extra = append(extra, e[0]+"/"+e[1])

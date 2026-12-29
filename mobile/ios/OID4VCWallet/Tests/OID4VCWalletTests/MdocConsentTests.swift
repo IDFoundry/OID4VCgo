@@ -73,23 +73,41 @@ final class MdocConsentTests: XCTestCase {
     }
 
     func testRechecksTheSignedAgeValueShownForTheChosenCredential() throws {
-        let asked = Element(namespace: "org.iso.18013.5.1", identifier: "age_over_19", retain: true)
-        let mdl = Self.credential("mdl", doctype: Self.mDL)
+        try rechecksTheSignedAge(of: Self.mDL, in: "org.iso.18013.5.1")
+        try rechecksTheSignedAge(of: Self.photoID, in: "org.iso.23220.1")
+    }
+
+    /// Another namespace's question is answered only by the element asked
+    /// for, whatever the document's own ages say.
+    func testAgeAnswersKeepToTheirNamespace() throws {
+        let ages = #"{"c":{"age_over_19":{"identifier":"age_over_21","value":true}}}"#
+        for (doctype, own, other) in [(Self.mDL, "org.iso.18013.5.1", "org.iso.23220.1"), (Self.photoID, "org.iso.23220.1", "org.iso.18013.5.1")] {
+            XCTAssertEqual(MdocPresentation.ageNamespace(doctype: doctype), own)
+            let asked = Element(namespace: other, identifier: "age_over_19", retain: false)
+            let request = try Self.request([Self.document(doctype, [asked], [Self.credential("c", doctype: doctype)], ages: ages)])
+            XCTAssertEqual(request.documents[0].disclosure(for: asked, credentialID: "c"), asked)
+        }
+        XCTAssertNil(MdocPresentation.ageNamespace(doctype: "org.example.card"))
+    }
+
+    private func rechecksTheSignedAge(of doctype: String, in namespace: String) throws {
+        let asked = Element(namespace: namespace, identifier: "age_over_19", retain: true)
+        let held = Self.credential("held", doctype: doctype)
         for (identifier, value) in [("age_over_21", true), ("age_over_18", false)] {
-            let ages = #"{"mdl":{"age_over_19":{"identifier":"\#(identifier)","value":\#(value)}}}"#
-            let request = try Self.request([Self.document(Self.mDL, [asked], [mdl], ages: ages)])
-            let shown = Shown(doctype: Self.mDL, elements: [asked], credentialID: "mdl", toldLinkable: false,
+            let ages = #"{"held":{"age_over_19":{"identifier":"\#(identifier)","value":\#(value)}}}"#
+            let request = try Self.request([Self.document(doctype, [asked], [held], ages: ages)])
+            let shown = Shown(doctype: doctype, elements: [asked], credentialID: "held", toldLinkable: false,
                               ageAttestations: ["age_over_19": .init(identifier: identifier, value: value)])
             let answers = try request.answers(for: [shown], readerCertificate: nil)
             XCTAssertEqual(answers.first?.elements, [Element(namespace: asked.namespace, identifier: identifier, retain: true)])
-            let changed = Shown(doctype: Self.mDL, elements: [asked], credentialID: "mdl", toldLinkable: false,
+            let changed = Shown(doctype: doctype, elements: [asked], credentialID: "held", toldLinkable: false,
                                 ageAttestations: ["age_over_19": .init(identifier: identifier, value: !value)])
-            assertChanged(.credential(doctype: Self.mDL)) { try request.answers(for: [changed], readerCertificate: nil) }
+            assertChanged(.credential(doctype: doctype)) { try request.answers(for: [changed], readerCertificate: nil) }
         }
-        let noAge = try Self.request([Self.document(Self.mDL, [asked], [mdl], ages: #"{"mdl":{"age_over_19":{}}}"#)])
-        let shown = Shown(doctype: Self.mDL, elements: [asked], credentialID: "mdl", toldLinkable: false,
+        let noAge = try Self.request([Self.document(doctype, [asked], [held], ages: #"{"held":{"age_over_19":{}}}"#)])
+        let shown = Shown(doctype: doctype, elements: [asked], credentialID: "held", toldLinkable: false,
                           ageAttestations: ["age_over_19": .init(identifier: nil, value: nil)])
-        assertChanged(.document(doctype: Self.mDL)) { try noAge.answers(for: [shown], readerCertificate: nil) }
+        assertChanged(.document(doctype: doctype)) { try noAge.answers(for: [shown], readerCertificate: nil) }
     }
 
     func testRefusesARequestThatAsksForAnotherElement() throws {

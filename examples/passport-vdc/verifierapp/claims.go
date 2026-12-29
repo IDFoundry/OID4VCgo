@@ -15,8 +15,8 @@ type requested struct {
 
 // askedFor is what query asked of format's credential, by label, each
 // with whether claims (the credential's disclosed claims, flattened)
-// has it.
-func askedFor(query dcql.Query, format string, claims map[string]any) []requested {
+// has it, or ageAnswers says another of them answers it.
+func askedFor(query dcql.Query, format string, claims map[string]any, ageAnswers map[string]string) []requested {
 	id := sdjwtQueryID
 	if format == "mso_mdoc" {
 		id = mdocQueryID
@@ -27,7 +27,7 @@ func askedFor(query dcql.Query, format string, claims map[string]any) []requeste
 			continue
 		}
 		for _, cl := range cq.Claims {
-			out = append(out, requestedClaim(format, cl.Path, claims))
+			out = append(out, requestedClaim(format, cl.Path, claims, ageAnswers))
 		}
 	}
 	return out
@@ -36,7 +36,7 @@ func askedFor(query dcql.Query, format string, claims map[string]any) []requeste
 // requestedClaim is the claim at path in format's credential: an mdoc's
 // path is a namespace and an element, an SD-JWT VC's a claim name and,
 // for age_equal_or_over, the age.
-func requestedClaim(format string, path dcql.Path, claims map[string]any) requested {
+func requestedClaim(format string, path dcql.Path, claims map[string]any, ageAnswers map[string]string) requested {
 	var keys []string
 	for _, p := range path {
 		if !p.IsKey() {
@@ -52,6 +52,9 @@ func requestedClaim(format string, path dcql.Path, claims map[string]any) reques
 		return requested{Label: label}
 	}
 	v, ok := claims[keys[0]]
+	if answer := ageAnswers[keys[0]]; !ok && answer != "" {
+		_, ok = claims[answer]
+	}
 	if keys[0] == credential.SDJWTAgeEqualOrOver && len(keys) > 1 {
 		ages, _ := v.(map[string]any)
 		_, ok = ages[keys[1]]

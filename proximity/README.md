@@ -408,18 +408,21 @@ message as soon as it grows past that, instead of buffering it.
 
 ## Sketch (holder, peripheral server mode)
 
-For an mDL age question, use the nearest eligible issuer-signed
-`age_over_NN` statement in the ISO mDL namespace. The holder can show a
+For an age question asked of an mDL, or of a Photo ID
+(`org.iso.23220.photoid.1`), use the nearest eligible issuer-signed
+`age_over_NN` statement in the mDL's `org.iso.18013.5.1` namespace or the
+Photo ID's `org.iso.23220.1`. The holder can show a
 true statement at or above the requested age, or, if none is available,
 a false statement at or below it. Choose the closest threshold in that
-direction. Readers may ask at most two age questions in a retrieval. `Verified.AgeAnswers`
-maps each answered question to its signed identifier. Read its value from the
-ISO namespace in `Claims`. An application requiring an exact threshold can
+direction. Readers may ask an mDL at most two age questions in a retrieval. `Verified.AgeAnswers`
+maps each answered question to its signed identifier. Read its value from that
+namespace in `Claims`. An application requiring an exact threshold can
 require that the mapped identifier equals the requested one.
 The consent screen should show the requested threshold and the actual
 statement. Pass the actual identifier among the consented elements.
 The verified claims retain that identifier and its signed boolean value.
-See ISO/IEC 18013-5:2021 §7.2.5 and second-edition CD §13.4.6.
+See ISO/IEC 18013-5:2021 §7.2.5 and second-edition CD §13.4.6, and
+ISO/IEC TS 23220-2:2024 §6.3.2.2 for the Photo ID.
 
 This is pseudocode against this package's API. Apps use the mobile
 libraries' `ProximityPresentation` and `ProximityReader` instead (see

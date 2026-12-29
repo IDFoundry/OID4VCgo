@@ -11,7 +11,7 @@ import (
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
-	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocage"
 	"go.idfoundry.dev/oid4vcgo/internal/mdocresponse"
 	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
 )
@@ -175,13 +175,14 @@ func checkRequested(req DocRequest, issuerSigned mdoc.IssuerSigned, elements [][
 	if len(elements) == 0 {
 		return fmt.Errorf("proximity: build DeviceResponse: no element to disclose")
 	}
-	names := map[string]bool{}
+	names := map[string]map[string]bool{}
 	for _, pair := range req.Elements {
-		if pair[0] == mdlage.Namespace {
-			names[pair[1]] = true
+		if names[pair[0]] == nil {
+			names[pair[0]] = map[string]bool{}
 		}
+		names[pair[0]][pair[1]] = true
 	}
-	age := mdlage.Resolve(req.DocType, names, mdocresponse.SignedAges(issuerSigned))
+	age := mdocage.Resolve(req.DocType, names, mdocresponse.SignedAges(req.DocType, issuerSigned))
 	for _, e := range elements {
 		if !age.Allows(e[0], e[1], slices.Contains(req.Elements, e)) {
 			return fmt.Errorf("proximity: build DeviceResponse: %s/%s wasn't requested", e[0], e[1])

@@ -8,7 +8,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
-	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocage"
 )
 
 // typeAndIssuerClaims are the SD-JWT VC claims a minimized result keeps
@@ -75,8 +75,12 @@ func requestedClaims(cq dcql.CredentialQuery, claims map[string]any) map[string]
 // with, so one asked for by its value could be dropped.
 func requestedElements(cq dcql.CredentialQuery, ageAnswers map[string]string, claims map[string]any) map[string]any {
 	paths := namedPaths(cq)
+	var ages string
+	if meta, err := cq.MdocMeta(); err == nil {
+		ages = mdocage.Namespace(meta.DoctypeValue)
+	}
 	for _, element := range ageAnswers {
-		paths = append(paths, dcql.Path{dcql.PathKey(mdlage.Namespace), dcql.PathKey(element)})
+		paths = append(paths, dcql.Path{dcql.PathKey(ages), dcql.PathKey(element)})
 	}
 	return selectedClaims(claims, paths)
 }

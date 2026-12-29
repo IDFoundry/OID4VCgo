@@ -16,7 +16,7 @@ import (
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/internal/clocks"
-	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocage"
 	"go.idfoundry.dev/oid4vcgo/internal/readerauth"
 	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
 )
@@ -276,7 +276,7 @@ func checkRequestParams(p RequestParams) error {
 // checkDocumentRequest refuses a document request without a type or an
 // element, or with an unnamed namespace or element.
 func checkDocumentRequest(d DocumentRequest) error {
-	if err := mdlage.CheckRequest(d.DocType, d.Elements); err != nil {
+	if err := mdocage.CheckRequest(d.DocType, d.Elements); err != nil {
 		return fmt.Errorf("mdocdcapi: %w", err)
 	}
 	if d.DocType == "" {

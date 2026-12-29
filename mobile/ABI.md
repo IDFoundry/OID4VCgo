@@ -1411,8 +1411,10 @@ returns a `Presentation`, answered with the same steps, except:
 
 ## MdocPresentation
 
-For an mDL, each requested document may include `age_attestations`, keyed
-first by credential ID and then by the requested ISO age identifier. An
+For an mDL, or a Photo ID (`org.iso.23220.photoid.1`, added within ABI
+21), each requested document may include `age_attestations`, keyed first
+by credential ID and then by the requested age identifier, in
+`org.iso.18013.5.1` for an mDL and `org.iso.23220.1` for a Photo ID. An
 answer such as `{"identifier":"age_over_21","value":true}` is the actual
 issuer-signed element available for consent. An empty object means the
 credential cannot answer that question. Display the question, the signed
@@ -1806,7 +1808,8 @@ authentication over this session all verified. The issuer signs the elements in 
 `device_signed_claims` under the issuer's key authorizations. Each requested
 namespace and element can appear in only one of the two maps. `claims` is `{namespace:
 {identifier: value}}` with values as a wallet's claims (byte strings as
-base64, dates as their text). For an mDL age question, optional `age_answers`
+base64, dates as their text). For an age question asked of an mDL or, added
+within ABI 21, a Photo ID (`org.iso.23220.photoid.1`), optional `age_answers`
 maps the requested identifier to the issuer-signed identifier in `claims`,
 for example `{"age_over_17":"age_over_18"}`. Missing answers have no entry.
 The holder may withhold elements, so check

@@ -20,6 +20,7 @@ func TestDecide(t *testing.T) {
 	sdjwtAge := func(over bool) map[string]any {
 		return map[string]any{credential.SDJWTAgeEqualOrOver: map[string]any{"18": over}}
 	}
+	mdocAge := map[string]string{"age_over_18": "age_over_18"}
 	for _, c := range []struct {
 		name     string
 		sc       Scenario
@@ -27,10 +28,13 @@ func TestDecide(t *testing.T) {
 		approved bool
 		text     string
 	}{
-		{"age, mdoc, over", ScenarioAge, Outcome{Claims: map[string]any{"age_over_18": true}}, true, "Sale allowed"},
+		{"age, mdoc, over", ScenarioAge, Outcome{Claims: map[string]any{"age_over_18": true}, AgeAnswers: mdocAge}, true, "Sale allowed"},
+		{"age, mdoc, over 21", ScenarioAge, Outcome{Claims: map[string]any{"age_over_21": true}, AgeAnswers: map[string]string{"age_over_18": "age_over_21"}}, true, "Sale allowed"},
+		{"age, mdoc, under 16", ScenarioAge, Outcome{Claims: map[string]any{"age_over_16": false}, AgeAnswers: map[string]string{"age_over_18": "age_over_16"}}, false, "under 18"},
+		{"age, mdoc, not an answer", ScenarioAge, Outcome{Claims: map[string]any{"age_over_16": true}}, false, "didn't say"},
 		{"age, sd-jwt, under", ScenarioAge, Outcome{Claims: sdjwtAge(false)}, false, "under 18"},
 		{"age, no claim", ScenarioAge, Outcome{Claims: map[string]any{}}, false, "didn't say"},
-		{"signup", ScenarioSignup, Outcome{Claims: map[string]any{credential.GivenName: "JANE", credential.FamilyName: "DOE", "age_over_18": true}}, true, "Account created for JANE DOE"},
+		{"signup", ScenarioSignup, Outcome{Claims: map[string]any{credential.GivenName: "JANE", credential.FamilyName: "DOE", "age_over_18": true}, AgeAnswers: mdocAge}, true, "Account created for JANE DOE"},
 		{"signup, under 18", ScenarioSignup, Outcome{Claims: sdjwtAge(false)}, false, "Sign-up refused"},
 		{"signup, age withheld", ScenarioSignup, Outcome{Claims: map[string]any{credential.GivenName: "JANE", credential.FamilyName: "DOE"}}, false, "Sign-up refused"},
 		{"bank, verified", ScenarioBank, Outcome{ICAO: verified}, true, "Account opened: passport verified with its issuing country (SGP)"},
@@ -39,7 +43,7 @@ func TestDecide(t *testing.T) {
 		{"unknown", ScenarioUnknown, Outcome{ICAO: verified}, false, "shouldn't have"},
 		{"hotel, all verified", ScenarioHotel, Outcome{People: []Person{{ICAO: verified}, {ICAO: expired}}}, true, "Checked in 2 guests"},
 		{"hotel, one guest", ScenarioHotel, Outcome{People: []Person{{ICAO: verified}}}, true, "Checked in 1 guest"},
-		{"over-asking, names given", ScenarioOverAsking, Outcome{Claims: map[string]any{"age_over_18": true, credential.GivenName: "JANE", credential.FamilyName: "DOE"}}, true, "now has JANE DOE's name"},
+		{"over-asking, names given", ScenarioOverAsking, Outcome{Claims: map[string]any{"age_over_18": true, credential.GivenName: "JANE", credential.FamilyName: "DOE"}, AgeAnswers: mdocAge}, true, "now has JANE DOE's name"},
 		{"over-asking, under 18", ScenarioOverAsking, Outcome{Claims: sdjwtAge(false)}, false, "Sale refused"},
 		{"hotel, one failed", ScenarioHotel, Outcome{People: []Person{{ICAO: verified}, {ICAO: failed}}}, false, "1 of 2 passports"},
 	} {

@@ -10,7 +10,7 @@ import (
 	"github.com/fxamacker/cbor/v2"
 
 	"go.idfoundry.dev/oid4vcgo/internal/identifier"
-	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocage"
 	"go.idfoundry.dev/oid4vcgo/internal/mdocresponse"
 	"go.idfoundry.dev/oid4vcgo/internal/strictcbor"
 )
@@ -273,7 +273,7 @@ func parseDocRequest(dr wireDocRequest) (DocRequest, error) {
 	if len(typed) == 0 {
 		return DocRequest{}, fmt.Errorf("ItemsRequest has no nameSpaces: %w", ErrCBORValidation)
 	}
-	if err := mdlage.CheckRequest(items.DocType, typed); err != nil {
+	if err := mdocage.CheckRequest(items.DocType, typed); err != nil {
 		return DocRequest{}, fmt.Errorf("%w: %w", ErrCBORValidation, err)
 	}
 	requested := 0
@@ -437,7 +437,7 @@ func encodeDocRequest(docType string, elements map[string]map[string]bool, sign 
 	if docType == "" {
 		return wireDocRequest{}, fmt.Errorf("proximity: docType is required")
 	}
-	if err := mdlage.CheckRequest(docType, elements); err != nil {
+	if err := mdocage.CheckRequest(docType, elements); err != nil {
 		return wireDocRequest{}, fmt.Errorf("proximity: %w", err)
 	}
 	nameSpaces := map[string]map[string]bool{}
@@ -482,6 +482,6 @@ func newRequestedSet(elements map[string]map[string]bool) requestedSet {
 }
 
 // unrequested returns all unrequested paths in diagnostic order.
-func (set requestedSet) unrequested(nameSpaces map[string]map[string]any, age mdlage.Answers) []string {
+func (set requestedSet) unrequested(nameSpaces map[string]map[string]any, age mdocage.Answers) []string {
 	return slices.Sorted(mdocresponse.UnrequestedElements(nameSpaces, set, age))
 }

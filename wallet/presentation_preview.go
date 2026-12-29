@@ -23,7 +23,7 @@ type PreviewedCredential struct {
 
 	// Claims are the claim paths the query selects (OID4VP §6.4.1): the
 	// selectively disclosable claims that would be disclosed — for an
-	// mdoc, every element presented, under its own name: an mDL without
+	// mdoc, every element presented, under its own name: an mDL or Photo ID without
 	// the age_over_NN asked for can answer with another that settles the
 	// question (dcql.CredentialQuery.SelectedMdocClaimPaths). Claims the issuer didn't make
 	// selectively disclosable (an SD-JWT VC's vct, iss, cnf, or any

@@ -4,29 +4,26 @@ import (
 	"iter"
 
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
-	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocage"
 )
 
-// SignedAges returns the mDL age attestations among a holder's issuer-signed
-// items, by identifier.
-func SignedAges(s mdoc.IssuerSigned) map[string]any {
-	items := s.NameSpaces[mdlage.Namespace]
-	if len(items) == 0 {
-		return nil
-	}
-	values := make(map[string]any)
-	for _, item := range items {
-		if mdlage.IsIdentifier(item.ElementIdentifier) {
+// SignedAges returns the age attestations among a holder's issuer-signed items
+// of a document of type docType, by namespace and identifier.
+func SignedAges(docType string, s mdoc.IssuerSigned) map[string]map[string]any {
+	namespace := mdocage.Namespace(docType)
+	values := map[string]any{}
+	for _, item := range s.NameSpaces[namespace] {
+		if mdocage.IsQuestion(docType, namespace, item.ElementIdentifier) {
 			values[item.ElementIdentifier] = item.ElementValue
 		}
 	}
-	return values
+	return map[string]map[string]any{namespace: values}
 }
 
 // UnrequestedElements yields the namespace/element paths in a disclosure that
 // the ItemsRequest did not select. A requested key can have either retention
-// flag. Pass the resolved issuer-signed age answers, or nil for exact matches.
-func UnrequestedElements(disclosed map[string]map[string]any, requested map[string]map[string]bool, age mdlage.Answers) iter.Seq[string] {
+// flag. Pass the resolved issuer-signed age answers, or none for exact matches.
+func UnrequestedElements(disclosed map[string]map[string]any, requested map[string]map[string]bool, age mdocage.Answers) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		for namespace, elements := range disclosed {
 			for name := range elements {

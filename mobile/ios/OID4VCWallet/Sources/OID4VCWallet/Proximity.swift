@@ -1485,7 +1485,8 @@ public struct VerifiedMdoc: Sendable {
     public let claims: [String: JSONValue]
     /// Any device-signed elements.
     public let deviceSignedClaims: [String: JSONValue]?
-    /// Each answered mDL age question and the signed claim that answers it.
+    /// Each answered age question of an mDL or a Photo ID, and the signed
+    /// claim that answers it, in ``MdocPresentation/ageNamespace(doctype:)``.
     public let ageAnswers: [String: String]
     /// The document signer certificate's subject common name, for display:
     /// any document signer under a trusted IACA can choose it, so decide

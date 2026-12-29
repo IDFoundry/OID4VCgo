@@ -1896,7 +1896,7 @@ public class MdocPresentation internal constructor(private val handle: MobileMdo
 
         /** The actual element available for this question, or null if no signed age answers it. */
         public fun disclosure(element: Element, credentialId: String): Element? {
-            if (element.namespace != "org.iso.18013.5.1") return element
+            if (element.namespace != ageNamespace(doctype)) return element
             val age = ageAttestations[credentialId]?.get(element.identifier) ?: return element
             return age.identifier?.let { element.copy(identifier = it) }
         }
@@ -1986,8 +1986,21 @@ public class MdocPresentation internal constructor(private val handle: MobileMdo
         return decode(OID4VC.cancellable { op -> handle.respondDocuments(op, answersJSON) })
     }
 
-    /** Origins, as the platform reports them. */
+    /** Origins, as the platform reports them, and where a document's age questions are. */
     public companion object {
+        /**
+         * The namespace of the age questions (`age_over_18`) that a document of type
+         * [doctype] can answer with another age element: an mDL's `org.iso.18013.5.1`, or a
+         * Photo ID's `org.iso.23220.1`. Null for any other document type, which answers only
+         * with the element asked for. [Document.ageAttestations] and
+         * [VerifiedMdoc.ageAnswers] are about this namespace.
+         */
+        public fun ageNamespace(doctype: String): String? = when (doctype) {
+            "org.iso.18013.5.1.mDL" -> "org.iso.18013.5.1"
+            "org.iso.23220.photoid.1" -> "org.iso.23220.1"
+            else -> null
+        }
+
         /** [answers] as the gomobile layer takes them: `[{"document", "credential_id", "elements"}]`. */
         internal fun answersJSON(answers: List<Answer>): String =
             json.encodeToString(

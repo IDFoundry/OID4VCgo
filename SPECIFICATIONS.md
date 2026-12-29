@@ -162,9 +162,12 @@ publication:
   `values` or `intent_to_retain`. The draft drops the rule against it,
   which had wallets ignore the repeats, as a wallet built to the final
   text may still do.
-- An mDL without the `age_over_NN` a query asks for answers with the one
-  that settles the question (Appendix B.2, "Data Element Selection
-  Rules"; ISO/IEC 18013-5 §7.2.5), under its own identifier. `values` and
+- An mDL or a Photo ID (`org.iso.23220.photoid.1`) without the
+  `age_over_NN` a query asks for answers with the one that settles the
+  question (Appendix B.2, "Data Element Selection Rules"; ISO/IEC 18013-5
+  §7.2.5, ISO/IEC TS 23220-2:2024 §6.3.2.2), under its own identifier.
+  [mdoc reader inputs](#mdoc-age-answers) says what the Photo ID's rule
+  was checked against. `values` and
   `claim_sets` go by that element, and the Verifier names it in
   `VerifiedCredential.AgeAnswers`. A Verifier built to the final text may
   refuse such an answer, as it would an mDL without the element.
@@ -544,7 +547,17 @@ guard against a third party say so.
   parameters are refused and the encoded reader key is limited to 1,024 bytes.
   The MSO decoder requires HTTPS URLs for its status and identifier lists.
   Proximity and Annex C readers refuse unrequested elements, with the signed
-  mDL age-over substitution permitted by ISO/IEC 18013-5 §7.2.5.
+  age-over substitution below.
+- <a id="mdoc-age-answers"></a>**mdoc age answers.** An `age_over_NN` asked
+  of an mDL, in `org.iso.18013.5.1`, or of a Photo ID
+  (`org.iso.23220.photoid.1`), in `org.iso.23220.1`, can be answered by the
+  nearest other one that settles it. ISO/IEC 18013-5:2021 §7.2.5 has the
+  rule for an mDL, and ISO/IEC TS 23220-2:2024 §6.3.2.2 the same one for
+  the `org.iso.23220.1` elements. The Photo ID profile, ISO/IEC TS 23220-4,
+  and the 2026 editions of both parts haven't been checked, and could
+  change it. The limit of two age questions is the mDL's alone. Other
+  document types, and an age element in any other namespace, are answered
+  only by the element asked for.
 - **mdoc document signer purpose.** The default checks the mDL signer EKU.
   Applications that also accept the generic mdoc signer EKU (1.0.23220.4.1.2)
   can configure `mdoc.GenericDocumentSignerPolicy` on the reader or wallet

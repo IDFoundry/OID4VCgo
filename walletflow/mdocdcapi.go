@@ -11,7 +11,7 @@ import (
 	"sync"
 
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
-	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocage"
 	"go.idfoundry.dev/oid4vcgo/internal/mdocresponse"
 	"go.idfoundry.dev/oid4vcgo/mdocdcapi"
 	"go.idfoundry.dev/oid4vcgo/proximity"
@@ -61,7 +61,7 @@ type MdocElement struct {
 }
 
 // MdocAgeAttestation is the actual issuer-signed statement a holder can
-// show for an mDL age question. When no statement answers it, both fields
+// show for an age question asked of an mDL or a Photo ID. When no statement answers it, both fields
 // are empty. A response names Identifier explicitly in the holder's consent.
 //
 // Experimental: see COMPATIBILITY.md.
@@ -71,10 +71,12 @@ type MdocAgeAttestation struct {
 }
 
 // AgeAttestations returns the signed answer to each requested age threshold
-// for c. Each map key is the reader's original age identifier in the ISO
-// mDL namespace. Ordinary data elements use their requested identifier.
+// for c, an mDL or a Photo ID (org.iso.23220.photoid.1). Each map key is the
+// reader's original age identifier, in the mDL's namespace or the Photo ID's
+// org.iso.23220.1. Ordinary data elements use their requested identifier.
 func (r MdocRequest) AgeAttestations(c StoredCredential) map[string]MdocAgeAttestation {
-	answers, values := r.ageAnswers(c)
+	resolved, values := r.ageAnswers(c)
+	answers := resolved.All()
 	if len(answers) == 0 {
 		return nil
 	}
@@ -90,18 +92,19 @@ func (r MdocRequest) AgeAttestations(c StoredCredential) map[string]MdocAgeAttes
 	return out
 }
 
-func (r MdocRequest) ageAnswers(c StoredCredential) (mdlage.Answers, map[string]any) {
-	if r.DocType != mdlage.DocType || c.DocType != r.DocType {
-		return nil, nil
+func (r MdocRequest) ageAnswers(c StoredCredential) (mdocage.Answers, map[string]any) {
+	namespace := mdocage.Namespace(r.DocType)
+	if namespace == "" || c.DocType != r.DocType {
+		return mdocage.Answers{}, nil
 	}
 	requested := map[string]bool{}
 	for _, el := range r.Elements {
-		if el.Namespace == mdlage.Namespace && mdlage.IsIdentifier(el.Identifier) {
+		if mdocage.IsQuestion(r.DocType, el.Namespace, el.Identifier) {
 			requested[el.Identifier] = el.Retain
 		}
 	}
 	if len(requested) == 0 {
-		return nil, nil
+		return mdocage.Answers{}, nil
 	}
 	var values map[string]any
 	if c.Credential != "" {
@@ -109,13 +112,13 @@ func (r MdocRequest) ageAnswers(c StoredCredential) (mdlage.Answers, map[string]
 		// display claims have changed since it was issued.
 		if raw, err := base64.RawURLEncoding.DecodeString(c.Credential); err == nil {
 			if signed, err := mdoc.UnmarshalIssuerSigned(raw); err == nil {
-				values = mdocresponse.SignedAges(signed)
+				values = mdocresponse.SignedAges(r.DocType, signed)[namespace]
 			}
 		}
 	} else {
-		values, _ = c.Claims[mdlage.Namespace].(map[string]any)
+		values, _ = c.Claims[namespace].(map[string]any)
 	}
-	return mdlage.Resolve(r.DocType, requested, values), values
+	return mdocage.Resolve(r.DocType, map[string]map[string]bool{namespace: requested}, map[string]map[string]any{namespace: values}), values
 }
 
 func (r MdocRequest) checkDisclosure(c StoredCredential, elements [][2]string) error {

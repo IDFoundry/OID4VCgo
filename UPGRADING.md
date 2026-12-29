@@ -40,7 +40,7 @@ If you read a claim your query doesn't name, name it in the query, or
 keep it in `Accept`, which still gets them all. An account found by `sub`
 needs `sub` in the query, for example.
 
-### An mDL can answer an age question with another threshold after v0.112.1
+### An mDL or a Photo ID can answer an age question with another threshold after v0.112.1
 
 An OpenID4VP query for `age_over_18` can now be answered by an mDL that
 has no such element but has another `age_over_NN` that settles it:
@@ -51,21 +51,37 @@ no such mDL, and the Verifier refused the answer.
 
 The answer is in `VerifiedCredential.Claims` under its own name, not the
 one asked for. **If your Verifier asks an mDL (`org.iso.18013.5.1.mDL`)
-for an `age_over_NN`, look the answer up through `AgeAnswers`**, which now
-covers OpenID4VP answers too:
+or a Photo ID (`org.iso.23220.photoid.1`) for an `age_over_NN`, look the
+answer up through `AgeAnswers`**, which now covers OpenID4VP answers too:
 
 ```go
 ages, _ := vc.Claims["org.iso.18013.5.1"].(map[string]any)
 over18, _ := ages[vc.AgeAnswers["age_over_18"]].(bool)
 ```
 
+A Photo ID's ages are in `vc.Claims["org.iso.23220.1"]`. ISO/IEC TS
+23220-2:2024 §6.3.2.2 gives them the same rule, which now applies to a
+Photo ID everywhere it does to an mDL: over OpenID4VP, in person and in
+Annex C presentations. In the last two, read the answer through
+`proximity.Verified.AgeAnswers`, `mdocdcapi.Verified.AgeAnswers`, or
+`VerifiedCredential.AgeAnswers` with `Transactions`. Other readers may
+apply the rule to mDLs only, and refuse such an answer from a Photo ID.
+
 Code that reads `age_over_18` alone finds nothing when another threshold
 answered. To take only the exact element, check
 `AgeAnswers["age_over_18"] == "age_over_18"` in `Accept`. Other document
-types, and an mDL that has the element asked for, are answered as before.
+types, and a document that has the element asked for, are answered as
+before.
 
 A Wallet's consent screen needs no change: `PreviewedCredential.Claims`
-and walletflow's `Disclosure.Claims` name the element that is sent.
+and walletflow's `Disclosure.Claims` name the element that is sent. In
+person and in Annex C presentations, a Photo ID's age answers are in
+`MdocRequest.AgeAttestations`, as an mDL's are: pass `Respond` the
+element that answers.
+
+In Swift and Kotlin, `MdocPresentation.ageNamespace` is the namespace
+whose ages `VerifiedMdoc.ageAnswers` and `Document.ageAttestations` are
+about, for either document type.
 
 ### A query can name a claim more than once after v0.112.1
 
