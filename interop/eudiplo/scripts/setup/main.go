@@ -67,13 +67,14 @@ const (
 	pidNamespace = "eu.europa.ec.eudi.pid.1"
 )
 
-// Each config document's $schema, as EUDIPLO 10.1 publishes them.
+// Each config document's $schema, a format EUDIPLO 11.3 takes: it
+// upgrades older ones as it imports them, except a trust list's.
 const (
 	schemaBase         = "https://eudiplo.dev/schemas/"
 	tenantSchema       = schemaBase + "v4/TenantConfigFile.schema.json"
 	clientSchema       = schemaBase + "v2/ClientConfigFile.schema.json"
 	keyChainSchema     = schemaBase + "v4/KeyChainConfigFile.schema.json"
-	trustListSchema    = schemaBase + "v2/TrustListConfigFile.schema.json"
+	trustListSchema    = schemaBase + "v3/TrustListConfigFile.schema.json"
 	presentationSchema = schemaBase + "v5/PresentationConfigFile.schema.json"
 )
 
@@ -208,7 +209,7 @@ func run(dir, host, issuerCAFile, iacaFile, wpCAFile, publicURL string) error {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return err
 		}
-		// EUDIPLO's image runs as root, which reads them as they are.
+		// run.sh runs EUDIPLO as this user, who alone can read them.
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			return err
 		}
@@ -286,13 +287,29 @@ func encTenantFiles(f files, secret string) error {
 	return f.json(at("clients", "run.json"), clientDoc(encTenant, secret))
 }
 
-// trustList is a managed trust list, signed by the tenant's trust list
-// key chain.
+// trustList is a managed trust list of credential issuers (EUDIPLO's
+// eaa-providers profile), signed by the tenant's trust list key chain,
+// with the scheme information ETSI TS 119 602 clause 6.3.0 requires.
 func trustList(id, description string, entities ...map[string]any) map[string]any {
 	return doc(trustListSchema, map[string]any{
 		"id": id, "description": description, "keyChainId": trustListKeyChain, "entities": entities,
+		"profile": "eaa-providers",
+		"scheme": map[string]any{
+			"name": "OID4VCgo interop: " + description,
+			"operatorAddress": map[string]any{
+				"streetAddress": exampleStreet, "country": "AT", "contactUri": exampleContact, "website": exampleSite,
+			},
+			"informationUri": exampleSite, "legalNotice": "A test list, not to be trusted outside interop/eudiplo/run.sh.",
+		},
 	})
 }
+
+// What the trust lists say of their operator and entities.
+const (
+	exampleStreet  = "Example Street 1"
+	exampleContact = "interop@example.com"
+	exampleSite    = "https://example.com/"
+)
 
 // entity is an external trusted entity whose credentials and status
 // lists are both signed under the CA certificate caPEM.
@@ -300,7 +317,7 @@ func entity(name, caPEM string) map[string]any {
 	return map[string]any{
 		"type": "external", "issuerCertPem": caPEM, "revocationCertPem": caPEM,
 		"info": map[string]any{
-			"name": name, "country": "AT", "contactUri": "interop@example.com", "website": "https://example.com/",
+			"name": name, "country": "AT", "contactUri": exampleContact, "website": exampleSite,
 		},
 	}
 }

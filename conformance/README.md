@@ -491,7 +491,7 @@ Credo's deviations, and moving the pin.
 ## Interop with EUDIPLO
 
 `.github/workflows/eudiplo-interop.yml` runs OID4VCgo's wallet against
-[EUDIPLO](https://github.com/openwallet-foundation-labs/eudiplo)'s
+[EUDIPLO](https://github.com/EUDIPLO/eudiplo)'s
 OpenID4VP 1.0 Verifier and its OpenID4VCI 1.0 Credential Issuer, from
 its published image pinned by digest. Against the Verifier:
 `walletflow` obtains SD-JWT VC and mdoc PIDs from `cmd/conformance-issuer`'s
@@ -509,13 +509,11 @@ refused by EUDIPLO, each graded by the reason its session gives; the
 wallet's own refusals (an untrusted Verifier CA, a request whose
 `trusted_authorities` no held credential meets) by its error. EUDIPLO
 builds on the same `@openid4vc`, `@sd-jwt` and `@owf/mdoc` libraries
-as Credo, so it isn't a fully independent implementation. One known
-deviation the run asserts, failing if it changes: a revoked mdoc is
-refused as `trust_list_unavailable`.
+as Credo, so it isn't a fully independent implementation.
 
 Against the issuer, `walletflow` redeems EUDIPLO's pre-authorized
-code offers (with a `tx_code`) for SD-JWT VC and mdoc PIDs, batches of
-2, attested by a second instance of OID4VCgo's Wallet Provider, which
+code offers (with a `tx_code`) for SD-JWT VC and mdoc PIDs, and one by
+the authorization code flow, batches of 2, attested by a second instance of OID4VCgo's Wallet Provider, which
 EUDIPLO trusts through a wallet-provider trust list and whose
 attestations' status it checks on the provider's lists; DPoP, Wallet
 Attestations and, for some configurations, Key Attestations are
@@ -529,10 +527,8 @@ EUDIPLO doesn't trust or whose instance the provider revoked, a Key
 Attestation below the required key storage level and a DPoP proof for
 another `htu`, each refused by EUDIPLO for its reason; and the
 wallet's own refusals (an untrusted issuer CA, a status list from a
-Status Issuer it wasn't told of). Two known gaps of EUDIPLO's are noted
-rather than failed, and fail the run once they change: its PAR refuses
-the `nonce` parameter fapigo's client sends, so the authorization code
-flow isn't covered; and a key-attested `jwt` proof naming its key by
+Status Issuer it wasn't told of). One known gap of EUDIPLO's is noted
+rather than failed, and fails the run once it changes: a key-attested `jwt` proof naming its key by
 its index in `attested_keys` isn't verified, as with Credo. It runs on
 each pull request,
 daily and on each release against the pinned image, and weekly against
