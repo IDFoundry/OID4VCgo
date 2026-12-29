@@ -242,6 +242,9 @@ func TestRoundTrip_Missing(t *testing.T) {
 	if withheld := got.Credential().Withheld; len(withheld) != 1 || !slices.Equal(withheld[isoNS], got.Missing[isoNS]) {
 		t.Errorf("Credential().Withheld = %v, want %v", withheld, got.Missing)
 	}
+	if vc := got.Credential(); vc.ValidFrom.IsZero() || !vc.ValidFrom.Equal(got.ValidityInfo.ValidFrom) || !vc.ValidUntil.Equal(got.ValidityInfo.ValidUntil) {
+		t.Errorf("Credential() is valid from %s until %s, want %+v", vc.ValidFrom, vc.ValidUntil, got.ValidityInfo)
+	}
 	if format := got.Credential().Format; format != mdoc.CredentialFormat {
 		t.Errorf("Credential().Format = %q, want %q", format, mdoc.CredentialFormat)
 	}

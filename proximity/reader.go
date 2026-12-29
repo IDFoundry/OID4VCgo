@@ -544,7 +544,7 @@ type Verified struct {
 }
 
 // Credential is v as a verifier.VerifiedCredential, of Format
-// "mso_mdoc" — its Claims, Status and IssuerChain — for what takes one, such as
+// "mso_mdoc" — its Claims, Status, validity and IssuerChain — for what takes one, such as
 // verifier.StatusPolicy.Check or verifier.RequireValidStatus. Its
 // IssuerChain is v's as DER without the trust anchor, as a Verifier's
 // mdoc's is (the anchor stays when it's the only certificate), and its
@@ -557,7 +557,7 @@ func (v Verified) Credential() verifier.VerifiedCredential {
 		claims[ns] = elements
 	}
 	chain, anchor := certchain.PathDER(v.IssuerChain)
-	return verifier.VerifiedCredential{Format: mdoc.CredentialFormat, Claims: claims, AgeAnswers: v.AgeAnswers, MdocStatus: v.Status, IssuerChain: chain, IssuerAnchor: anchor}
+	return verifier.VerifiedCredential{Format: mdoc.CredentialFormat, Claims: claims, AgeAnswers: v.AgeAnswers, MdocStatus: v.Status, ValidFrom: v.ValidFrom.UTC(), ValidUntil: v.ValidUntil.UTC(), IssuerChain: chain, IssuerAnchor: anchor}
 }
 
 // Verify decrypts the mdoc's reply and verifies the DeviceResponse in

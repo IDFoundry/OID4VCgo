@@ -60,7 +60,12 @@ import (
 // Raise it only for something the release before may safely not see.
 // COMPATIBILITY.md has a record's new format read by one minor release
 // before a later one writes it.
-const corpusLevel = 1
+//
+// Level 2 adds a verified credential's ValidFrom and ValidUntil. Status
+// is checked before a result is stored, and a result read without them
+// is held to the stricter rule if it's checked again
+// (verifier.StatusPolicy.ReferenceOptionalWithin).
+const corpusLevel = 2
 
 // corpusFile is expected.json.
 type corpusFile struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"go.idfoundry.dev/oid4vcgo/internal/assurancecheck"
 	"go.idfoundry.dev/oid4vcgo/internal/statuspolicy"
@@ -38,7 +39,8 @@ import (
 // when a credential isn't VALID on its status list, is on its mdoc
 // identifier list, or has a status that can't be read or names no
 // mechanism this package knows. One with no status reference passes,
-// unless RequireReference is set.
+// unless RequireReference is set (and, with it, one too short-lived to
+// need a reference: ReferenceOptionalWithin).
 type StatusPolicy struct {
 	// AllowClockOffset permits deliberately corrected token and cache
 	// clocks to differ from the host in production.
@@ -104,6 +106,28 @@ type StatusPolicy struct {
 	// control for that is the issuer key resolver's certificate
 	// revocation check.
 	RequireReference bool
+
+	// ReferenceOptionalWithin, with RequireReference, accepts a
+	// credential with no status when its whole validity period
+	// (VerifiedCredential's ValidFrom to ValidUntil) is this long or
+	// shorter: one that expires about as soon as its issuer could have
+	// revoked it. 24 hours is the period for which the EU Digital
+	// Identity framework requires no revocation (Implementing Regulation
+	// (EU) 2024/2979, Annex II, EAA-4.2.13-03). Such a credential can't
+	// be withdrawn before it expires, so set the longest exposure this
+	// Verifier accepts. Zero requires a reference whatever the period.
+	//
+	// Only a credential that says nothing of its status is let through:
+	// one whose status is malformed or names no mechanism this package
+	// knows is refused however short-lived. So is one that doesn't say
+	// when its period starts or ends, such as an SD-JWT VC with no exp,
+	// or with neither nbf nor an iat its holder disclosed. A claim that
+	// the credential is short-lived (ETSI TS 119 472-1's shortLived)
+	// isn't read: the dates decide.
+	//
+	// It must not be negative, and is refused without RequireReference,
+	// where it would change nothing.
+	ReferenceOptionalWithin time.Duration
 }
 
 // Check checks the status of each of vcs, as the policy says: nil when
@@ -121,7 +145,7 @@ func (p *StatusPolicy) Check(ctx context.Context, vcs ...VerifiedCredential) err
 		return fmt.Errorf("verifier: credential status: %w", err)
 	}
 	if p.RequireReference {
-		if err := requireReferences(vcs); err != nil {
+		if err := requireReferences(vcs, p.ReferenceOptionalWithin); err != nil {
 			return err
 		}
 	}
@@ -138,8 +162,9 @@ func (p *StatusPolicy) Check(ctx context.Context, vcs ...VerifiedCredential) err
 }
 
 // validate refuses a policy that can't check anything, whose Checker
-// binds every list's signer to one issuer, or whose Options.Age is
-// negative, and under AssuranceProduction one whose Fetcher may reach
+// binds every list's signer to one issuer, whose Options.Age is
+// negative, or whose ReferenceOptionalWithin is negative or set without
+// RequireReference, and under AssuranceProduction one whose Fetcher may reach
 // the Verifier's own network, that has no Cache, that hasn't decided
 // its list signers' revocation, or that leaves its Options.Age
 // unset.
@@ -147,6 +172,12 @@ func (p *StatusPolicy) validate(assurance AssuranceLevel) error {
 	production := assurance == AssuranceProduction
 	if err := statuspolicy.Validate("Status.Checker", p.Checker, production); err != nil {
 		return err
+	}
+	if p.ReferenceOptionalWithin < 0 {
+		return fmt.Errorf("Status.ReferenceOptionalWithin is %s: it must not be negative", p.ReferenceOptionalWithin)
+	}
+	if p.ReferenceOptionalWithin > 0 && !p.RequireReference {
+		return errors.New("Status.ReferenceOptionalWithin is set without RequireReference: every credential with no status reference is accepted, however long it's valid")
 	}
 	if !production {
 		return nil

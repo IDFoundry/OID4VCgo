@@ -124,18 +124,28 @@ func TestVerify_IssuerAuthorization(t *testing.T) {
 }
 
 // WithStatus checks the verified document's status in Verify: a policy
-// requiring a status reference refuses a document naming none, and one
-// that doesn't accepts it.
+// requiring a status reference refuses a document naming none, unless
+// it's short-lived enough for the policy, and one that doesn't accepts it.
 func TestVerify_Status(t *testing.T) {
 	fx := issueFixture(t, mDL)
-	for name, requireReference := range map[string]bool{"accepted": false, "refused": true} {
+	for name, tc := range map[string]struct {
+		requireReference bool
+		optionalWithin   time.Duration
+		refused          bool
+	}{
+		"no reference required": {},
+		"reference required":    {requireReference: true, refused: true},
+		// The document is valid for an hour.
+		"short-lived":            {requireReference: true, optionalWithin: time.Hour},
+		"not short-lived enough": {requireReference: true, optionalWithin: time.Hour - time.Second, refused: true},
+	} {
 		t.Run(name, func(t *testing.T) {
 			policy := noStatusList()
-			policy.RequireReference = requireReference
+			policy.RequireReference, policy.ReferenceOptionalWithin = tc.requireReference, tc.optionalWithin
 			f := establishReader(t, mDL, ageOver18, WithStatus(policy))
 			_, err := f.reader.Verify(context.Background(), f.respond(t, fx, f.req.Elements), fx.roots, time.Now())
-			if (err != nil) != requireReference {
-				t.Fatalf("Verify: %v, want refused %v", err, requireReference)
+			if (err != nil) != tc.refused {
+				t.Fatalf("Verify: %v, want refused %v", err, tc.refused)
 			}
 		})
 	}

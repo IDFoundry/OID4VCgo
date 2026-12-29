@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"time"
 
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/identifierlist"
@@ -133,7 +134,8 @@ func RequireValidStatus(checker statuslist.Checker) func(ctx context.Context, id
 //
 //	Accept: verifier.RequireStatusReference(verifier.RequireValidStatus(checker)),
 //
-// StatusPolicy.RequireReference does the same before Accept.
+// StatusPolicy.RequireReference does the same before Accept, and can let
+// a short-lived credential through (ReferenceOptionalWithin).
 //
 // RequireValidStatus alone lets such a credential through, which an
 // issuer can't revoke afterwards: requiring a reference guards against
@@ -151,7 +153,7 @@ func RequireValidStatus(checker statuslist.Checker) func(ctx context.Context, id
 // or a malformed one, isn't: nothing here could check it.
 func RequireStatusReference(accept func(ctx context.Context, id string, result VerifyResponseResult) error) func(ctx context.Context, id string, result VerifyResponseResult) error {
 	return func(ctx context.Context, id string, result VerifyResponseResult) error {
-		if err := requireReferences(result.Credentials); err != nil {
+		if err := requireReferences(result.Credentials, 0); err != nil {
 			return err
 		}
 		if accept == nil {
@@ -163,15 +165,26 @@ func RequireStatusReference(accept func(ctx context.Context, id string, result V
 
 // requireReferences refuses a credential among vcs with no status
 // reference this package can check: a Token Status List entry, or an
-// mdoc identifier list.
-func requireReferences(vcs []VerifiedCredential) error {
+// mdoc identifier list. One with no status at all is let through when
+// its validity period is at most optionalWithin.
+func requireReferences(vcs []VerifiedCredential, optionalWithin time.Duration) error {
 	for _, vc := range vcs {
-		_, _, ok, _ := vc.StatusListRef()
-		if !ok && (vc.MdocStatus == nil || vc.MdocStatus.IdentifierList == nil) {
+		_, _, ok, err := vc.StatusListRef()
+		if ok || vc.MdocStatus != nil && vc.MdocStatus.IdentifierList != nil {
+			continue
+		}
+		// err is a status that can't be read, which isn't "no status".
+		if err != nil || !vc.validWithin(optionalWithin) {
 			return fmt.Errorf("verifier: credential status: the credential for credential query %q carries no status reference this package can check", vc.CredentialQueryID)
 		}
 	}
 	return nil
+}
+
+// validWithin reports whether vc's whole validity period is at most d:
+// false when either end is missing, or they're not in order.
+func (vc VerifiedCredential) validWithin(d time.Duration) bool {
+	return !vc.ValidFrom.IsZero() && vc.ValidUntil.After(vc.ValidFrom) && vc.ValidUntil.Sub(vc.ValidFrom) <= d
 }
 
 // StatusIssuerPolicy decides whether leaf, the chain-verified

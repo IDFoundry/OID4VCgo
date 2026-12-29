@@ -333,7 +333,7 @@ table says what it refuses and why production doesn't require it.
 | Credential Issuer | `issuer.StatusListAttestationStatus.RequireStatus` | A Key Attestation with no `status` claim | OpenID4VCI 1.0 Appendix D.1 has `status` OPTIONAL, and HAIP 1.0 §4.5.1 adds no status requirement, so a Wallet Provider that publishes no list issues conforming attestations. Production already requires the decision itself: `Dependencies.AttestationStatus`, or `NoAttestationStatusCheck`. Require status by trust agreement (the checklist's "Agree on attestation status" item). |
 | Authorization Server (HAIP) | `haip.WalletAttestationStatusList.RequireStatus` | A Wallet Attestation with no `status` claim | OpenID4VCI 1.0 Appendix E has `status` OPTIONAL, and HAIP 1.0 §4.4.1 adds no status requirement. fapigo/server already requires the decision under production: `Dependencies.ClientAttestationStatus`, or `server.NoClientAttestationStatusCheck{}`. The same agreement as the Credential Issuer's. |
 | Verifier | `verifier.Config.EnforceVPFormatAlgorithms` | A presentation whose issuer or holder signature uses an algorithm outside the lists this Verifier advertises in `vp_formats_supported` | OpenID4VP 1.0 Appendix B.2.2 and B.3.4 have the algorithm lists OPTIONAL, and §8.6's validation doesn't compare a presentation against them. Without it, a presentation signed with any algorithm this library verifies is accepted; HAIP 1.0 §7 requires only that ES256 be among them. |
-| Verifier | `verifier.StatusPolicy.RequireReference` | A credential with no status reference | A per-type policy: HAIP 1.0 §6.1 lets an Issuer limit a credential's validity by `exp` alone, so a type issued without a status list is conforming. See the Verifier section. |
+| Verifier | `verifier.StatusPolicy.RequireReference` | A credential with no status reference | A per-type policy: HAIP 1.0 §6.1 lets an Issuer limit a credential's validity by `exp` alone, so a type issued without a status list is conforming. `ReferenceOptionalWithin` exempts a credential whose signed validity period is short enough. See the Verifier section. |
 | Any role refreshing CRLs | `certrevocation.RefresherConfig.RequireHTTPS` (`crl_require_https` in the mobile configuration) | A plain-http distribution point | RFC 5280 §4.2.1.13 names HTTP among a distribution point's URI schemes, and a CRL is signed. What plain http exposes is which of an issuer's still-current lists a first fetch gets, which `Floors` seeded over a trusted channel close (the Verifier checklist's "Certificate revocation" item). The Refresher has no assurance level of its own. |
 | Wallet (`walletflow`; `require_issuer_name`, `require_trusted_mdoc_reader` and `require_signed_dcapi_requests` in the mobile configuration) | `Config.RequireIssuerName` | A received SD-JWT VC whose `iss` its signing certificate doesn't name | SD-JWT VC draft-13 §3.5 identifies the Issuer of an `x5c`-signed credential as the end-entity certificate's subject, and §3.2.2.2 has `iss` OPTIONAL, so a credential whose `iss` the certificate doesn't name is conforming. `Config.IssuerRootsByVCT` holds each type to its providers' anchors instead. |
 | Wallet | `Config.RequireTrustedMdocReader` | An org-iso-mdoc or in-person request no reader under `MdocReaderRoots` signed | ISO/IEC 18013-5:2021 §9.1.4 makes reader authentication the reader's option, for the in-person request and the ISO/IEC TS 18013-7 Annex C one alike. By default such a request is shown to the holder as an unknown reader, or by its origin, and the holder decides. |
@@ -748,6 +748,13 @@ For a credential type that requires revocation checking, set
 `StatusPolicy.RequireReference` and configure the status checker. For a type
 that requires an expiry, require `exp` in its DCQL query or acceptance policy.
 A missing claim gives the verifier no expiry or status reference to check.
+Where issuers may choose between a status list and short-lived credentials,
+as Implementing Regulation (EU) 2024/2979 lets providers of person
+identification data and of public or qualified attestations, also set
+`StatusPolicy.ReferenceOptionalWithin` (24 hours there): a credential with
+no status is then accepted when its whole signed validity period is no
+longer than that. It can't be withdrawn before it expires, so the limit is
+the exposure you accept.
 `RequireReference` guards against issuers that omit a status reference; it
 is no control against a stolen issuer or document signer key, which can
 reference the issuer's genuine list at an index that reads VALID. The

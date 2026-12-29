@@ -10,6 +10,21 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
+## Unreleased
+
+This change concerns a Verifier that sets `MinimizeResult`. It changes
+nothing that is stored or sent.
+
+### mdocdcapi's MinimizeResult clears the validity dates after v0.112.1
+
+With `mdocdcapi.VerifyParams.MinimizeResult`, `VerifyResponse` and
+`VerifyResponseDocuments` return each document with a zero
+`Verified.ValidityInfo`, besides the nil `Status` they already did. An
+mdoc's dates are the same in every presentation, often to the second, so
+they can link one to its others. If you read them from the result, keep
+what you need of them in `Accept`, which still gets
+`VerifiedCredential.ValidFrom` and `ValidUntil`.
+
 ## v0.111.0 → v0.112.0
 
 These changes settle parts of the API before v1. None changes what is

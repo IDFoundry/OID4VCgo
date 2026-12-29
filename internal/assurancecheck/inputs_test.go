@@ -36,6 +36,7 @@ func TestProductionInputPolicies(t *testing.T) {
 		{"verifier.Dependencies", "Clock", "New checks a supplied clock against the host in production and defaults every per-call clock to it."},
 		{"verifier.TransactionsConfig", "Lifetime", "NewTransactions applies the production transaction lifetime ceiling."},
 		{"verifier.VerifyResponseRequest", "Clock MaxClockSkew MaxKeyBindingAge", "Response verification checks the time source, clock skew and SD-JWT key-binding freshness."},
+		{"verifier.StatusPolicy", "ReferenceOptionalWithin", "CheckStatusDecision refuses a negative period, and one set without RequireReference, at every level. Zero requires a reference of every credential."},
 		{"wallet.Config", "IssuerMetadataRevocation IssuerMetadataAge", "Signed issuer metadata follows the configured certificate and freshness policy."},
 		{"wallet.Dependencies", "HTTP", "The wallet constructs its bounded FAPI HTTP fetcher over this client."},
 		{"wallet.Dependencies", "Clock Random", "The production constructor checks clock offset and requires system randomness."},

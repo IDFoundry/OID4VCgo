@@ -1509,7 +1509,9 @@ changes whether *every* bullet below is `(done)`.
   list may have been signed (`Options.Age`, an `oid4vci.AgeLimit`:
   `oid4vci.MaxAge`, or `oid4vci.AnyAge()` to decline the bound), or an
   explicit `NoStatusCheck` (`CheckStatusDecision`). It passes a credential with no status
-  reference unless `RequireReference` is set; `RequireValidStatus` and
+  reference unless `RequireReference` is set, and then one with no status
+  whose signed validity period (`VerifiedCredential.ValidFrom` to
+  `ValidUntil`) is within `ReferenceOptionalWithin`; `RequireValidStatus` and
   `RequireStatusReference` are the same checks as `Accept`s. Certificate
   revocation is checked for a credential's issuer: `X5CIssuerKeyResolver`
   and `X5ChainIssuerKeyResolver` require a `certrevocation.Checker`

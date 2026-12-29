@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -205,6 +206,9 @@ var corpusKinds = []corpusKind{
 					Discarded: []verifier.DiscardedPresentation{{CredentialQueryID: "pid", Reason: "holder binding failed"}},
 				},
 			}
+			mdl := &answered.Result.Credentials[1]
+			setIfKnown(mdl, "ValidFrom", corpusExpiry.Add(-24*time.Hour))
+			setIfKnown(mdl, "ValidUntil", corpusExpiry)
 			for _, tx := range []*verifier.Transaction{&waiting, &answered} {
 				if err := giveResponseKey(tx); err != nil {
 					return nil, err
@@ -536,4 +540,15 @@ var corpusKinds = []corpusKind{
 			})
 		},
 	},
+}
+
+// setIfKnown sets the field of the struct record points to, when it has
+// that field. These tests also compile against the oid4vcgo release
+// go.mod requires, which may be from before a field was added
+// (.github/scripts/test-sqlstore-consumer.sh). Once go.mod requires a
+// release that has the field, set it in the record's literal instead.
+func setIfKnown(record any, field string, value any) {
+	if f := reflect.ValueOf(record).Elem().FieldByName(field); f.IsValid() {
+		f.Set(reflect.ValueOf(value))
+	}
 }

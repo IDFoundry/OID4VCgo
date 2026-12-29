@@ -3,11 +3,13 @@ package verifier
 import (
 	"maps"
 	"slices"
+	"time"
 
 	"go.idfoundry.dev/oid4vcgo/credential/sdjwtvc"
 )
 
-// forRetention removes protocol identifiers from a copy. A policy hook can
+// forRetention removes protocol identifiers, and the validity dates that
+// can single out an mdoc as one, from a copy. A policy hook can
 // retain its own result without the subsequent minimization mutating it.
 func (r VerifyResponseResult) forRetention(minimize bool) VerifyResponseResult {
 	if !minimize {
@@ -17,6 +19,7 @@ func (r VerifyResponseResult) forRetention(minimize bool) VerifyResponseResult {
 	for i := range r.Credentials {
 		vc := &r.Credentials[i]
 		vc.MdocStatus = nil
+		vc.ValidFrom, vc.ValidUntil = time.Time{}, time.Time{}
 		if vc.Format == sdjwtvc.CredentialFormat {
 			vc.Claims = maps.Clone(vc.Claims)
 			delete(vc.Claims, "status")
