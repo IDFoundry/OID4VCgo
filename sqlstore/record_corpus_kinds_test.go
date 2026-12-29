@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -197,8 +198,7 @@ var corpusKinds = []corpusKind{
 							"age_in_years": uint64(42), "offset": int64(-1), "portrait": []byte{0xff, 0xd8}, "given_name": "Alice",
 							"driving_privileges": []any{map[any]any{"vehicle_category_code": "B"}},
 						}},
-						MdocStatus: &mdoc.Status{StatusList: &mdoc.StatusListRef{Idx: 7, URI: corpusList}},
-						ValidFrom:  corpusExpiry.Add(-24 * time.Hour), ValidUntil: corpusExpiry,
+						MdocStatus:  &mdoc.Status{StatusList: &mdoc.StatusListRef{Idx: 7, URI: corpusList}},
 						IssuerChain: [][]byte{[]byte("document-signer")},
 						AgeAnswers:  map[string]string{"age_over_17": "age_over_18"},
 						Withheld:    map[string][]string{"org.iso.18013.5.1": {"family_name", "portrait"}},
@@ -206,6 +206,9 @@ var corpusKinds = []corpusKind{
 					Discarded: []verifier.DiscardedPresentation{{CredentialQueryID: "pid", Reason: "holder binding failed"}},
 				},
 			}
+			mdl := &answered.Result.Credentials[1]
+			setIfKnown(mdl, "ValidFrom", corpusExpiry.Add(-24*time.Hour))
+			setIfKnown(mdl, "ValidUntil", corpusExpiry)
 			for _, tx := range []*verifier.Transaction{&waiting, &answered} {
 				if err := giveResponseKey(tx); err != nil {
 					return nil, err
@@ -537,4 +540,15 @@ var corpusKinds = []corpusKind{
 			})
 		},
 	},
+}
+
+// setIfKnown sets the field of the struct record points to, when it has
+// that field. These tests also compile against the oid4vcgo release
+// go.mod requires, which may be from before a field was added
+// (.github/scripts/test-sqlstore-consumer.sh). Once go.mod requires a
+// release that has the field, set it in the record's literal instead.
+func setIfKnown(record any, field string, value any) {
+	if f := reflect.ValueOf(record).Elem().FieldByName(field); f.IsValid() {
+		f.Set(reflect.ValueOf(value))
+	}
 }
