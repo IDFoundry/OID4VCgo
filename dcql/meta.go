@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocage"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 )
 
@@ -218,9 +218,10 @@ func (c CredentialQuery) SatisfiedSDJWTVCPresentationPaths(claims map[string]any
 //
 // A claim the credential lacks can be answered by another element
 // where its document type says so (OpenID4VP 1.0 Appendix B.2, "Data
-// Element Selection Rules"): an mDL without the age_over_NN asked for
-// answers with the age_over_NN that settles the question, when it has
-// one (ISO/IEC 18013-5:2021 §7.2.5). Values are then matched against
+// Element Selection Rules"): an mDL, or a Photo ID
+// (org.iso.23220.photoid.1), without the age_over_NN asked for answers
+// with the age_over_NN that settles the question, when it has one
+// (ISO/IEC 18013-5:2021 §7.2.5, ISO/IEC TS 23220-2:2024 §6.3.2.2). Values are then matched against
 // that element's value.
 func (c CredentialQuery) SatisfiedByMdocClaims(docType string, nameSpaces map[string]map[string]any) error {
 	_, err := c.SelectedMdocClaimPaths(docType, nameSpaces)
@@ -276,7 +277,7 @@ func mdocElement(docType string, nameSpaces map[string]map[string]any) claimSele
 		if !ok {
 			return nil, fmt.Errorf("claim at path %v is not present: namespace %q is not present", cl.Path, namespace)
 		}
-		answer := mdlage.Element(docType, namespace, element, elements)
+		answer := mdocage.Element(docType, namespace, element, elements)
 		if answer == "" {
 			return nil, fmt.Errorf("claim at path %v is not present: namespace %q element %q is not present", cl.Path, namespace, element)
 		}

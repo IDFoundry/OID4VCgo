@@ -175,6 +175,9 @@ type Outcome struct {
 	Format string
 	// Claims are the credential's verified, disclosed claims.
 	Claims map[string]any
+	// AgeAnswers says which claim answers each age_over_NN asked of a
+	// Photo ID (verifier.VerifiedCredential's).
+	AgeAnswers map[string]string
 
 	// Status is the credential's revocation status, from the Token Status
 	// List it references: "valid", or "no status reference" for a
@@ -185,8 +188,8 @@ type Outcome struct {
 	// for a scenario that requests it.
 	ICAO *ICAOResult
 	// People are each credential presented, for a scenario that takes
-	// several, in the order presented; Format, Claims, Status and ICAO
-	// are then the first's.
+	// several, in the order presented; Format, Claims, AgeAnswers, Status
+	// and ICAO are then the first's.
 	People []Person
 }
 
@@ -220,8 +223,10 @@ const maxGroup = 10
 type Person struct {
 	Format string
 	Claims map[string]any
-	Status string
-	ICAO   *ICAOResult // for a scenario re-verifying the passport file
+	// AgeAnswers is Outcome's.
+	AgeAnswers map[string]string
+	Status     string
+	ICAO       *ICAOResult // for a scenario re-verifying the passport file
 }
 
 // ICAOResult is a re-verification of the disclosed passport file.
@@ -726,7 +731,7 @@ func (a *App) outcomeOf(ctx context.Context, sc Scenario, result verifier.Verify
 	}
 	out := &Outcome{Scenario: sc, People: people}
 	first := out.People[0]
-	out.Format, out.Claims, out.Status, out.ICAO = first.Format, first.Claims, first.Status, first.ICAO
+	out.Format, out.Claims, out.AgeAnswers, out.Status, out.ICAO = first.Format, first.Claims, first.AgeAnswers, first.Status, first.ICAO
 	if !info.Multiple {
 		out.People = nil
 	}
@@ -757,7 +762,7 @@ func (a *App) people(ctx context.Context, info ScenarioInfo, vcs []verifier.Veri
 	var out []Person
 	for _, vc := range vcs {
 		claims := flatten(vc.CredentialQueryID, vc.Claims)
-		p := Person{Format: formatOf(vc.CredentialQueryID), Claims: claims, Status: statusOf(vc)}
+		p := Person{Format: formatOf(vc.CredentialQueryID), Claims: claims, AgeAnswers: vc.AgeAnswers, Status: statusOf(vc)}
 		if info.Evidence {
 			p.ICAO = a.checkICAO(claims)
 		}

@@ -148,15 +148,15 @@ fun elementLabel(identifier: String): String = identifier.replace('_', ' ').repl
 
 /** What became of the elements a reader asked a document for in one namespace that weren't shared under their own names. */
 data class AskedElements(val ages: List<AgeAnswer>, val notShared: List<String>) {
-    /** An mDL age question another age element answered: `age_over_21` answers `age_over_18` when it's true. */
+    /** An age question another age element answered: `age_over_21` answers `age_over_18` when it's true. */
     data class AgeAnswer(val asked: String, val answeredBy: String, val value: Boolean)
 
     companion object {
-        /** [ageAnswers] is [VerifiedMdoc.ageAnswers], about the mDL's own namespace alone. */
-        fun of(asked: List<String>, namespace: String, shared: JsonObject, ageAnswers: Map<String, String>): AskedElements {
+        /** [ageAnswers] is [VerifiedMdoc.ageAnswers], about one namespace of [doctype]'s alone. */
+        fun of(asked: List<String>, doctype: String, namespace: String, shared: JsonObject, ageAnswers: Map<String, String>): AskedElements {
             val absent = asked.filter { it !in shared }
             val ages = absent.mapNotNull { identifier ->
-                val answer = ageAnswers[identifier].takeIf { namespace == "org.iso.18013.5.1" }
+                val answer = ageAnswers[identifier].takeIf { namespace == MdocPresentation.ageNamespace(doctype) }
                 val value = (shared[answer] as? JsonPrimitive)?.booleanOrNull
                 if (answer != null && value != null) AgeAnswer(identifier, answer, value) else null
             }
@@ -367,7 +367,7 @@ private fun InPersonConsent(model: WalletModel, request: ProximityPresentation.R
             items(document.elements, key = { choiceKey(i, it) }) { e ->
                 val key = choiceKey(i, e)
                 val available = document.disclosure(e, credential.id) != null
-                val age = if (e.namespace == "org.iso.18013.5.1") document.ageAttestations[credential.id]?.get(e.identifier) else null
+                val age = if (e.namespace == MdocPresentation.ageNamespace(document.doctype)) document.ageAttestations[credential.id]?.get(e.identifier) else null
                 Row(Modifier.fillMaxWidth().clickable(enabled = available) { chosen[key] = !(chosen[key] ?: false) }.testTag("in-person-element"), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(available && chosen[key] == true, { chosen[key] = it }, enabled = available)
                     Column(Modifier.weight(1f)) {
@@ -686,7 +686,7 @@ private fun LazyListScope.claimItems(v: VerifiedMdoc, asked: Map<String, List<St
         val o = elements as? JsonObject ?: continue
         for ((identifier, value) in o) item { ReaderClaim(identifier, value) }
         // What was asked for and answered by another age element, or withheld.
-        val rest = AskedElements.of(asked[namespace].orEmpty(), namespace, o, v.ageAnswers)
+        val rest = AskedElements.of(asked[namespace].orEmpty(), v.doctype, namespace, o, v.ageAnswers)
         for (age in rest.ages) item {
             Labeled(elementLabel(age.asked), "${if (age.value) "Yes" else "No"}, from “${elementLabel(age.answeredBy)}”", Modifier.testTag("reader-age-answer"))
         }

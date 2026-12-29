@@ -1616,7 +1616,7 @@ public final class MdocPresentation: @unchecked Sendable {
 
         /// Returns the actual element the holder may consent to for a question.
         public func disclosure(for element: Element, credentialID: String) -> Element? {
-            guard element.namespace == "org.iso.18013.5.1", let age = ageAttestations?[credentialID]?[element.identifier] else { return element }
+            guard element.namespace == MdocPresentation.ageNamespace(doctype: doctype), let age = ageAttestations?[credentialID]?[element.identifier] else { return element }
             return age.identifier.map { Element(namespace: element.namespace, identifier: $0, retain: element.retain) }
         }
 
@@ -1624,6 +1624,20 @@ public final class MdocPresentation: @unchecked Sendable {
             case doctype, elements, credentials
             case requestInfo = "request_info"
             case ageAttestations = "age_attestations"
+        }
+    }
+
+    /// The namespace of the age questions (`age_over_18`) that a document
+    /// of `doctype` can answer with another age element: an mDL's
+    /// `org.iso.18013.5.1`, or a Photo ID's `org.iso.23220.1`. Nil for any
+    /// other document type, which answers only with the element asked for.
+    /// ``Document/ageAttestations`` and ``VerifiedMdoc/ageAnswers`` are
+    /// about this namespace.
+    public static func ageNamespace(doctype: String) -> String? {
+        switch doctype {
+        case "org.iso.18013.5.1.mDL": "org.iso.18013.5.1"
+        case "org.iso.23220.photoid.1": "org.iso.23220.1"
+        default: nil
         }
     }
 

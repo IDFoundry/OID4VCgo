@@ -200,7 +200,9 @@
 //	//       digital: {requests: [request]}});
 //	// and POSTs credential.data back with begun.ID.
 //	view, err := txs.HandleMdocDCAPIResponse(ctx, id, sessionCookie, posted)
-//	// view.Result.Credentials[0].Claims["org.iso.18013.5.1"]["age_over_18"]
+//	vc := view.Result.Credentials[0]
+//	// vc.Claims["org.iso.18013.5.1"][vc.AgeAnswers["age_over_18"]]: the mDL
+//	// may answer with another threshold, such as age_over_21.
 //
 // HandleMdocDCAPIResponse decrypts and verifies the answer against the
 // request's own origin and key, checks its status

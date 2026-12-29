@@ -7,6 +7,7 @@
 package testmdoc
 
 import (
+	"cmp"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -39,6 +40,9 @@ type Fixture struct {
 	IssuerKey    *ecdsa.PrivateKey
 	DeviceKey    *ecdsa.PrivateKey
 	IssuerSigned mdoc.IssuerSigned
+
+	// DocType is the document type issued, or empty for the constant DocType.
+	DocType string
 }
 
 // Issue builds a Fixture.
@@ -98,7 +102,7 @@ func issue(t testing.TB, issuerCurve, deviceCurve elliptic.Curve, mutate func(*m
 	if err != nil {
 		t.Fatalf("testmdoc: mdoc.Issue: %v", err)
 	}
-	return Fixture{IssuerKey: issuerKey, DeviceKey: deviceKey, IssuerSigned: issuerSigned}
+	return Fixture{IssuerKey: issuerKey, DeviceKey: deviceKey, IssuerSigned: issuerSigned, DocType: claims.DocType}
 }
 
 // msoErrFormat reports a failure re-encoding WithMSOStatus's MSO.
@@ -148,13 +152,18 @@ func WithMSOStatus(t testing.TB, f Fixture, status any) Fixture {
 // issues satisfies: DocType, requesting its own given_name element.
 func Query(t testing.TB) dcql.Query {
 	t.Helper()
-	meta, err := dcql.NewMdocMeta(dcql.MdocMeta{DoctypeValue: DocType})
+	return QueryFor(t, DocType, dcql.ClaimsQuery{Path: dcql.KeyPath(Namespace, "given_name")})
+}
+
+// QueryFor is a DCQL query for one mdoc of type docType, with claims.
+func QueryFor(t testing.TB, docType string, claims ...dcql.ClaimsQuery) dcql.Query {
+	t.Helper()
+	meta, err := dcql.NewMdocMeta(dcql.MdocMeta{DoctypeValue: docType})
 	if err != nil {
 		t.Fatalf("testmdoc: NewMdocMeta: %v", err)
 	}
 	return dcql.Query{Credentials: []dcql.CredentialQuery{{
-		ID: "mdl", Format: mdoc.CredentialFormat, Meta: meta,
-		Claims: []dcql.ClaimsQuery{{Path: dcql.Path{dcql.PathKey(Namespace), dcql.PathKey("given_name")}}},
+		ID: "mdl", Format: mdoc.CredentialFormat, Meta: meta, Claims: claims,
 	}}}
 }
 
@@ -206,12 +215,13 @@ func PresentDCAPI(t testing.TB, f Fixture, params oid4vpmdoc.DCAPIHandoverParams
 // which flow's own Handover built those bytes.
 func presentWithSessionTranscript(t testing.TB, f Fixture, sessionTranscriptBytes []byte) string {
 	t.Helper()
-	deviceSigned, err := mdoc.SignDeviceSignature(f.DeviceKey, keyAlg(t, f.DeviceKey), sessionTranscriptBytes, DocType, map[string]map[string]interface{}{})
+	docType := cmp.Or(f.DocType, DocType)
+	deviceSigned, err := mdoc.SignDeviceSignature(f.DeviceKey, keyAlg(t, f.DeviceKey), sessionTranscriptBytes, docType, map[string]map[string]interface{}{})
 	if err != nil {
 		t.Fatalf("testmdoc: SignDeviceSignature: %v", err)
 	}
 	deviceResponseBytes, err := oid4vpmdoc.MarshalDeviceResponse(oid4vpmdoc.Document{
-		DocType: DocType, IssuerSigned: f.IssuerSigned, DeviceSigned: deviceSigned,
+		DocType: docType, IssuerSigned: f.IssuerSigned, DeviceSigned: deviceSigned,
 	})
 	if err != nil {
 		t.Fatalf("testmdoc: MarshalDeviceResponse: %v", err)

@@ -59,7 +59,7 @@ struct RequestView: View {
         answerable.filter { a in
             guard !leftOut.contains(a.id), let id = chosen[a.id], let preview = ages[a.id]?[id] else { return false }
             return a.elements.contains { element in
-                guard element.namespace == "org.iso.18013.5.1", let age = preview[element.identifier] else { return true }
+                guard element.namespace == MdocPresentation.ageNamespace(doctype: a.doctype), let age = preview[element.identifier] else { return true }
                 return age.identifier != nil
             }
         }
@@ -152,7 +152,7 @@ struct RequestView: View {
                 HStack {
                     VStack(alignment: .leading) {
                         ConsentFieldLabel(namespace: e.namespace, identifier: e.identifier)
-                        if e.namespace == "org.iso.18013.5.1", let id = chosen[a.id],
+                        if e.namespace == MdocPresentation.ageNamespace(doctype: a.doctype), let id = chosen[a.id],
                            let age = ages[a.id]?[id]?[e.identifier] {
                             if let actual = age.identifier, let value = age.value {
                                 Text("Shares \(actual.replacingOccurrences(of: "_", with: " ")): \(value ? "yes" : "no")").font(.caption)
@@ -206,7 +206,7 @@ struct RequestView: View {
             let w = try wallet()
             let heldCandidates = try await w.mdocCandidates(origin: origin).filter(Self.presentable)
             var previews: [Int: [String: [String: MdocPresentation.AgeAttestation]]] = [:]
-            for a in asked where a.doctype == "org.iso.18013.5.1.mDL" {
+            for a in asked where MdocPresentation.ageNamespace(doctype: a.doctype) != nil {
                 for c in heldCandidates where c.doctype == a.doctype {
                     previews[a.id, default: [:]][c.id] = try await w.mdocAgeAttestations(credentialID: c.id, elements: a.elements)
                 }

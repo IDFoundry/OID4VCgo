@@ -105,7 +105,7 @@ func elementLabel(_ identifier: String) -> String {
 /// What became of the elements a reader asked a document for in one
 /// namespace that weren't shared under their own names.
 struct AskedElements: Equatable {
-    /// An mDL age question another age element answered: `age_over_21`
+    /// An age question another age element answered: `age_over_21`
     /// answers `age_over_18` when it's true.
     struct AgeAnswer: Equatable {
         let asked: String
@@ -116,11 +116,11 @@ struct AskedElements: Equatable {
     private(set) var ages: [AgeAnswer] = []
     private(set) var notShared: [String] = []
 
-    /// `ageAnswers` is `VerifiedMdoc.ageAnswers`, about the mDL's own
-    /// namespace alone.
-    init(_ asked: [String], in namespace: String, shared: [String: JSONValue], ageAnswers: [String: String]) {
+    /// `ageAnswers` is `VerifiedMdoc.ageAnswers`, about one namespace of
+    /// `doctype`'s alone.
+    init(_ asked: [String], of doctype: String, in namespace: String, shared: [String: JSONValue], ageAnswers: [String: String]) {
         for identifier in asked where shared[identifier] == nil {
-            if namespace == "org.iso.18013.5.1", let answer = ageAnswers[identifier], case .bool(let value)? = shared[answer] {
+            if namespace == MdocPresentation.ageNamespace(doctype: doctype), let answer = ageAnswers[identifier], case .bool(let value)? = shared[answer] {
                 ages.append(AgeAnswer(asked: identifier, answeredBy: answer, value: value))
             } else {
                 notShared.append(identifier)
@@ -477,7 +477,7 @@ private struct ConsentView: View {
                 Section("It asks for, from \(a.credential.display?.name ?? a.document.doctype)") {
                     ForEach(a.document.elements, id: \.self) { e in
                         let k = ConsentFieldChoice(a.index, e)
-                        let age = e.namespace == "org.iso.18013.5.1" ? a.document.ageAttestations?[a.credential.id]?[e.identifier] : nil
+                        let age = e.namespace == MdocPresentation.ageNamespace(doctype: a.document.doctype) ? a.document.ageAttestations?[a.credential.id]?[e.identifier] : nil
                         Toggle(isOn: Binding(get: { !unchosen.contains(k) },
                                              set: { if $0 { unchosen.remove(k) } else { unchosen.insert(k) } })) {
                             VStack(alignment: .leading) {
@@ -715,7 +715,7 @@ private struct ReaderOutcomeView: View {
                                 ForEach(elements.keys.sorted(), id: \.self) { identifier in
                                     ClaimRow(identifier: identifier, value: elements[identifier]!)
                                 }
-                                let rest = AskedElements(asked[namespace] ?? [], in: namespace, shared: elements, ageAnswers: v.ageAnswers)
+                                let rest = AskedElements(asked[namespace] ?? [], of: v.doctype, in: namespace, shared: elements, ageAnswers: v.ageAnswers)
                                 ForEach(rest.ages, id: \.asked) { age in
                                     LabeledContent(elementLabel(age.asked), value: "\(age.value ? "Yes" : "No"), from “\(elementLabel(age.answeredBy))”")
                                         .accessibilityIdentifier("reader-age-answer")

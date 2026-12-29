@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
-	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocage"
 	"go.idfoundry.dev/oid4vcgo/walletflow"
 )
 
@@ -69,7 +69,7 @@ func (d *mdocDocumentJSON) addAgeAttestations(r walletflow.MdocRequest, c wallet
 // [namespace, identifier] pairs the platform shows before releasing the
 // underlying request. The actual request and answer are checked again
 // at presentation. The response contains abi and an answers object keyed
-// by requested ISO mDL age identifier.
+// by requested age identifier.
 func (w *Wallet) MdocAgeAttestations(credentialID, elementsJSON string) (boundResult string, boundErr error) {
 	defer recoverMobileError(&boundErr)
 	pairs, err := mdocElementsJSON(elementsJSON)
@@ -84,14 +84,15 @@ func (w *Wallet) MdocAgeAttestations(credentialID, elementsJSON string) (boundRe
 		return "", classify(err)
 	}
 	req := walletflow.MdocRequest{DocType: c.DocType}
-	iso := map[string]bool{}
+	requested := map[string]map[string]bool{}
 	for _, p := range pairs {
 		req.Elements = append(req.Elements, walletflow.MdocElement{Namespace: p[0], Identifier: p[1]})
-		if p[0] == mdlage.Namespace {
-			iso[p[1]] = true
+		if requested[p[0]] == nil {
+			requested[p[0]] = map[string]bool{}
 		}
+		requested[p[0]][p[1]] = true
 	}
-	if err := mdlage.CheckRequest(c.DocType, map[string]map[string]bool{mdlage.Namespace: iso}); err != nil {
+	if err := mdocage.CheckRequest(c.DocType, requested); err != nil {
 		return "", newError(CodeInvalidInput, err)
 	}
 	answers := req.AgeAttestations(c)

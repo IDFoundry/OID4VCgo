@@ -535,7 +535,7 @@ func (a *App) requestPageFor(ctx context.Context, s *session) requestPage {
 	}
 	people := page.Outcome.People
 	if len(people) == 0 {
-		people = []Person{{Format: page.Outcome.Format, Claims: page.Outcome.Claims, Status: page.Outcome.Status, ICAO: page.Outcome.ICAO}}
+		people = []Person{{Format: page.Outcome.Format, Claims: page.Outcome.Claims, AgeAnswers: page.Outcome.AgeAnswers, Status: page.Outcome.Status, ICAO: page.Outcome.ICAO}}
 	}
 	var query *dcql.Query
 	if q, err := a.query(s.scenario); err == nil {
@@ -583,7 +583,7 @@ func personViewFor(query *dcql.Query, p Person) personView {
 	v := personView{Heading: "Disclosed by the wallet", Format: p.Format, Status: p.Status, ICAO: p.ICAO}
 	v.Rows, v.Raw = demoui.DisplayRows(p.Format, p.Claims)
 	if query != nil {
-		v.Asked = askedFor(*query, p.Format, p.Claims)
+		v.Asked = askedFor(*query, p.Format, p.Claims, p.AgeAnswers)
 	}
 	v.Received = demoui.DisclosedLabels(p.Format, p.Claims)
 	for _, l := range v.Received {

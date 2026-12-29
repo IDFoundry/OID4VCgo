@@ -71,7 +71,18 @@ func mdocWallet(t *testing.T, f fixture, readerRoots *x509.CertPool, policy wall
 func familyName() [][2]string { return [][2]string{{walletflowtest.NameSpace, "family_name"}} }
 
 func TestMdocAgePreviewForEachCredential(t *testing.T) {
-	const ns, dt = "org.iso.18013.5.1", "org.iso.18013.5.1.mDL"
+	t.Run("mDL", func(t *testing.T) { testMdocAgePreview(t, "org.iso.18013.5.1.mDL", "org.iso.18013.5.1") })
+	t.Run("Photo ID", func(t *testing.T) { testMdocAgePreview(t, "org.iso.23220.photoid.1", "org.iso.23220.1") })
+
+	// A Photo ID's rule is for its own namespace, not the mDL's.
+	const ns, dt = "org.iso.18013.5.1", "org.iso.23220.photoid.1"
+	r := walletflow.MdocRequest{DocType: dt, Elements: []walletflow.MdocElement{{Namespace: ns, Identifier: "age_over_19"}}}
+	if got := r.AgeAttestations(walletflow.StoredCredential{DocType: dt, Claims: map[string]any{ns: map[string]any{"age_over_21": true}}}); got != nil {
+		t.Errorf("another namespace's age question previewed %v", got)
+	}
+}
+
+func testMdocAgePreview(t *testing.T, dt, ns string) {
 	r := walletflow.MdocRequest{DocType: dt, Elements: []walletflow.MdocElement{
 		{Namespace: ns, Identifier: "age_over_19"}, {Namespace: ns, Identifier: "family_name"},
 	}}

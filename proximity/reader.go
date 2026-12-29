@@ -19,7 +19,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
-	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocage"
 	"go.idfoundry.dev/oid4vcgo/internal/mdocauth"
 	"go.idfoundry.dev/oid4vcgo/internal/readerauth"
 	"go.idfoundry.dev/oid4vcgo/verifier"
@@ -502,7 +502,7 @@ type Verified struct {
 	// element identifier → value, as credential/mdoc decodes them.
 	Claims map[string]map[string]interface{}
 
-	// AgeAnswers maps each answered mDL age question to its issuer-signed claim in Claims.
+	// AgeAnswers maps each answered age question of an mDL or a Photo ID to its issuer-signed claim in Claims.
 	AgeAnswers map[string]string
 
 	// DeviceSignedClaims are any device-signed elements (§8.3.2.1.2.2),
@@ -843,7 +843,7 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 	default:
 		return Verified{}, fmt.Errorf("proximity: unknown device authentication type %d", doc.deviceSigned.AuthType)
 	}
-	age := mdlage.Resolve(req.docType, req.requested[mdlage.Namespace], verified.NameSpaces[mdlage.Namespace])
+	age := mdocage.Resolve(req.docType, req.requested, verified.NameSpaces)
 	if extra := req.requested.unrequested(verified.NameSpaces, age); len(extra) > 0 {
 		return Verified{}, fmt.Errorf("proximity: response carries unrequested elements %v", extra)
 	}
@@ -854,7 +854,7 @@ func (r *ReaderSession) verifyDocument(ctx context.Context, doc responseDocument
 			}
 		}
 	}
-	if extra := req.requested.unrequested(doc.deviceSigned.NameSpaces, nil); len(extra) > 0 {
+	if extra := req.requested.unrequested(doc.deviceSigned.NameSpaces, mdocage.Answers{}); len(extra) > 0 {
 		return Verified{}, fmt.Errorf("proximity: response carries unrequested device-signed elements %v", extra)
 	}
 

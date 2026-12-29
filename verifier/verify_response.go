@@ -27,7 +27,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
 	"go.idfoundry.dev/oid4vcgo/internal/jwk"
 	"go.idfoundry.dev/oid4vcgo/internal/jwtdate"
-	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocage"
 	"go.idfoundry.dev/oid4vcgo/internal/mdocauth"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
@@ -249,7 +249,8 @@ type VerifyResponseRequest struct {
 	// own values filter among them, isn't, as the Wallet would only
 	// have sent the option it chose. None counts when the query lists
 	// no claims (§6.4.1: then only the claims that aren't selectively
-	// disclosable are presented); an mDL's age element that answers another
+	// disclosable are presented); an mDL's or
+	// a Photo ID's age element that answers another
 	// asked for counts as that one (VerifiedCredential.AgeAnswers); an
 	// SD-JWT VC's claims that aren't
 	// selectively disclosable are always accepted without a values filter, and so is a
@@ -346,11 +347,12 @@ type VerifiedCredential struct {
 	// X5CIssuerKeyResolver.IssuersByCA and OpenID4VP §14.4.
 	Claims map[string]any
 
-	// AgeAnswers maps each ISO mDL age threshold asked for, such as
-	// "age_over_18", to the claim that answers it: itself, or when the mDL
-	// has no such element, another age_over_NN that settles the question
-	// (ISO/IEC 18013-5:2021 §7.2.5, which OpenID4VP 1.0's data element
-	// selection rules apply). An mDL with age_over_21 true answers
+	// AgeAnswers maps each age threshold asked for of an mDL or a Photo ID
+	// (org.iso.23220.photoid.1), such as "age_over_18", to the claim that
+	// answers it: itself, or when the document has no such element, another
+	// age_over_NN that settles the question (ISO/IEC 18013-5:2021 §7.2.5
+	// and ISO/IEC TS 23220-2:2024 §6.3.2.2, which OpenID4VP 1.0's data
+	// element selection rules apply). One with age_over_21 true answers
 	// age_over_18 with it, and one with age_over_16 false answers with that.
 	// Read the answer's value in Claims, which has it only under its own
 	// name. Older stored results omit this map.
@@ -866,21 +868,18 @@ func (v *Verifier) verifyPresented(ctx context.Context, cq dcql.CredentialQuery,
 }
 
 // ageAnswers is VerifiedCredential's AgeAnswers for an mdoc answering
-// cq: each mDL age threshold cq asks for that mso answers, by the
+// cq: each age threshold cq asks for that mso answers, by the
 // element cq's claims were satisfied with
 // (dcql.CredentialQuery.SatisfiedMdocClaimPaths).
 func ageAnswers(cq dcql.CredentialQuery, mso mdoc.VerifiedMSO) map[string]string {
-	if mso.DocType != mdlage.DocType {
-		return nil
-	}
-	ages := mso.NameSpaces[mdlage.Namespace]
+	ages := mso.NameSpaces[mdocage.Namespace(mso.DocType)]
 	var answers map[string]string
 	for _, cl := range cq.Claims {
 		namespace, asked, ok := cl.Path.MdocNamespaceAndElement()
-		if !ok || namespace != mdlage.Namespace || !mdlage.IsIdentifier(asked) {
+		if !ok || !mdocage.IsQuestion(mso.DocType, namespace, asked) {
 			continue
 		}
-		answer := mdlage.Element(mso.DocType, namespace, asked, ages)
+		answer := mdocage.Element(mso.DocType, namespace, asked, ages)
 		if _, isBool := ages[answer].(bool); !isBool {
 			continue
 		}

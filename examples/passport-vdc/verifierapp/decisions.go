@@ -30,7 +30,7 @@ var deciders = map[Scenario]func(*Outcome) Decision{
 }
 
 func decideAge(out *Outcome) Decision {
-	switch over, ok := over18(out.Claims); {
+	switch over, ok := over18(out); {
 	case !ok:
 		return Decision{Text: "Sale refused: the credential didn't say whether the customer is over 18"}
 	case !over:
@@ -40,7 +40,7 @@ func decideAge(out *Outcome) Decision {
 }
 
 func decideOverAsking(out *Outcome) Decision {
-	if over, ok := over18(out.Claims); !ok || !over {
+	if over, ok := over18(out); !ok || !over {
 		return Decision{Text: "Sale refused: the customer isn't shown to be over 18"}
 	}
 	if name := nameOf(out.Claims); name != "the holder" {
@@ -52,7 +52,7 @@ func decideOverAsking(out *Outcome) Decision {
 func decideSignup(out *Outcome) Decision {
 	// A holder can withhold age_over_18 (over the Digital Credentials
 	// API, nothing else requires it): no answer isn't a yes.
-	switch over, ok := over18(out.Claims); {
+	switch over, ok := over18(out); {
 	case !ok:
 		return Decision{Text: "Sign-up refused: the credential didn't say whether the holder is over 18"}
 	case !over:
@@ -89,13 +89,14 @@ func decideHotel(out *Outcome) Decision {
 	return Decision{Approved: true, Text: fmt.Sprintf("Checked in %d %s", len(out.People), guests)}
 }
 
-// over18 reads the over-18 claim, in either format: an mdoc's
-// age_over_18, or an SD-JWT VC's age_equal_or_over["18"].
-func over18(claims map[string]any) (over, ok bool) {
-	if v, found := claims["age_over_18"].(bool); found {
+// over18 reads the over-18 claim, in either format: an mdoc's answer to
+// age_over_18, which can be another threshold such as age_over_21, or an
+// SD-JWT VC's age_equal_or_over["18"].
+func over18(out *Outcome) (over, ok bool) {
+	if v, found := out.Claims[out.AgeAnswers["age_over_18"]].(bool); found {
 		return v, true
 	}
-	if ages, found := claims[credential.SDJWTAgeEqualOrOver].(map[string]any); found {
+	if ages, found := out.Claims[credential.SDJWTAgeEqualOrOver].(map[string]any); found {
 		v, found := ages["18"].(bool)
 		return v, found
 	}

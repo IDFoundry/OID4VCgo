@@ -14,7 +14,7 @@ import (
 	oid4vci "go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/credential/mdoc"
 	"go.idfoundry.dev/oid4vcgo/dcql"
-	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocage"
 	"go.idfoundry.dev/oid4vcgo/internal/strictjson"
 	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
 	"go.idfoundry.dev/oid4vcgo/oid4vpmdoc"
@@ -386,8 +386,8 @@ func (t *Transactions) verifyMdocDCAPI(ctx context.Context, tx Transaction, data
 	vc.CredentialQueryID = cq
 	// What was withheld is read from the claims, not taken from the
 	// protocol.
-	values, _ := vc.Claims[mdlage.Namespace].(map[string]any)
-	age := mdlage.Resolve(docType, elements[mdlage.Namespace], values)
+	ages, _ := vc.Claims[mdocage.Namespace(docType)].(map[string]any)
+	age := mdocage.Resolve(docType, elements, map[string]map[string]any{mdocage.Namespace(docType): ages})
 	vc.AgeAnswers = age.Disclosed()
 	vc.Withheld = withheldElements(vc.Claims, elements, age)
 	if vc.Withheld != nil && !tx.MdocAllowWithheld {
@@ -399,7 +399,7 @@ func (t *Transactions) verifyMdocDCAPI(ctx context.Context, tx Transaction, data
 // withheldElements are the elements of requested that claims, a
 // verified document's namespaces, doesn't have, by namespace, each
 // sorted; nil when it has them all.
-func withheldElements(claims map[string]any, requested map[string]map[string]bool, age mdlage.Answers) map[string][]string {
+func withheldElements(claims map[string]any, requested map[string]map[string]bool, age mdocage.Answers) map[string][]string {
 	var out map[string][]string
 	for ns, elements := range requested {
 		disclosed, _ := claims[ns].(map[string]any)

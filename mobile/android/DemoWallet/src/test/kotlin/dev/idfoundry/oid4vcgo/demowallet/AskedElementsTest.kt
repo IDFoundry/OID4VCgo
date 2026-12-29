@@ -8,13 +8,17 @@ import org.junit.Test
 
 /** The reader shows an age question another age element answered as answered, not as withheld. */
 class AskedElementsTest {
-    private val mdl = "org.iso.18013.5.1"
+    private val mdl = "org.iso.18013.5.1.mDL" to "org.iso.18013.5.1"
+    private val photoId = "org.iso.23220.photoid.1" to "org.iso.23220.1"
     private val name = "family_name" to JsonPrimitive("Doe")
 
+    /** Checks the same outcome in each of [documents], a document type and namespace. */
     private fun check(
         asked: List<String>, shared: Map<String, JsonElement>, ageAnswers: Map<String, String>,
-        ages: List<AskedElements.AgeAnswer>, notShared: List<String>, namespace: String = mdl,
-    ) = assertEquals(AskedElements(ages, notShared), AskedElements.of(asked, namespace, JsonObject(shared), ageAnswers))
+        ages: List<AskedElements.AgeAnswer>, notShared: List<String>, documents: List<Pair<String, String>> = listOf(mdl, photoId),
+    ) = documents.forEach { (doctype, namespace) ->
+        assertEquals(AskedElements(ages, notShared), AskedElements.of(asked, doctype, namespace, JsonObject(shared), ageAnswers))
+    }
 
     @Test
     fun anotherThresholdAnswers() {
@@ -38,7 +42,8 @@ class AskedElementsTest {
         check(listOf("age_over_18"), mapOf(name), emptyMap(), emptyList(), listOf("age_over_18"))
         check(
             listOf("age_over_18"), mapOf("age_over_21" to JsonPrimitive(true)), mapOf("age_over_18" to "age_over_21"),
-            emptyList(), listOf("age_over_18"), namespace = "org.example.1",
+            emptyList(), listOf("age_over_18"),
+            documents = listOf(mdl.first to photoId.second, photoId.first to mdl.second, "org.example.card" to mdl.second),
         )
     }
 }

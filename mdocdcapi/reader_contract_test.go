@@ -2,6 +2,7 @@ package mdocdcapi
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -55,7 +56,7 @@ func newReaderDocument(t *testing.T, claims mdoc.Claims, fields map[string]map[s
 	if claims.NameSpaces == nil {
 		claims.NameSpaces = map[string]map[string]any{testmdoc.Namespace: {"given_name": "Alice"}}
 	}
-	claims.DocType = testmdoc.DocType
+	claims.DocType = cmp.Or(claims.DocType, testmdoc.DocType)
 	claims.DeviceKey = deviceKey.Public()
 	claims.Signed = now
 	claims.ValidFrom = now
@@ -67,7 +68,7 @@ func newReaderDocument(t *testing.T, claims mdoc.Claims, fields map[string]map[s
 	roots := x509.NewCertPool()
 	roots.AddCert(ca)
 	return readerDocument{
-		Fixture:   testmdoc.Fixture{IssuerKey: issuerKey, DeviceKey: deviceKey, IssuerSigned: signed},
+		Fixture:   testmdoc.Fixture{IssuerKey: issuerKey, DeviceKey: deviceKey, IssuerSigned: signed, DocType: claims.DocType},
 		issuer:    verifier.X5ChainIssuerKeyResolver{Roots: roots, Revocation: certrevocation.NoCheck{}},
 		signer:    leaf,
 		anchor:    ca,
@@ -127,7 +128,7 @@ func TestMdocReaderKeyAuthorizations(t *testing.T) {
 
 func (d readerDocument) signature(t *testing.T, transcript []byte) mdoc.DeviceSigned {
 	t.Helper()
-	signed, err := mdoc.SignDeviceSignature(d.DeviceKey, oid4vci.COSEES256, transcript, testmdoc.DocType, d.fields)
+	signed, err := mdoc.SignDeviceSignature(d.DeviceKey, oid4vci.COSEES256, transcript, d.DocType, d.fields)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +156,13 @@ func (d readerDocument) isoReaders() []documentReader {
 }
 
 func TestMdocReaderRequestedElements(t *testing.T) {
-	const ns = testmdoc.Namespace
+	t.Run("mDL", func(t *testing.T) { testMdocReaderRequestedElements(t, testmdoc.DocType, testmdoc.Namespace) })
+	t.Run("Photo ID", func(t *testing.T) {
+		testMdocReaderRequestedElements(t, "org.iso.23220.photoid.1", "org.iso.23220.1")
+	})
+}
+
+func testMdocReaderRequestedElements(t *testing.T, docType, ns string) {
 	for _, tc := range []struct {
 		name      string
 		request   map[string]bool
@@ -196,7 +203,7 @@ func TestMdocReaderRequestedElements(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			doc := newReaderDocument(t, mdoc.Claims{NameSpaces: tc.disclosed}, nil)
+			doc := newReaderDocument(t, mdoc.Claims{DocType: docType, NameSpaces: tc.disclosed}, nil)
 			doc.requested = map[string]map[string]bool{ns: tc.request}
 			for _, reader := range doc.isoReaders() {
 				t.Run(reader.name, func(t *testing.T) {
@@ -258,7 +265,7 @@ func TestMdocReaderIssuerTrust(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			d := doc
 			if tc.differentRoots {
-				d.issuer.RootsByDocType = map[string]*x509.CertPool{testmdoc.DocType: x509.NewCertPool()}
+				d.issuer.RootsByDocType = map[string]*x509.CertPool{d.DocType: x509.NewCertPool()}
 			}
 			want := tc.revocationErr
 			if tc.declineSigner {
@@ -349,7 +356,7 @@ func (d readerDocument) openIDDCAPI(t *testing.T) (verifier.VerifiedCredential, 
 func (d readerDocument) verifyOpenID(t *testing.T, v *verifier.Verifier, transcript []byte, req verifier.VerifyResponseRequest) (verifier.VerifiedCredential, error) {
 	t.Helper()
 	wire, err := oid4vpmdoc.MarshalDeviceResponse(oid4vpmdoc.Document{
-		DocType:      testmdoc.DocType,
+		DocType:      d.DocType,
 		IssuerSigned: d.IssuerSigned,
 		DeviceSigned: d.signature(t, transcript),
 	})
@@ -370,7 +377,7 @@ func (d readerDocument) verifyOpenID(t *testing.T, v *verifier.Verifier, transcr
 
 func (d readerDocument) annexC(t *testing.T) (verifier.VerifiedCredential, error) {
 	t.Helper()
-	req, err := BuildRequest(RequestParams{Origin: testOrigin, DocType: testmdoc.DocType, Elements: d.requested})
+	req, err := BuildRequest(RequestParams{Origin: testOrigin, DocType: d.DocType, Elements: d.requested})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +410,7 @@ func (d readerDocument) proximity(t *testing.T, mac bool) (verifier.VerifiedCred
 		t.Fatal(err)
 	}
 	establishment, err := reader.EstablishmentDocumentsWithRetention([]proximity.DocumentRequestWithRetention{
-		{DocType: testmdoc.DocType, Elements: d.requested},
+		{DocType: d.DocType, Elements: d.requested},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -413,7 +420,7 @@ func (d readerDocument) proximity(t *testing.T, mac bool) (verifier.VerifiedCred
 	}
 	var signed mdoc.DeviceSigned
 	if mac {
-		signed, err = mdoc.ComputeDeviceMAC(d.DeviceKey, holder.EReaderKey(), holder.SessionTranscriptBytes(), testmdoc.DocType, d.fields)
+		signed, err = mdoc.ComputeDeviceMAC(d.DeviceKey, holder.EReaderKey(), holder.SessionTranscriptBytes(), d.DocType, d.fields)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -421,7 +428,7 @@ func (d readerDocument) proximity(t *testing.T, mac bool) (verifier.VerifiedCred
 		signed = d.signature(t, holder.SessionTranscriptBytes())
 	}
 	response, err := oid4vpmdoc.MarshalDeviceResponse(oid4vpmdoc.Document{
-		DocType: testmdoc.DocType, IssuerSigned: d.IssuerSigned, DeviceSigned: signed,
+		DocType: d.DocType, IssuerSigned: d.IssuerSigned, DeviceSigned: signed,
 	})
 	if err != nil {
 		t.Fatal(err)

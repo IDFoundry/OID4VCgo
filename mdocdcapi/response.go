@@ -17,7 +17,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/certchain"
 	"go.idfoundry.dev/oid4vcgo/internal/clocks"
 	"go.idfoundry.dev/oid4vcgo/internal/cose"
-	"go.idfoundry.dev/oid4vcgo/internal/mdlage"
+	"go.idfoundry.dev/oid4vcgo/internal/mdocage"
 	"go.idfoundry.dev/oid4vcgo/internal/mdocauth"
 	"go.idfoundry.dev/oid4vcgo/internal/mdocresponse"
 	"go.idfoundry.dev/oid4vcgo/internal/weborigin"
@@ -135,7 +135,7 @@ type Verified struct {
 	// NameSpaces are the disclosed data elements, by namespace — each
 	// one requested, issuer signed and bound to this request.
 	NameSpaces map[string]map[string]any
-	// AgeAnswers maps each answered mDL age question to its issuer-signed claim in NameSpaces.
+	// AgeAnswers maps each answered age question of an mDL or a Photo ID to its issuer-signed claim in NameSpaces.
 	AgeAnswers map[string]string
 	// Missing are the requested data elements the document didn't
 	// disclose, by namespace, sorted: a holder can withhold any of them,
@@ -489,7 +489,7 @@ func verifyDocument(ctx context.Context, p VerifyParams, chains *verifier.Respon
 	if err := mdocauth.VerifySignature(doc.DeviceSigned, mso, deviceAlg, stBytes); err != nil {
 		return Verified{}, fmt.Errorf("mdocdcapi: %w", err)
 	}
-	age := mdlage.Resolve(req.DocType, req.Elements[mdlage.Namespace], mso.NameSpaces[mdlage.Namespace])
+	age := mdocage.Resolve(req.DocType, req.Elements, mso.NameSpaces)
 	for element := range mdocresponse.UnrequestedElements(mso.NameSpaces, req.Elements, age) {
 		return Verified{}, fmt.Errorf("mdocdcapi: the document disclosed %s, which wasn't requested", element)
 	}
@@ -515,7 +515,7 @@ func verifyDocument(ctx context.Context, p VerifyParams, chains *verifier.Respon
 
 // missing are the requested elements not disclosed, by namespace,
 // sorted; nil when every one was.
-func missing(disclosed map[string]map[string]any, requested map[string]map[string]bool, age mdlage.Answers) map[string][]string {
+func missing(disclosed map[string]map[string]any, requested map[string]map[string]bool, age mdocage.Answers) map[string][]string {
 	var out map[string][]string
 	for ns, elements := range requested {
 		for el := range elements {

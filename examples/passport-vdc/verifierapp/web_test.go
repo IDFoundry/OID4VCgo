@@ -40,7 +40,7 @@ func TestAskedForAndReceived(t *testing.T) {
 		credential.FamilyName: "DOE", credential.GivenName: "JANE", credential.SDJWTAgeEqualOrOver: map[string]any{"18": true},
 		"vct": "https://issuer.example/vct", "exp": float64(0),
 	}
-	asked := askedFor(q, "dc+sd-jwt", sdjwt)
+	asked := askedFor(q, "dc+sd-jwt", sdjwt, nil)
 	want := []requested{{"Family name", true}, {"Given names", true}, {"Over 18", true}, {"Photo", false}}
 	if !slices.Equal(asked, want) {
 		t.Errorf("asked (SD-JWT) = %v, want %v", asked, want)
@@ -49,11 +49,19 @@ func TestAskedForAndReceived(t *testing.T) {
 		t.Errorf("received (SD-JWT) = %v", got)
 	}
 	mdoc := map[string]any{credential.FamilyName: "DOE", credential.GivenName: "JANE", "age_over_18": true, credential.Portrait: []byte{0xff}}
-	asked = askedFor(q, "mso_mdoc", mdoc)
+	asked = askedFor(q, "mso_mdoc", mdoc, nil)
 	want = []requested{{"Family name", true}, {"Given names", true}, {"Over 18", true}, {"Photo", true}}
 	if !slices.Equal(asked, want) {
 		t.Errorf("asked (mdoc) = %v, want %v", asked, want)
 	}
+	// Another threshold can answer the age question, under its own name.
+	delete(mdoc, "age_over_18")
+	mdoc["age_over_21"] = true
+	if asked = askedFor(q, "mso_mdoc", mdoc, map[string]string{"age_over_18": "age_over_21"}); !slices.Equal(asked, want) {
+		t.Errorf("asked (mdoc, over 21) = %v, want %v", asked, want)
+	}
+	delete(mdoc, "age_over_21")
+	mdoc["age_over_18"] = true
 	if got := demoui.DisclosedLabels("mso_mdoc", mdoc); !slices.Equal(got, []string{"Family name", "Given names", "Over 18", "Photo"}) {
 		t.Errorf("received (mdoc) = %v", got)
 	}

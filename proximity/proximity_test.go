@@ -53,6 +53,18 @@ type fixture struct {
 
 func issueFixture(t testing.TB, docType string) fixture {
 	t.Helper()
+	return issueFixtureWith(t, docType, map[string]map[string]any{mDLNS: {
+		"given_name":      "Alice",
+		"family_name":     "Doe",
+		"document_number": "D1234567",
+		"age_over_18":     true,
+		"age_over_21":     false,
+	}})
+}
+
+// issueFixtureWith is issueFixture with nameSpaces as the elements.
+func issueFixtureWith(t testing.TB, docType string, nameSpaces map[string]map[string]any) fixture {
+	t.Helper()
 	ca, caKey := testIACA(t)
 	ds, dsKey := testDocumentSigner(t, ca, caKey, MDLDocumentSignerEKU)
 	deviceKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -61,16 +73,8 @@ func issueFixture(t testing.TB, docType string) fixture {
 	}
 	signed := time.Now().Add(-time.Minute)
 	issuerSigned, err := mdoc.Issue(dsKey, cose.ES256, mdoc.Claims{
-		DocType: docType,
-		NameSpaces: map[string]map[string]interface{}{
-			mDLNS: {
-				"given_name":      "Alice",
-				"family_name":     "Doe",
-				"document_number": "D1234567",
-				"age_over_18":     true,
-				"age_over_21":     false,
-			},
-		},
+		DocType:    docType,
+		NameSpaces: nameSpaces,
 		DeviceKey:  &deviceKey.PublicKey,
 		Signed:     signed,
 		ValidFrom:  signed,
@@ -207,36 +211,46 @@ func TestRoundTripAgeOver18(t *testing.T) {
 }
 
 func TestNearestAgeInDeviceRetrieval(t *testing.T) {
-	fx := issueFixture(t, mDL)
-	for _, tc := range []struct {
-		question, answer string
-		value            bool
-	}{
-		{"age_over_16", "age_over_18", true}, {"age_over_25", "age_over_21", false},
-	} {
-		f := establish(t, mDL, map[string][]string{mDLNS: {tc.question}})
-		selected := [][2]string{{mDLNS, tc.answer}}
-		raw, err := BuildDeviceResponse(f.req, fx.issuerSigned, fx.deviceKey, f.holder.SessionTranscriptBytes(), selected)
-		if err != nil {
-			t.Fatal(err)
-		}
-		data, err := f.holder.Encrypt(raw, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := f.reader.Verify(t.Context(), data, fx.roots, time.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.AgeAnswers[tc.question] != tc.answer {
-			t.Errorf("age answers: %v", got.AgeAnswers)
-		}
-		if len(got.Claims[mDLNS]) != 1 || got.Claims[mDLNS][tc.answer] != tc.value {
-			t.Errorf("%s: disclosed %v", tc.question, got.Claims)
+	const photoID, photoIDNS = "org.iso.23220.photoid.1", "org.iso.23220.1"
+	for docType, ns := range map[string]string{mDL: mDLNS, photoID: photoIDNS} {
+		ages := map[string]any{"given_name": "Alice", "age_over_18": true, "age_over_21": false}
+		fx := issueFixtureWith(t, docType, map[string]map[string]any{ns: ages})
+		for _, tc := range []struct {
+			question, answer string
+			value            bool
+		}{
+			{"age_over_16", "age_over_18", true}, {"age_over_25", "age_over_21", false},
+		} {
+			f := establish(t, docType, map[string][]string{ns: {tc.question}})
+			if _, err := BuildDeviceResponse(f.req, fx.issuerSigned, fx.deviceKey, f.holder.SessionTranscriptBytes(), [][2]string{{ns, "given_name"}}); err == nil {
+				t.Errorf("%s: disclosed an element that wasn't requested", docType)
+			}
+			raw, err := BuildDeviceResponse(f.req, fx.issuerSigned, fx.deviceKey, f.holder.SessionTranscriptBytes(), [][2]string{{ns, tc.answer}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := f.holder.Encrypt(raw, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := f.reader.Verify(t.Context(), data, fx.roots, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.AgeAnswers[tc.question] != tc.answer {
+				t.Errorf("%s: age answers: %v", docType, got.AgeAnswers)
+			}
+			if len(got.Claims[ns]) != 1 || got.Claims[ns][tc.answer] != tc.value {
+				t.Errorf("%s: %s: disclosed %v", docType, tc.question, got.Claims)
+			}
 		}
 	}
-	if _, err := encodeDeviceRequest(mDL, map[string][]string{mDLNS: {"age_over_16", "age_over_18", "age_over_21"}}, nil); err == nil {
+	three := []string{"age_over_16", "age_over_18", "age_over_21"}
+	if _, err := encodeDeviceRequest(mDL, map[string][]string{mDLNS: three}, nil); err == nil {
 		t.Fatal("accepted three mDL age questions")
+	}
+	if _, err := encodeDeviceRequest(photoID, map[string][]string{photoIDNS: three}, nil); err != nil {
+		t.Fatal(err)
 	}
 }
 

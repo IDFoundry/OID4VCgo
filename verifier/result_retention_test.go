@@ -110,16 +110,23 @@ func decodeClaims(t *testing.T, raw string) map[string]any {
 // A minimized mdoc keeps an element that answers an age question under
 // another name, and only the elements named otherwise.
 func TestResultMinimizationKeepsAgeAnswers(t *testing.T) {
-	const ns = "org.iso.18013.5.1"
-	query := dcql.Query{Credentials: []dcql.CredentialQuery{{ID: "mdl", Format: mdoc.CredentialFormat, Claims: []dcql.ClaimsQuery{
-		{Path: dcql.Path{dcql.PathKey(ns), dcql.PathKey("age_over_17")}},
-	}}}}
-	result := VerifyResponseResult{Credentials: []VerifiedCredential{{
-		CredentialQueryID: "mdl", Format: mdoc.CredentialFormat, AgeAnswers: map[string]string{"age_over_17": "age_over_18"},
-		Claims: map[string]any{ns: map[string]any{"age_over_18": true, "age_over_21": true}, "org.example.1": map[string]any{"age_over_18": true}},
-	}}}
-	want := map[string]any{ns: map[string]any{"age_over_18": true}}
-	if got := result.forRetention(true, query).Credentials[0].Claims; !reflect.DeepEqual(got, want) {
-		t.Errorf("minimized to %v, want %v", got, want)
+	for docType, ns := range map[string]string{
+		"org.iso.18013.5.1.mDL": "org.iso.18013.5.1", "org.iso.23220.photoid.1": "org.iso.23220.1",
+	} {
+		meta, err := json.Marshal(dcql.MdocMeta{DoctypeValue: docType})
+		if err != nil {
+			t.Fatal(err)
+		}
+		query := dcql.Query{Credentials: []dcql.CredentialQuery{{ID: "id", Format: mdoc.CredentialFormat, Meta: meta, Claims: []dcql.ClaimsQuery{
+			{Path: dcql.Path{dcql.PathKey(ns), dcql.PathKey("age_over_17")}},
+		}}}}
+		result := VerifyResponseResult{Credentials: []VerifiedCredential{{
+			CredentialQueryID: "id", Format: mdoc.CredentialFormat, AgeAnswers: map[string]string{"age_over_17": "age_over_18"},
+			Claims: map[string]any{ns: map[string]any{"age_over_18": true, "age_over_21": true}, "org.example.1": map[string]any{"age_over_18": true}},
+		}}}
+		want := map[string]any{ns: map[string]any{"age_over_18": true}}
+		if got := result.forRetention(true, query).Credentials[0].Claims; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s minimized to %v, want %v", docType, got, want)
+		}
 	}
 }
