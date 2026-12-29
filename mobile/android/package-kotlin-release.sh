@@ -110,6 +110,9 @@ DEPLINES="$(for d in $DEPS; do echo "    implementation(\"$d\")"; done)"
 APP="$WORK/consumer"
 mkdir -p "$APP/app/src/main/kotlin/consumer" "$APP/app/libs"
 cp -R gradle gradlew "$APP/"
+# The library's own heap: packaging an APK holds each ABI's Go library in
+# memory, and Gradle's default of 512 MB can run out.
+grep '^org.gradle.jvmargs=' gradle.properties > "$APP/gradle.properties"
 cp "$LIBRARY" "$APP/app/libs/"
 cmp "$LIBRARY" "$APP/app/libs/oid4vcwallet-$VERSION.aar"
 AGP="$(sed -n 's/^agp = "\(.*\)"/\1/p' gradle/libs.versions.toml)"
