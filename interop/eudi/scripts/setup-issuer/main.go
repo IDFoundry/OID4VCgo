@@ -7,7 +7,7 @@
 // attester CA the issuer trusts, and a key attestation key the issuer
 // trusts. Unrelated keys for the controls come with them.
 //
-// Usage: go run ./interop/eudi/scripts/setup-issuer -out DIR -port PORT -offers-port PORT
+// Usage: go run ./interop/eudi/scripts/setup-issuer -out DIR -port PORT -offers-port PORT [-pid-provider-certificate]
 //
 // DIR receives:
 //
@@ -181,16 +181,18 @@ func main() {
 	out := flag.String("out", "", "directory to write into")
 	port := flag.Int("port", 18446, "the issuer's TLS port, on loopback")
 	offersPort := flag.Int("offers-port", 18447, "the issuer's offer-minting port, on loopback")
+	pidProvider := flag.Bool("pid-provider-certificate", false,
+		"sign the mdoc PID under ETSI TS 119 412-6's certificate profile for an EU PID Provider, not ISO/IEC 18013-5's alone")
 	flag.Parse()
 	if *out == "" {
 		fail("-out is required")
 	}
-	if err := run(*out, *port, *offersPort); err != nil {
+	if err := run(*out, *port, *offersPort, *pidProvider); err != nil {
 		fail(err.Error())
 	}
 }
 
-func run(dir string, port, offersPort int) error {
+func run(dir string, port, offersPort int, pidProvider bool) error {
 	files := map[string][]byte{}
 	issuerURL := "https://localhost:" + strconv.Itoa(port)
 
@@ -208,14 +210,9 @@ func run(dir string, port, offersPort int) error {
 	if err != nil {
 		return err
 	}
-	iacaCert, iacaKey, iacaPEM, _, err := conformancecert.GenerateMdocIACA("oid4vcgo-eudi-interop-iaca", "FR", contactURI)
+	iacaPEM, dsKeyPEM, dsCertPEM, err := mdocSigner(pidProvider)
 	if err != nil {
-		return fmt.Errorf("mdoc iaca: %w", err)
-	}
-	_, dsKeyPEM, dsCertPEM, err := conformancecert.GenerateMdocDocumentSigner("oid4vcgo-eudi-interop-ds", "FR", contactURI,
-		contactURI+"/crl", iacaCert, iacaKey)
-	if err != nil {
-		return fmt.Errorf("mdoc document signer: %w", err)
+		return err
 	}
 
 	attesterURL, err := url.Parse(attesterIssuer)
@@ -305,6 +302,28 @@ func run(dir string, port, offersPort int) error {
 		}
 	}
 	return nil
+}
+
+// mdocSigner makes the mdoc PID's IACA and Document Signer, under
+// ETSI's profile for an EU PID Provider when pidProvider.
+func mdocSigner(pidProvider bool) (iacaPEM, dsKeyPEM, dsCertPEM string, err error) {
+	if pidProvider {
+		return conformancecert.GeneratePIDProviderCertificates(conformancecert.PIDProvider{
+			Country: "FR", Organization: "OID4VCgo interop PID Provider", OrganizationID: "NTRFR-123456789",
+			ContactURI: contactURI,
+			CRLURI:     "http://example.com/oid4vcgo-eudi-interop/iaca.crl", CAIssuersURI: "http://example.com/oid4vcgo-eudi-interop/iaca.cer",
+		})
+	}
+	iacaCert, iacaKey, iacaPEM, _, err := conformancecert.GenerateMdocIACA("oid4vcgo-eudi-interop-iaca", "FR", contactURI)
+	if err != nil {
+		return "", "", "", fmt.Errorf("mdoc iaca: %w", err)
+	}
+	_, dsKeyPEM, dsCertPEM, err = conformancecert.GenerateMdocDocumentSigner("oid4vcgo-eudi-interop-ds", "FR", contactURI,
+		contactURI+"/crl", iacaCert, iacaKey)
+	if err != nil {
+		return "", "", "", fmt.Errorf("mdoc document signer: %w", err)
+	}
+	return iacaPEM, dsKeyPEM, dsCertPEM, nil
 }
 
 // credentialSigner makes the issuer's credential signing key and its

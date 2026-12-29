@@ -233,9 +233,14 @@ func issuer2Files(put func(name, content string), ca authority, p ports, crl str
 	// pinned file sets (HOCON object merging).
 	put("issuer2-profiles.conf", "defaultIssuerKey = null\ndefaultIssuerKey = "+string(keyJSON)+"\n"+
 		"defaultIssuerX5chain = ["+quote(sdjwt)+"]\n"+
-		"defaultMdocIssuerX5chain = ["+quote(ds)+"]\n")
+		"defaultMdocIssuerX5chain = ["+quote(ds)+"]\n"+
+		// The EU PID's mdoc has a demo chain of its own in the pinned file.
+		"profiles.eudiPidMdoc.x5Chain = ${defaultMdocIssuerX5chain}\n")
 	put("issuer2-service.conf", hocon("baseUrl", httpsURL(p.issuer2Host, p.issuer2))+
-		"clientAuthenticationConfig = null\nclientAuthenticationConfig { supportedMethods = [{ type = \"preauth-anonymous\" }] }\n")
+		"clientAuthenticationConfig = null\nclientAuthenticationConfig { supportedMethods = [{ type = \"preauth-anonymous\" }] }\n"+
+		// The pinned file publishes walt.id's demo CAs' CRLs, which the
+		// run's certificates don't name and which expire in March 2027.
+		"crlDistribution = null\n")
 	return []string{sdjwt, ds}, nil
 }
 

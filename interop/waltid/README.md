@@ -37,7 +37,7 @@ Issuer2, Verifier2 and Wallet2, run locally from their published images
 | | SD-JWT VC PID, its `deferred` profile | deferred (202), then issued from the Deferred Credential Endpoint when Wallet2 resumes the handle |
 | | SD-JWT VC PID, its `key-attestation` profile | a note, not a case: Wallet2 stops before its Credential Request (see "What isn't covered") |
 | OID4VCgo's issuer → OID4VCgo's wallet → Verifier2 | SD-JWT VC PID and mdoc PID, the issuer's production setup, the wallet attested by OID4VCgo's Wallet Provider; the session's VC policies `signature`, `x509-trust` (the issuer's CA for the SD-JWT VC, its IACA for the mdoc) and `credential-status` (IETF, VALID) | Verifier2 fetches the issuer's Token Status List, its `credential-status` policy passes, and it accepts the PID; the provider attested the wallet, and the issuer fetched the provider's status list |
-| | Each, revoked by the issuer (its `POST /status`) after it was issued, before the wallet presents it | Verifier2 refuses it, by `credential-status` (`Status validation failed: expected one of [0], but got 1`), the session `FAILED` |
+| | Each, revoked by the issuer (its `POST /status`) after it was issued, before the wallet presents it | Verifier2 refuses it, by `credential-status` (the session's error is generic; Verifier2's log says `StatusVerificationError`), the session `FAILED` |
 | Wallet2 → OID4VCgo's verifier | That SD-JWT VC PID, `x509_hash`, `direct_post.jwt`, `request_uri_method` none, `get` and `post` (the default engine) | verified |
 | | The same, through `verifier.Transactions` under production assurance | verified, released to the browser that began the request |
 | | With `POSTGRES_URL`: that verifier as two instances sharing PostgreSQL, the request begun at a, its Request Object fetched at b, the response taken by a, the `response_code` redeemed at b | verified; each step served by the instance it was routed to |
@@ -147,14 +147,14 @@ remaining signed `ttl`.
 
 Where SPECIFICATIONS.md's "Known leniencies" let OID4VCgo accept less
 than a specification asks, the run records what walt.id sends and
-asserts it as 1.3.1 sends it, so that a change is noticed. Wallet2's
+asserts it as 1.3.3 sends it, so that a change is noticed. Wallet2's
 requests to OID4VCgo's issuer go through a tap in
 [`scripts/serve`](scripts/serve), which logs each Client Attestation
 PoP's `iss` and claims and each DPoP proof's header; the wallet's
 transport ([`scripts/wallet`](scripts/wallet)) records what Issuer2 and
 Verifier2 send it.
 
-| From | What | Seen with 1.2.1 and 1.3.1 |
+| From | What | Seen with 1.2.1, 1.3.1 and 1.3.3 |
 |---|---|---|
 | Wallet2 | Client Attestation PoP (draft-07 §5.2 requires `iss`) | `iss` the `client_id`; claims `aud`, `exp`, `iat`, `iss`, `jti` |
 | Wallet2 | DPoP proof | `typ` `dpop+jwt`, `ES256`, its `jwk` without `alg` (RFC 9449 asks for none); a `nonce` only once asked for one |
@@ -219,8 +219,8 @@ asks.
 
 ## Findings
 
-Seen running walt.id 1.2.1 and checked again with 1.3.1; none reported
-upstream.
+Seen running walt.id 1.2.1 and checked again with 1.3.1, and those the
+run asserts (3, 7 and 8) with 1.3.3; none reported upstream.
 
 1. **Issuer2 serves its signing keys.** `GET /issuer2/profiles`, which
    takes no authentication, returns every profile, issuer private key
@@ -284,7 +284,7 @@ Found by the negative presentations:
    of whose disclosures has another value, so that its digest isn't in
    the Issuer-signed JWT, Verifier2 refuses it (RFC 9901 §7.1), but
    answers the response with `503` `temporarily_unavailable`.
-   Versions 1.2.1, 1.3.0 and 1.3.1 all record
+   Versions 1.2.1, 1.3.0, 1.3.1 and 1.3.3 all record
    `UnreachableDisclosuresException` in the session's failure reason.
    `temporarily_unavailable`
    tells the Wallet the failure is transient (RFC 6749 §4.1.2.1: the
@@ -292,6 +292,28 @@ Found by the negative presentations:
    overloading or maintenance"), and the presentation can never
    verify. The run requires that HTTP status, OAuth error and failure
    reason on a `FAILED` session.
+8. **Verifier2 refuses an EU PID mdoc whose Document Signer's extended
+   key usage is critical.** From 1.3.2 it checks the signer of any mdoc
+   with the `eu.europa.ec.eudi.pid.1` namespace against ETSI TS 119
+   412-6's profile for a PID Provider. The rest of that check is the
+   profile's (see "The mdoc PID's signer"), but the profile lets an
+   extension be critical where RFC 5280 does (PID-4.1-02), as its
+   §4.2.1.12 does this one. ISO/IEC 18013-5 Annex B Table B.3 requires
+   it to be critical, as Verifier2 1.3.1 did here too. The run's
+   certificate has it non-critical.
+
+## The mdoc PID's signer
+
+OID4VCgo's issuer signs its mdoc PID here under certificates made to
+ETSI TS 119 412-6 V1.2.1 clause 4, the certificate profile for an EU PID
+Provider (`setup-issuer -pid-provider-certificate`): subject and issuer
+name a legal person (organization, and an `organizationIdentifier`),
+and the signer's has a certificate policy, the `QcType` statement
+`id-etsi-qct-pid`, the location of the CA's certificate, and a CRL
+distribution point over http. ISO/IEC 18013-5 Annex B asks for none of
+these but the distribution point, of any scheme; Verifier2 refuses the
+PID without them from 1.3.2. The CRL and the CA's certificate aren't
+served: nothing in the run fetches them.
 
 ## Certificate revocation
 

@@ -41,18 +41,18 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="${OID4VCGO_SRC:-$(cd "$HERE/../.." && pwd)}"
 
-# v1.3.1, read from Docker Hub on 2026-12-07, and the commit of its tag,
+# v1.3.3, read from Docker Hub on 2026-12-29, and the commit of its tag,
 # whose docker-compose/ configs the services run with. Move them only
 # after reading the release's changes (README.md, "Moving the pins").
-WALTID_COMMIT=2fd9879b4f849400b15e86c15321d90269682621 # v1.3.1
+WALTID_COMMIT=df78c75f76f834bb2db54ecbe379a862dc3cfeb6 # v1.3.3
 if [[ -n "${WALTID_TAG:-}" ]]; then
   ISSUER2_IMAGE="waltid/issuer-api2:$WALTID_TAG"
   VERIFIER2_IMAGE="waltid/verifier-api2:$WALTID_TAG"
   WALLET2_IMAGE="waltid/wallet-api2:$WALTID_TAG"
 else
-  ISSUER2_IMAGE=waltid/issuer-api2@sha256:85801ae2fa0dc2ac8b5bb56879a5b6870efd463e9dd89bc52da7f461000bcac1
-  VERIFIER2_IMAGE=waltid/verifier-api2@sha256:6ebd6a0beebf019ea2e386090c409890054fe6ae4c2508e575c455a58bf52eae
-  WALLET2_IMAGE=waltid/wallet-api2@sha256:3ec756cbdfb007681a31400760081ff865178aff2357e64e59d4747b092a8c9d
+  ISSUER2_IMAGE=waltid/issuer-api2@sha256:1c009395f3ccc90dac11c000163332123262427b8423d28e6795cc62d3e929ef
+  VERIFIER2_IMAGE=waltid/verifier-api2@sha256:8b4fc5a6d53919abd0222b162127fa3698528ad7637d858f15686762b37b3615
+  WALLET2_IMAGE=waltid/wallet-api2@sha256:9217ef72a68a03d47220da8aca64f7306fad24b5df8c99b1fe3592f23305f879
 fi
 # Each service's docker-compose/<service>/config, by SHA-256.
 WALTID_FILES=(
@@ -60,8 +60,8 @@ WALTID_FILES=(
   "issuer-api2/config/authentication-service.conf 1a7b13ba5c6083fc9abe5b10403f38e34068de0c516a48fb798202f258c255cd"
   "issuer-api2/config/credential-issuer-metadata.conf d6295db16b8d14f018462a45b63a1dd37a54283029c8c26f0293a74454f905ab"
   "issuer-api2/config/dev-mode.conf b76458c6a1a0a89cf224c8441d95a9e2495913dff17aec537e3772a4cba48aa9"
-  "issuer-api2/config/issuer-service.conf a5ecff914a5064c6daec0684511e491a4fd06e1b976fb5504b5438c819d0cad9"
-  "issuer-api2/config/issuer2-profiles.conf de944d9338ff74ca2e5198d2f23b7c2945946e018103064d9c1d619b9d7e8b2d"
+  "issuer-api2/config/issuer-service.conf 50690a9f45f86310df68735a04b8d9bfe386c085dd9ef9bcb95487180b1db946"
+  "issuer-api2/config/issuer2-profiles.conf 48d3b2b0341a1d8e558e05dda295906ff00336339a6cccf8e4af9902e32d1a53"
   "issuer-api2/config/network-fetch-guard.conf a293ad67bed469a7ef79c5c95e30c700d3459bc7cdfe0cb69b8b2d2665c6ec1d"
   "issuer-api2/config/persistence.conf 100c2b037adf67b5eb8e44077f28667e55379155fd862418aad7df552e8e4cbd"
   "issuer-api2/config/web.conf 0d9f4ce1f732ecac6e34707c38d73fb8d384681b9a40b97a5200461419f16666"
@@ -201,7 +201,8 @@ build_production "$WORK" "$SRC" verifier=./cmd/conformance-verifier issuer=./cmd
   walletprovider=./interop/walletprovider splitproxy=./interop/splitproxy
 (cd "$SRC" && go build -o "$WORK/serve" ./interop/waltid/scripts/serve \
   && go build -o "$WORK/wallet" ./interop/waltid/scripts/wallet \
-  && go run ./interop/eudi/scripts/setup-issuer -out "$WORK/issuer-files" -port "$ISSUER_PORT" -offers-port "$OFFERS_PORT")
+  && go run ./interop/eudi/scripts/setup-issuer -out "$WORK/issuer-files" -port "$ISSUER_PORT" -offers-port "$OFFERS_PORT" \
+    -pid-provider-certificate)
 cd "$WORK"
 # OID4VCgo's issuer's credentials chain to these: its verifiers trust
 # them.
@@ -433,7 +434,7 @@ for c in "revoked-issuer REVOKED revoked" "expired NO_CURRENT_CRL without-curren
 done
 
 # What Issuer2 sent of what SPECIFICATIONS.md's "Known leniencies"
-# concern, as the wallet's transport read it, asserted as 1.3.1 sends
+# concern, as the wallet's transport read it, asserted as 1.3.3 sends
 # it so that a change is noticed (README.md, "What walt.id sends"): a
 # DPoP token_type for each of its pre-authorized code tokens, and no
 # credential_request_encryption, so no request encryption key at all.
@@ -494,7 +495,7 @@ for case in "pid eudiPidSdJwt $PID_QUERY" "mdl isoMdl $MDL_QUERY"; do
   else bad "$name: wallet $(why "present-$name.json"), Verifier2 $(jq -r '.status' "present-$name-info.json" 2>/dev/null), x509-trust $(x509_trust "present-$name-info.json")"; fi
 done
 # Its response encryption key, in each signed request's client_metadata:
-# one key, with the alg and kid OpenID4VP 1.0 §8.3 asks for, as 1.3.1
+# one key, with the alg and kid OpenID4VP 1.0 §8.3 asks for, as 1.3.3
 # sends it (README.md, "What walt.id sends").
 echo "        observed: $(jq -c -s '[.[].observed.verifier_jwks]' present-pid.json present-mdl.json)"
 if jq -s -e 'all(.[].observed.verifier_jwks; length == 1 and .[0].alg == "ECDH-ES" and (.[0].kid | startswith("response-encryption-")))' \
@@ -714,7 +715,21 @@ status_policy() {
   jq -c '[.. | objects | select((.policy? | type) == "object" and .policy.id? == "credential-status")
     | {success, error: (.error // .result.error // null)}]' "status-$name-info.json" 2>/dev/null | head -c 600
 }
-STATUS_REFUSAL='Status validation failed: expected one of [0], but got 1'
+# The session gives only a generic error, and Verifier2's log the
+# error's type: StatusVerificationError for a status the policy doesn't
+# allow, StatusRetrievalError for a list it couldn't fetch.
+STATUS_REFUSAL="Credential did not pass the 'credential-status' policy"
+STATUS_REFUSAL_LOGGED="Credential policy 'credential-status' failed for 'pid' credential #0 (StatusVerificationError)"
+status_refusals_logged() { docker logs "$NAME-verifier2" 2>&1 | grep -cF "$STATUS_REFUSAL_LOGGED" || true; }
+# status_refused reports whether Verifier2 refused the credential of the
+# session status-$1-info.json for its status; $2 is
+# status_refusals_logged's count from before the session.
+status_refused() {
+  local name="$1" before="$2" policy
+  policy="$(status_policy "$name")"
+  [[ "$policy" == *'"success":false'*"$STATUS_REFUSAL"* && "$policy" != *'"success":true'* ]] \
+    && (( $(status_refusals_logged) > before ))
+}
 for case in "pid eu.europa.ec.eudi.pid_vc_sd_jwt OUR_PID_QUERY issuer-ca.pem" "mdoc eu.europa.ec.eudi.pid_mso_mdoc OUR_MDOC_QUERY iaca.pem"; do
   read -r name config query root <<< "$case"
   status_present "$name" "$config" "${!query}" valid "$root"
@@ -726,11 +741,12 @@ for case in "pid eu.europa.ec.eudi.pid_vc_sd_jwt OUR_PID_QUERY issuer-ca.pem" "m
   # Let the previous signed list expire at the relying party before checking
   # the revoked credential. Token timestamps have whole-second precision.
   sleep "$((STATUS_LIST_TTL_SECONDS + 1))"
+  logged="$(status_refusals_logged)"
   status_present "$name-revoked" "$config" "${!query}" revoked "$root"
   if jq -e '(.revoked | length >= 1) and .stage != "done"' "status-$name-revoked.json" >/dev/null 2>&1 \
       && jq -e '.status == "FAILED"' "status-$name-revoked-info.json" >/dev/null 2>&1 \
-      && [[ "$(status_policy "$name-revoked")" == *'"success":false'*"$STATUS_REFUSAL"* ]]; then
-    ok "control: $name revoked by OID4VCgo's issuer after issuance: Verifier2 refuses it, by its credential-status policy ($STATUS_REFUSAL)"
+      && status_refused "$name-revoked" "$logged"; then
+    ok "control: $name revoked by OID4VCgo's issuer after issuance: Verifier2 refuses it, by its credential-status policy (StatusVerificationError)"
   else bad "control: $name revoked by the issuer: wallet $(why "status-$name-revoked.json"), revoked $(jq -c '.revoked' "status-$name-revoked.json" 2>/dev/null), session $(jq -r '.status' "status-$name-revoked-info.json" 2>/dev/null), credential-status $(status_policy "$name-revoked")"; fi
 done
 # Each check Verifier2 made, it made by fetching the list from the
@@ -912,7 +928,7 @@ echo "### walt.id Wallet2 ← OID4VCgo's issuer, its other profiles"
 # SPECIFICATIONS.md's "Known leniencies" concern, Wallet2 sends a Client
 # Attestation PoP with the iss draft-07 §5.2 requires (the client_id);
 # its DPoP proofs' jwk has no alg, which RFC 9449 doesn't ask for.
-# Asserted as 1.3.1 sends them, so that a change is noticed (README.md,
+# Asserted as 1.3.3 sends them, so that a change is noticed (README.md,
 # "What walt.id sends").
 grep ' tap: ' serve.log > tap-base.log || true
 SENT_TOKEN="\"/token\" 200 | pop iss=\"$CLIENT_ID\" claims=aud,exp,iat,iss,jti | dpop typ=\"dpop+jwt\" alg=\"ES256\" jwk.alg=absent nonce=false claims=htm,htu,iat,jti"
@@ -978,7 +994,7 @@ if jq -e '.credentialIds | length == 1' wallet2-key-attestation.json >/dev/null 
   echo "  note  key-attestation: issued: Wallet2 now sends a key attestation; make this a case"
 elif jq -e --arg want "$KA_REFUSAL" '.code == "400" and .message == $want' wallet2-key-attestation.json >/dev/null 2>&1 \
     && ! grep -q '"/credential"' tap-key-attestation.log; then
-  echo "  note  key-attestation: not supported by Wallet2 1.3.1, which sent no Credential Request: $KA_REFUSAL"
+  echo "  note  key-attestation: not supported by Wallet2 1.3.3, which sent no Credential Request: $KA_REFUSAL"
 else bad "key-attestation: neither issued nor refused before its Credential Request: $(head -c 300 wallet2-key-attestation.json)"; fi
 
 if [[ "$fail" -eq 0 ]]; then echo "RESULT: every case passed, and every control refused"; else echo "RESULT: FAILED"; fi
