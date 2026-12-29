@@ -181,6 +181,9 @@ revoked Wallet Attestation in the EUDI PID Issuer run and Wallet2's
 of an untrusted attester's in the walt.id run. Where the other side
 accepts what it should refuse, a known upstream gap, the run notes it
 instead of failing, and fails once that changes.
+GitLab's `interop-pcaf` job runs the verifier against eudi-pcaf, a
+conformance suite for EUDI Relying Parties (`interop/pcaf`); its known
+differences are OID4VCgo's own, each deliberate or awaiting a decision.
 `conformance/README.md`'s "Interop with …" sections and
 `interop/<implementation>/README.md` hold their cases, the other
 side's deviations (found by these runs, and reported upstream only

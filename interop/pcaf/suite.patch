@@ -1,0 +1,63 @@
+Changes run.sh makes to eudi-pcaf (https://github.com/cre8/eudi-pcaf) at
+its pinned commit. Parts of eudi-pcaf, and so this file, are licensed
+under the EUPL-1.2, not this repository's MIT licence.
+
+- harness.ts: serve the status and trust lists over HTTPS
+  (PCAF_TLS_CERT, PCAF_TLS_KEY), which statuslist.Fetcher requires.
+- step.ts, mdoc.ts: an mdoc whose issuer signs its status lists under
+  another CA than its credentials names that CA in the MSO's status, as
+  CIR (EU) 2024/2979 Annex II (EAA-6.2.10.1-06) requires.
+- policy-faults.ts: the certificate so named is the CA above the list's
+  signer, not the signer's own.
+
+diff --git a/packages/controller/src/harness.ts b/packages/controller/src/harness.ts
+index de0b67d..eb41a8b 100644
+--- a/packages/controller/src/harness.ts
++++ b/packages/controller/src/harness.ts
+@@ -20,2 +20,3 @@ import {
+ } from '@eudi-pcaf/forge';
++import { readFileSync } from 'node:fs';
+ import { StatusProvider } from '@eudi-pcaf/status-provider';
+@@ -117,4 +118,5 @@ export async function startHarness(options: HarnessOptions): Promise<Harness> {
+   const bind = options.bindHost ?? '0.0.0.0';
+-  const status = await new StatusProvider().start({ host: bind, port: options.statusPort ?? 0, publicHost: options.harnessHost });
+-  const trust = await new TrustInfrastructure().start({ host: bind, port: options.trustPort ?? 0, publicHost: options.harnessHost });
++  const tls = process.env.PCAF_TLS_CERT ? { certificatePem: readFileSync(process.env.PCAF_TLS_CERT, 'utf8'), privateKeyPem: readFileSync(process.env.PCAF_TLS_KEY as string, 'utf8') } : undefined;
++  const status = await new StatusProvider().start({ tls, host: bind, port: options.statusPort ?? 0, publicHost: options.harnessHost });
++  const trust = await new TrustInfrastructure().start({ tls, host: bind, port: options.trustPort ?? 0, publicHost: options.harnessHost });
+   const pki = await createServedTestPki(trust, options.namespace);
+diff --git a/packages/forge/src/mdoc.ts b/packages/forge/src/mdoc.ts
+index 989e6cb..371d36c 100644
+--- a/packages/forge/src/mdoc.ts
++++ b/packages/forge/src/mdoc.ts
+@@ -44,3 +44,3 @@ export interface MdocIssueOptions {
+   /** The MSO's `status`: a status list entry, or an identifier list entry; none for `default_credential_pid_short`. */
+-  status?: { statusList?: { uri: string; idx: number }; identifierList?: { uri: string; id: Uint8Array } };
++  status?: { statusList?: { uri: string; idx: number; certificate?: Uint8Array }; identifierList?: { uri: string; id: Uint8Array; certificate?: Uint8Array } };
+   now?: Date;
+diff --git a/packages/forge/src/policy-faults.ts b/packages/forge/src/policy-faults.ts
+index d11a339..d96c238 100644
+--- a/packages/forge/src/policy-faults.ts
++++ b/packages/forge/src/policy-faults.ts
+@@ -79,3 +79,3 @@ export async function policyMdocCredential(issuerSignedBytes: Uint8Array, signer
+   if (!(entry instanceof Map)) throw new Error('the MSO has no status_list entry');
+-  entry.set('certificate', issuer.signers.revocation.certificate.der);
++  entry.set('certificate', (issuer.intermediate ?? issuer.anchors.revocation).certificate.der);
+   const payload = encodeCbor(embedded(mso));
+diff --git a/packages/forge/src/step.ts b/packages/forge/src/step.ts
+index 52a6f20..fe7dc65 100644
+--- a/packages/forge/src/step.ts
++++ b/packages/forge/src/step.ts
+@@ -160,2 +160,5 @@ export async function forgePresentation(action: PresentationAction, ctx: StepFor
+   if (spec.format === 'mso_mdoc') {
++    // CIR (EU) 2024/2979 Annex II (6), EAA-6.2.10.1-06.1 and -06.2: an MSO whose revocation lists are not signed under the
++    // CA of its document signer names the CA that signed the lists' certificate.
++    const listCa = issuer.anchors.revocation === issuer.anchors.issuance ? {} : { certificate: issuer.anchors.revocation.certificate.der };
+     const issue = variant ? (options: Parameters<typeof issuePidMdoc>[0]) => issuePidMdocVariant(fault, options) : pid ? issuePidMdoc : spec.identifying ? issueCredentialAMdocWith(identifyingClaims(spec.identifying, 'mso_mdoc')) : issueCredentialAMdoc;
+@@ -167,4 +170,4 @@ export async function forgePresentation(action: PresentationAction, ctx: StepFor
+           ? {
+-              ...(statusList ? { statusList: { uri: statusList.uri, idx: statusList.index } } : {}),
+-              ...(identifierList ? { identifierList: { uri: identifierList.uri, id: identifierList.identifier } } : {}),
++              ...(statusList ? { statusList: { uri: statusList.uri, idx: statusList.index, ...listCa } } : {}),
++              ...(identifierList ? { identifierList: { uri: identifierList.uri, id: identifierList.identifier, ...listCa } } : {}),
+             }

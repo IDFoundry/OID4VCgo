@@ -58,7 +58,7 @@ workflow:
     # each counterpart's latest, and a version picked by hand) run on
     # GitLab's hosted runners, not the group's own: see .interop, whose
     # before_script checks the same variables.
-    - if: ($CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web" || $SCHEDULE) && ($SCHEDULE == "interop-latest" || $WALTID_TAG || $EUDIPLO_TAG || $PROTOCOLSOUP_REF_INPUT || $POLARIS_REF || $VERIFIER_IMAGE || $PID_ISSUER_IMAGE || $MULTIPAZ_VERSION || $CREDO_VERSION)
+    - if: ($CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web" || $SCHEDULE) && ($SCHEDULE == "interop-latest" || $WALTID_TAG || $EUDIPLO_TAG || $PROTOCOLSOUP_REF_INPUT || $POLARIS_REF || $VERIFIER_IMAGE || $PID_ISSUER_IMAGE || $MULTIPAZ_VERSION || $CREDO_VERSION || $EUDI_PCAF_REF)
       variables:
         INTEROP_RUNNER: saas-linux-medium-amd64
       auto_cancel:
@@ -1892,7 +1892,7 @@ polaris-mdoc-vectors:
 # counterpart's latest (SCHEDULE=interop-latest). A manual pipeline with
 # SCHEDULE=interop can pick other versions with WALTID_TAG, EUDIPLO_TAG,
 # PROTOCOLSOUP_REF_INPUT, POLARIS_REF, VERIFIER_IMAGE, PID_ISSUER_IMAGE,
-# MULTIPAZ_VERSION or CREDO_VERSION, as GitHub's dispatch inputs did.
+# MULTIPAZ_VERSION, CREDO_VERSION or EUDI_PCAF_REF.
 #
 # Like the conformance jobs they run on the dind runner (.dind), from
 # the pinned versions. A version no pin names (SCHEDULE=interop-latest,
@@ -1941,7 +1941,7 @@ polaris-mdoc-vectors:
     - |
       case "$CI_RUNNER_TAGS" in
         *idfoundry-*)
-          if [ "$SCHEDULE" = "interop-latest" ] || [ -n "${WALTID_TAG:-}${EUDIPLO_TAG:-}${PROTOCOLSOUP_REF_INPUT:-}${POLARIS_REF:-}${VERIFIER_IMAGE:-}${PID_ISSUER_IMAGE:-}${MULTIPAZ_VERSION:-}${CREDO_VERSION:-}" ]; then
+          if [ "$SCHEDULE" = "interop-latest" ] || [ -n "${WALTID_TAG:-}${EUDIPLO_TAG:-}${PROTOCOLSOUP_REF_INPUT:-}${POLARIS_REF:-}${VERIFIER_IMAGE:-}${PID_ISSUER_IMAGE:-}${MULTIPAZ_VERSION:-}${CREDO_VERSION:-}${EUDI_PCAF_REF:-}" ]; then
             echo "A counterpart version no pin names runs on GitLab's hosted runners only: start a pipeline with SCHEDULE=interop and the version's variable."
             # Nothing of an earlier job's is left for the artifacts.
             rm -rf "$CI_PROJECT_DIR/interop-work"
@@ -2247,6 +2247,21 @@ interop-credo:
       [ -n "${CREDO_VERSION:-}" ] || unset CREDO_VERSION
       bash interop/credo/run.sh 2>&1 | tee "$WORK/credo-interop.log"
 
+# eudi-pcaf (interop/pcaf/run.sh), a conformance suite for EUDI Relying
+# Parties, against OID4VCgo's verifier: the pinned commit, main weekly.
+# Its results: each part's verdicts (*-results.json), without the
+# credentials the suite's own reports hold.
+interop-pcaf:
+  extends: .interop
+  variables:
+    INTEROP_KEEP: "*.log *-results.json"
+  script:
+    - |
+      [ "$SCHEDULE" = "interop-latest" ] && export EUDI_PCAF_REF=main
+      [ -n "${EUDI_PCAF_REF:-}" ] || unset EUDI_PCAF_REF
+      [[ "${EUDI_PCAF_REF:-main}" =~ ^[0-9A-Za-z][0-9A-Za-z._/-]*$ ]] || { echo "bad eudi-pcaf ref: $EUDI_PCAF_REF"; exit 1; }
+      bash interop/pcaf/run.sh 2>&1 | tee "$WORK/pcaf-interop.log"
+
 # Publishes the README's status badges (CI, and the BADGES_JOBS and
 # BADGES_GROUPS jobs') for this pipeline: see .gitlab/scripts/badges.
 # Last, however the pipeline went (when: always), on main only, except
@@ -2270,7 +2285,7 @@ badges:
   dependencies: []
   timeout: 10m
   variables:
-    BADGES_JOBS: conformance-oid4vci conformance-oid4vp interop-polaris interop-multipaz interop-credo interop-eudiplo interop-protocolsoup
+    BADGES_JOBS: conformance-oid4vci conformance-oid4vp interop-polaris interop-multipaz interop-credo interop-eudiplo interop-protocolsoup interop-pcaf
     # Suites split into several jobs, one badge each.
     BADGES_GROUPS: polaris-vectors=polaris-*vectors interop-eudi=interop-eudi-* interop-waltid=interop-waltid*
   script:

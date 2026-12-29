@@ -1,0 +1,45 @@
+# What interop/pcaf/scripts/rp does, as the suite's Implementation
+# Conformance Statement: it selects the test cases and sets their timing.
+# Each item is defined in the suite's fcaf-overlay/docs/fcaf/ics-rp.md.
+
+RP.G.1: "Yes"       # SD-JWT VC
+RP.G.2: "Yes"       # mdoc
+RP.G.3: "Yes"       # QEAAs, whose anchors the adapter reads from the test LOTL and Trusted List
+RP.G.4: "Yes"       # PuB-EAAs
+RP.G.5: "Yes"       # non-qualified EAAs
+RP.G.6: API         # results read over the control API
+RP.P.1: "Yes"       # presentations by redirects (direct_post.jwt)
+RP.P.2: "Yes"       # presentations over the Digital Credentials API (dc_api.jwt)
+RP.P.3: "Yes"       # trusted_authorities in DCQL queries
+RP.P.4: 60          # MaxClockSkew, seconds
+RP.P.5: "Yes"       # a clock tolerance above zero
+RP.P.6: 300         # MaxKeyBindingAge, seconds
+RP.P.7: PT30S       # TransactionsConfig.Lifetime
+RP.P.8: "Yes"       # RequestURIMethodPost
+RP.P.9: "Yes"       # the response code redeemed at /return (Transactions.Redeem)
+RP.P.10: "No"       # no attribute-based binding of combined presentations
+RP.P.11: 1048576    # largest Authorization Response, bytes
+RP.P.12: Accept     # a PID past its administrative expiry date: left to the relying service
+RP.P.13: "Yes"      # X5CIssuerKeyResolver.RequireIssuerName
+RP.P.14: "Yes"      # refuses ES384 over a P-256 document signer key
+RP.P.15: "Yes"      # SHA-384 and SHA-512 digests
+RP.P.16: "No"       # no COSE -9 (ESP256)
+RP.P.17: "Yes"      # multiple in a credential query
+RP.P.18: "Yes"      # claim_sets
+RP.P.19: "No"       # no transaction_data
+RP.P.20: "No"       # no encrypted Request Object
+RP.P.21: "Yes"      # T_skew for MSO validity too, but not for an expired list: known-findings.yaml
+RP.P.22: "Yes"      # null in a claims path
+RP.R.1: "Yes"       # PID status checked (StatusPolicy)
+RP.R.2: Reject      # an EAA without reliable status refused (RequireReference)
+RP.R.3: None        # no application-specific status values
+RP.R.4: 16777216    # largest decompressed status list, bytes
+RP.R.5: "Yes"       # status lists cached until ttl or exp
+RP.R.6: PT5S        # timeout for fetching a list
+RP.R.7: P1D         # VerifyOptions.Age
+RP.R.8: "Yes"       # a list issued in the future by more than T_skew refused
+RP.R.9: "Yes"       # EAA status checked
+RP.T.1: PT1H        # trust lists read again when the suite asks
+RP.T.2: PT0S        # no grace period
+RP.T.3: "No"        # as RP.T.2
+RP.T.4: Keep        # the suite's TrustStore keeps the last valid version

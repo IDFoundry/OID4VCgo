@@ -2050,7 +2050,9 @@ changes whether *every* bullet below is `(done)`.
   `protocolsoup-interop.yml` (ProtocolSoup's OpenID4VCI issuer,
   OpenID4VP Verifier and wallet harness, in all four directions,
   built from a pinned commit). Each also
-  checks controls the other side must refuse. Separately, `fuzz.yml` runs the Go fuzz
+  checks controls the other side must refuse. GitLab's `interop-pcaf`
+  job runs the verifier against eudi-pcaf, a conformance suite for EUDI
+  Relying Parties (`interop/pcaf`). Separately, `fuzz.yml` runs the Go fuzz
   targets with mutation, daily.
 
 ## Design rules carried over from FAPIgo

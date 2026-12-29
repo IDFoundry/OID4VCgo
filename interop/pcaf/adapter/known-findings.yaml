@@ -1,0 +1,35 @@
+# Where OID4VCgo differs from what the suite expects, on purpose or
+# pending a decision: README.md, "Known differences". A failure listed here
+# passes the run; one that isn't, or one listed that no longer fails,
+# fails it (run.sh).
+- testCase: RP_PP_SM_Revocation_033a
+  finding: "Uses no status or identifier list past its exp, whatever the clock tolerance (README, difference 1)"
+- testCase: RP_AP_SM_Revocation_033aQ
+  finding: "Uses no status or identifier list past its exp, whatever the clock tolerance (README, difference 1)"
+- testCase: RP_AP_SM_Revocation_033aPB
+  finding: "Uses no status or identifier list past its exp, whatever the clock tolerance (README, difference 1)"
+- testCase: RP_AP_SM_Revocation_033aE
+  finding: "Uses no status or identifier list past its exp, whatever the clock tolerance (README, difference 1)"
+- testCase: RP_PP_SM_Revocation_033b
+  finding: "Uses no status or identifier list past its exp, whatever the clock tolerance (README, difference 1)"
+- testCase: RP_AP_SM_Revocation_033bQ
+  finding: "Uses no status or identifier list past its exp, whatever the clock tolerance (README, difference 1)"
+- testCase: RP_AP_SM_Revocation_033bPB
+  finding: "Uses no status or identifier list past its exp, whatever the clock tolerance (README, difference 1)"
+- testCase: RP_AP_SM_Revocation_033bE
+  finding: "Uses no status or identifier list past its exp, whatever the clock tolerance (README, difference 1)"
+- testCase: RP_PP_SM_Revocation_041
+  finding: "Uses no status or identifier list past its exp, whatever the clock tolerance (README, difference 1)"
+- testCase: RP_AP_SM_Revocation_041Q
+  finding: "Uses no status or identifier list past its exp, whatever the clock tolerance (README, difference 1)"
+- testCase: RP_AP_SM_Revocation_041PB
+  finding: "Uses no status or identifier list past its exp, whatever the clock tolerance (README, difference 1)"
+- testCase: RP_AP_SM_Revocation_041E
+  finding: "Uses no status or identifier list past its exp, whatever the clock tolerance (README, difference 1)"
+- testCase: RP_WS_SM_IssuerIntegrity_044b_UF
+  finding: "Refuses an mdoc's list signed under another intermediate CA than its document signer's (README, difference 2)"
+- testCase: RP_WS_SM_IssuerIntegrity_048b_UF
+  finding: "Refuses an mdoc's list signed under another intermediate CA than its document signer's (README, difference 2)"
+- testCase: RP_WS_IA_ProtocolFlow_004_UF
+  flows: [redirect]
+  finding: "Serves a request_uri until the request expires, answered or not (README, difference 3)"
