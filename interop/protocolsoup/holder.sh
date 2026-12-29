@@ -73,7 +73,7 @@ link="$(request status-private "$SDJWT_QUERY" haip direct_post.jwt)"
 api "$PS/oid4vp/result/$(jq -r .request_id status-private-request.json)" > status-private-result.json || true
 if jq -e '.stage == "done" and (.received[0].status_lists | length >= 1)' status-private-wallet.json >/dev/null 2>&1 \
     && jq -e '.result.policy.reason_codes == ["credential_status_invalid"]' status-private-result.json >/dev/null 2>&1 \
-    && grep -q 'status list URI must not target private or local addresses' status-private-result.json; then
+    && grep -q 'status list URI resolves to an address this server does not connect to' status-private-result.json; then
   note "ProtocolSoup refuses the SD-JWT VC whose status list is at a private address, unfetched (README finding 1): $(jq -r '.result.policy.reasons[0]' status-private-result.json | cut -c1-160)"
 else bad "README finding 1 has changed: a status list at a private address: $(why status-private) $(head -c 300 status-private-result.json)"; fi
 

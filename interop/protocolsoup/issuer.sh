@@ -126,18 +126,17 @@ preceive untrusted-issuer "$HAIP_SDJWT" pre-authorized true -haip -issuer-ca oth
 prefused untrusted-issuer credential "is invalid: wallet: verify issued credential: issuer certificate: certchain: certificate chain does not verify against a trusted root" \
   "the wallet trusts another issuer CA: it refuses the credential, for its chain"
 
-# Finding 3, an observation, and finding 4, a known gap, noted rather than failed; the run
-# fails once either changes (README.md).
-# Finding 3: a key-attested jwt proof naming its key by its index in
-# the Key Attestation's attested_keys (kid "0", -proof-key-by-index)
-# isn't verified; ProtocolSoup takes the proof's key from its jwk
+# Finding 3, an observation, noted rather than failed; the run fails
+# once it changes (README.md): a key-attested jwt proof naming its key
+# by its index in the Key Attestation's attested_keys (kid "0",
+# -proof-key-by-index) isn't verified; ProtocolSoup takes the proof's key from its jwk
 # header alone. The case differs from issue-haip in that alone.
 preceive ka-index "$HAIP_SDJWT" pre-authorized true -haip -proof-key-by-index
 if jq -e '.stage == "credential" and (.error | contains("invalid_proof"))' ka-index-wallet.json >/dev/null 2>&1; then
   note "ProtocolSoup refuses a key-attested jwt proof naming its key by its index (README finding 3): $(jq -r '.error | split("error response: ")[-1] | .[:160]' ka-index-wallet.json)"
 else bad "README finding 3 has changed: a key-attested jwt proof naming its key by index: $(pwhy ka-index)"; fi
-# Finding 4: ProtocolSoup signs its issuer metadata with the same Document
-# Signer as its mdocs. Read the public leaf's UTC bounds for this run.
+# ProtocolSoup's mdocs. It signs its issuer metadata with the same Document
+# Signer as its mdocs: read the public leaf's UTC bounds for this run.
 signer=$(api -f -H 'Accept: application/jwt' "$PS/.well-known/openid-credential-issuer/oid4vci" |
   jq -Rer 'split(".")[0] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .x5c[0] // empty' |
   openssl base64 -d -A | openssl x509 -inform DER -noout -dates |
@@ -146,7 +145,9 @@ signer=$(api -f -H 'Accept: application/jwt' "$PS/.well-known/openid-credential-
 
 echo "        ProtocolSoup's Document Signer is valid $(jq -r '.not_before + " through " + .not_after' <<< "$signer")"
 
-# Bracket each issuance separately. The issuer can round to either UTC day
+# Each copy must be signed at the UTC midnight ProtocolSoup rounds down to,
+# within the signer's validity (ISO/IEC 18013-5 §9.3.1), which the wallet
+# checks too. Bracket each issuance separately: that can be either UTC day
 # when midnight falls inside a call, including between two copies of a batch.
 pmdoc() {  # name, configuration, expected copies; then preceive's offer and wallet options
   local name="$1" config="$2" copies="$3" first last verdict
@@ -156,12 +157,12 @@ pmdoc() {  # name, configuration, expected copies; then preceive's offer and wal
   last=$(date -u +%Y-%m-%dT00:00:00Z)
   if [[ "$(jq -r .stage "$name-wallet.json")" == "done" ]] && ! pissued "$name" mso_mdoc "$config" "$copies" DPoP; then
     bad "$name: unexpected mdoc issuance: $(pwhy "$name")"
-  elif verdict=$(jq -er -L "$HERE" --arg config "$config" --arg first "$first" --arg last "$last" --argjson signer "$signer" \
-      'include "mdoc-time"; mdoc_outcome($config; $first; $last; $signer)' "$name-wallet.json"); then
-    note "$name: $verdict (README finding 4)"
+  elif verdict=$(jq -er -L "$HERE" --arg first "$first" --arg last "$last" --argjson signer "$signer" \
+      'include "mdoc-time"; mdoc_outcome($first; $last; $signer)' "$name-wallet.json"); then
+    ok "$name: issued to the wallet, which $verdict; $(pobserved "$name")"
   else
-    bad "$name: README finding 4 changed: $(pwhy "$name"); signer $signer, issuance $first to $last"
+    bad "$name: $(pwhy "$name"); signer $signer, issuance $first to $last"
   fi
 }
-pmdoc mdoc-haip "$HAIP_MDOC" 1 pre-authorized true -haip
+pmdoc mdoc-haip "$HAIP_MDOC" 5 pre-authorized true -haip
 pmdoc mdoc "$PLAIN_MDOC" 5 pre-authorized false
