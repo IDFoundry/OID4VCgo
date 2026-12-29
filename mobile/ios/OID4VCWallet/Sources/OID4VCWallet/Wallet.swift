@@ -724,6 +724,9 @@ public struct CredentialSummary: Decodable, Equatable, Sendable {
     public let credentialIssuer: String
     /// The issuer's credential configuration it was issued under.
     public let configurationID: String
+    /// The `credential_identifier` it was issued for (OpenID4VCI 1.0
+    /// §6.2); nil when it was requested by configuration alone.
+    public let credentialIdentifier: String?
     /// Its format: `dc+sd-jwt` or `mso_mdoc`.
     public let format: String
     /// An SD-JWT VC's type.
@@ -776,6 +779,7 @@ public struct CredentialSummary: Decodable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, format, vct, doctype, display, status
         case credentialIssuer = "credential_issuer", configurationID = "configuration_id", receivedAt = "received_at"
+        case credentialIdentifier = "credential_identifier"
         case holderKeyPresent = "holder_key_present", validUntil = "valid_until"
         case copies, copiesLeft = "copies_left", refreshable, linkable, presentable
         case shownToVerifier = "shown_to_verifier", linkableHere = "linkable_here"
@@ -792,6 +796,8 @@ public struct DeferredCredential: Decodable, Equatable, Sendable {
     public let credentialIssuer: String
     /// The issuer's credential configuration requested.
     public let configurationID: String
+    /// The `credential_identifier` it was requested by; nil for none.
+    public let credentialIdentifier: String?
     /// How long the issuer asked the wallet to wait between polls.
     public let intervalSeconds: Double
     /// When the issuer deferred it.
@@ -803,6 +809,7 @@ public struct DeferredCredential: Decodable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, deferredAt = "deferred_at", accessTokenExpiresAt = "access_token_expires_at"
         case credentialIssuer = "credential_issuer", configurationID = "configuration_id", intervalSeconds = "interval_seconds"
+        case credentialIdentifier = "credential_identifier"
     }
 }
 
@@ -1314,6 +1321,8 @@ public final class Issuance: @unchecked Sendable {
     public struct FailedCredential: Decodable, Sendable, Equatable {
         /// The offered credential's configuration.
         public let configurationID: String
+        /// The `credential_identifier` it was requested by; nil for none.
+        public let credentialIdentifier: String?
         /// Why it failed.
         public let code: WalletError.Code
         /// The issuer's OAuth error code, when it gave one.
@@ -1322,11 +1331,14 @@ public final class Issuance: @unchecked Sendable {
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: Keys.self)
             configurationID = try c.decode(String.self, forKey: .configurationID)
+            credentialIdentifier = try c.decodeIfPresent(String.self, forKey: .credentialIdentifier)
             code = WalletError.Code(rawValue: try c.decode(String.self, forKey: .code))
             protocolError = try c.decodeIfPresent(String.self, forKey: .detail)
         }
 
-        enum Keys: String, CodingKey { case configurationID = "configuration_id", code, detail }
+        enum Keys: String, CodingKey {
+            case configurationID = "configuration_id", credentialIdentifier = "credential_identifier", code, detail
+        }
     }
 
     /// Requests, checks and stores every offered credential.

@@ -162,15 +162,17 @@ func (s *Issuance) RedeemPreAuthorizedCode(op *Operation, txCode string) (boundE
 // failedJSON is a credential the issuer refused, or that failed the
 // wallet's checks: its error's code and detail.
 type failedJSON struct {
-	ConfigurationID string `json:"configuration_id"`
-	Code            string `json:"code"`
-	Detail          string `json:"detail,omitempty"`
+	ConfigurationID      string `json:"configuration_id"`
+	CredentialIdentifier string `json:"credential_identifier,omitempty"`
+	Code                 string `json:"code"`
+	Detail               string `json:"detail,omitempty"`
 }
 
 type deferredJSON struct {
 	ID                   string     `json:"id"`
 	CredentialIssuer     string     `json:"credential_issuer"`
 	ConfigurationID      string     `json:"configuration_id"`
+	CredentialIdentifier string     `json:"credential_identifier,omitempty"`
 	IntervalSeconds      float64    `json:"interval_seconds"`
 	DeferredAt           time.Time  `json:"deferred_at"`
 	AccessTokenExpiresAt *time.Time `json:"access_token_expires_at,omitempty"`
@@ -180,6 +182,7 @@ func deferredOf(d *walletflow.Deferred) deferredJSON {
 	out := deferredJSON{
 		ID: d.ID(), CredentialIssuer: d.CredentialIssuer(), ConfigurationID: d.ConfigurationID(),
 		IntervalSeconds: d.Interval().Seconds(), DeferredAt: d.DeferredAt(),
+		CredentialIdentifier: d.CredentialIdentifier(),
 	}
 	if t := d.AccessTokenExpiresAt(); !t.IsZero() {
 		out.AccessTokenExpiresAt = &t
@@ -189,11 +192,11 @@ func deferredOf(d *walletflow.Deferred) deferredJSON {
 
 // RequestCredentials requests, checks and stores every offered
 // credential, and returns {"abi", "credentials": [summary],
-// "deferred": [pending], "failed": [{"configuration_id", "code",
-// "detail"}]}, each pending one as Wallet.Deferred lists it. A failed one
-// was refused for good, or failed the wallet's checks: it doesn't hold
-// up the rest. Only when nothing at all was obtained is a refusal an
-// error.
+// "deferred": [pending], "failed": [{"configuration_id",
+// "credential_identifier", "code", "detail"}]}, each pending one as
+// Wallet.Deferred lists it. A failed one was refused for good, or failed
+// the wallet's checks: it doesn't hold up the rest. Only when nothing at
+// all was obtained is a refusal an error.
 // Deferred credentials are kept in the CredentialStore and polled with
 // Wallet.PollDeferred, after Close too. If a request fails, call it
 // again: the retry requests only the credentials not yet obtained, and
@@ -216,7 +219,9 @@ func (s *Issuance) RequestCredentials(op *Operation) (boundResult string, boundE
 	for _, f := range received.Failed {
 		var e *Error
 		_ = errors.As(classify(f.Err), &e)
-		failed = append(failed, failedJSON{ConfigurationID: f.ConfigurationID, Code: e.Code, Detail: e.Detail})
+		failed = append(failed, failedJSON{
+			ConfigurationID: f.ConfigurationID, CredentialIdentifier: f.CredentialIdentifier, Code: e.Code, Detail: e.Detail,
+		})
 	}
 	return marshal(struct {
 		result
@@ -233,10 +238,11 @@ const (
 )
 
 // Deferred returns {"abi", "deferred": [{"id", "credential_issuer",
-// "configuration_id", "interval_seconds", "deferred_at",
-// "access_token_expires_at" (when known)}]}: the credentials issuers
-// have deferred and not yet settled, oldest first — including ones from
-// before the app last quit. Listing makes no network calls.
+// "configuration_id", "credential_identifier" (when requested by one),
+// "interval_seconds", "deferred_at", "access_token_expires_at" (when
+// known)}]}: the credentials issuers have deferred and not yet settled,
+// oldest first — including ones from before the app last quit. Listing
+// makes no network calls.
 func (w *Wallet) Deferred() (boundResult string, boundErr error) {
 	defer recoverMobileError(&boundErr)
 	pending, err := w.w.Deferred(context.Background())

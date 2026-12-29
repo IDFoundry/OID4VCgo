@@ -72,6 +72,16 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(OID4VC.displayURL(raw), "https://wallet.example/a%2Fb?q=caf%C3%A9")
     }
 
+    /// A failed credential's credential_identifier decodes, and is nil
+    /// when absent.
+    func testFailedCredentialIdentifier() throws {
+        let with = #"{"configuration_id": "c", "credential_identifier": "pid-1", "code": "protocol"}"#
+        let without = #"{"configuration_id": "c", "code": "protocol"}"#
+        let decoder = JSONDecoder()
+        XCTAssertEqual(try decoder.decode(Issuance.FailedCredential.self, from: Data(with.utf8)).credentialIdentifier, "pid-1")
+        XCTAssertNil(try decoder.decode(Issuance.FailedCredential.self, from: Data(without.utf8)).credentialIdentifier)
+    }
+
     /// A key store as the platform allows here: Secure Enclave keys on the
     /// Simulator, software keys on macOS; in memory either way.
     func keyStore() -> KeychainKeyStore {

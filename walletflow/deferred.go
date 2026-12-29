@@ -177,6 +177,10 @@ func (d *Deferred) ConfigurationID() string { return d.p.ConfigurationID }
 // CredentialIssuer is the issuer that deferred it.
 func (d *Deferred) CredentialIssuer() string { return d.p.CredentialIssuer }
 
+// CredentialIdentifier is the credential_identifier it was requested
+// by, "" for none.
+func (d *Deferred) CredentialIdentifier() string { return d.p.CredentialIdentifier }
+
 // DeferredAt is when the issuer deferred it.
 func (d *Deferred) DeferredAt() time.Time { return d.p.DeferredAt }
 

@@ -1195,8 +1195,9 @@ run. Added within ABI 14.
 A credential **summary** is `{"id", "credential_issuer",
 "configuration_id", "format", "vct", "doctype", "received_at",
 "holder_key_present", "display", "valid_until", "status", "copies",
-"copies_left", "linkable", "refreshable", "presentable"}`, and on a
-presentation's candidates `"shown_to_verifier"` and `"linkable_here"`.
+"copies_left", "linkable", "refreshable", "presentable",
+"credential_identifier"}`, and on a presentation's candidates
+`"shown_to_verifier"` and `"linkable_here"`.
 
 - `presentable` is whether a Verifier could accept the credential now,
   as far as the wallet knows: a copy is neither expired nor found
@@ -1206,6 +1207,20 @@ presentation's candidates `"shown_to_verifier"` and `"linkable_here"`.
   `DefaultSelection` never picks them; a presentation never uses a
   revoked copy while a valid one is left. Added in ABI 14
   (OID4VCWallet 0.25.0).
+
+- `credential_identifier` is the `credential_identifier` the credential
+  was issued for (OpenID4VCI 1.0 §6.2, from the Token Response's
+  `authorization_details`): the issuer's opaque value, not for display.
+  It's absent when the credential was requested by
+  `credential_configuration_id` alone, and for one stored before the
+  wallet kept it. It is additive within ABI 21, so `ABIVersion` is
+  unchanged. The same member on a pending deferred credential and on
+  `RequestCredentials`' `failed` entries is additive too. Swift's
+  `CredentialSummary`, `DeferredCredential` and
+  `Issuance.FailedCredential`, and Kotlin's, carry it as
+  `credentialIdentifier` from the first OID4VCWallet release after
+  0.61.0, nil (Kotlin: null) for a Go side that predates it; Kotlin
+  code compiled against an earlier release must be rebuilt.
 
 - `holder_key_present` is false when the key store no longer holds the
   credential's key, for example after a restore to another device, so
@@ -1287,7 +1302,7 @@ Steps, in order: `Offer`; then `BeginAuthorization` and
 | `BeginAuthorization(op)` | the authorization URL, to open in `ASWebAuthenticationSession` (iOS) or an Auth Tab, falling back to a Custom Tab (Android) |
 | `CompleteAuthorization(op, redirect)` | the redirect back to `redirect_uri`, whole or just its query. After a failed token exchange, start again with `BeginAuthorization`. An oversized token response ends this issuance as described below |
 | `RedeemPreAuthorizedCode(op, txCode)` | the PIN, `""` if `tx_code` is absent; a wrong one is `protocol` and can be retried |
-| `RequestCredentials(op)` | `{"credentials": [summary], "deferred": [pending], "failed": [{"configuration_id", "code", "detail"}]}`. A failed one was refused for good, or failed the wallet's checks, and doesn't hold up the rest; only when nothing was obtained is a refusal an error |
+| `RequestCredentials(op)` | `{"credentials": [summary], "deferred": [pending], "failed": [{"configuration_id", "credential_identifier", "code", "detail"}]}`. A failed one was refused for good, or failed the wallet's checks, and doesn't hold up the rest; only when nothing was obtained is a refusal an error |
 | `Close()` | deletes the issuance's instance key, and its DPoP key unless a pending deferred credential still polls with it |
 
 Both grant flows accept at most 16 distinct credential identifiers per configuration
@@ -1295,10 +1310,12 @@ and 32 in total. An oversized token response ends the issuance before any
 credential request. Start a new issuance with a smaller grant.
 
 A **pending** deferred credential is `{"id", "credential_issuer",
-"configuration_id", "interval_seconds", "deferred_at",
-"access_token_expires_at"}`. `access_token_expires_at` is present only
+"configuration_id", "credential_identifier", "interval_seconds",
+"deferred_at", "access_token_expires_at"}`. `access_token_expires_at` is present only
 when the issuer reported a positive lifetime. Poll to learn whether the token
 is still accepted. The record counts toward the limits until collected or abandoned.
+`credential_identifier`, as on a summary, is absent when it was requested
+without one.
 
 `interval_seconds` rounds the issuer's minimum wait up to a whole second.
 The wallet refuses a new delay beyond its whole-second duration range. If an
