@@ -21,6 +21,10 @@ without a nonce in a `jwt` proof, and checks an EUDI Wallet's
 `key_storage_status`. The last concerns its Authorization Server too,
 which now checks an EUDI Wallet's `client_status`.
 
+It also moves to FAPIgo v0.105.0, which matters if your Authorization
+Server and Credential Issuer are upgraded separately:
+[FAPIgo v0.105.0 after v0.112.1](#fapigo-v01050-after-v01121).
+
 ### MinimizeResult keeps only the claims asked for after v0.112.1
 
 With `VerifyResponseRequest.MinimizeResult` (for `Transactions`,
@@ -160,6 +164,26 @@ attestation has no such claim. A malformed one is refused before your
 checker runs. If you have your own `server.ClientAttestationStatusChecker`,
 check `VerifiedClientAttestation.Claims["client_status"]`, which
 unmarshals into an `attestation.WalletUnitStatus`.
+
+### FAPIgo v0.105.0 after v0.112.1
+
+OID4VCgo now requires FAPIgo v0.105.0. FAPIgo SQL stays at v0.19.0, no API
+changes, and there is no migration. Two things are accepted that weren't:
+
+- **`Ed25519` beside `EdDSA`.** The two name the same signature. The
+  algorithms `haip.RecommendedAuthorizationServerConfig` accepts for client
+  assertions, request objects and DPoP proofs now include both, and so do
+  the DPoP proofs a `resource.Verifier` accepts when `DPoPProofAlgorithms`
+  is empty. Wallet Attestations and their proofs of possession stay ES256.
+  If the Credential Issuer runs apart from its Authorization Server, upgrade
+  the Credential Issuer first. Otherwise a Wallet signing its DPoP proofs as
+  `Ed25519` gets an access token that the Credential Issuer refuses.
+- **An unknown scope beside `authorization_details`.** The HAIP
+  Authorization Server refused a pushed request when it knew none of its
+  scope values. It now ignores the scope if the request also has valid
+  `authorization_details` (OpenID4VCI 1.0 §5.1.2). Your consent step then
+  sees an empty `Interaction.Scope`, and the token response has no `scope`.
+  Without `authorization_details` the request is still refused.
 
 ### A key-attested proof names its key in jwk after v0.112.1
 
