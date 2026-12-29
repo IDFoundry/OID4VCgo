@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.36.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.35.1...sqlstore/v0.36.0) (2026-12-30)
+
+
+### Features
+
+* **sqlstore:** with root v0.113.0, stored verification results keep each credential's ValidFrom and ValidUntil, which VerifyResponseRequest.MinimizeResult leaves out ([c9e0af1](https://gitlab.com/idfoundry/oid4vcgo/-/commit/c9e0af1501ca34717c317d264efb618b9a2daa7a))
+
+
+### Bug Fixes
+
+* **deps:** pin FAPIgo v0.105.0 ([00c668b](https://gitlab.com/idfoundry/oid4vcgo/-/commit/00c668beebd138ff6a321f465a3a9b65015b1433))
+
 ## [0.35.1](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.35.0...sqlstore/v0.35.1) (2026-12-28)
 
 

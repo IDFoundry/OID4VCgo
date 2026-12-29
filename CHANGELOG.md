@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.113.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.112.1...v0.113.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **mdocdcapi:** with mdocdcapi.VerifyParams.MinimizeResult, Verified.ValidityInfo is zero in what VerifyResponse and VerifyResponseDocuments return; an application that needs the dates keeps them in Accept.
+* **verifier:** with verifier.VerifyResponseRequest.MinimizeResult, an SD-JWT VC's Claims no longer hold claims its Credential Query doesn't ask for, apart from vct, aka_vcts and iss; an application that reads another names it in the query or keeps it in Accept.
+* **verifier:** with both verifier.VerifyResponseRequest.MinimizeResult and AllowUnrequestedClaims, an mdoc's Claims no longer hold data elements its Credential Query doesn't name; an application that reads one names it in the query or keeps it in Accept.
+* **issuer:** a wallet that sends a plain request without Content-Type application/json is refused with invalid_credential_request or invalid_notification_request. A handler that calls ParseCredentialRequest or ParseDeferredCredentialRequest itself must pass the Content-Type header, since an empty string is refused too.
+* **walletflow:** walletflow names a key-attested jwt proof's key in its jwk header by default, not by index. For an issuer that requires the index, such as the EUDI reference PID issuer, set walletflow.Config.ProofKeyByIndex, which replaces ProofKeyByJWK. The mobile ABI is 21, with proof_key_by_index in place of proof_key_by_jwk. See UPGRADING.md.
+* **dcql:** a Verifier that asks an mDL for an age_over_NN over OpenID4VP can now get the answer under another age_over_NN. Look it up through VerifiedCredential.AgeAnswers rather than by the name asked for. See UPGRADING.md.
+* **mdoc:** a Photo ID can answer age_over_18 with another element, such as age_over_21 true or age_over_16 false. A verifier that asks a Photo ID for an age_over_NN must look the answer up through AgeAnswers, as for an mDL. See UPGRADING.md.
+* **issuer:** issuer.StatusListAttestationStatus checks a key attestation's key_storage_status, which it used to ignore. An issuer serving EUDI Wallets needs the anchors of the Wallet Providers' status list signers in Checker.Roots, and ListSignerUnderAttesterCA where a provider signs its lists with another certificate than its attestations. A malformed key_storage_status makes the attestation malformed. See UPGRADING.md.
+* **haip:** haip.WalletAttestationStatusList checks a Wallet Attestation's client_status, which it used to ignore. An Authorization Server serving EUDI Wallets needs the anchors of the Wallet Providers' status list signers in Checker.Roots, and ListSignerUnderAttesterCA where a provider signs its lists with another certificate than its attestations. An attestation with a malformed client_status is refused. See UPGRADING.md.
+
+
+### Features
+
+* **verifier:** exempt short-lived credentials from RequireReference ([c9e0af1](https://gitlab.com/idfoundry/oid4vcgo/-/commit/c9e0af1501ca34717c317d264efb618b9a2daa7a))
+
+
+### Bug Fixes
+
+* **mdocdcapi:** clear the validity dates under MinimizeResult ([efacbed](https://gitlab.com/idfoundry/oid4vcgo/-/commit/efacbed66b3fa90568d61f0aceb6f053596175eb))
+* **verifier:** keep only requested SD-JWT VC claims in minimized results ([d1c1bf5](https://gitlab.com/idfoundry/oid4vcgo/-/commit/d1c1bf558df282abcd891448843a8ada1a339677))
+* **verifier:** keep only requested mdoc elements in minimized results ([dc61070](https://gitlab.com/idfoundry/oid4vcgo/-/commit/dc61070f210064c88cbca33773500fafb7846006))
+* **issuer:** refuse plain requests not sent as application/json ([7cbe0b3](https://gitlab.com/idfoundry/oid4vcgo/-/commit/7cbe0b37a077860ee2d4a2fdfc030f8cd8eea3c7))
+* **issuer:** accept a key attestation without a nonce in a jwt proof ([112b749](https://gitlab.com/idfoundry/oid4vcgo/-/commit/112b749443eb691aaf4b42f78b084c1489257336))
+* **walletflow:** name a key-attested proof's key in jwk by default ([46530ad](https://gitlab.com/idfoundry/oid4vcgo/-/commit/46530adff0fea02ef478fb0ff7c98d76df001793))
+* **dcql:** accept a query that names the same claim more than once ([7209fdb](https://gitlab.com/idfoundry/oid4vcgo/-/commit/7209fdbd68f686e0a2896ee9026f6aafb14f398d))
+* **dcql:** answer an mDL age question with another threshold ([d3fe547](https://gitlab.com/idfoundry/oid4vcgo/-/commit/d3fe547c93a82937e42818e2121356feead7a92b))
+* **mdoc:** answer a Photo ID age question with another threshold ([196dad8](https://gitlab.com/idfoundry/oid4vcgo/-/commit/196dad87e5cb8a49057d5e9c87c04a32ad73751c))
+* **issuer:** check an EUDI Wallet's key_storage_status ([244df36](https://gitlab.com/idfoundry/oid4vcgo/-/commit/244df3644714c2bb136815ca348a81e844cd93b2))
+* **haip:** check an EUDI Wallet's client_status ([e8aa927](https://gitlab.com/idfoundry/oid4vcgo/-/commit/e8aa927887d115eab61c0b2543c34116efa3da34))
+* **deps:** pin FAPIgo v0.105.0 ([00c668b](https://gitlab.com/idfoundry/oid4vcgo/-/commit/00c668beebd138ff6a321f465a3a9b65015b1433))
+
 ## [0.112.1](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.112.0...v0.112.1) (2026-12-28)
 
 
