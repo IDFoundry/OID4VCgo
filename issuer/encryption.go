@@ -23,6 +23,10 @@ import (
 // Credential/Deferred Credential Request or Response.
 const jweContentType = "application/jwt"
 
+// jsonContentType is the media type of a request that isn't encrypted
+// (§8.2, §9.1, §11.1).
+const jsonContentType = "application/json"
+
 // RequestDecryptionKey is one EC P-256 key pair this issuer accepts an
 // encrypted Credential/Deferred Credential Request under (§10),
 // published (public half only) in Metadata's own
@@ -233,7 +237,9 @@ type ResponseEncryptionRequest struct {
 // (a JWE Compact Serialization, §10), resolving which of
 // Config.RequestEncryption.Keys to decrypt with from the JWE header's
 // own "kid" — or returns body unchanged (as plain JSON) for any other
-// contentType. Shared by both the Credential Request (§8.2) and
+// contentType, which ParseCredentialRequest and
+// ParseDeferredCredentialRequest then require to be application/json.
+// Shared by both the Credential Request (§8.2) and
 // Deferred Credential Request (§9.1), since the same
 // Config.RequestEncryption governs both (§9.1's own "using the
 // parameters from the credential_request_encryption object").

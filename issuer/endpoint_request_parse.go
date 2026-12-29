@@ -25,7 +25,8 @@ type wireDeferredCredentialRequest struct {
 // request body into the DeferredCredentialRequest
 // RequestDeferredCredential takes — ParseCredentialRequest's
 // counterpart for §9.1. It decrypts the body first when it arrived as a
-// JWE (§10, as contentType says), reads transaction_id and
+// JWE (§10, as contentType says), or refuses it unless contentType is
+// application/json, reads transaction_id and
 // credential_response_encryption, and sets RequestWasEncrypted. The
 // body may be at most MaxCredentialRequestBytes. Errors are *Error,
 // ready for WriteError.
@@ -42,6 +43,9 @@ func (iss *Issuer) ParseDeferredCredentialRequestContext(ctx context.Context, bo
 	plaintext, wasEncrypted, err := iss.DecryptRequestBodyContext(ctx, body, contentType)
 	if err != nil {
 		return DeferredCredentialRequest{}, err
+	}
+	if !wasEncrypted && !isMediaType(contentType, jsonContentType) {
+		return DeferredCredentialRequest{}, notJSON(ErrorInvalidCredentialRequest, "deferred credential request")
 	}
 	var wire wireDeferredCredentialRequest
 	if err := decodeJSONObject(plaintext, &wire); err != nil {
@@ -64,7 +68,9 @@ type wireNotificationRequest struct {
 // (§11.1, application/json) into the NotificationRequest
 // RequestNotification takes, which validates its fields. The body may
 // be at most MaxNotificationRequestBytes. Errors are *Error, ready for
-// WriteError.
+// WriteError. It isn't given the Content-Type: a handler of the
+// deployment's own refuses any but application/json, as
+// NotificationEndpointHandler does.
 func ParseNotificationRequest(body []byte) (NotificationRequest, error) {
 	if len(body) > MaxNotificationRequestBytes {
 		return NotificationRequest{}, newError(ErrorInvalidNotificationRequest, http.StatusBadRequest,
@@ -75,6 +81,12 @@ func ParseNotificationRequest(body []byte) (NotificationRequest, error) {
 		return NotificationRequest{}, newError(ErrorInvalidNotificationRequest, http.StatusBadRequest, "notification request is not a JSON object", err)
 	}
 	return NotificationRequest(wire), nil
+}
+
+// notJSON refuses a plain request whose Content-Type is missing or
+// isn't application/json.
+func notJSON(code ErrorCode, what string) *Error {
+	return newError(code, http.StatusBadRequest, what+" must be sent as "+jsonContentType, nil)
 }
 
 // decodeJSONObject decodes body, which must be a JSON object, into v.
