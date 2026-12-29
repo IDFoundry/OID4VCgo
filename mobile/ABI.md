@@ -1073,8 +1073,8 @@ run. Added within ABI 14.
 | `SetCRLs(pem)` | replaces the lists the `revocation` roles check against, for every check from then on, with `pem`'s `X509 CRL` blocks. Anything but CRLs is `invalid_input`, and the lists are left as they were; so, from OID4VCWallet 0.25.0, is a CA's list older than the one held for it (a lower CRL number, or an earlier thisUpdate where either has none), so a replayed list can't un-revoke a certificate; `""` removes them all, so every role named then refuses. From OID4VCWallet 0.29.0 (within ABI 15), a list naming a CA the configuration has — in `crl_issuers`, a distribution point's `issuer`, or a CA certificate in the roots of a role `revocation` names — that the CA didn't sign is `invalid_input` too, and is dropped from `crls` when a Wallet or ProximityReader is made (an earlier version may have held, and the app persisted, one); and only lists such a CA signed hold later ones to the older-list rule. Before, a forged list with a CA's name and a huge CRL number, from a plain `http` distribution point say, was taken and refused every genuine list after it. A list from a CA the configuration doesn't have (an intermediate CA met only on a chain) is still taken, verified when a certificate is checked, but neither refused as older nor a floor for a later one: give its CA in `crl_issuers` to have it checked. No network calls. Added within ABI 12 |
 
 A credential **summary** is `{"id", "credential_issuer",
-"configuration_id", "format", "vct", "doctype", "received_at",
-"holder_key_present", "display", "valid_until", "status", "copies",
+"configuration_id", "credential_identifier", "format", "vct", "doctype",
+"received_at", "holder_key_present", "display", "valid_until", "status", "copies",
 "copies_left", "linkable", "refreshable", "presentable"}`, and on a
 presentation's candidates `"shown_to_verifier"` and `"linkable_here"`.
 
@@ -1087,6 +1087,17 @@ presentation's candidates `"shown_to_verifier"` and `"linkable_here"`.
   revoked copy while a valid one is left. Added in ABI 14
   (OID4VCWallet 0.25.0).
 
+- `credential_identifier` is the `credential_identifier` it was
+  issued for (OpenID4VCI 1.0 §6.2, from the Token Response's
+  `authorization_details`), absent when it was requested by
+  `credential_configuration_id` alone, and for a credential stored
+  before the wallet kept it. It is additive within ABI 16, so
+  `ABIVersion` is unchanged; so is the same member on a pending
+  deferred credential and on `RequestCredentials`' `failed` entries.
+  Swift's `CredentialSummary`, `DeferredCredential` and
+  `Issuance.FailedCredential`, and Kotlin's, carry it as
+  `credentialIdentifier`, nil for a Go side that predates it; Kotlin
+  code compiled against an earlier release must be rebuilt.
 - `holder_key_present` is false when the key store no longer holds the
   credential's key, for example after a restore to another device, so
   it can't be presented. It's set by `Credentials` and `Credential`.
@@ -1155,7 +1166,7 @@ Steps, in order: `Offer`; then `BeginAuthorization` and
 | `BeginAuthorization(op)` | the authorization URL, to open in `ASWebAuthenticationSession` (iOS) or an Auth Tab, falling back to a Custom Tab (Android) |
 | `CompleteAuthorization(op, redirect)` | the redirect back to `redirect_uri`, whole or just its query. After a failed token exchange, start again with `BeginAuthorization`. An oversized token response ends this issuance as described below |
 | `RedeemPreAuthorizedCode(op, txCode)` | the PIN, `""` if `tx_code` is absent; a wrong one is `protocol` and can be retried |
-| `RequestCredentials(op)` | `{"credentials": [summary], "deferred": [pending], "failed": [{"configuration_id", "code", "detail"}]}`. A failed one was refused for good, or failed the wallet's checks, and doesn't hold up the rest; only when nothing was obtained is a refusal an error |
+| `RequestCredentials(op)` | `{"credentials": [summary], "deferred": [pending], "failed": [{"configuration_id", "credential_identifier", "code", "detail"}]}`. A failed one was refused for good, or failed the wallet's checks, and doesn't hold up the rest; only when nothing was obtained is a refusal an error |
 | `Close()` | deletes the issuance's instance key, and its DPoP key unless a pending deferred credential still polls with it |
 
 Both grant flows accept at most 16 distinct credential identifiers per configuration
@@ -1163,8 +1174,10 @@ and 32 in total. An oversized token response ends the issuance before any
 credential request. Start a new issuance with a smaller grant.
 
 A **pending** deferred credential is `{"id", "credential_issuer",
-"configuration_id", "interval_seconds", "deferred_at",
-"access_token_expires_at"}`. `access_token_expires_at` is present only
+"configuration_id", "credential_identifier", "interval_seconds",
+"deferred_at", "access_token_expires_at"}`. `credential_identifier`, as
+on a summary, is absent when it was requested without one.
+`access_token_expires_at` is present only
 when the issuer gave the token a lifetime; once it has passed, polls
 fail and the credential can only be abandoned.
 

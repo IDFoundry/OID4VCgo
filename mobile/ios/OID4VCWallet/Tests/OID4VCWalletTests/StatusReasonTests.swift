@@ -22,6 +22,13 @@ final class StatusReasonTests: XCTestCase {
         XCTAssertNil(valid.reason)
     }
 
+    /// A summary's credential_identifier decodes, and is nil when absent.
+    func testCredentialSummaryCredentialIdentifier() throws {
+        let json = #"{"id":"a","credential_issuer":"https://issuer.example","configuration_id":"c","format":"dc+sd-jwt","received_at":"2026-11-04T00:00:00Z","copies":1,"copies_left":1,"refreshable":false,"linkable":false,"presentable":true"#
+        XCTAssertEqual(try decode(CredentialSummary.self, json + #","credential_identifier":"pid-1"}"#).credentialIdentifier, "pid-1")
+        XCTAssertNil(try decode(CredentialSummary.self, json + "}").credentialIdentifier)
+    }
+
     /// An error caused by a revocation check says which, whatever its code.
     func testRevocationDetails() {
         let revoked = WalletError(text: "[protocol:certificate_revoked] issuer certificate: revoked")

@@ -23,6 +23,15 @@ class CredentialStatusTest {
         }
     }
 
+    /** A summary's credential_identifier decodes, and is null when absent. */
+    @Test
+    fun summaryCredentialIdentifier() {
+        val summary = """{"id": "a", "credential_issuer": "https://issuer.example", "configuration_id": "c",
+            "format": "dc+sd-jwt", "received_at": "2026-11-04T00:00:00Z""""
+        assertEquals("pid-1", json.decodeFromString<CredentialSummary>("""$summary, "credential_identifier": "pid-1"}""").credentialIdentifier)
+        assertNull(json.decodeFromString<CredentialSummary>("$summary}").credentialIdentifier)
+    }
+
     /** A valid status, or one recorded before reasons were kept, has none. */
     @Test
     fun noReason() {

@@ -296,6 +296,10 @@ type credentialSummary struct {
 	VCT              string    `json:"vct,omitempty"`
 	DocType          string    `json:"doctype,omitempty"`
 	ReceivedAt       time.Time `json:"received_at"`
+	// CredentialIdentifier is the credential_identifier it was issued
+	// for (OpenID4VCI 1.0 §6.2), absent when it was requested by
+	// configuration alone.
+	CredentialIdentifier string `json:"credential_identifier,omitempty"`
 	// Display is how to show it, from the issuer's metadata; ValidUntil
 	// when it expires; Status its revocation status as last checked
 	// (Wallet.CheckStatus). Each is absent when unknown.
@@ -341,8 +345,8 @@ type credentialSummary struct {
 func summaryOf(c walletflow.StoredCredential) credentialSummary {
 	s := credentialSummary{
 		ID: c.ID, CredentialIssuer: c.CredentialIssuer, ConfigurationID: c.ConfigurationID, Format: c.Format,
-		VCT: c.VCT, DocType: c.DocType, ReceivedAt: c.ReceivedAt, Display: displayOf(c.Display),
-		Copies: len(c.AllCopies()), CopiesLeft: c.CopiesLeft(), Refreshable: c.GrantID != "", Linkable: c.Linkable(),
+		VCT: c.VCT, DocType: c.DocType, ReceivedAt: c.ReceivedAt, CredentialIdentifier: c.CredentialIdentifier,
+		Display: displayOf(c.Display), Copies: len(c.AllCopies()), CopiesLeft: c.CopiesLeft(), Refreshable: c.GrantID != "", Linkable: c.Linkable(),
 		Presentable: c.Presentable(time.Now()),
 	}
 	if !c.ValidUntil.IsZero() {

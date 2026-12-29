@@ -936,6 +936,11 @@ public data class CredentialSummary(
      * another Verifier has seen. Set only on a presentation's candidates.
      */
     @SerialName("linkable_here") val linkableHere: Boolean? = null,
+    /**
+     * The `credential_identifier` it was issued for (OpenID4VCI 1.0
+     * §6.2); null when it was requested by configuration alone.
+     */
+    @SerialName("credential_identifier") val credentialIdentifier: String? = null,
 ) {
     /** Whether it has expired by [now]. */
     public fun isExpired(now: Instant = Instant.now()): Boolean = validUntil?.let { !it.isAfter(now) } ?: false
@@ -963,6 +968,8 @@ public data class DeferredCredential(
      * said: after it, polls fail and it can only be abandoned.
      */
     @SerialName("access_token_expires_at") @Serializable(InstantSerializer::class) val accessTokenExpiresAt: Instant? = null,
+    /** The `credential_identifier` it was requested by; null for none. */
+    @SerialName("credential_identifier") val credentialIdentifier: String? = null,
 )
 
 /** A deferred credential's state, from [Wallet.pollDeferred]. */
@@ -1570,6 +1577,8 @@ public class Issuance internal constructor(private val session: MobileIssuance) 
         @SerialName("code") val rawCode: String,
         /** The issuer's OAuth error code, when it gave one. */
         @SerialName("detail") val protocolError: String? = null,
+        /** The `credential_identifier` it was requested by; null for none. */
+        @SerialName("credential_identifier") val credentialIdentifier: String? = null,
     ) {
         /** Why it failed. */
         val code: WalletException.Code get() = WalletException.Code(rawCode)
