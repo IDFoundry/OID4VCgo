@@ -67,13 +67,16 @@ PLAIN_SDJWT=UniversityDegreeCredentialSDJWT PLAIN_MDOC=MobileDrivingLicenceMsoMd
 # from OID4VCgo's Wallet Provider at the Token Endpoint, a DPoP-bound
 # token (ProtocolSoup requires both of a HAIP configuration), and a jwt
 # proof carrying a Key Attestation from the provider, naming its key in
-# its jwk header (README finding 3); one proof, so one credential.
+# its jwk header (README finding 3). One proof, but a credential for
+# each of the keys the Key Attestation attests (OpenID4VCI 1.0
+# Appendix F.1).
 # ProtocolSoup offers credential request and response encryption,
 # which walletflow takes.
 ka_before="$(grep -c ' served POST "/v1/key-attestation" 200' wallet-provider/wallet-provider.log || true)"
 preceive issue-haip "$HAIP_SDJWT" pre-authorized true -haip -proof-key-by-jwk
 ka_after="$(grep -c ' served POST "/v1/key-attestation" 200' wallet-provider/wallet-provider.log || true)"
-if pissued issue-haip dc+sd-jwt "$HAIP_SDJWT" 1 DPoP && [[ "$ka_after" -gt "$ka_before" ]]; then
+if pissued issue-haip dc+sd-jwt "$HAIP_SDJWT" "$(jq '.received[0].copies // 0' issue-haip-wallet.json)" DPoP \
+    && jq -e '.received[0].copies > 1' issue-haip-wallet.json >/dev/null && [[ "$ka_after" -gt "$ka_before" ]]; then
   ok "issue-haip: issued, pre-authorized with a tx_code, the Wallet Attestation and Key Attestation from OID4VCgo's Wallet Provider, which ProtocolSoup checked, DPoP; $(pobserved issue-haip); claims $(jq -c '.received[0].claims' issue-haip-wallet.json)"
 else bad "issue-haip: $(pwhy issue-haip), Key Attestations served $ka_before → $ka_after"; fi
 

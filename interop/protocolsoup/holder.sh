@@ -14,11 +14,8 @@
 # well as the Wallet Provider's; and every credential with a Token
 # Status List entry, its lists at https://localhost:$HOLDER_ISSUER_INNER_PORT,
 # where OID4VCgo's verifiers fetch them; and its Key Attestations
-# trusted to the harness's CA. Its production setup requires a Key
-# Attestation in every jwt proof, which the harness's don't satisfy
-# (README finding 5): the harness's cases run it at development
-# assurance (the dev profile, as interop/credo/run.sh runs it for
-# Credo's holder), without Key Attestations.
+# trusted to the harness's CA. It runs its production setup, which
+# requires a Key Attestation in every jwt proof.
 HISSUER="https://$HOST:$HOLDER_ISSUER_PORT"
 cat harness-ca.pem wallet-provider/ca.pem > holder-attester-cas.pem
 # shellcheck disable=SC2016 # jq's variables, not the shell's
@@ -27,7 +24,6 @@ jq --arg issuer "$HISSUER" --arg addr "127.0.0.1:$HOLDER_ISSUER_INNER_PORT" --ar
   --argjson sl "$(jq '.status_lists' issuer-files/issuer.json)" \
   '.issuer = $issuer | .listen_addr = $addr | .offers.listen_addr = $offers | .status_lists = $sl + {base_url: $lists}
     | .client.attester_trust_anchors_pem = $cas | .key_attestation = {trust_anchor_pem: $cas}' issuer.json > holder-issuer.json
-DEV='del(.production, .key_attestation)'
 HISSUER_PID=""
 # start_hissuer (re)starts the holder issuer in profile $1:
 # holder-issuer.json changed by the jq filter $2 ($cas, the attester
@@ -82,7 +78,7 @@ if jq -e '.stage == "done" and (.received[0].status_lists | length >= 1)' status
 else bad "README finding 1 has changed: a status list at a private address: $(why status-private) $(head -c 300 status-private-result.json)"; fi
 
 echo "### OID4VCgo's issuer → ProtocolSoup's wallet harness"
-start_hissuer harness "$DEV"
+start_hissuer harness .
 # start_harness (re)starts the wallet harness $1, as docker-compose.yml
 # runs its wallet service but: its API on loopback port $2; OID4VCgo's
 # issuer and verifier its two trusted hosts (WALLET_ISSUER_BASE_URL,
@@ -155,7 +151,7 @@ hreceive() {  # $1 port, $2 name, $3 configuration, $4 the offer's tx_code, $5 t
 }
 hreceive "$HARNESS_PORT" harness-sdjwt "$SDJWT"
 if himported harness-sdjwt dc+sd-jwt "$SDJWT"; then
-  ok "harness-sdjwt: issued to the harness (its Wallet Attestation, DPoP), which checked it by its chain"
+  ok "harness-sdjwt: issued to the harness by the issuer's production setup (its Wallet Attestation and Key Attestation, DPoP), which checked it by its chain"
 else bad "harness-sdjwt: $(hwhy harness-sdjwt-import.json); tap $(tr '\n' ';' < tap-harness-sdjwt.log | head -c 300)"; fi
 hreceive "$HARNESS_PORT" harness-tx-code "$SDJWT" 493817
 if himported harness-tx-code dc+sd-jwt "$SDJWT"; then ok "harness-tx-code: issued, its pre-authorized code redeemed with a tx_code"
@@ -192,8 +188,8 @@ hreceive "$OTHER_HARNESS_PORT" harness-untrusted-issuer "$SDJWT"
 hrefused harness-untrusted-issuer 'validate credential x5c chain: verify certificate chain: x509: certificate signed by unknown authority' \
   "the harness trusts another CA for credentials: it refuses the SD-JWT VC, for its chain"
 
-# Known gaps, noted rather than failed; the run fails once either
-# changes (README.md).
+# A known gap, noted rather than failed; the run fails once it changes
+# (README.md).
 # Finding 2, as the harness has it: it refuses the mdoc PID, its
 # Document Signer certificate without Basic Constraints.
 hreceive "$HARNESS_PORT" harness-mdoc "$MDOC"
@@ -201,18 +197,6 @@ if [[ "$(cat harness-mdoc-import.json.status)" = 400 ]] && grep -q '^POST "/cred
     && jq -e '.error_description | contains("mdoc: document-signer certificate must have Basic Constraints CA=false")' harness-mdoc-import.json >/dev/null 2>&1; then
   note "the harness refuses the mdoc PID it was issued, its Document Signer certificate without Basic Constraints (README finding 2)"
 else bad "README finding 2 has changed: the harness and the mdoc PID: $(hwhy harness-mdoc-import.json)"; fi
-# Finding 5: the harness's Key Attestations carry no exp, which a jwt
-# proof's must (OpenID4VCI 1.0 Appendix D.1): the issuer's production
-# setup, which requires one in every jwt proof, refuses them. The
-# profile differs from the harness's cases in its production setup.
-start_hissuer production .
-hreceive "$HARNESS_PORT" harness-production "$SDJWT"
-start_hissuer harness "$DEV"
-if grep -q '^POST "/token" 200' tap-harness-production.log \
-    && jq -e '.error_description | contains("invalid_proof") and contains("its key_attestation has no exp, which the jwt proof type requires (Appendix D.1)")' \
-      harness-production-import.json >/dev/null 2>&1; then
-  note "OID4VCgo's issuer under its production setup refuses the harness's Key Attestation, which has no exp (README finding 5)"
-else bad "README finding 5 has changed: the harness to the production issuer: $(hwhy harness-production-import.json)"; fi
 
 echo "### ProtocolSoup's wallet harness → OID4VCgo's verifier"
 # OID4VCgo's verifier (cmd/conformance-verifier, its default engine),
