@@ -21,7 +21,9 @@
 // proof's header (and whether it carries a nonce), and the response's
 // status and DPoP-Nonce challenge. run.sh asserts them.
 //
-// Usage: go run ./interop/waltid/scripts/serve -dir DIR -proxy ADDR=URL ... -tap ADDR=URL -tap-name NAME -attester ADDR -attester-config FILE -attester-mode FILE
+// A -crl serves a CA's CRL, a DER file, whatever the path asked for.
+//
+// Usage: go run ./interop/waltid/scripts/serve -dir DIR -proxy ADDR=URL ... -tap ADDR=URL -tap-name NAME -crl ADDR=FILE -attester ADDR -attester-config FILE -attester-mode FILE
 //
 // Each request is logged.
 package main
@@ -47,6 +49,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 )
 
 // proxies is the repeated -proxy flag: ADDR=URL.
@@ -74,6 +78,7 @@ func main() {
 	taps := proxies{}
 	flag.Var(taps, "tap", "ADDR=URL: serve TLS on ADDR, proxying to the HTTPS URL and logging what the client sent (repeatable)")
 	tapName := flag.String("tap-name", "", "the TLS server name a -tap dials its URL as")
+	crl := flag.String("crl", "", "ADDR=FILE: serve TLS on ADDR, answering with the CRL in FILE")
 	attester := flag.String("attester", "", "the attester's address")
 	attesterConfig := flag.String("attester-config", "", "setup-issuer's driver.json")
 	attesterMode := flag.String("attester-mode", "", `a file naming the attester key: "trusted" or "untrusted"`)
@@ -109,6 +114,18 @@ func main() {
 			log.Fatal(err)
 		}
 		listen(addr, h)
+	}
+	if *crl != "" {
+		addr, file, _ := strings.Cut(*crl, "=")
+		der, err := os.ReadFile(file) // #nosec G304 -- setup-issuer's own file
+		if err != nil {
+			log.Fatal(err)
+		}
+		listen(addr, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			log.Printf("crl: %s %q", r.Method, r.URL.Path) // #nosec G706 -- quoted: a request can't forge a log line
+			w.Header().Set("Content-Type", conformancecert.MdocCRLContentType)
+			_, _ = w.Write(der)
+		}))
 	}
 	if *attester != "" {
 		if *attesterConfig == "" || *attesterMode == "" {

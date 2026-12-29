@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # OID4VCgo's wallet against EUDIPLO's Verifier
-# (openwallet-foundation-labs/eudiplo), run from its published image
+# (EUDIPLO/eudiplo), run from its published image
 # pinned by digest:
 #
 #   our issuer → our wallet →     cmd/conformance-issuer's production
@@ -44,9 +44,9 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="${OID4VCGO_SRC:-$(cd "$HERE/../.." && pwd)}"
 
-# 10.1.0, read from ghcr.io on 2026-11-25. Move it only after reading
+# 11.3.0, read from ghcr.io on 2026-12-29. Move it only after reading
 # the release's changes (README.md, "Moving the pin").
-EUDIPLO_IMAGE=ghcr.io/eudiplo/eudiplo@sha256:917406fe2be9843a2dadfa3d835ec6da1b00b19fee65523f282ca97134065462 # 10.1.0
+EUDIPLO_IMAGE=ghcr.io/eudiplo/eudiplo@sha256:1eb88a81e6b4220bfb8605697669df0dba73c923d473de74e477a6d115b252d8 # 11.3.0
 if [[ -n "${EUDIPLO_TAG:-}" ]]; then EUDIPLO_IMAGE="ghcr.io/eudiplo/eudiplo:$EUDIPLO_TAG"; fi
 
 # EUDIPLO is https://localhost:$EUDIPLO_PORT to the wallet, terminating
@@ -63,13 +63,15 @@ WP_PORT=$((BASE_PORT + 5)) WP_ADMIN_PORT=$((BASE_PORT + 6))
 # The Wallet Provider EUDIPLO's issuer trusts (issuer.sh), its admin
 # listener, and a second tap, in front of its status lists, as $HOST.
 EWP_PORT=$((BASE_PORT + 7)) EWP_ADMIN_PORT=$((BASE_PORT + 8)) EWP_TAP_PORT=$((BASE_PORT + 9))
+# The CRL of OID4VCgo's issuer's IACA, which EUDIPLO fetches as $HOST.
+CRL_PORT=$((BASE_PORT + 10))
 WORK="${WORK:-$(mktemp -d)}"
 NAME="${COMPOSE_PROJECT_NAME:-oid4vcgo-eudiplo}"
 # The client_id interop/eudi/scripts/setup-issuer registers, which the
 # Wallet Provider attests the wallet as.
 CLIENT_ID=oid4vcgo-eudi-interop-wallet
 
-for p in $(seq "$EUDIPLO_PORT" "$EWP_TAP_PORT"); do
+for p in $(seq "$EUDIPLO_PORT" "$CRL_PORT"); do
   if (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then
     echo "port $p is in use; set BASE_PORT" >&2
     exit 2
@@ -104,7 +106,8 @@ mkdir -p "$WORK/issuer-files"
 build_production "$WORK" "$SRC" issuer=./cmd/conformance-issuer walletprovider=./interop/walletprovider
 (cd "$SRC" && go build -o "$WORK/serve" ./interop/waltid/scripts/serve \
   && go build -o "$WORK/wallet" ./interop/waltid/scripts/wallet \
-  && go run ./interop/eudi/scripts/setup-issuer -out "$WORK/issuer-files" -port "$ISSUER_PORT" -offers-port "$OFFERS_PORT")
+  && go run ./interop/eudi/scripts/setup-issuer -out "$WORK/issuer-files" -port "$ISSUER_PORT" -offers-port "$OFFERS_PORT" \
+    -mdoc-crl-url "https://$HOST:$CRL_PORT/iaca.crl")
 cd "$WORK"
 jq -r '.issuer_ca_pem' issuer-files/driver.json > issuer-ca.pem
 jq -r '.iaca_pem' issuer-files/driver.json > iaca.pem
@@ -146,7 +149,8 @@ jq --arg issuer "https://localhost:$ISSUER_PORT" --arg addr "127.0.0.1:$ISSUER_P
   issuer-files/issuer.json > issuer.json
 ./issuer -config issuer.json > issuer.log 2>&1 &
 PIDS+=($!)
-./serve -dir . -tap "$TAP_BIND:$TAP_PORT=https://127.0.0.1:$ISSUER_PORT" -tap-name localhost > serve.log 2>&1 &
+./serve -dir . -tap "$TAP_BIND:$TAP_PORT=https://127.0.0.1:$ISSUER_PORT" -tap-name localhost \
+  -crl "$TAP_BIND:$CRL_PORT=issuer-files/iaca.crl" > serve.log 2>&1 &
 PIDS+=($!)
 # The second tap dials the Wallet Provider under its own, self-signed,
 # TLS certificate: its directory's ca.pem.
@@ -155,10 +159,11 @@ cp tls-cert.pem tls-key.pem ewp-tap/ && cp wallet-provider-eudiplo/tls-cert.pem 
 ./serve -dir ewp-tap -tap "$TAP_BIND:$EWP_TAP_PORT=https://127.0.0.1:$EWP_PORT" -tap-name localhost > ewp-serve.log 2>&1 &
 PIDS+=($!)
 
-# EUDIPLO, as its docker-compose.yml runs it, but: its config folder
-# (FOLDER, CONFIG_FOLDER) setup's, imported at startup into a fresh
-# SQLite database (CONFIG_IMPORT_MODE replace, aborting on any variable
-# it can't resolve); its own TLS listener under the run's CA, which it
+# EUDIPLO, as its docker-compose.yml runs it, but: as this user, who
+# owns its config folder (from 11.0 the image runs as uid 1000, which
+# couldn't read it; before, as root); that folder (FOLDER,
+# CONFIG_FOLDER) setup's, imported at startup into a fresh SQLite
+# database (CONFIG_IMPORT_MODE replace); its own TLS listener under the run's CA, which it
 # also fetches its own trust lists from, inside its container
 # (INTERNAL_URL: PUBLIC_URL's port is this host's); the run's
 # CA, and only it beside Node's roots, for the status lists it fetches
@@ -170,14 +175,14 @@ PIDS+=($!)
 mkdir -p eudiplo/tls
 cp tls-cert.pem tls-key.pem ca.pem eudiplo/tls/
 docker rm -f "$NAME" >/dev/null 2>&1 || true
-docker run -d --name "$NAME" -p "127.0.0.1:$EUDIPLO_PORT:3000" --add-host "$HOST:host-gateway" \
+docker run -d --name "$NAME" --user "$(id -u):$(id -g)" -p "127.0.0.1:$EUDIPLO_PORT:3000" --add-host "$HOST:host-gateway" \
   -v "$WORK/eudiplo:/app/config" \
   -e MASTER_SECRET="$(openssl rand -hex 32)" -e AUTH_CLIENT_ID=root -e AUTH_CLIENT_SECRET="$(openssl rand -hex 32)" \
   -e PUBLIC_URL="https://localhost:$EUDIPLO_PORT" -e INTERNAL_URL=https://localhost:3000 \
   -e TLS_ENABLED=true -e TLS_CERT_PATH=/app/config/tls/tls-cert.pem -e TLS_KEY_PATH=/app/config/tls/tls-key.pem \
   -e NODE_EXTRA_CA_CERTS=/app/config/tls/ca.pem \
   -e OUTBOUND_URL_ALLOW_PRIVATE_NETWORK=true -e OUTBOUND_URL_ALLOWED_HOSTS="$HOST" \
-  -e CONFIG_IMPORT_MODE=replace -e CONFIG_VARIABLE_STRICT=abort -e LOG_ENABLE_SESSION_LOGGER=true -e LOG_SESSION_STORE=errors \
+  -e CONFIG_IMPORT_MODE=replace -e LOG_ENABLE_SESSION_LOGGER=true -e LOG_SESSION_STORE=errors \
   -e STATUS_IMMEDIATE_UPDATE=true \
   "$EUDIPLO_IMAGE" >/dev/null
 
@@ -198,7 +203,8 @@ echo "eudiplo     $(docker inspect -f '{{index .Config.Labels "org.opencontainer
 # API. Every case below asks for family_name (and the SD-JWT VC's
 # birth_date) alone, and checks EUDIPLO received no given_name.
 TOKEN="$(api -X POST "$E/api/oauth2/token" -d grant_type=client_credentials \
-  --data-urlencode client_id="$(jq -r .id client.json)" --data-urlencode client_secret="$(jq -r .secret client.json)" | jq -r .access_token)"
+  --data-urlencode client_id="$(jq -r .id client.json)" --data-urlencode client_secret="$(jq -r .secret client.json)" | jq -r '.access_token // empty')"
+[[ -n "$TOKEN" ]] || { echo "EUDIPLO didn't import the tenant:" >&2; docker logs "$NAME" 2>&1 | grep 'Failed to import' | cut -c1-600 >&2; exit 2; }
 AUTH="Authorization: Bearer $TOKEN"
 JSON='Content-Type: application/json'
 
@@ -237,7 +243,8 @@ present() {
   local name="$1" config="$2" pres="$3" id link
   shift 3
   read -r id link <<< "$(request "$pres")"
-  # -crl-set none: no CA of the run publishes a CRL.
+  # -crl-set none: the wallet isn't given the one CRL of the run, its
+  # own issuer's IACA's, which is for EUDIPLO.
   ./wallet -tls-ca ca.pem -issuer-ca issuer-ca.pem -mdoc-issuer-ca iaca.pem -verifier-ca ca.pem -crl-set none \
     -wallet-provider "https://localhost:$WP_PORT" -wallet-provider-tls wallet-provider/tls-cert.pem -client-id "$CLIENT_ID" \
     -offer "$(offer "$config")" -request "$link" -out "$name-wallet.json" "$@" >> "wallet-$name.log" 2>&1 \
@@ -270,9 +277,14 @@ for path in /statuslists/1 /statuslists/1/cwt; do
   else bad "EUDIPLO fetched $path from OID4VCgo's issuer ($(grep ' tap: GET' serve.log | head -3 | sed 's/.* tap: //' | tr '\n' ';'))"; fi
 done
 
+# It checked the mdoc's Document Signer against its IACA's CRL too, and
+# refuses one it can't fetch.
+if grep -q ' crl: GET "/iaca.crl"' serve.log; then ok "EUDIPLO fetched the CRL of OID4VCgo's issuer's IACA"
+else bad "EUDIPLO didn't fetch the CRL of OID4VCgo's issuer's IACA"; fi
+
 # EUDIPLO's response encryption key, in each signed request's
 # client_metadata: one key, with the alg and kid OpenID4VP 1.0 §8.3
-# asks for, as 10.1.0 sends it (README.md, "What EUDIPLO sends").
+# asks for, as 11.3.0 sends it (README.md, "What EUDIPLO sends").
 echo "        observed: $(jq -c -s '[.[].observed.verifier_jwks]' sdjwt-wallet.json mdoc-wallet.json)"
 if jq -s -e 'all(.[].observed.verifier_jwks; length == 1 and .[0].alg == "ECDH-ES" and (.[0].kid | length > 0))' \
     sdjwt-wallet.json mdoc-wallet.json >/dev/null; then
@@ -303,11 +315,8 @@ refused() {  # $1 name, $2 failureCode or "", $3 in errorReason, $4 what the con
 # (the issuer's tokens carry none), so the run clears the tenant's
 # cached status lists first (DELETE /api/cache/status-list), and
 # checks the tap saw EUDIPLO fetch the list again.
-# A revoked SD-JWT VC is refused unclassified, its errorReason naming
-# the status; a revoked mdoc as trust_list_unavailable ("The trusted
-# list could not be loaded"), the status named only in the session's
-# log: README finding 1, asserted as 10.1.0 answers so that a change is
-# noticed.
+# EUDIPLO refuses either as credential_revoked, its log naming the
+# status.
 for case in "sdjwt $SDJWT pid-sdjwt /statuslists/1" "mdoc $MDOC pid-mdoc /statuslists/1/cwt"; do
   read -r name config pres path <<< "$case"
   before="$(grep -c " tap: GET \"$path\" 200" serve.log || true)"
@@ -318,12 +327,9 @@ for case in "sdjwt $SDJWT pid-sdjwt /statuslists/1" "mdoc $MDOC pid-mdoc /status
   fi
   after="$(grep -c " tap: GET \"$path\" 200" serve.log || true)"
   if [[ "$after" -le "$before" ]]; then bad "control: $name revoked: EUDIPLO didn't fetch $path again ($before, then $after fetches)"; fi
-  if [[ "$name" = sdjwt ]]; then
-    refused "$name-revoked" "" "Presentation validation failed: Status is not valid" "the SD-JWT VC revoked by OID4VCgo's issuer after issuance"
-  else
-    refused "$name-revoked" trust_list_unavailable "The trusted list could not be loaded" \
-      "the mdoc revoked by OID4VCgo's issuer after issuance (README finding 1)" "is not Valid (0), but is instead '1'"
-  fi
+  if [[ "$name" = sdjwt ]]; then what="SD-JWT VC" logged="Status is not valid: status 1"
+  else what=mdoc logged="is not Valid (0), but is instead '1'"; fi
+  refused "$name-revoked" credential_revoked "The credential has been revoked." "the $what revoked by OID4VCgo's issuer after issuance" "$logged"
 done
 
 # Negative presentations: the wallet's transport changes the SD-JWT VC

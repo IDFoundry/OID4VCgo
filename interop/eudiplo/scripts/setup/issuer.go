@@ -11,7 +11,7 @@ import (
 	"go.idfoundry.dev/oid4vcgo/internal/conformancecert"
 )
 
-// Each issuance config document's $schema, as EUDIPLO 10.1 publishes them.
+// Each issuance config document's $schema (main.go's).
 const (
 	issuanceSchema   = schemaBase + "v7/IssuanceConfigFile.schema.json"
 	credentialSchema = schemaBase + "v5/CredentialConfigFile.schema.json"
@@ -114,7 +114,7 @@ func issuerFiles(f files, name string, k issuerKeys, listKey *ecdsa.PrivateKey, 
 			k.mdocStatus, k.mdocStC),
 		at("issuance", "status-lists", "pid-sdjwt.json"): statusList("pid-sdjwt", statusKeyChain),
 		at("issuance", "status-lists", "pid-mdoc.json"):  statusList("pid-mdoc", mdocStatusKeyChain),
-		at("trust-lists", walletProviderList+".json"): trustList(walletProviderList, "OID4VCgo's Wallet Provider",
+		at("trust-lists", walletProviderList+".json"): walletProviders(walletProviderList, "OID4VCgo's Wallet Provider",
 			walletProvider("OID4VCgo interop Wallet Provider", wpCA)),
 		at("issuance", "issuance.json"): doc(issuanceSchema, map[string]any{
 			"authorizationServers": []map[string]any{{
@@ -174,8 +174,18 @@ func trustListKeyChainDoc(k *ecdsa.PrivateKey) map[string]any {
 // their status lists both signed under the CA certificate caPEM.
 func walletProvider(name, caPEM string) map[string]any {
 	e := entity(name, caPEM)
-	e["providerType"] = "wallet-provider"
+	info := e["info"].(map[string]any)
+	info["memberState"], info["phone"], info["streetAddress"], info["uri"] = "AT", "+43-1-0000000", exampleStreet, exampleSite
+	e["walletSolution"] = map[string]any{"name": "OID4VCgo interop wallet", "uniqueIdentifier": exampleSite + "wallet"}
 	return e
+}
+
+// walletProviders is a trustList of wallet providers (EUDIPLO's
+// wallet-providers profile, ETSI TS 119 602 Annex E).
+func walletProviders(id, description string, entities ...map[string]any) map[string]any {
+	d := trustList(id, description, entities...)
+	d["spec"].(map[string]any)["profile"] = "wallet-providers"
+	return d
 }
 
 // moderate is the key storage level OID4VCgo's Wallet Provider attests

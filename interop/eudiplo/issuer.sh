@@ -103,9 +103,16 @@ done
 if [[ "$(fetched)" -ge 1 ]]; then ok "EUDIPLO fetched the Wallet Provider's status list, for the Wallet Attestation's status"
 else bad "EUDIPLO didn't fetch the Wallet Provider's status list: $(tail -3 ewp-serve.log | tr '\n' ';')"; fi
 
+# The authorization code flow: PAR (attested, with PKCE) and DPoP. The
+# built-in server needs no login, so the wallet follows its redirect.
+ereceive "$TOKEN" issue-code pid-sdjwt authorization_code
+if issued issue-code dc+sd-jwt 2 && encrypted issue-code && jq -e '.authorization.redirected' issue-code-wallet.json >/dev/null 2>&1; then
+  ok "issue-code: issued, by the authorization code flow (PAR, PKCE); $(observed issue-code)"
+else bad "issue-code: $(ewhy issue-code)"; fi
+
 # The same under walletflow's HAIP profile: a Wallet Attestation at
 # every Token Request, and a jwt proof carrying a Key Attestation, its
-# key named in its jwk header (README finding 3); one proof, so one
+# key named in its jwk header (README finding 1); one proof, so one
 # credential.
 ereceive "$TOKEN" issue-haip pid-sdjwt "$TX" -haip -proof-key-by-jwk
 if issued issue-haip dc+sd-jwt 1 && encrypted issue-haip; then
@@ -232,31 +239,13 @@ if jq -e '.stage == "credential" and (.received | length == 0)
   ok "control: the wallet trusts another issuer CA: it refuses the credential, for its chain, and tells EUDIPLO (session failed, credential_failure)"
 else bad "control: an untrusted issuer: $(ewhy untrusted-issuer)"; fi
 
-# Known gaps of EUDIPLO's, noted rather than failed; the run fails once
-# either changes (README.md).
-# Finding 2: EUDIPLO's PAR refuses a request parameter it doesn't know,
-# and fapigo's client, under walletflow, sends nonce: the authorization
-# code flow stops there. Shown by elimination too: the same PAR without
-# nonce gets past its validation, to its client authentication.
-ereceive "$TOKEN" authorization-code pid-sdjwt authorization_code
-par() {  # then extra form fields: EUDIPLO's answer to a PAR without attestation
-  api -X POST --data-urlencode client_id="$CLIENT_ID" --data-urlencode response_type=code --data-urlencode redirect_uri="$REDIRECT" \
-    --data-urlencode scope=pid-sdjwt --data-urlencode code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM \
-    --data-urlencode code_challenge_method=S256 "$@" "$E/issuers/$TENANT_ID/authorize/par"
-}
-par --data-urlencode nonce=n > par-nonce.json
-par > par-plain.json
-if jq -e '.stage == "authorization" and (.error | contains("pushed authorization request: client: server_response: authorization server returned an error: HTTP 400"))' \
-    authorization-code-wallet.json >/dev/null 2>&1 \
-    && jq -e 'any(.errors[]?; .message == "Unrecognized key: \"nonce\"")' par-nonce.json >/dev/null 2>&1 \
-    && jq -e '.error == "invalid_client"' par-plain.json >/dev/null 2>&1; then
-  echo "  note  EUDIPLO's PAR refuses the authorization request's nonce, a parameter it doesn't know (README finding 2): $(jq -c '.errors[0].message' par-nonce.json); without it, $(jq -r '"\(.error): \(.error_description)"' par-plain.json)"
-else bad "README finding 2 has changed: the authorization code flow: $(ewhy authorization-code); PAR with nonce $(head -c 200 par-nonce.json); without $(head -c 200 par-plain.json)"; fi
-# Finding 3: a key-attested jwt proof naming its key by its index in
+# A known gap of EUDIPLO's, noted rather than failed; the run fails
+# once it changes (README.md).
+# Finding 1: a key-attested jwt proof naming its key by its index in
 # the Key Attestation's attested_keys (kid "0", walletflow's default)
 # isn't verified, as Credo's issuer, on the same library, doesn't
 # verify it either. The case differs from issue-ka in that alone.
 ereceive "$TOKEN" ka-index pid-sdjwt-ka "$TX"
 if jq -e '.stage == "credential" and (.error | contains("invalid_proof: Error verifying credential request proof jwt"))' ka-index-wallet.json >/dev/null 2>&1; then
-  echo "  note  EUDIPLO refuses a key-attested jwt proof naming its key by its index (README finding 3): $(jq -r '.error | split("error response: ")[-1] | .[:120]' ka-index-wallet.json)"
-else bad "README finding 3 has changed: a key-attested jwt proof naming its key by index: $(ewhy ka-index)"; fi
+  echo "  note  EUDIPLO refuses a key-attested jwt proof naming its key by its index (README finding 1): $(jq -r '.error | split("error response: ")[-1] | .[:120]' ka-index-wallet.json)"
+else bad "README finding 1 has changed: a key-attested jwt proof naming its key by index: $(ewhy ka-index)"; fi
