@@ -144,6 +144,34 @@ func TestGenerateMdocDocumentSigner_MeetsAnnexBTableB3(t *testing.T) {
 	}
 }
 
+// TestGenerateMdocDocumentSignerWithOptional checks what it adds, and
+// that Table B.3's other extension requirements still hold.
+func TestGenerateMdocDocumentSignerWithOptional(t *testing.T) {
+	iaca, iacaKey, _, _, err := conformancecert.GenerateMdocIACA("Test IACA", "FR", "https://example.com/contact")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, certPEM, err := conformancecert.GenerateMdocDocumentSignerWithOptional(
+		"Test DS", "Test organization", "FR", "https://example.com/contact", "https://example.com/crl", iaca, iacaKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ds, err := conformancecert.ParseCertificatePEM(certPEM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ds.BasicConstraintsValid || ds.IsCA {
+		t.Errorf("BasicConstraintsValid, IsCA = %v, %v, want true, false", ds.BasicConstraintsValid, ds.IsCA)
+	}
+	if got := ds.Subject.Organization; len(got) != 1 || got[0] != "Test organization" {
+		t.Errorf("Organization = %q", got)
+	}
+	checkDSExtensions(t, ds)
+	if err := ds.CheckSignatureFrom(iaca); err != nil {
+		t.Error(err)
+	}
+}
+
 // checkDSBasicFields and checkDSExtensions are
 // TestGenerateMdocDocumentSigner_MeetsAnnexBTableB3's own assertion
 // chain, split into top-level helpers purely to keep that function

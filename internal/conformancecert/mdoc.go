@@ -150,6 +150,23 @@ func GenerateMdocDocumentSigner(commonName, countryCode, contactURI, crlURI stri
 	}, contactURI, iacaCert, iacaKey)
 }
 
+// GenerateMdocDocumentSignerWithOptional is GenerateMdocDocumentSigner,
+// its certificate carrying also what Table B.3 leaves optional and some
+// readers require: the subject's organizationName, organization, and
+// basicConstraints saying it's no CA, non-critical, as the table has any
+// further extension be.
+func GenerateMdocDocumentSignerWithOptional(commonName, organization, countryCode, contactURI, crlURI string, iacaCert *x509.Certificate, iacaKey *ecdsa.PrivateKey) (key *ecdsa.PrivateKey, keyPEM, certPEM string, err error) {
+	return generateMdocDocumentSigner(&x509.Certificate{
+		Subject:               pkix.Name{Country: []string{countryCode}, Organization: []string{organization}, CommonName: commonName},
+		CRLDistributionPoints: []string{crlURI},
+		ExtraExtensions: []pkix.Extension{
+			extendedKeyUsageExtension(mdlDocumentSigningKeyPurpose),
+			// An empty SEQUENCE: cA's default, FALSE.
+			{Id: asn1.ObjectIdentifier{2, 5, 29, 19}, Value: []byte{0x30, 0x00}},
+		},
+	}, contactURI, iacaCert, iacaKey)
+}
+
 // generateMdocDocumentSigner issues tmpl, a Document Signer's subject
 // and extensions, under the IACA, adding what every one of them has: a
 // serial number, the validity, the key usage, the key identifiers and

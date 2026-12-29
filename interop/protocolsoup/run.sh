@@ -149,7 +149,7 @@ build_production "$WORK" "$SRC" issuer=./cmd/conformance-issuer walletprovider=.
   verifier=./cmd/conformance-verifier
 (cd "$SRC" && go build -o "$WORK/serve" ./interop/waltid/scripts/serve \
   && go build -o "$WORK/wallet" ./interop/waltid/scripts/wallet \
-  && go run ./interop/eudi/scripts/setup-issuer -out "$WORK/issuer-files" -port "$ISSUER_PORT" -offers-port "$OFFERS_PORT" \
+  && go run ./interop/eudi/scripts/setup-issuer -out "$WORK/issuer-files" -port "$ISSUER_PORT" -offers-port "$OFFERS_PORT" -mdoc-signer-optional \
   && go run ./interop/protocolsoup/scripts/setup -out "$WORK" -host "$HOST" \
     -attester "$(jq -r '.attester_issuer' "$WORK/issuer-files/driver.json")")
 cd "$WORK"
@@ -425,19 +425,15 @@ if jq -e '.stage == "request" and (.error | contains("expected_origins"))' dcapi
   ok "control: a DC API request from another origin than its expected_origins: the wallet refuses it ($(jq -r .error dcapi-origin-wallet.json | cut -c1-160))"
 else bad "control: a DC API request from another origin: $(why dcapi-origin)"; fi
 
-# Known gaps of ProtocolSoup's, noted rather than failed; the run
-# fails once either changes (README.md).
-# Finding 2: ProtocolSoup's mdoc verification requires a Document
-# Signer certificate to carry Basic Constraints (CA=false), which ISO/IEC
-# 18013-5 Annex B's Document Signer profile doesn't include, and
-# OID4VCgo's issuer's leaves out: the mdoc PID is refused at its issuer
-# check, the response decrypted and its DeviceResponse decoded.
+# The mdoc PID, its Document Signer certificate with the Basic
+# Constraints and organizationName ProtocolSoup requires (README finding
+# 2; setup-issuer's -mdoc-signer-optional).
 present mdoc "$MDOC" "$MDOC_QUERY" haip direct_post.jwt
-if jq -e '.stage == "done"' mdoc-wallet.json >/dev/null 2>&1 \
-    && jq -e '.result.policy.reason_codes == ["device_auth_invalid"]
-      and any(.result.policy.reasons[]; contains("document-signer certificate must have Basic Constraints CA=false"))' mdoc-result.json >/dev/null 2>&1; then
-  note "ProtocolSoup refuses the mdoc PID, its Document Signer certificate without Basic Constraints (README finding 2): $(jq -r '.result.policy.reasons[0]' mdoc-result.json | cut -c1-200)"
-else bad "README finding 2 has changed: the mdoc PID: $(why mdoc)"; fi
+if accepted mdoc && jq -e --arg n "$NS" '.result.credential_evidence | .format == "mso_mdoc" and (.disclosed_claims | keys == [$n] and (.[$n] | keys == ["family_name"]))' \
+    mdoc-result.json >/dev/null; then
+  ok "mdoc: presented to a signed x509_hash HAIP request; ProtocolSoup verified it, its issuer by its IACA and its device signature, disclosed $(jq -c '.result.credential_evidence.disclosed_claims | map_values(keys)' mdoc-result.json)"
+else bad "mdoc: $(why mdoc)"; fi
+
 # shellcheck source=issuer.sh
 . "$HERE/issuer.sh"
 # shellcheck source=holder.sh

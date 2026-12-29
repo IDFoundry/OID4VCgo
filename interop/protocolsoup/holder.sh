@@ -188,15 +188,22 @@ hreceive "$OTHER_HARNESS_PORT" harness-untrusted-issuer "$SDJWT"
 hrefused harness-untrusted-issuer 'validate credential x5c chain: verify certificate chain: x509: certificate signed by unknown authority' \
   "the harness trusts another CA for credentials: it refuses the SD-JWT VC, for its chain"
 
-# A known gap, noted rather than failed; the run fails once it changes
-# (README.md).
-# Finding 2, as the harness has it: it refuses the mdoc PID, its
-# Document Signer certificate without Basic Constraints.
+# The mdoc PID, its Document Signer certificate as run.sh's mdoc case
+# has it.
 hreceive "$HARNESS_PORT" harness-mdoc "$MDOC"
-if [[ "$(cat harness-mdoc-import.json.status)" = 400 ]] && grep -q '^POST "/credential" 200' tap-harness-mdoc.log \
-    && jq -e '.error_description | contains("mdoc: document-signer certificate must have Basic Constraints CA=false")' harness-mdoc-import.json >/dev/null 2>&1; then
-  note "the harness refuses the mdoc PID it was issued, its Document Signer certificate without Basic Constraints (README finding 2)"
-else bad "README finding 2 has changed: the harness and the mdoc PID: $(hwhy harness-mdoc-import.json)"; fi
+if himported harness-mdoc mso_mdoc "$MDOC"; then ok "harness-mdoc: the mdoc PID, issued to the harness, which checked it by its IACA"
+else bad "harness-mdoc: $(hwhy harness-mdoc-import.json)"; fi
+# A known gap, noted rather than failed; the run fails once it changes
+# (README.md). Finding 2: the harness, whose check is ProtocolSoup's
+# Verifier's too, refuses the mdoc PID of a Document Signer certificate
+# with neither. The case differs from harness-mdoc in its signer alone.
+start_hissuer minimal ".mdoc += $(jq -c . issuer-files/minimal-mdoc-signer.json)"
+hreceive "$HARNESS_PORT" harness-mdoc-minimal "$MDOC"
+if [[ "$(cat harness-mdoc-minimal-import.json.status)" = 400 ]] && grep -q '^POST "/credential" 200' tap-harness-mdoc-minimal.log \
+    && jq -e '.error_description | contains("mdoc: document-signer certificate must have Basic Constraints CA=false")' harness-mdoc-minimal-import.json >/dev/null 2>&1; then
+  note "the harness refuses the mdoc PID whose Document Signer certificate has no Basic Constraints or organizationName (README finding 2)"
+else bad "README finding 2 has changed: the harness and a minimal Document Signer certificate: $(hwhy harness-mdoc-minimal-import.json)"; fi
+start_hissuer presenting .
 
 echo "### ProtocolSoup's wallet harness → OID4VCgo's verifier"
 # OID4VCgo's verifier (cmd/conformance-verifier, its default engine),
