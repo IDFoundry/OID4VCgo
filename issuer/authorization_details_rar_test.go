@@ -165,6 +165,59 @@ func TestAuthorizationServerRefusesClientCredentialIdentifiers(t *testing.T) {
 	requireInvalidAuthorizationDetails(t, "PushAuthorizationRequest", err)
 }
 
+// A Wallet's authorization_details stand on their own when the
+// Authorization Server knows none of the scope values sent beside them:
+// OpenID4VCI 1.0 §5.1.2 has it ignore unknown ones. Consent and the token
+// then have no scope. Without the details, nothing is asked for.
+func TestAuthorizationServerIgnoresUnknownScopeBesideDetails(t *testing.T) {
+	const details = `[{"type":"openid_credential","credential_configuration_id":"IdentityCredential"}]`
+	push := func(details string) (credentialASFlow, server.PushAuthorizationResult, error) {
+		srv, clientKey, now := newTestAuthorizationServer(t, nil, withCredentialAuthorizationDetails(t),
+			func(cfg *server.Config, _ *server.Dependencies, _ *storage.RegisteredClientConfig) {
+				cfg.IgnoreUnregisteredPARScopes = true
+			})
+		params := pushedAuthorizationParameters(buildClientAssertion(t, clientKey, now), "state")
+		for i := range params {
+			if params[i].Name == "scope" {
+				params[i].Value = "unknown_credential"
+			}
+		}
+		if details != "" {
+			params = append(params, server.FormParameter{Name: "authorization_details", Value: details})
+		}
+		result, err := srv.PushAuthorizationRequest(t.Context(), server.PushAuthorizationRequest{HTTP: server.FormRequest{Parameters: params}})
+		return credentialASFlow{srv: srv, clientKey: clientKey, now: now}, result, err
+	}
+
+	_, _, err := push("")
+	var serr *server.Error
+	if !errors.As(err, &serr) || serr.Code() != server.ErrorInvalidScope {
+		t.Fatalf("unknown scope alone: %v, want invalid_scope", err)
+	}
+
+	flow, result, err := push(details)
+	if err != nil {
+		t.Fatalf("unknown scope beside authorization_details: %v", err)
+	}
+	code := completeCredentialAuthorization(t, flow, result, []string{"minted-1"}, func(scope []string, _ []json.RawMessage) []string {
+		if len(scope) != 0 {
+			t.Errorf("scope at consent = %v, want none", scope)
+		}
+		return scope
+	})
+	token, err := flow.exchange(t, code, "")
+	if err != nil {
+		t.Fatalf("ExchangeAuthorizationCode: %v", err)
+	}
+	var granted []oid4vci.AuthorizationDetail
+	if err := json.Unmarshal(token.AuthorizationDetails, &granted); err != nil {
+		t.Fatal(err)
+	}
+	if token.Scope != "" || len(granted) != 1 || granted[0].CredentialConfigurationID != testSDJWTConfigID {
+		t.Errorf("token: scope %q, authorization_details %s; want no scope and the one requested", token.Scope, token.AuthorizationDetails)
+	}
+}
+
 // requireInvalidAuthorizationDetails fails t unless err is fapigo's
 // invalid_authorization_details.
 func requireInvalidAuthorizationDetails(t *testing.T, call string, err error) {
@@ -195,6 +248,14 @@ func authorizeCredentialDetailsGranting(t *testing.T, mint []string, grantScope 
 	if err != nil {
 		t.Fatalf("PushAuthorizationRequest: %v", err)
 	}
+	return flow, completeCredentialAuthorization(t, flow, result, mint, grantScope)
+}
+
+// completeCredentialAuthorization has consent grant the pushed request
+// result, as authorizeCredentialDetailsGranting describes, and returns
+// the authorization code.
+func completeCredentialAuthorization(t *testing.T, flow credentialASFlow, result server.PushAuthorizationResult, mint []string, grantScope func([]string, []json.RawMessage) []string) string {
+	t.Helper()
 	ctx := context.Background()
 	action, err := flow.srv.BeginAuthorization(ctx, server.BeginAuthorizationRequest{RequestURI: result.RequestURI.String(), ClientID: testASClientID})
 	if err != nil {
@@ -257,7 +318,7 @@ func authorizeCredentialDetailsGranting(t *testing.T, mint []string, grantScope 
 	if code == "" {
 		t.Fatalf("CompleteAuthorization redirected to %s, without a code", redirect.Destination().String())
 	}
-	return flow, code
+	return code
 }
 
 // exchange redeems code at the flow's token endpoint, asking for

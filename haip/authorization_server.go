@@ -31,8 +31,9 @@ const RecommendedClientAttestationAlgorithm = fapi.ES256
 //     RequireClientAttestationIssuers requires the registered Wallet Provider's
 //     issuer in the attestation and the client ID in its PoP (draft-07 §§5.1–5.2).
 //   - IgnoreUnregisteredPARScopes limits an issuance request to the client's
-//     registered scopes (OID4VCI 1.0 §5.1.2). An explicit scope request with
-//     no permitted values fails.
+//     registered scopes (OID4VCI 1.0 §5.1.2). A request whose scope has
+//     no permitted value fails, unless authorization_details says what it
+//     asks for: then the scope is ignored, and the token response has none.
 //   - Extensions registering oid4vci.IssuerStateParameter(): without it,
 //     the issuer_state an issuer-initiated flow's Credential Offer
 //     carries (OID4VCI 1.0 §4.1.1) is dropped at PAR.
