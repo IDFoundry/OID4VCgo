@@ -12,6 +12,7 @@
 [![Credo interop](https://img.shields.io/endpoint?url=https%3A%2F%2Fgitlab.com%2Fapi%2Fv4%2Fprojects%2F89936409%2Fpackages%2Fgeneric%2Fbadges%2Fmain%2Finterop-credo.json&label=Credo%20interop)](https://gitlab.com/idfoundry/oid4vcgo/-/pipeline_schedules)
 [![EUDIPLO interop](https://img.shields.io/endpoint?url=https%3A%2F%2Fgitlab.com%2Fapi%2Fv4%2Fprojects%2F89936409%2Fpackages%2Fgeneric%2Fbadges%2Fmain%2Finterop-eudiplo.json&label=EUDIPLO%20interop)](https://gitlab.com/idfoundry/oid4vcgo/-/pipeline_schedules)
 [![ProtocolSoup interop](https://img.shields.io/endpoint?url=https%3A%2F%2Fgitlab.com%2Fapi%2Fv4%2Fprojects%2F89936409%2Fpackages%2Fgeneric%2Fbadges%2Fmain%2Finterop-protocolsoup.json&label=ProtocolSoup%20interop)](https://gitlab.com/idfoundry/oid4vcgo/-/pipeline_schedules)
+[![eudi-pcaf](https://img.shields.io/endpoint?url=https%3A%2F%2Fgitlab.com%2Fapi%2Fv4%2Fprojects%2F89936409%2Fpackages%2Fgeneric%2Fbadges%2Fmain%2Finterop-pcaf.json&label=eudi-pcaf)](https://gitlab.com/idfoundry/oid4vcgo/-/pipeline_schedules)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/IDFoundry/OID4VCgo/badge)](https://securityscorecards.dev/viewer/?uri=github.com/IDFoundry/OID4VCgo)
 [![Go Reference](https://pkg.go.dev/badge/go.idfoundry.dev/oid4vcgo.svg)](https://pkg.go.dev/go.idfoundry.dev/oid4vcgo)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)

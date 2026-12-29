@@ -153,7 +153,7 @@ full import path if two packages share a name.
 - A protocol change also runs the interop workflows on its PR
   (`polaris-interop.yml`, `eudi-interop.yml`, `waltid-interop.yml`,
   `multipaz-interop.yml`, `credo-interop.yml`, `eudiplo-interop.yml`,
-  `protocolsoup-interop.yml`);
+  `protocolsoup-interop.yml`), and GitLab's `interop-pcaf` job;
   run `interop/*/run.sh` locally to see a failure before CI does.
   CI's `wire-compat` job also pairs the latest release with the change,
   each as issuer and Verifier to the other's wallet

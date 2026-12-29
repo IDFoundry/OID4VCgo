@@ -582,6 +582,31 @@ master. See
 [`interop/protocolsoup/README.md`](../interop/protocolsoup/README.md)
 for the cases, ProtocolSoup's deviations, and moving the pin.
 
+## Conformance with eudi-pcaf
+
+The `interop-pcaf` job runs OID4VCgo's verifier against
+[eudi-pcaf](https://github.com/cre8/eudi-pcaf), an open-source functional
+conformance suite for the EUDI Wallet ecosystem's Relying Parties. It
+isn't a certification. The suite plays the wallet, the issuers and their
+status services, and presents PIDs, QEAAs, PuB-EAAs and non-qualified
+EAAs, as SD-JWT VCs and mdocs, by redirects (`direct_post.jwt`) and over
+the Digital Credentials API (`dc_api.jwt`), to
+[`interop/pcaf/scripts/rp`](../interop/pcaf/scripts/rp), a Relying Party
+on `verifier.Transactions`. Most of its cases have one thing wrong, which
+the verifier must refuse: in the issuer's signature or chain, the validity,
+the status list or identifier list and its signer, the holder's binding to
+the request, the encryption, or the encoding. The run makes 1,780 checks at
+the pinned commit. Three known differences are listed, and fail the run
+once they change: OID4VCgo uses no status list past its `exp`, whatever the
+clock tolerance; it refuses an mdoc's status list signed under another
+intermediate CA than its document signer's; and it serves a `request_uri`
+until the request expires, answered or not. OID4VCgo reads no trust lists,
+so the suite's own reader hands it their anchors, and the suite's trust list
+cases (`RP_Inf_*`) aren't run. It runs on each merge request, daily against
+the pinned commit, and weekly against the suite's main branch. See
+[`interop/pcaf/README.md`](../interop/pcaf/README.md) for the cases, the
+known differences, and moving the pin.
+
 ## OID4VCgo's wallet at production assurance
 
 The runs above drive OID4VCgo's wallet at development assurance,
