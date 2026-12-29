@@ -68,7 +68,7 @@ as Verifier ("ProtocolSoup v4.0.0", `sd_jwt_vc` and `iso_mdl`,
 `direct_post.jwt`, 11-Aug-2026) and Wallet (v4.0.0, the same two,
 10-Aug-2026). Its [trust page](https://protocolsoup.com/trust) says the
 same, and that certification covers those named versions and profiles
-only. The pin (`v4.1.1-45-g477f404`) is a later, uncertified commit of
+only. The pin (`v4.1.1-87-ga0be79c`) is a later, uncertified commit of
 master.
 
 ## Cases
@@ -97,7 +97,7 @@ ProtocolSoup's issuer → OID4VCgo's wallet:
 
 | Case | What happens |
 |---|---|
-| `issue-haip` | `UniversityDegreeCredentialSDJWTHAIP`, pre-authorized with a `tx_code`; a Wallet Attestation from OID4VCgo's Wallet Provider at the Token Endpoint, a DPoP-bound token with DPoP nonces, a `jwt` proof carrying the provider's Key Attestation (key named by `jwk`, finding 3); the Credential Request and Response encrypted |
+| `issue-haip` | `UniversityDegreeCredentialSDJWTHAIP`, pre-authorized with a `tx_code`; a Wallet Attestation from OID4VCgo's Wallet Provider at the Token Endpoint, a DPoP-bound token with DPoP nonces, a `jwt` proof carrying the provider's Key Attestation (key named by `jwk`, finding 3); a credential for each key it attests; the Credential Request and Response encrypted |
 | `issue-sdjwt` | `UniversityDegreeCredentialSDJWT` under walletflow's default profile: a batch (5 copies), DPoP, encrypted |
 | `deferred` | ProtocolSoup's deferred offer: 202, then issued from the Deferred Credential Endpoint |
 | `status` | The wallet checks the HAIP credential's Token Status List entry on ProtocolSoup's list: VALID |
@@ -111,13 +111,12 @@ OID4VCgo's issuer → ProtocolSoup's wallet harness (`POST /api/import`):
 
 | Case | What happens |
 |---|---|
-| `harness-sdjwt` | The SD-JWT VC PID: the harness's own Wallet Attestation (its attester key under a CA of its own, which the issuer trusts, its certificate naming the client's attester), DPoP with the issuer's DPoP nonces; it checks the credential by its chain |
+| `harness-sdjwt` | The SD-JWT VC PID, from the issuer's production setup: the harness's own Key Attestation and Wallet Attestation (its attester key under a CA of its own, which the issuer trusts, its certificate naming the client's attester), DPoP with the issuer's DPoP nonces; it checks the credential by its chain |
 | `harness-tx-code` | The same with a `tx_code` |
 | control | A wrong `tx_code`: the issuer's `invalid_grant` (`tx_code does not match`), which the harness reports |
 | control | The harness's Wallet Attestation under a CA the issuer doesn't trust: 401 `invalid_client` |
 | control | A harness trusting another CA for credentials refuses the SD-JWT VC, for its chain |
 | note | The mdoc PID: finding 2, as the harness has it |
-| note | The issuer under its production setup: finding 5 |
 
 ProtocolSoup's wallet harness → OID4VCgo's verifier (`POST /api/resolve`, `/api/present`):
 
@@ -161,9 +160,8 @@ harness, a second instance (`start_hissuer`, in profiles) is
 `https://oid4vcgo.test:…` behind serve's tap, which the harness's
 container maps to this host; its credentials carry status list
 entries at `https://localhost:…`, where OID4VCgo's verifier fetches
-them. It runs at development assurance, without Key Attestations,
-for the harness's cases (finding 5), as the Credo run runs it for
-Credo's holder; its `production` profile shows finding 5.
+them. It runs the production setup too, with the harness's own Key
+Attestations.
 
 The harness reaches only public addresses, besides its two trusted
 hosts, `WALLET_ISSUER_BASE_URL` and `WALLET_TARGET_BASE_URL`: the run
@@ -198,8 +196,8 @@ waits out a minute once 40 requests have gone through serve's proxy.
   DPoP when the wallet sends a proof.
 - The harness's Token Request carries a Client Attestation PoP with
   `iss` (the client_id) and a DPoP proof retried with the issuer's
-  nonce; its Key Attestation carries `iat`, `attested_keys` and the
-  `c_nonce`, no `exp` (finding 5).
+  nonce; its Key Attestation carries `iat`, `exp`, `attested_keys` and
+  the `c_nonce`.
 
 ## ProtocolSoup's deviations
 
@@ -243,11 +241,10 @@ Found by this run, at the pinned commit; not reported upstream.
    metadata. For each configuration it checks the signing time in the
    wallet's refusal or in every accepted copy, along with the DPoP token,
    encrypted response and copy count on success.
-5. **The harness's Key Attestations carry no `exp`**, which OpenID4VCI
-   1.0 Appendix D.1 requires of one used with the `jwt` proof type;
-   OID4VCgo's issuer, under its production setup (which requires a Key
-   Attestation in every `jwt` proof), refuses it: "its key_attestation
-   has no exp". ProtocolSoup's own issuer takes it as optional.
+
+Fixed upstream since the previous pin (`477f404`): the harness's Key
+Attestations carry the `exp` OpenID4VCI 1.0 Appendix D.1 requires with
+the `jwt` proof type, and its issuer requires it too.
 
 ## What isn't covered
 
@@ -261,11 +258,10 @@ Found by this run, at the pinned commit; not reported upstream.
 - **The authorization code flow (PAR, PKCE)**: its authorization
   endpoint authenticates the holder on its mock identity provider's
   login form, which the wallet driver doesn't fill.
-- **The harness as a HAIP holder of key-attested credentials**: only
-  at development assurance (finding 5); the harness checks no status,
-  and can't be made to send a changed presentation, so OID4VCgo's
-  verifier's refusals are shown for the issuer's chain and status
-  only. Its `/submit` one-click path, which keys its store by request,
+- **The harness's own checks and changed presentations**: the harness
+  checks no status, and can't be made to send a changed presentation,
+  so OID4VCgo's verifier's refusals are shown for the issuer's chain and
+  status only. Its `/submit` one-click path, which keys its store by request,
   not session, isn't used.
 - `verifier_attestation`, `did:web` and `redirect_uri` clients, and
   JWT VC/JSON-LD formats, which OID4VCgo doesn't implement.

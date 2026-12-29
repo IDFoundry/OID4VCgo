@@ -40,9 +40,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="${OID4VCGO_SRC:-$(cd "$HERE/../.." && pwd)}"
 jq -n -L "$HERE" -f "$HERE/test-mdoc-time.jq"
 
-# master on 2026-11-25. Move it only after reading what changed
+# master on 2026-12-29. Move it only after reading what changed
 # (README.md, "Moving the pin").
-PROTOCOLSOUP_PIN=477f40421d73bb4f1ee6d59a94368abc3ca3bc7b
+PROTOCOLSOUP_PIN=a0be79cee93052fc1161a3c7737184e626019d07
 PROTOCOLSOUP_REF="${PROTOCOLSOUP_REF:-$PROTOCOLSOUP_PIN}"
 [[ "$PROTOCOLSOUP_REF" =~ ^[0-9A-Za-z._/-]+$ ]] || { echo "bad PROTOCOLSOUP_REF: '$PROTOCOLSOUP_REF'" >&2; exit 2; }
 PROTOCOLSOUP_REPO=https://github.com/ParleSec/ProtocolSoup.git
@@ -283,7 +283,7 @@ request() {  # $1 name, $2 query, $3 haip or a client_id prefix, $4 response mod
   local name="$1" query="$2" mode="$3" response_mode="$4"
   api -X POST -H "$JSON" --data "$(jq -cn --argjson q "$query" --arg m "$mode" --arg r "$response_mode" '
     {dcql_query: $q, response_mode: $r, request_uri_method: "post"}
-    + if $m == "haip" then {profile: "haip"} else {client_id_scheme: $m} end')" "$PS/oid4vp/request/create" > "$name-request.json"
+    + if $m == "haip" then {profile: "haip"} else {client_id_prefix: $m} end')" "$PS/oid4vp/request/create" > "$name-request.json"
   jq -r '"openid4vp://?client_id=\(.client_id | @uri)&request_uri=\(.request_uri | @uri)&request_uri_method=\(.request_uri_method)"' "$name-request.json"
 }
 # present has OID4VCgo's wallet redeem an offer of configuration $2,
