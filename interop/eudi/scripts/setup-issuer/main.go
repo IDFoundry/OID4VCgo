@@ -7,7 +7,7 @@
 // attester CA the issuer trusts, and a key attestation key the issuer
 // trusts. Unrelated keys for the controls come with them.
 //
-// Usage: go run ./interop/eudi/scripts/setup-issuer -out DIR -port PORT -offers-port PORT [-pid-provider-certificate] [-mdoc-crl-url URL]
+// Usage: go run ./interop/eudi/scripts/setup-issuer -out DIR -port PORT -offers-port PORT [-pid-provider-certificate] [-mdoc-crl-url URL] [-mdoc-signer-optional]
 //
 // DIR receives:
 //
@@ -15,6 +15,10 @@
 //	driver.json   the wallet driver's config
 //	tls-ca.pem    the CA the driver trusts for the issuer's TLS listener
 //	iaca.crl      with -mdoc-crl-url, the IACA's CRL (DER), revoking nothing
+//	minimal-mdoc-signer.json
+//	              with -mdoc-signer-optional, another Document Signer under
+//	              the IACA, without what that adds: issuer.json's mdoc
+//	              members to replace
 package main
 
 import (
@@ -186,19 +190,21 @@ func main() {
 		"sign the mdoc PID under ETSI TS 119 412-6's certificate profile for an EU PID Provider, not ISO/IEC 18013-5's alone")
 	mdocCRL := flag.String("mdoc-crl-url", "",
 		"where the run serves iaca.crl: the Document Signer certificate's CRL distribution point (default one nothing serves)")
+	optional := flag.Bool("mdoc-signer-optional", false,
+		"give the Document Signer certificate what ISO/IEC 18013-5 leaves optional and some readers require: an organizationName and basicConstraints")
 	flag.Parse()
 	if *out == "" {
 		fail("-out is required")
 	}
-	if *pidProvider && *mdocCRL != "" {
-		fail("-mdoc-crl-url isn't for -pid-provider-certificate")
+	if *pidProvider && (*mdocCRL != "" || *optional) {
+		fail("-mdoc-crl-url and -mdoc-signer-optional aren't for -pid-provider-certificate")
 	}
-	if err := run(*out, *port, *offersPort, *pidProvider, *mdocCRL); err != nil {
+	if err := run(*out, *port, *offersPort, mdocOptions{pidProvider: *pidProvider, crlURL: *mdocCRL, optional: *optional}); err != nil {
 		fail(err.Error())
 	}
 }
 
-func run(dir string, port, offersPort int, pidProvider bool, mdocCRL string) error {
+func run(dir string, port, offersPort int, mdocOpts mdocOptions) error {
 	files := map[string][]byte{}
 	issuerURL := "https://localhost:" + strconv.Itoa(port)
 
@@ -216,12 +222,9 @@ func run(dir string, port, offersPort int, pidProvider bool, mdocCRL string) err
 	if err != nil {
 		return err
 	}
-	iacaPEM, dsKeyPEM, dsCertPEM, crl, err := mdocSigner(pidProvider, mdocCRL)
+	signer, err := mdocSigner(mdocOpts, files)
 	if err != nil {
 		return err
-	}
-	if mdocCRL != "" {
-		files["iaca.crl"] = crl
 	}
 
 	attesterURL, err := url.Parse(attesterIssuer)
@@ -277,7 +280,7 @@ func run(dir string, port, offersPort int, pidProvider bool, mdocCRL string) err
 		Mdoc: &conformanceconfig.MdocConfig{
 			CredentialConfigurationID: mdocConfigurationID, DocType: pidDocType, Namespace: pidNamespace,
 			Claims: mdocClaims, Scope: mdocScope,
-			SignerKeyPEM: dsKeyPEM, CertificatePEM: dsCertPEM, TrustAnchorCertificatePEM: iacaPEM,
+			SignerKeyPEM: signer.KeyPEM, CertificatePEM: signer.CertificatePEM, TrustAnchorCertificatePEM: signer.iacaPEM,
 		},
 		KeyAttestation:       &conformanceconfig.KeyAttestationConfig{TrustedJWK: trustedKeyAttestationJWK},
 		Offers:               offersConfig{ListenAddr: net.JoinHostPort(loopback, strconv.Itoa(offersPort))},
@@ -296,7 +299,7 @@ func run(dir string, port, offersPort int, pidProvider bool, mdocCRL string) err
 		OtherKeyAttestationKey: privateJWK(otherKeyAttestationKey),
 		SDJWTConfigurationID:   sdjwtConfigurationID, MdocConfigurationID: mdocConfigurationID,
 		VCT: pidVCT, DocType: pidDocType, Namespace: pidNamespace, Claims: pidClaims,
-		IssuerCAPEM: issuerCAPEM, IACAPEM: iacaPEM, OtherCAPEM: otherCAPEM,
+		IssuerCAPEM: issuerCAPEM, IACAPEM: signer.iacaPEM, OtherCAPEM: otherCAPEM,
 	}
 	for name, v := range map[string]any{"issuer.json": issuer, "driver.json": driver} {
 		raw, err := json.MarshalIndent(v, "", "  ")
@@ -313,33 +316,63 @@ func run(dir string, port, offersPort int, pidProvider bool, mdocCRL string) err
 	return nil
 }
 
-// mdocSigner makes the mdoc PID's IACA and Document Signer, under
-// ETSI's profile for an EU PID Provider when pidProvider; otherwise
-// with the IACA's CRL, which the Document Signer's certificate says is
-// at crlURL, when that's set.
-func mdocSigner(pidProvider bool, crlURL string) (iacaPEM, dsKeyPEM, dsCertPEM string, crl []byte, err error) {
-	if pidProvider {
-		iacaPEM, dsKeyPEM, dsCertPEM, err = conformancecert.GeneratePIDProviderCertificates(conformancecert.PIDProvider{
+// mdocOptions are the flags that shape the mdoc PID's certificates.
+type mdocOptions struct {
+	pidProvider bool
+	crlURL      string
+	optional    bool
+}
+
+// documentSigner is a Document Signer, as issuer.json's mdoc member
+// has it, and the IACA it's under.
+type documentSigner struct {
+	KeyPEM         string `json:"signer_key_pem"`
+	CertificatePEM string `json:"certificate_pem"`
+	iacaPEM        string
+}
+
+// mdocSigner makes the mdoc PID's IACA and Document Signer, as opts
+// says, adding to files the IACA's CRL and the minimal Document Signer
+// opts asks for.
+func mdocSigner(opts mdocOptions, files map[string][]byte) (documentSigner, error) {
+	var ds documentSigner
+	var err error
+	if opts.pidProvider {
+		ds.iacaPEM, ds.KeyPEM, ds.CertificatePEM, err = conformancecert.GeneratePIDProviderCertificates(conformancecert.PIDProvider{
 			Country: "FR", Organization: "OID4VCgo interop PID Provider", OrganizationID: "NTRFR-123456789",
 			ContactURI: contactURI,
 			CRLURI:     "http://example.com/oid4vcgo-eudi-interop/iaca.crl", CAIssuersURI: "http://example.com/oid4vcgo-eudi-interop/iaca.cer",
 		})
-		return iacaPEM, dsKeyPEM, dsCertPEM, nil, err
-	}
-	if crlURL == "" {
-		crlURL = contactURI + "/crl"
+		return ds, err
 	}
 	iacaCert, iacaKey, iacaPEM, _, err := conformancecert.GenerateMdocIACA("oid4vcgo-eudi-interop-iaca", "FR", contactURI)
 	if err != nil {
-		return "", "", "", nil, fmt.Errorf("mdoc iaca: %w", err)
+		return ds, fmt.Errorf("mdoc iaca: %w", err)
 	}
-	_, dsKeyPEM, dsCertPEM, err = conformancecert.GenerateMdocDocumentSigner("oid4vcgo-eudi-interop-ds", "FR", contactURI,
-		crlURL, iacaCert, iacaKey)
+	ds.iacaPEM = iacaPEM
+	crlURL := opts.crlURL
+	if crlURL == "" {
+		crlURL = contactURI + "/crl"
+	} else if files["iaca.crl"], err = conformancecert.GenerateMdocCRL(iacaCert, iacaKey); err != nil {
+		return ds, err
+	}
+	const name = "oid4vcgo-eudi-interop-ds"
+	_, ds.KeyPEM, ds.CertificatePEM, err = conformancecert.GenerateMdocDocumentSigner(name, "FR", contactURI, crlURL, iacaCert, iacaKey)
 	if err != nil {
-		return "", "", "", nil, fmt.Errorf("mdoc document signer: %w", err)
+		return ds, fmt.Errorf("mdoc document signer: %w", err)
 	}
-	crl, err = conformancecert.GenerateMdocCRL(iacaCert, iacaKey)
-	return iacaPEM, dsKeyPEM, dsCertPEM, crl, err
+	if !opts.optional {
+		return ds, nil
+	}
+	if files["minimal-mdoc-signer.json"], err = json.MarshalIndent(ds, "", "  "); err != nil {
+		return ds, err
+	}
+	_, ds.KeyPEM, ds.CertificatePEM, err = conformancecert.GenerateMdocDocumentSignerWithOptional(name, "OID4VCgo interop", "FR",
+		contactURI, crlURL, iacaCert, iacaKey)
+	if err != nil {
+		return ds, fmt.Errorf("mdoc document signer: %w", err)
+	}
+	return ds, nil
 }
 
 // credentialSigner makes the issuer's credential signing key and its

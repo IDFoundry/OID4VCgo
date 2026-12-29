@@ -83,14 +83,14 @@ OID4VCgo's issuer → OID4VCgo's wallet → ProtocolSoup's Verifier:
 |---|---|
 | `sdjwt` | The SD-JWT VC PID, to a signed `x509_hash` request in ProtocolSoup's HAIP mode (`profile: haip`: DCQL, `direct_post.jwt`, A128GCM and A256GCM offered); ProtocolSoup verifies it, its issuer by its chain to `OID4VP_SD_JWT_TRUST_ANCHOR_PEM`, and only `family_name` and `birth_date` are disclosed |
 | `sdjwt-san-dns` | The same to its general profile's `x509_san_dns` client (`walletflow.Config.AcceptX509SANDNS`) |
-| `dcapi` | The same over the Digital Credentials API (`openid4vp-v1-signed`, `dc_api.jwt`), the run standing in for the page |
+| `mdoc` | The mdoc PID, in the HAIP mode, its Document Signer certificate with what finding 2 requires; ProtocolSoup verifies it, its issuer by its IACA (`MDOC_IACA_ROOT_PEM`), and only `family_name` is disclosed |
+| `dcapi` | The SD-JWT VC PID over the Digital Credentials API (`openid4vp-v1-signed`, `dc_api.jwt`), the run standing in for the page |
 | relay | The response relayed through the wallet's transport, re-encrypted, changed in nothing else: accepted |
 | control | The Key Binding JWT's `nonce`, then its `aud`, changed: `nonce_mismatch`, `audience_mismatch` |
 | control | A disclosure's value changed: `disclosure_invalid` (its digest not referenced) |
 | control | The Issuer-signed JWT signed again under a self-signed certificate: `credential_signature_invalid`, its chain untrusted |
 | control | The wallet trusting another Verifier CA refuses the request, for its chain |
 | control | A DC API request handed to the wallet from an origin its `expected_origins` doesn't name: the wallet refuses it |
-| note | The mdoc PID: finding 2 |
 | note | An SD-JWT VC with a status list reference: finding 1 |
 
 ProtocolSoup's issuer → OID4VCgo's wallet:
@@ -113,10 +113,11 @@ OID4VCgo's issuer → ProtocolSoup's wallet harness (`POST /api/import`):
 |---|---|
 | `harness-sdjwt` | The SD-JWT VC PID, from the issuer's production setup: the harness's own Key Attestation and Wallet Attestation (its attester key under a CA of its own, which the issuer trusts, its certificate naming the client's attester), DPoP with the issuer's DPoP nonces; it checks the credential by its chain |
 | `harness-tx-code` | The same with a `tx_code` |
+| `harness-mdoc` | The mdoc PID, its Document Signer certificate with what finding 2 requires; the harness checks it by its IACA |
 | control | A wrong `tx_code`: the issuer's `invalid_grant` (`tx_code does not match`), which the harness reports |
 | control | The harness's Wallet Attestation under a CA the issuer doesn't trust: 401 `invalid_client` |
 | control | A harness trusting another CA for credentials refuses the SD-JWT VC, for its chain |
-| note | The mdoc PID: finding 2, as the harness has it |
+| note | The mdoc PID from a Document Signer certificate without them: finding 2 |
 
 ProtocolSoup's wallet harness → OID4VCgo's verifier (`POST /api/resolve`, `/api/present`):
 
@@ -201,12 +202,13 @@ waits out a minute once 40 requests have gone through serve's proxy.
 
 ## ProtocolSoup's deviations
 
-Found by this run, at the pinned commit; not reported upstream.
+Found by this run, at the pinned commit; not reported upstream, but for
+finding 4.
 
 1. **Its Verifier fetches status lists only from public addresses.**
    A referenced token's status list URI must be HTTPS and resolve to
    no loopback, private or link-local address
-   (`validateExternalStatusListURI`), with no setting to allow one, so
+   (`validateExternalHTTPSURL`), with no setting to allow one, so
    an SD-JWT VC whose list a CI run serves is refused,
    `credential_status_invalid`: "status list URI must not target
    private or local addresses". Failing closed is right; the cost is
@@ -217,20 +219,23 @@ Found by this run, at the pinned commit; not reported upstream.
    its host name matches its base URL's, whatever the port; and it
    checks no status for mdocs.
 2. **It requires a Document Signer certificate to carry Basic
-   Constraints.** `mdoc.validateDocumentSignerCertificate` refuses one
-   without the extension ("document-signer certificate must have Basic
-   Constraints CA=false"). ISO/IEC 18013-5 Annex B's Document Signer
-   profile doesn't include it, RFC 5280 lets an end-entity certificate
-   leave it out, and OID4VCgo's issuer does
-   (`conformancecert.GenerateMdocDocumentSigner`). Its Verifier and
-   its harness share the check, so no mdoc of OID4VCgo's is accepted
-   by either.
+   Constraints and an organizationName.**
+   `mdoc.validateDocumentSignerCertificate`, which its Verifier and its
+   harness share, refuses one without the extension ("document-signer
+   certificate must have Basic Constraints CA=false"), then one whose
+   subject has no `organizationName`. ISO/IEC 18013-5 Annex B Table B.3
+   doesn't list the extension, though it allows further ones that aren't
+   critical, and has `organizationName` optional; RFC 5280 lets an
+   end-entity certificate leave the extension out. The run's Document
+   Signer has both (`setup-issuer -mdoc-signer-optional`), and a note
+   shows one with neither refused.
 3. **A key-attested `jwt` proof must name its key by `jwk`.** One
    naming it by its index in `attested_keys` (`kid` "0",
-   walletflow's default) is refused, "proof JOSE key reference is not
-   supported; use jwk", as Credo's and EUDIPLO's issuers do;
-   `walletflow.Config.ProofKeyByJWK` covers it.
+   walletflow's default) is refused, `proof kid "0" is not a DID URL of
+   a method in cryptographic_binding_methods_supported`, as by Credo's
+   and EUDIPLO's issuers; `walletflow.Config.ProofKeyByJWK` covers it.
 4. **Its mdocs can be signed before their Document Signer certificate is valid.**
+   Reported as [ParleSec/ProtocolSoup#245](https://github.com/ParleSec/ProtocolSoup/issues/245).
    ProtocolSoup rounds `validityInfo.signed` and `validFrom` down to UTC
    midnight (`roundCredentialIssuanceTime`). Its Document Signer certificate
    starts five minutes before service startup. The wallet refuses a
@@ -248,10 +253,11 @@ the `jwt` proof type, and its issuer requires it too.
 
 ## What isn't covered
 
-- **Successful mdoc presentation.** ProtocolSoup's Verifier and wallet
-  harness refuse OID4VCgo's Document Signer certificate (finding 2).
-  The wallet's separate issuance cases exercise ProtocolSoup's mdoc
-  issuer and end at receipt or the signing-time check (finding 4).
+- **mdocs beyond issuance and a presentation to its Verifier**: no
+  changed mdoc presentation, none over the Digital Credentials API, and
+  none from the harness to OID4VCgo's verifier. The wallet's cases
+  against ProtocolSoup's mdoc issuer end at receipt or the signing-time
+  check (finding 4).
 - **Revocation against ProtocolSoup**: its Verifier can't fetch the
   run's lists (finding 1); its own status lists are all VALID, with no
   API to revoke.
