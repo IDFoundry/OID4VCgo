@@ -317,12 +317,12 @@ else bad "README finding 1 has changed: the wallet's default profile, redeeming 
 # Key attestations: pid-sd-jwt-ka's jwt proof requires one
 # (key_attestations_required, key storage iso_18045_moderate), which the
 # wallet gets from the Wallet Provider and sends in the proof's
-# key_attestation header, naming the proof's key in its jwk header
-# (-proof-key-by-jwk); Credo checks it by its chain to the provider's
+# key_attestation header, naming the proof's key in its jwk header;
+# Credo checks it by its chain to the provider's
 # CA. The provider served it, in this case alone so far.
 ka_before="$(grep -c ' served POST "/v1/key-attestation" 200' wallet-provider/wallet-provider.log || true)"
 offer pid-sd-jwt-ka false offer-key-attestation.json
-wallet receive-key-attestation -issuer-ca ca.pem -verifier-ca ca.pem "${TRUSTED_WP[@]}" -proof-key-by-jwk \
+wallet receive-key-attestation -issuer-ca ca.pem -verifier-ca ca.pem "${TRUSTED_WP[@]}" \
   -offer "$(jq -r .offer offer-key-attestation.json)"
 state="$(issuance "$(jq -r .id offer-key-attestation.json)" | jq -r .state)"
 ka_after="$(grep -c ' served POST "/v1/key-attestation" 200' wallet-provider/wallet-provider.log || true)"
@@ -334,20 +334,20 @@ else bad "pid-sd-jwt-ka: wallet $(why receive-key-attestation.json), Credo's ses
 # above the iso_18045_moderate the provider attests: Credo refuses the
 # Credential Request, for the key storage level.
 offer pid-sd-jwt-ka-high false offer-key-attestation-high.json
-wallet receive-key-attestation-high -issuer-ca ca.pem -verifier-ca ca.pem "${TRUSTED_WP[@]}" -proof-key-by-jwk \
+wallet receive-key-attestation-high -issuer-ca ca.pem -verifier-ca ca.pem "${TRUSTED_WP[@]}" \
   -offer "$(jq -r .offer offer-key-attestation-high.json)"
 if jq -e --arg why "$CREDO_KA_LEVEL" '.stage == "credential" and (.received | length == 0) and (.error | contains($why))' \
     receive-key-attestation-high.json >/dev/null; then
   ok "control: Credo refuses a Key Attestation below the key storage level it requires ($CREDO_KA_LEVEL)"
 else bad "control: a Key Attestation below the required key storage level: $(why receive-key-attestation-high.json)"; fi
-# README finding 7: the wallet's default names the proof's key by its
-# index in the Key Attestation's attested_keys, as kid "0" (OpenID4VCI
-# 1.0 Appendix F.1 allows kid, jwk or x5c; ETSI TS 119 472-3 requires
-# the index), which Credo can't verify a proof by. The case differs from
-# pid-sd-jwt-ka's in that alone. A known gap, so a note; the run fails if
-# it changes.
+# README finding 7: -proof-key-by-index names the proof's key by its
+# index in the Key Attestation's attested_keys, as kid "0", which the
+# EUDI PID issuer requires and Credo can't verify a proof by. The case
+# differs from pid-sd-jwt-ka's in that alone. Not a deviation
+# (OpenID4VCI 1.0 gives such a kid no meaning), so a note; the run fails
+# if it changes.
 offer pid-sd-jwt-ka false offer-key-attestation-index.json
-wallet receive-key-attestation-index -issuer-ca ca.pem -verifier-ca ca.pem "${TRUSTED_WP[@]}" \
+wallet receive-key-attestation-index -issuer-ca ca.pem -verifier-ca ca.pem "${TRUSTED_WP[@]}" -proof-key-by-index \
   -offer "$(jq -r .offer offer-key-attestation-index.json)"
 if jq -e '.stage == "credential" and (.received | length == 0)
     and (.error | contains("invalid_proof: Error verifying credential request proof jwt. Unable to verify jws with unsupported jws signer method '"'custom'"'"))' \

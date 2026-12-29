@@ -285,7 +285,7 @@ public enum OID4VC {
     /// isn't made on a framework of another — a stale build, or the Go
     /// side changed without these sources — rather than misreading its
     /// JSON. The Go tests keep it equal to the mobile package's.
-    public static let expectedABIVersion = 20
+    public static let expectedABIVersion = 21
 
     static func checkABI(_ version: Int = abiVersion) throws {
         guard version == expectedABIVersion else {

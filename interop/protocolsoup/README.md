@@ -97,7 +97,7 @@ ProtocolSoup's issuer → OID4VCgo's wallet:
 
 | Case | What happens |
 |---|---|
-| `issue-haip` | `UniversityDegreeCredentialSDJWTHAIP`, pre-authorized with a `tx_code`; a Wallet Attestation from OID4VCgo's Wallet Provider at the Token Endpoint, a DPoP-bound token with DPoP nonces, a `jwt` proof carrying the provider's Key Attestation (key named by `jwk`, finding 3); a credential for each key it attests; the Credential Request and Response encrypted |
+| `issue-haip` | `UniversityDegreeCredentialSDJWTHAIP`, pre-authorized with a `tx_code`; a Wallet Attestation from OID4VCgo's Wallet Provider at the Token Endpoint, a DPoP-bound token with DPoP nonces, a `jwt` proof carrying the provider's Key Attestation (key named by `jwk`); a credential for each key it attests; the Credential Request and Response encrypted |
 | `issue-sdjwt` | `UniversityDegreeCredentialSDJWT` under walletflow's default profile: a batch (5 copies), DPoP, encrypted |
 | `deferred` | ProtocolSoup's deferred offer: 202, then issued from the Deferred Credential Endpoint |
 | `status` | The wallet checks the HAIP credential's Token Status List entry on ProtocolSoup's list: VALID |
@@ -229,11 +229,13 @@ finding 4.
    end-entity certificate leave the extension out. The run's Document
    Signer has both (`setup-issuer -mdoc-signer-optional`), and a note
    shows one with neither refused.
-3. **A key-attested `jwt` proof must name its key by `jwk`.** One
+3. **A key-attested `jwt` proof must name its key by `jwk`** (an
+   observation, not a deviation). `walletflow` does by default. One
    naming it by its index in `attested_keys` (`kid` "0",
-   walletflow's default) is refused, `proof kid "0" is not a DID URL of
-   a method in cryptographic_binding_methods_supported`, as by Credo's
-   and EUDIPLO's issuers; `walletflow.Config.ProofKeyByJWK` covers it.
+   `walletflow.Config.ProofKeyByIndex`), as the EUDI reference PID issuer
+   requires, is refused, `proof kid "0" is not a DID URL of a method in
+   cryptographic_binding_methods_supported`, as by Credo's and EUDIPLO's
+   issuers: OpenID4VCI 1.0 gives such a `kid` no meaning.
 4. **Its mdocs can be signed before their Document Signer certificate is valid.**
    Reported as [ParleSec/ProtocolSoup#245](https://github.com/ParleSec/ProtocolSoup/issues/245).
    ProtocolSoup rounds `validityInfo.signed` and `validFrom` down to UTC

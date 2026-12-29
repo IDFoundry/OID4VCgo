@@ -974,7 +974,7 @@ changes whether *every* bullet below is `(done)`.
   Attestation in its `key_attestation` header (key in `jwk`), and
   `GenerateProofWithAttestedKeyIndex` the same proof naming the key by
   its index in the attestation's `attested_keys` (`kid` `"0"` for the
-  first, no `jwk`), the form ETSI TS 119 472-3 has issuers require.
+  first, no `jwk`), the form the EUDI reference PID issuer requires.
   `GenerateAttestationProof`
   builds the other key proof this package supports: a Key Attestation
   JWT (Appendix D.1) for the attestation proof type (Appendix F.3), by
@@ -1964,10 +1964,9 @@ changes whether *every* bullet below is `(done)`.
   Attestation or none at the token endpoint, a jwt proof or a key
   attestation, a c_nonce or none, as the metadata asks;
   `ProfileHAIP` also refuses issuers outside HAIP 1.0 §4;
-  a key-attested jwt proof names its key by its index in
-  `attested_keys` (kid `"0"`), as ETSI TS 119 472-3 issuers require,
-  and `Config.ProofKeyByJWK` names it in `jwk` instead, for an issuer
-  that takes no index. The checks
+  a key-attested jwt proof names its key in `jwk`, and
+  `Config.ProofKeyByIndex` by its index in `attested_keys` (kid `"0"`)
+  instead, for an issuer that requires that. The checks
   that protect the holder (https, identifiers matching metadata, the
   offer's Authorization Server being one the issuer lists, PKCE/PAR/`iss`
   in the authorization code grant, credentials checked against

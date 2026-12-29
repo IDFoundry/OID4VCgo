@@ -20,8 +20,8 @@ import (
 // authorization code grant (OpenID4VCI 1.0 §4.1.1).
 //
 // -proof jwt or jwk is the jwt proof's key conveyance, should walletflow
-// choose a jwt proof with a Key Attestation: jwt its default, by index,
-// and jwk under Config.ProofKeyByJWK.
+// choose a jwt proof with a Key Attestation: jwk its default, and jwt by
+// index, under Config.ProofKeyByIndex.
 func runWalletflow(ctx context.Context, env *environment, res *result) {
 	o := env.o
 	offer := o.offer
@@ -63,10 +63,10 @@ func (env *environment) newWalletflow() (*walletflow.Wallet, error) {
 		RequireIssuerMetadataName:   true,
 		IssuanceProfile:             walletflow.ProfileHAIP,
 		BatchSize:                   max(1, o.batch),
-		// -proof jwt leaves walletflow's default, naming the proof's
-		// key by its index among the Key Attestation's attested_keys,
-		// as the issuer requires; -proof jwk names it in jwk.
-		ProofKeyByJWK: o.proof == "jwk",
+		// -proof jwt names the proof's key by its index among the Key
+		// Attestation's attested_keys, as the issuer requires; -proof
+		// jwk leaves walletflow's default, naming it in jwk.
+		ProofKeyByIndex: o.proof == "jwt",
 		// Development only for the stack's loopback address. Every
 		// certificate checked is checked for revocation, against the
 		// CRLs of the IACA and the metadata CA (startCRL).

@@ -2418,6 +2418,20 @@ After a verified response the reader sends SessionData status 20 before GATT End
 when the holder left the session open (ISO/IEC 18013-5 second-edition CD,
 clause 12.2.4). Android NFC completes the final APDU exchange before closing the tag.
 
+## A key-attested proof names its key in jwk (ABI 21)
+
+ABI 15 made the index form (`kid` `"0"`) the default for a jwt proof
+carrying a key attestation, on the reading that ETSI TS 119 472-3
+requires it. It doesn't: it has the proof signed by the first attested
+key (CRED-REQ-4.6.1.2-07) and says nothing of how the header names it.
+OpenID4VCI 1.0 gives an index in `kid` no meaning, and Credo's,
+EUDIPLO's and ProtocolSoup's issuers refuse one, where all three take
+`jwk`; only the EUDI reference PID issuer requires it. ABI 21 makes
+`jwk` the default, and replaces `proof_key_by_jwk` with
+`proof_key_by_index`. The lesson kept here: one implementation's
+requirement, and the specification it names for it, are checked against
+that specification's text before they become a default.
+
 ## No-op configuration keys removed (ABI 20)
 
 Two configuration keys had been kept, accepted and ignored, after the

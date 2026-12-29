@@ -175,11 +175,11 @@ type config struct {
 	// token fails with bearer_access_token. It can't be set with
 	// "issuance_profile": "haip".
 	AllowBearerAccessTokens bool `json:"allow_bearer_access_tokens,omitempty"`
-	// ProofKeyByJWK names the key of a jwt proof carrying a Key
-	// Attestation in jwk, rather than by its index in the attestation
-	// (kid "0"), the default, which issuers following ETSI TS 119 472-3
-	// require (walletflow.Config.ProofKeyByJWK).
-	ProofKeyByJWK bool `json:"proof_key_by_jwk,omitempty"`
+	// ProofKeyByIndex names the key of a jwt proof carrying a Key
+	// Attestation by its index in the attestation (kid "0"), rather than
+	// in jwk, the default, for an issuer that requires that
+	// (walletflow.Config.ProofKeyByIndex).
+	ProofKeyByIndex bool `json:"proof_key_by_index,omitempty"`
 	// DevelopmentRoots are PEM certificates the wallet's HTTPS requests
 	// trust besides the system's: a development service's own CA, where
 	// the platform's trust store can't be given it (Go on Android reads
@@ -604,7 +604,7 @@ func walletConfig(cfg config) (walletflow.Config, error) {
 	wcfg := walletflow.Config{
 		ClientID: cfg.ClientID, RedirectURI: cfg.RedirectURI, Development: cfg.Development, Locales: cfg.Locales,
 		BatchSize: cfg.BatchSize, RequestRefresh: cfg.RequestRefresh, AllowBearerAccessTokens: cfg.AllowBearerAccessTokens,
-		ProofKeyByJWK: cfg.ProofKeyByJWK, RequireTrustedMdocReader: cfg.RequireTrustedMdocReader,
+		ProofKeyByIndex: cfg.ProofKeyByIndex, RequireTrustedMdocReader: cfg.RequireTrustedMdocReader,
 		RequireSignedDCAPIRequests: cfg.RequireSignedDCAPIRequests, AcceptX509SANDNS: cfg.AcceptX509SANDNS,
 		VerifierRedirectSchemes: cfg.VerifierRedirectSchemes, AllowedPrivateHosts: cfg.AllowedPrivateHosts,
 	}

@@ -455,11 +455,10 @@ ecosystem, and record why:
   needs a key store that is also a ``KeyAgreement``.
   ``WalletConfiguration/ProximityDeviceAuth/signature``, the default,
   signs.
-- ``WalletConfiguration/IssuanceOptions/proofKeyByJWK``: names a key-attested jwt
-  proof's key in `jwk` instead of by its index in the key attestation
-  (`kid` `"0"`), the default, which issuers following ETSI TS 119 472-3
-  require and refuse `jwk` in place of. Set it only for an issuer that
-  takes no index.
+- ``WalletConfiguration/IssuanceOptions/proofKeyByIndex``: names a key-attested jwt
+  proof's key by its index in the key attestation (`kid` `"0"`) instead of
+  in `jwk`, the default. Most issuers refuse the index: set it only for one
+  that requires it, such as the EUDI reference PID issuer.
 - ``WalletConfiguration/VerifierTrust/acceptX509SANDNS``: also answers Verifiers
   identified by the `x509_san_dns` client ID prefix, as some
   deployments' Verifiers are, besides the `x509_hash` HAIP has Verifiers

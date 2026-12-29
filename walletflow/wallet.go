@@ -503,16 +503,17 @@ type Config struct {
 	MaxPendingDeferredPerIssuer int
 	MaxPendingDeferred          int
 
-	// ProofKeyByJWK names the key of a jwt proof carrying a Key
-	// Attestation in the proof's jwk header (wallet.Wallet's
-	// GenerateProofWithKeyAttestation), rather than by its index in the
-	// attestation's attested_keys, as kid "0" (wallet.Wallet's
-	// GenerateProofWithAttestedKeyIndex), the default. OpenID4VCI 1.0
-	// Appendix F.1 allows either, but ETSI TS 119 472-3 has issuers
-	// require the index, and the EUDI reference PID issuer refuses a
-	// jwk; set it only for an issuer that takes no index. It changes no
-	// other proof.
-	ProofKeyByJWK bool
+	// ProofKeyByIndex names the key of a jwt proof carrying a Key
+	// Attestation by its index in the attestation's attested_keys, as
+	// kid "0" with no jwk (wallet.Wallet's
+	// GenerateProofWithAttestedKeyIndex). By default the proof's jwk
+	// header carries the key itself (GenerateProofWithKeyAttestation).
+	// OpenID4VCI 1.0 Appendix F.1 lets a proof name its key by kid, jwk
+	// or x5c, but gives a kid that is an index no meaning, so most
+	// issuers refuse one. Set it only for an issuer that requires it, as
+	// the EUDI reference PID issuer does. It applies to every issuer the
+	// Wallet uses, and changes no other proof.
+	ProofKeyByIndex bool
 
 	// Development relaxes what production requires, for a wallet
 	// talking to services on this machine. Never set it in a wallet

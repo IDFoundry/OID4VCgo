@@ -477,12 +477,12 @@ was changed on the way) are refused, each by the refusing side's own
 error. The HAIP issuer also refuses the native Credo 0.7.4 Client
 Attestation PoP because it omits `iss`. For the issuance and subsequent
 presentation cases the driver adds the client ID before Credo signs its
-PoP. Three known gaps the run notes, failing if they change: Credo
+PoP. The run notes three differences, failing if they change: Credo
 advertises anonymous pre-authorized code redemption while it requires
 a Wallet Attestation; its holder can't sign with an attested key whose
 JWK has no `kid` (the run's driver looks such keys up by thumbprint);
 and its issuer can't verify a key-attested `jwt` proof naming its key
-by index, `walletflow`'s default. It runs on each pull request, daily
+by index, which the EUDI PID issuer requires. It runs on each pull request, daily
 and on each release against the pinned release, and weekly against
 Credo's newest release on npm. See
 [`interop/credo/README.md`](../interop/credo/README.md) for the cases,
@@ -527,10 +527,10 @@ EUDIPLO doesn't trust or whose instance the provider revoked, a Key
 Attestation below the required key storage level and a DPoP proof for
 another `htu`, each refused by EUDIPLO for its reason; and the
 wallet's own refusals (an untrusted issuer CA, a status list from a
-Status Issuer it wasn't told of). One known gap of EUDIPLO's is noted
-rather than failed, and fails the run once it changes: a key-attested `jwt` proof naming its key by
-its index in `attested_keys` isn't verified, as with Credo. It runs on
-each pull request,
+Status Issuer it wasn't told of). One difference is noted rather than
+failed, and fails the run once it changes: a key-attested `jwt` proof
+naming its key by its index in `attested_keys`, as the EUDI PID issuer
+requires, isn't verified, as with Credo. It runs on each pull request,
 daily and on each release against the pinned image, and weekly against
 EUDIPLO's latest. See
 [`interop/eudiplo/README.md`](../interop/eudiplo/README.md) for the
@@ -570,11 +570,11 @@ to `cmd/conformance-verifier` (`x509_hash`, `direct_post.jwt`), with
 controls on each side: a wrong `tx_code` and an untrusted attester
 refused by the issuer, an untrusted issuer or Verifier by the
 harness, an untrusted issuer and a revoked PID by the verifier. The
-run checks four known gaps. ProtocolSoup's Verifier fetches status
+run checks four differences. ProtocolSoup's Verifier fetches status
 lists only from public addresses. Its mdoc checks require Basic
 Constraints and an organizationName in a Document Signer certificate,
 which ISO/IEC 18013-5's profile doesn't, so the run's has both. A
-key-attested proof must name its key by `jwk`. Its issuer rounds mdoc
+key-attested proof must name its key by `jwk`, `walletflow`'s default. Its issuer rounds mdoc
 signing times to UTC midnight, so the wallet's acceptance depends on
 whether the signer was valid then. The run checks each pull request,
 daily and on each release against the pinned commit, and weekly against

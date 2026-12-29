@@ -80,9 +80,10 @@ func (w *Wallet) GenerateProofWithKeyAttestation(signer crypto.Signer, credentia
 // key by its index in the attestation's attested_keys, as a "kid" of
 // that index in decimal ("0" for the first), with no "jwk": Appendix
 // F.1 has the key identified "through either kid, jwk or x5c", and of
-// jwk, "It MUST NOT be present if kid or x5c is present". ETSI TS 119
-// 472-3 has issuers require this form, so an issuer following it
-// refuses GenerateProofWithKeyAttestation's. It refuses an index whose
+// jwk, "It MUST NOT be present if kid or x5c is present". Neither says a
+// kid may be an index, so use this only for an issuer known to take it,
+// such as the EUDI reference PID issuer, which refuses
+// GenerateProofWithKeyAttestation's; others refuse this one. It refuses an index whose
 // attested key isn't signer's, reading attested_keys without verifying
 // the attestation, which is the issuer's to verify.
 // credentialIssuer/nonce are as GenerateProof's own.

@@ -946,9 +946,9 @@ and acknowledges it at the Notification Endpoint.
 | Credentials whose IACA publishes no current CRL (its distribution point serves one past its `nextUpdate`), each format | the wallet refuses them: `issuer certificate: … certrevocation: no current CRL from the certificate's issuer` |
 | A Wallet Attestation whose `client_status` is revoked | Keycloak refuses the PAR |
 | A Key Attestation whose `key_storage_status` is revoked | the issuer refuses the proof |
-| walletflow, under `ProfileHAIP` with its default proof: one PID, then a batch of three | issued and verified, status `VALID` |
+| walletflow, under `ProfileHAIP`, naming the proof's key by index (`Config.ProofKeyByIndex`): one PID, then a batch of three | issued and verified, status `VALID` |
 | A `jwt` proof naming its key in `jwk`, as `GenerateProofWithKeyAttestation` makes it | refused, `invalid_proof` naming `kid` (a note, not a failure: see Findings) |
-| walletflow naming the proof's key in `jwk` (`Config.ProofKeyByJWK`) | refused, the same (a note: see Findings) |
+| walletflow naming the proof's key in `jwk`, its default | refused, the same (a note: see Findings) |
 | A batch of one `jwt` proof per key | refused, `invalid_proof`: at most one proof (a note: see Findings) |
 
 Every run checks the issuer's certificates for revocation, both
@@ -1039,8 +1039,12 @@ the issuer's v0.11.2 source:
 
 1. **The issuer refuses a `jwt` proof that names its key in `jwk`.**
    With a `key_attestation`, it requires `kid` `"0"`, the key's index in
-   `attested_keys` (ETSI TS 119 472-3; `ValidateJwtProofWithKeyAttestation.kt`,
+   `attested_keys` (`ValidateJwtProofWithKeyAttestation.kt`,
    `"JWT Proof with key_attestation must contain header kid with value 0"`).
+   Its source names that value after ETSI TS 119 472-3, but V1.1.1 only
+   has the proof signed by the first attested key (CRED-REQ-4.6.1.2-07,
+   CRED-REQ-PROC-4.6.2.1-02), as the EUDI TS3 does, and doesn't mention
+   `kid`.
    Appendix F.1 allows any of three: "The Credential Issuer MUST
    validate that the JWT used as a proof is actually signed by a key
    identified in the JOSE Header through either kid, jwk or x5c
@@ -1049,10 +1053,10 @@ the issuer's v0.11.2 source:
    the Credential Issuer MUST validate that the JWT used as a proof is
    signed by a key contained in the attestation in the JOSE Header".
    `wallet.Wallet.GenerateProofWithKeyAttestation` conveys the key in
-   `jwk`, as walletflow, which prefers the `jwt` proof type, does under
-   `Config.ProofKeyByJWK`. `wallet.Wallet.GenerateProofWithAttestedKeyIndex`
-   names it by kid `"0"` with no `jwk`, also valid under F.1, which the
-   issuer accepts; walletflow uses it by default, as the run does.
+   `jwk`, as walletflow, which prefers the `jwt` proof type, does by
+   default. `wallet.Wallet.GenerateProofWithAttestedKeyIndex`
+   names it by kid `"0"` with no `jwk`, which the issuer accepts;
+   walletflow uses it under `Config.ProofKeyByIndex`, as the run does.
 2. **It advertises batch issuance but refuses more than one proof.**
    Its metadata has `batch_credential_issuance.batch_size` 20, and a
    Credential Request with two `jwt` proofs is refused: `"You can

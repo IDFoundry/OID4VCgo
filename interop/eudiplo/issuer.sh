@@ -112,9 +112,9 @@ else bad "issue-code: $(ewhy issue-code)"; fi
 
 # The same under walletflow's HAIP profile: a Wallet Attestation at
 # every Token Request, and a jwt proof carrying a Key Attestation, its
-# key named in its jwk header (README finding 1); one proof, so one
+# key named in its jwk header; one proof, so one
 # credential.
-ereceive "$TOKEN" issue-haip pid-sdjwt "$TX" -haip -proof-key-by-jwk
+ereceive "$TOKEN" issue-haip pid-sdjwt "$TX" -haip
 if issued issue-haip dc+sd-jwt 1 && encrypted issue-haip; then
   ok "issue-haip: issued under walletflow.ProfileHAIP, its jwt proof carrying a Key Attestation; $(observed issue-haip)"
 else bad "issue-haip: $(ewhy issue-haip)"; fi
@@ -136,7 +136,7 @@ else bad "issue-enc: the second tenant's metadata doesn't require encryption"; f
 # an attestation proof, for which EUDIPLO issues one credential per
 # attested key (a batch of 2).
 ka_before="$(grep -c ' served POST "/v1/key-attestation" 200' wallet-provider-eudiplo/wallet-provider.log || true)"
-ereceive "$TOKEN" issue-ka pid-sdjwt-ka "$TX" -proof-key-by-jwk
+ereceive "$TOKEN" issue-ka pid-sdjwt-ka "$TX"
 ereceive "$TOKEN" issue-kap pid-sdjwt-kap "$TX"
 ka_after="$(grep -c ' served POST "/v1/key-attestation" 200' wallet-provider-eudiplo/wallet-provider.log || true)"
 if issued issue-ka dc+sd-jwt 1 && issued issue-kap dc+sd-jwt 2 && [[ "$ka_after" -ge $((ka_before + 2)) ]]; then
@@ -219,7 +219,7 @@ refused_at revoked-attestation token "invalid_client: Wallet attestation is not 
 # A Key Attestation below the key storage level the configuration
 # requires (iso_18045_high); the case differs from issue-ka in that
 # alone.
-ereceive "$TOKEN" ka-level pid-sdjwt-ka-high "$TX" -proof-key-by-jwk
+ereceive "$TOKEN" ka-level pid-sdjwt-ka-high "$TX"
 refused_at ka-level credential "invalid_proof: The key attestation does not state an accepted key_storage value (accepted: iso_18045_high)" \
   "a Key Attestation below the required key storage level"
 # Every Credential Request's DPoP proof signed again by the wallet's
@@ -239,13 +239,13 @@ if jq -e '.stage == "credential" and (.received | length == 0)
   ok "control: the wallet trusts another issuer CA: it refuses the credential, for its chain, and tells EUDIPLO (session failed, credential_failure)"
 else bad "control: an untrusted issuer: $(ewhy untrusted-issuer)"; fi
 
-# A known gap of EUDIPLO's, noted rather than failed; the run fails
+# What EUDIPLO doesn't take, noted rather than failed; the run fails
 # once it changes (README.md).
-# Finding 1: a key-attested jwt proof naming its key by its index in
-# the Key Attestation's attested_keys (kid "0", walletflow's default)
+# Observation 1: a key-attested jwt proof naming its key by its index in
+# the Key Attestation's attested_keys (kid "0", -proof-key-by-index)
 # isn't verified, as Credo's issuer, on the same library, doesn't
 # verify it either. The case differs from issue-ka in that alone.
-ereceive "$TOKEN" ka-index pid-sdjwt-ka "$TX"
+ereceive "$TOKEN" ka-index pid-sdjwt-ka "$TX" -proof-key-by-index
 if jq -e '.stage == "credential" and (.error | contains("invalid_proof: Error verifying credential request proof jwt"))' ka-index-wallet.json >/dev/null 2>&1; then
-  echo "  note  EUDIPLO refuses a key-attested jwt proof naming its key by its index (README finding 1): $(jq -r '.error | split("error response: ")[-1] | .[:120]' ka-index-wallet.json)"
-else bad "README finding 1 has changed: a key-attested jwt proof naming its key by index: $(ewhy ka-index)"; fi
+  echo "  note  EUDIPLO refuses a key-attested jwt proof naming its key by its index (README observation 1): $(jq -r '.error | split("error response: ")[-1] | .[:120]' ka-index-wallet.json)"
+else bad "README observation 1 has changed: a key-attested jwt proof naming its key by index: $(ewhy ka-index)"; fi

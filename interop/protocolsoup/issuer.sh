@@ -73,7 +73,7 @@ PLAIN_SDJWT=UniversityDegreeCredentialSDJWT PLAIN_MDOC=MobileDrivingLicenceMsoMd
 # ProtocolSoup offers credential request and response encryption,
 # which walletflow takes.
 ka_before="$(grep -c ' served POST "/v1/key-attestation" 200' wallet-provider/wallet-provider.log || true)"
-preceive issue-haip "$HAIP_SDJWT" pre-authorized true -haip -proof-key-by-jwk
+preceive issue-haip "$HAIP_SDJWT" pre-authorized true -haip
 ka_after="$(grep -c ' served POST "/v1/key-attestation" 200' wallet-provider/wallet-provider.log || true)"
 if pissued issue-haip dc+sd-jwt "$HAIP_SDJWT" "$(jq '.received[0].copies // 0' issue-haip-wallet.json)" DPoP \
     && jq -e '.received[0].copies > 1' issue-haip-wallet.json >/dev/null && [[ "$ka_after" -gt "$ka_before" ]]; then
@@ -99,7 +99,7 @@ else bad "deferred: $(pwhy deferred)"; fi
 
 # Token Status List: the wallet checks the HAIP SD-JWT VC's entry on
 # ProtocolSoup's list (Wallet.CheckStatus), signed under its IACA.
-preceive status "$HAIP_SDJWT" pre-authorized true -haip -proof-key-by-jwk -check-status
+preceive status "$HAIP_SDJWT" pre-authorized true -haip -check-status
 if jq -e '.stage == "done" and .received[0].status.value == "valid"' status-wallet.json >/dev/null 2>&1; then
   ok "status: the wallet checked its entry on ProtocolSoup's status list: $(jq -c '.received[0].status' status-wallet.json)"
 else bad "status: $(pwhy status) $(jq -c '.received[0].status' status-wallet.json 2>/dev/null)"; fi
@@ -115,24 +115,24 @@ prefused() {  # $1 name, $2 stage, $3 in the error, $4 what the control is
     ok "control: $what: refused ($(jq -r '.error_response // (.error | split("error response: ")[-1]) | .[:220]' "$name-wallet.json"))"
   else bad "control: $what: $(pwhy "$name")"; fi
 }
-preceive wrong-tx-code "$HAIP_SDJWT" pre-authorized true -haip -proof-key-by-jwk -tx-code 000000
+preceive wrong-tx-code "$HAIP_SDJWT" pre-authorized true -haip -tx-code 000000
 prefused wrong-tx-code token "invalid_grant: invalid tx_code" "a wrong tx_code, by ProtocolSoup's Token Endpoint"
-preceive untrusted-attester "$HAIP_SDJWT" pre-authorized true -haip -proof-key-by-jwk \
+preceive untrusted-attester "$HAIP_SDJWT" pre-authorized true -haip \
   -wallet-provider "https://localhost:$OTHER_WP_PORT" -wallet-provider-tls other-wallet-provider/tls-cert.pem
 prefused untrusted-attester token "invalid_client: client attestation: attester trust chain: verify certificate chain: x509: certificate signed by unknown authority" \
   "a Wallet Attestation from a provider whose CA ProtocolSoup doesn't trust, by its Token Endpoint"
 # The wallet's own refusal: it trusts another CA for issuers.
-preceive untrusted-issuer "$HAIP_SDJWT" pre-authorized true -haip -proof-key-by-jwk -issuer-ca other-ca.pem
+preceive untrusted-issuer "$HAIP_SDJWT" pre-authorized true -haip -issuer-ca other-ca.pem
 prefused untrusted-issuer credential "is invalid: wallet: verify issued credential: issuer certificate: certchain: certificate chain does not verify against a trusted root" \
   "the wallet trusts another issuer CA: it refuses the credential, for its chain"
 
-# Known gaps of ProtocolSoup's, noted rather than failed; the run
+# Finding 3, an observation, and finding 4, a known gap, noted rather than failed; the run
 # fails once either changes (README.md).
 # Finding 3: a key-attested jwt proof naming its key by its index in
-# the Key Attestation's attested_keys (kid "0", walletflow's default)
+# the Key Attestation's attested_keys (kid "0", -proof-key-by-index)
 # isn't verified; ProtocolSoup takes the proof's key from its jwk
 # header alone. The case differs from issue-haip in that alone.
-preceive ka-index "$HAIP_SDJWT" pre-authorized true -haip
+preceive ka-index "$HAIP_SDJWT" pre-authorized true -haip -proof-key-by-index
 if jq -e '.stage == "credential" and (.error | contains("invalid_proof"))' ka-index-wallet.json >/dev/null 2>&1; then
   note "ProtocolSoup refuses a key-attested jwt proof naming its key by its index (README finding 3): $(jq -r '.error | split("error response: ")[-1] | .[:160]' ka-index-wallet.json)"
 else bad "README finding 3 has changed: a key-attested jwt proof naming its key by index: $(pwhy ka-index)"; fi
@@ -163,5 +163,5 @@ pmdoc() {  # name, configuration, expected copies; then preceive's offer and wal
     bad "$name: README finding 4 changed: $(pwhy "$name"); signer $signer, issuance $first to $last"
   fi
 }
-pmdoc mdoc-haip "$HAIP_MDOC" 1 pre-authorized true -haip -proof-key-by-jwk
+pmdoc mdoc-haip "$HAIP_MDOC" 1 pre-authorized true -haip
 pmdoc mdoc "$PLAIN_MDOC" 5 pre-authorized false
