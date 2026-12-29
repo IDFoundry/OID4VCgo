@@ -901,6 +901,9 @@ on loopback, it differs in
   sets 64M;
 - HAProxy's file descriptor limit (`ulimits`), which a GitHub runner's
   containers need raised;
+- the proxy header the issuer reads
+  (`SERVER_REQUEST_HEADER_FORWARDED_NAMING`), for 0.11.3 and later
+  (finding 9);
 - Keycloak's extension mounted as a provider jar, rather than built into
   an image of its own.
 
@@ -1117,6 +1120,22 @@ the issuer's v0.11.2 source:
    introspection client (`pid-issuer-srv`) also introspects "without
    audience check", as Keycloak logs, so it takes an access token
    issued for any client.
+9. **Behind its own stack's HAProxy, v0.11.3 refuses every DPoP proof**
+   (`JWT htu claim value rejected`). It checks a proof's `htu` against
+   the request's address as the proxy reports it. The stack's
+   `haproxy.conf` sends RFC 7239's `Forwarded`, and Spring Boot 4.2,
+   which v0.11.3 moved to, reads only `X-Forwarded-*` by default where
+   earlier versions read either, so the issuer compares `htu` with an
+   `http` address. `server.request.header.forwarded.naming=rfc-7239`
+   makes it read `Forwarded`; the run sets it as an environment
+   variable, which v0.11.2 ignores.
+
+   With that set, a public hostname with a hyphen still fails: HAProxy
+   sends `Forwarded` with `host=""` for one, as its `option forwarded`
+   takes only letters, digits and dots for a hostname (seen with 2.8.3,
+   the stack's, 2.8.35 and 3.3.21). Earlier Spring versions ignored an
+   empty host; 7.1 uses it. The production run's hostname has no hyphen
+   for that reason.
 
 The wallet's own checks held throughout, and caught one thing while the
 run was set up: an mdoc whose `issuing_country` doesn't match its
@@ -1164,8 +1183,8 @@ deployment runs them, with cases of their own:
 | | Development run | Production run |
 |---|---|---|
 | Assurance | walletflow `Development: true`; `wallet` and `fapigo/client` at `AssuranceDevelopment` | walletflow `Development: false`; both at `AssuranceProduction` |
-| Fetchers | a client trusting the run's TLS CA, loopback allowed | walletflow's own client; `fapihttp.NewHTTPClient`'s for the core engine, and for its status lists: public addresses only and `pid-issuer.eudi.test`'s private one (`-allowed-private-host`, `walletflow.Config.AllowedPrivateHosts`, `wallet.Config.Fetch.AllowedPrivateHosts`), no redirect followed, the system roots |
-| Where the stack is | `https://localhost:$PORT` | `https://pid-issuer.eudi.test`, on the wallet's network: Keycloak's `KC_HOSTNAME`, the issuer's public URLs and the status list service's `service_url` name it, and HAProxy's certificate |
+| Fetchers | a client trusting the run's TLS CA, loopback allowed | walletflow's own client; `fapihttp.NewHTTPClient`'s for the core engine, and for its status lists: public addresses only and `pidissuer.eudi.test`'s private one (`-allowed-private-host`, `walletflow.Config.AllowedPrivateHosts`, `wallet.Config.Fetch.AllowedPrivateHosts`), no redirect followed, the system roots |
+| Where the stack is | `https://localhost:$PORT` | `https://pidissuer.eudi.test`, on the wallet's network: Keycloak's `KC_HOSTNAME`, the issuer's public URLs and the status list service's `service_url` name it, and HAProxy's certificate |
 | Stores | in memory | sqlstore's sealed SQLite stores (`internal/prodwallet`): walletflow's keys, credentials and pending authorizations; fapigo/sqlstore's client sessions, and the core engine's instance and DPoP keys in sqlstore's KeyStore, whose durable custody the key manager declares |
 | Redirect URI | `eu.europa.ec.euidi://authorization` | the same: a private-use scheme, as production requires |
 | Attestations | the stand-in Wallet Provider (above) | the same, for the reason below |
@@ -1175,7 +1194,7 @@ deployment runs them, with cases of their own:
 Where it runs, as [`../prodnet.sh`](../prodnet.sh) sets it up:
 production's clients never dial loopback, so the wallet runs, built for
 Linux, in a container on an internal Docker network, on a private
-subnet Docker assigns, which HAProxy joins as `pid-issuer.eudi.test`,
+subnet Docker assigns, which HAProxy joins as `pidissuer.eudi.test`,
 the one host the wallet may reach at a private address
 (`-allowed-private-host`), and its system roots are the run's TLS CA,
 through `SSL_CERT_FILE`. The CRL publisher stays in its

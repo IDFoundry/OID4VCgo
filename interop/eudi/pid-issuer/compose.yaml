@@ -90,6 +90,10 @@ services:
       SERVICE_BINDING_ROOT: /bindings
       JAVA_TOOL_OPTIONS: -XX:MaxDirectMemorySize=128M
       SPRING_WEBFLUX_BASE_PATH: /pid-issuer
+      # HAProxy sends RFC 7239's Forwarded, which the issuer doesn't read
+      # from 0.11.3 unless told to (README.md, finding 9). Earlier
+      # versions read it anyway, and ignore this.
+      SERVER_REQUEST_HEADER_FORWARDED_NAMING: RFC_7239
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_OPAQUETOKEN_CLIENTID: pid-issuer-srv
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_OPAQUETOKEN_CLIENTSECRET: ${INTROSPECTION_SECRET:?}
       SPRING_HTTP_CODECS_MAXINMEMORYSIZE: 8MB
