@@ -32,7 +32,8 @@ type wireResponseEncryption struct {
 // ParseCredentialRequest turns a Credential Endpoint request body into
 // the CredentialRequest RequestCredential takes: it decrypts it first
 // when it arrived as a JWE (§10, via DecryptRequestBody, as contentType
-// says), then reads credential_configuration_id, credential_identifier,
+// says), or refuses it unless contentType is application/json (§8.2),
+// then reads credential_configuration_id, credential_identifier,
 // proofs and credential_response_encryption, and sets
 // RequestWasEncrypted. The caller adds SDJWTClaims/MdocClaims — what to
 // issue is its own business — and passes the result to
@@ -55,6 +56,9 @@ func (iss *Issuer) ParseCredentialRequestContext(ctx context.Context, body []byt
 	plaintext, wasEncrypted, err := iss.DecryptRequestBodyContext(ctx, body, contentType)
 	if err != nil {
 		return CredentialRequest{}, err
+	}
+	if !wasEncrypted && !isMediaType(contentType, jsonContentType) {
+		return CredentialRequest{}, notJSON(ErrorInvalidCredentialRequest, "credential request")
 	}
 	var wire wireCredentialRequest
 	if err := decodeJSONObject(plaintext, &wire); err != nil {

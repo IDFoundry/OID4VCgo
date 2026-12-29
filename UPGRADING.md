@@ -12,8 +12,9 @@ sections.
 
 ## Unreleased
 
-These changes concern a Verifier that sets `MinimizeResult`. They
-change nothing that is sent.
+Two of these changes concern a Verifier that sets `MinimizeResult`, and
+change nothing that is sent. One concerns a Credential Issuer, which now
+refuses a request sent with the wrong `Content-Type`.
 
 ### MinimizeResult keeps only the claims asked for after v0.112.1
 
@@ -45,6 +46,24 @@ mdoc's dates are the same in every presentation, often to the second, so
 they can link one to its others. If you read them from the result, keep
 what you need of them in `Accept`, which still gets
 `VerifiedCredential.ValidFrom` and `ValidUntil`.
+
+### Credential Issuer endpoints require application/json after v0.112.1
+
+`CredentialHandler`, `DeferredCredentialHandler` and
+`NotificationEndpointHandler` now refuse a request that isn't encrypted
+unless its `Content-Type` is `application/json`, as OpenID4VCI 1.0
+requires of the Wallet (§8.2, §9.1, §11.1). A missing `Content-Type` is
+refused too. The answer is a 400 with `invalid_credential_request`, or
+`invalid_notification_request` at the Notification Endpoint. They used to
+read any other type as JSON. Parameters such as `charset=utf-8` are still
+accepted, and so is an encrypted request, sent as `application/jwt`.
+OID4VCgo's own wallet already sends the right type.
+
+If a handler of your own calls `Issuer.ParseCredentialRequest` or
+`Issuer.ParseDeferredCredentialRequest`, pass them the request's
+`Content-Type` header: with an empty string they now refuse every request
+that isn't encrypted. `ParseNotificationRequest` isn't given the header,
+so check it yourself before calling it.
 
 ## v0.111.0 → v0.112.0
 

@@ -479,7 +479,13 @@ func (iss *Issuer) NotificationEndpointHandler(cfg ProtectedEndpointConfig) (htt
 		if !ok {
 			return
 		}
-		req, err := ParseNotificationRequest(body)
+		var req NotificationRequest
+		var err error
+		if isMediaType(r.Header.Get(headerContentType), jsonContentType) {
+			req, err = ParseNotificationRequest(body)
+		} else {
+			err = notJSON(ErrorInvalidNotificationRequest, "notification request")
+		}
 		if err != nil {
 			iss.audit(r.Context(), AuditEventRequestNotification, grant.Authorized.ClientID(), err)
 			cfg.writeError(w, r, grant, err)
