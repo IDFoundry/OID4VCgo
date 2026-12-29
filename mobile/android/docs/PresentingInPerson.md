@@ -75,6 +75,9 @@ import dev.idfoundry.oid4vcwallet.VerifiedMdoc
 import dev.idfoundry.oid4vcwallet.Wallet
 import java.security.cert.X509Certificate
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 /** What the holder agreed to share: a requested document, the held mdoc to answer it with, and the elements to disclose. */
 data class InPersonAnswer(val document: Int, val credentialID: String, val elements: List<MdocPresentation.Element>)
@@ -305,6 +308,24 @@ the IACA it chains to, and its validity. Decide which issuers to accept
 on `issuerChain`, the verified certificate path: `issuer` and
 `trustAnchor` are names any document signer under a trusted IACA can
 choose, for display.
+
+An mDL can answer an age question with another age element: one with no
+`age_over_18` answers with `age_over_21` when that's true, or
+`age_over_16` when that's false (ISO/IEC 18013-5 §7.2.5). The element is
+in `claims` under its own name, so look the answer up through
+`ageAnswers` rather than by the name you asked for:
+
+```kotlin
+/**
+ * Whether a verified mDL, asked for `age_over_18`, shows its holder is over 18. An mDL that
+ * doesn't answer doesn't.
+ */
+fun showsOver18(mdl: VerifiedMdoc): Boolean {
+    val answer = mdl.ageAnswers["age_over_18"] ?: return false
+    val elements = mdl.claims["org.iso.18013.5.1"] as? JsonObject ?: return false
+    return (elements[answer] as? JsonPrimitive)?.booleanOrNull == true
+}
+```
 
 When the holder offers only mdoc peripheral server mode
 (`session.mode`), the reader connects to whichever device advertises
