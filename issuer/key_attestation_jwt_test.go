@@ -5,9 +5,11 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
+	fapi "go.idfoundry.dev/fapigo"
 	"go.idfoundry.dev/oid4vcgo"
 	"go.idfoundry.dev/oid4vcgo/attestation"
 	"go.idfoundry.dev/oid4vcgo/internal/jose"
@@ -125,6 +127,76 @@ func TestRequestCredential_JWTProofKeyAttestation(t *testing.T) {
 				t.Fatalf("issued %d credentials, %v; want %d", len(resp.Credentials), err, tc.credentials)
 			}
 		})
+	}
+}
+
+// A key_attestation in a jwt proof may have no nonce (Appendix D.1),
+// unless Config.RequireKeyAttestationNonce: the proof's own c_nonce is
+// still required and spent, a nonce the attestation does have must be
+// that one, and the attestation proof type always needs one (F.3).
+func TestRequestCredential_KeyAttestationNonce(t *testing.T) {
+	a, b := testP256Key(t), testP256Key(t)
+	inJWT := func(proofNonce, attestationNonce func(string) string) func(*testing.T, credentialEndpointFixture, string) map[string][]string {
+		return func(t *testing.T, f credentialEndpointFixture, n string) map[string][]string {
+			ka := keyAttestationForJWT(t, f.attestationSigner, attestationNonce(n), false, &a.PublicKey, &b.PublicKey)
+			return map[string][]string{oid4vci.ProofTypeJWT: {jwtProofWithKeyAttestation(t, a, proofNonce(n), ka)}}
+		}
+	}
+	same := func(n string) string { return n }
+	fixed := func(v string) func(string) string { return func(string) string { return v } }
+	for name, tc := range map[string]struct {
+		require bool
+		proofs  func(*testing.T, credentialEndpointFixture, string) map[string][]string
+		code    issuer.ErrorCode
+	}{
+		"no nonce":                      {proofs: inJWT(same, fixed(""))},
+		"the proof's nonce":             {proofs: inJWT(same, same)},
+		"another nonce":                 {proofs: inJWT(same, fixed("another")), code: issuer.ErrorInvalidNonce},
+		"a proof without a nonce":       {proofs: inJWT(fixed(""), fixed("")), code: issuer.ErrorInvalidProof},
+		"a proof with an unknown nonce": {proofs: inJWT(fixed("unknown"), fixed("")), code: issuer.ErrorInvalidNonce},
+		"required, no nonce":            {require: true, proofs: inJWT(same, fixed("")), code: issuer.ErrorInvalidNonce},
+		"required, the proof's nonce":   {require: true, proofs: inJWT(same, same)},
+		"required, another nonce":       {require: true, proofs: inJWT(same, fixed("another")), code: issuer.ErrorInvalidNonce},
+		"attestation proof type": {proofs: func(t *testing.T, f credentialEndpointFixture, _ string) map[string][]string {
+			return map[string][]string{oid4vci.ProofTypeAttestation: {keyAttestationForJWT(t, f.attestationSigner, "", false, &a.PublicKey)}}
+		}, code: issuer.ErrorInvalidProof},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newCredentialEndpointFixture(t, func(cfg *issuer.Config, _ *issuer.Dependencies) {
+				cfg.RequireKeyAttestationNonce = tc.require
+			})
+			req := issuer.CredentialRequest{
+				CredentialConfigurationID: testSDJWTConfigID,
+				Proofs:                    tc.proofs(t, f, f.issueNonce(t)),
+				SDJWTClaims:               testSDJWTClaims(),
+			}
+			auth := issuer.AuthorizedRequest{ClientIdentity: issuer.KnownClientID("test-client"), Scopes: []string{"identity_credential"}}
+			resp, err := f.iss.RequestCredential(t.Context(), auth, req)
+			if tc.code != "" {
+				assertIssuerError(t, err, tc.code)
+				return
+			}
+			if err != nil || len(resp.Credentials) != 2 {
+				t.Fatalf("issued %d credentials, %v; want 2", len(resp.Credentials), err)
+			}
+			_, err = f.iss.RequestCredential(t.Context(), auth, req)
+			assertIssuerError(t, err, issuer.ErrorInvalidNonce)
+		})
+	}
+}
+
+// Without a Nonce Endpoint no Wallet can meet
+// Config.RequireKeyAttestationNonce.
+func TestNew_RequireKeyAttestationNonceNeedsNonceEndpoint(t *testing.T) {
+	cfg := validConfig(t)
+	cfg.RequireKeyAttestationNonce = true
+	if _, err := issuer.New(cfg, validDependencies(t)); err != nil {
+		t.Fatalf("New with a Nonce Endpoint: %v", err)
+	}
+	cfg.Endpoints.Nonce = fapi.URL{}
+	cfg.Limits.MaxProofAge = time.Minute
+	if _, err := issuer.New(cfg, validDependencies(t)); err == nil || !strings.Contains(err.Error(), "require_key_attestation_nonce") {
+		t.Errorf("New without a Nonce Endpoint = %v, want require_key_attestation_nonce refused", err)
 	}
 }
 

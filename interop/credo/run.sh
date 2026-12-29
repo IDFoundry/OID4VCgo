@@ -213,12 +213,10 @@ CREDO_UNTRUSTED='No trusted certificate was found while validating the X.509 cha
 CREDO_KA_LEVEL='Insufficient key_storage for key attestation'
 # Why OID4VCgo's issuer refuses a wrong tx_code, and a Wallet
 # Attestation from an attester it doesn't trust, as Credo's holder
-# reports its Token Endpoint's error response, and a Key Attestation
-# without the c_nonce; and why its verifier refuses a revoked
-# credential.
+# reports its Token Endpoint's error response; and why its verifier
+# refuses a revoked credential.
 OUR_WRONG_TX_CODE='{"error":"invalid_grant","error_description":"tx_code does not match"}'
 OUR_UNTRUSTED_ATTESTER='{"error":"invalid_client","error_description":"no matching attester key"}'
-OUR_KA_NONCE="proof 0: its key_attestation's nonce isn't the proof's c_nonce"
 OUR_REVOKED="verifier: credential status: statuslist: the referenced token's status is INVALID (revoked)"
 # What the transactions verifier answers Credo's holder's response with
 # when it refuses it.
@@ -801,17 +799,15 @@ for c in "ka-pid $OUR_SDJWT" "ka-mdoc $OUR_MDOC"; do
     ok "key-attestation: $config issued, its Key Attestation from OID4VCgo's Wallet Provider sent as the attestation proof type"
   else bad "key-attestation, $config: $(held "$name"); proof types $(jq -c .proof_types "holder-$name.json" 2>/dev/null)"; fi
 done
-# Control: the Key Attestation without the c_nonce, which Credo then
-# puts in a jwt proof's key_attestation header, the proof carrying the
-# c_nonce. The issuer refuses it, for the attestation's nonce, as HAIP
-# 1.0 §4.5.1 has a Key Attestation carry the c_nonce where the issuer
-# has a Nonce Endpoint.
+# The Key Attestation without the c_nonce, as one obtained in advance
+# is (HAIP 1.0 §9.2), which Credo then puts in a jwt proof's
+# key_attestation header, the proof carrying the c_nonce. The issuer
+# takes it: the nonce is optional there (OpenID4VCI 1.0 Appendix D.1).
 holder_receive ka-no-nonce "$(our_offer "$OUR_SDJWT")" "$AGENT" "" true false
-if jq -e --arg why "$OUR_KA_NONCE" '.stage == "credential" and (.received | length == 0) and .proof_types == ["jwt+key_attestation"]
-    and (.error | contains("\"error\": \"invalid_nonce\"") and contains($why))' holder-ka-no-nonce.json >/dev/null \
-    && grep -q '^POST "/credential" 400' tap-ka-no-nonce.log; then
-  ok "control: OID4VCgo's issuer refuses a key-attested jwt proof whose Key Attestation doesn't carry the c_nonce (400 invalid_nonce)"
-else bad "control: a Key Attestation without the c_nonce: $(held ka-no-nonce)"; fi
+if jq -e '.stage == "done" and (.received | length == 1) and .key_attestation and .proof_types == ["jwt+key_attestation"]' \
+    holder-ka-no-nonce.json >/dev/null && grep -q '^POST "/credential" 200' tap-ka-no-nonce.log; then
+  ok "key-attestation: $OUR_SDJWT issued, its Key Attestation without the c_nonce in a jwt proof's key_attestation header"
+else bad "key-attestation, a Key Attestation without the c_nonce: $(held ka-no-nonce); proof types $(jq -c .proof_types holder-ka-no-nonce.json 2>/dev/null)"; fi
 stop_issuer
 
 # The Wallet Attestations were the trusted provider's, and the other

@@ -365,7 +365,8 @@ type KeyAttestationRequest struct {
 	Evidence []Evidence
 
 	// Nonce is the Credential Issuer's c_nonce, carried as the
-	// attestation's nonce (HAIP 1.0 §4.5.1); empty leaves it out.
+	// attestation's nonce (OpenID4VCI 1.0 Appendix D.1); empty leaves
+	// it out.
 	Nonce string
 }
 

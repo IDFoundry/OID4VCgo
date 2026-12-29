@@ -423,8 +423,15 @@ guard against a third party say so.
   one request has the Issuer sign, whichever way the keys arrive.
 - **A key attestation's `nonce` must be the proof's own c_nonce.**
   OpenID4VCI 1.0 Appendix F.1 asks for "a" c_nonce the server provided.
-  Tying it to the one the request spends makes the attestation as
-  single-use as the proof.
+  Tying it to the one the request spends makes such an attestation as
+  single-use as the proof. In a `jwt` proof an attestation may have no
+  `nonce`: Appendix D.1 has it OPTIONAL, and F.1's "MUST be set to a
+  server-provided c_nonce" applies when it's present. The working group
+  confirmed that reading (openid/OpenID4VCI issue 676) and wrote it into
+  the 1.0 errata and 1.1 drafts (pull request 678, merged 2026-12-10),
+  which leave requiring one to the Issuer
+  (`issuer.Config.RequireKeyAttestationNonce`). As the `attestation`
+  proof type it always needs one, with a Nonce Endpoint (F.3).
 - **A presentation may disclose only what its own Credential Query
   selected.** OpenID4VP 1.0 §6.4 lets a presentation carry claims
   another query of the same request selected for the same credential;
