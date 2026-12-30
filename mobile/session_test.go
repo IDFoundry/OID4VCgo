@@ -13,6 +13,7 @@ import (
 
 	fapi "go.idfoundry.dev/fapigo"
 
+	"go.idfoundry.dev/oid4vcgo/issuer"
 	"go.idfoundry.dev/oid4vcgo/walletflow"
 	"go.idfoundry.dev/oid4vcgo/walletflow/walletflowtest"
 )
@@ -491,6 +492,93 @@ func TestSessions_DeferredWithLegacyInterval(t *testing.T) {
 	other := decode[struct{ Status string }](t, mustText(t)(relaunched.PollDeferred(NewOperation(0), ids[1])))
 	if other.Status != DeferredIssued || len(pending(t, relaunched)) != 0 {
 		t.Fatalf("settling the other record returned %q", other.Status)
+	}
+}
+
+// identifiedOptions has the test issuer grant the mdoc by a
+// credential_identifier, and the SD-JWT VC by its configuration alone.
+func identifiedOptions() walletflowtest.Options {
+	return walletflowtest.Options{MdocUnscoped: true, CredentialAuthorizationDetails: true}
+}
+
+// checkIdentifier checks that entry, one of the credentials listed for
+// an issuance under identifiedOptions, has the credential_identifier it
+// was requested by, and no such member without one.
+func (h harness) checkIdentifier(t *testing.T, entry map[string]any) {
+	t.Helper()
+	minted, _ := h.env.env.CredentialIdentifiers()
+	if len(minted) != 1 || minted[0] == "" {
+		t.Fatalf("credential_identifiers granted = %q, want one", minted)
+	}
+	got, present := entry["credential_identifier"]
+	switch id := entry["configuration_id"]; id {
+	case walletflowtest.MdocConfigurationID:
+		if got != minted[0] {
+			t.Errorf("%s: credential_identifier = %v, want %q", id, got, minted[0])
+		}
+	case walletflowtest.SDJWTConfigurationID:
+		if present {
+			t.Errorf("%s: credential_identifier = %v, want none", id, got)
+		}
+	default:
+		t.Errorf("an entry of configuration %v", id)
+	}
+}
+
+func TestSessions_DeferredCredentialIdentifier(t *testing.T) {
+	opts := identifiedOptions()
+	opts.Defer = true
+	h := newHarnessWith(t, opts)
+	h.deferTwo(t)
+	listed := decode[struct{ Deferred []map[string]any }](t, mustText(t)(h.w.Deferred()))
+	if len(listed.Deferred) != 2 {
+		t.Fatalf("Deferred = %v, want two", listed.Deferred)
+	}
+	for _, d := range listed.Deferred {
+		h.checkIdentifier(t, d)
+	}
+}
+
+func TestSessions_FailedCredentialIdentifier(t *testing.T) {
+	for _, failing := range []string{walletflowtest.MdocConfigurationID, walletflowtest.SDJWTConfigurationID} {
+		t.Run(failing, func(t *testing.T) {
+			opts := identifiedOptions()
+			// Expired already, so the wallet doesn't take it.
+			opts.AlterBatch = func(batch []*issuer.CredentialInstance) {
+				expired := time.Now().Add(-24 * time.Hour).UTC().Truncate(time.Second)
+				for _, c := range batch {
+					switch {
+					case c.MdocClaims != nil && failing == walletflowtest.MdocConfigurationID:
+						c.MdocClaims.Signed, c.MdocClaims.ValidFrom, c.MdocClaims.ValidUntil = expired.Add(-time.Hour), expired.Add(-time.Hour), expired
+					case c.SDJWTClaims != nil && failing == walletflowtest.SDJWTConfigurationID:
+						c.SDJWTClaims.Exp = new(expired.Unix())
+					}
+				}
+			}
+			h := newHarnessWith(t, opts)
+			offer, err := h.env.AuthorizationCodeOffer()
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, err := h.w.StartIssuance(NewOperation(0), offer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = s.Close() }()
+			redirect, err := h.env.Approve(mustText(t)(s.BeginAuthorization(NewOperation(0))))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.CompleteAuthorization(NewOperation(0), redirect); err != nil {
+				t.Fatal(err)
+			}
+			got := decode[struct{ Credentials, Failed []map[string]any }](t, mustText(t)(s.RequestCredentials(NewOperation(0))))
+			if len(got.Credentials) != 1 || len(got.Failed) != 1 || got.Failed[0]["configuration_id"] != failing {
+				t.Fatalf("RequestCredentials = %+v; want %s alone to fail", got, failing)
+			}
+			h.checkIdentifier(t, got.Failed[0])
+			h.checkIdentifier(t, got.Credentials[0])
+		})
 	}
 }
 

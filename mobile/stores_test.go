@@ -100,6 +100,26 @@ func TestRecordCredentialIdentifier(t *testing.T) {
 	}
 }
 
+// TestSummaryCredentialIdentifier: a summary carries the
+// credential_identifier the credential was issued for, and omits it
+// when there's none.
+func TestSummaryCredentialIdentifier(t *testing.T) {
+	with, err := json.Marshal(summaryOf(walletflow.StoredCredential{ID: "a", Format: "dc+sd-jwt", CredentialIdentifier: "pid-bob"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(with), `"credential_identifier":"pid-bob"`) {
+		t.Errorf("summary with an identifier = %s", with)
+	}
+	without, err := json.Marshal(summaryOf(walletflow.StoredCredential{ID: "a", Format: "dc+sd-jwt"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(without), `"credential_identifier"`) {
+		t.Errorf("summary without an identifier = %s", without)
+	}
+}
+
 // TestRecordCopiesCorrelated: copies_correlated survives a record round
 // trip, and a record written before it was kept loads as false.
 func TestRecordCopiesCorrelated(t *testing.T) {
