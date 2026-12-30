@@ -10,7 +10,7 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
-## Unreleased
+## v0.113.0 → v0.114.0
 
 This change adds an option for a Verifier, and changes three types that
 only code keeping transactions or `mdocdcapi` requests itself has to
