@@ -6,7 +6,7 @@ require (
 	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/gmrtd/gmrtd v1.15.0
 	github.com/mrjoshuak/go-jpeg2000 v1.5.12
-	go.idfoundry.dev/fapigo v0.105.0
+	go.idfoundry.dev/fapigo v0.106.0
 	go.idfoundry.dev/fapigo/sqlstore v0.19.0
 	go.idfoundry.dev/oid4vcgo v0.114.0
 	go.idfoundry.dev/oid4vcgo/sqlstore v0.0.0-00010101000000-000000000000
