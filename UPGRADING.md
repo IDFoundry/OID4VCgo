@@ -10,6 +10,29 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
+## Unreleased
+
+### FAPIgo v0.106.0 after v0.114.0
+
+OID4VCgo now requires FAPIgo v0.106.0. FAPIgo SQL stays at v0.19.0,
+OID4VCgo's own API is unchanged, and there is no migration. It matters
+only to an Authorization Server that uses FAPIgo's grant listing
+(`server.Dependencies.GrantRegistry`), which neither `haip` nor
+`issuer` does:
+
+- **`Server.RevokeListedGrant` acts only on the grant its ID names.** It
+  no longer revokes the refresh tokens, or removes the registry entries,
+  of the subject's other grants that were revoked another way.
+  `RevokeSubjectGrants` still does. If a withdrawal fails, retry it with
+  the same subject and ID.
+- **A `storage.GrantRegistry` of your own must return the whole entry.**
+  `ListGrants` with `GrantListing.Key` set returns the entry with its
+  `Record`, `ClientID` and `ExpiresAt`, not the key alone, or every
+  `RevokeListedGrant` fails. `storagetest.TestGrantRegistryContract`
+  checks it. `memstore` and FAPIgo SQL need no change.
+
+FAPIgo's UPGRADING.md has the details under v0.106.0.
+
 ## v0.113.0 → v0.114.0
 
 This change adds an option for a Verifier, and changes three types that
