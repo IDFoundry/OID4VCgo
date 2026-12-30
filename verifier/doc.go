@@ -64,6 +64,15 @@
 // request_uri, is bound too, by its hash. The store is trusted only for
 // the rest (the response_code hash, the last error and retain_until)
 // and for not putting back an older copy.
+//
+// Where a response decryption key mustn't be in the process or its
+// store at all, TransactionsConfig.ResponseKeys has an HSM or a key
+// management service create and hold each request's key: the
+// transaction records the key's ID and public half, and each answer is
+// decrypted with a key agreement the provider performs. A request still
+// has a key of its own (HAIP 1.0 §5). For the direct builders, set
+// BuildAuthorizationRequestRequest.ResponseEncryptionKey to such a
+// key's public half and decrypt with ParseDirectPostJWTResponseWithKey.
 // TransactionsConfig.ForgetResultOnRead drops the claims as soon as
 // they've been read. TransactionsConfig.Audit, the audittrail.Recorder
 // the Credential Issuer and the Wallet Provider take too, records each

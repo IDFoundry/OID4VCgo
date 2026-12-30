@@ -68,6 +68,13 @@ func populatedTransaction(t *testing.T, id string) verifier.Transaction {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A request has a key of its own or one held elsewhere, not both:
+	// both are set here, since what's checked is that a store keeps
+	// each field.
+	held, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
 	required := true
 	expires := time.Now().UTC().Truncate(time.Second).Add(time.Hour)
 	tx := verifier.Transaction{
@@ -89,9 +96,11 @@ func populatedTransaction(t *testing.T, id string) verifier.Transaction {
 			CredentialSets: []dcql.CredentialSetQuery{{Options: [][]string{{"pid"}, {"mdl"}}, Required: &required}},
 		},
 		ResponseDecryptionKey: key, RequestObject: "request-object-" + id, Origin: "https://verifier.example.com",
-		MdocEncryptionInfo: "encryption-info-" + id,
-		MdocAllowWithheld:  true,
-		Owner:              "owner-" + id, BrowserBindingHash: []byte("binding-hash-" + id), SameDevice: true,
+		ResponseKeyRef: "held-key-" + id, ResponseEncryptionKey: held.PublicKey(), Secret: []byte("a secret of the request " + id),
+		ResponseKeyCallsLeft: 7,
+		MdocEncryptionInfo:   "encryption-info-" + id,
+		MdocAllowWithheld:    true,
+		Owner:                "owner-" + id, BrowserBindingHash: []byte("binding-hash-" + id), SameDevice: true,
 		ExpiresAt: expires, RetainUntil: expires.Add(time.Hour), Status: verifier.TransactionAwaitingRedirect,
 		ResponseCodeHash: "code-hash-" + id, LastError: "the answer was refused",
 		Result: &verifier.VerifyResponseResult{
@@ -139,6 +148,9 @@ func differingFields(want, got verifier.Transaction) []string {
 			same = a.Equal(g.Field(i).Interface().(time.Time))
 		case *ecdh.PrivateKey:
 			b := g.Field(i).Interface().(*ecdh.PrivateKey)
+			same = b != nil && a.Equal(b)
+		case *ecdh.PublicKey:
+			b := g.Field(i).Interface().(*ecdh.PublicKey)
 			same = b != nil && a.Equal(b)
 		default:
 			same = reflect.DeepEqual(a, g.Field(i).Interface())

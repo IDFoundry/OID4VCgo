@@ -2,6 +2,7 @@ package mdocdcapi
 
 import (
 	"context"
+	"crypto/ecdh"
 	"fmt"
 
 	"go.idfoundry.dev/oid4vcgo/internal/readerauth"
@@ -34,13 +35,16 @@ func (p transactionsProtocol) BuildMdocDCAPIRequest(b verifier.MdocDCAPIBuild) (
 	// the request's expiry itself.
 	req, err := BuildRequest(RequestParams{
 		Origin: b.Origin, DocType: b.DocType, Elements: b.Elements, Readers: p.readers, Random: b.Random, Clock: b.Clock,
+		RecipientKey: b.RecipientKey,
 	})
 	if err != nil {
 		return verifier.MdocDCAPIBuilt{}, err
 	}
+	// nil for a request built for b.RecipientKey, a key held elsewhere.
+	generated, _ := req.Pending.RecipientKey.(*ecdh.PrivateKey)
 	return verifier.MdocDCAPIBuilt{
 		Data:         verifier.MdocDCAPIRequestData{DeviceRequest: req.Data.DeviceRequest, EncryptionInfo: req.Data.EncryptionInfo},
-		RecipientKey: req.Pending.RecipientKey,
+		RecipientKey: generated,
 	}, nil
 }
 

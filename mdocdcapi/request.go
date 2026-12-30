@@ -88,6 +88,12 @@ type RequestParams struct {
 	// Clock is the clock the request is built at; nil means the system
 	// clock (verifier.Transactions passes the Verifier's own).
 	Clock oid4vci.Clock
+	// RecipientKey is OPTIONAL: the public half of a P-256 key created
+	// for this one request and held outside this process, in an HSM,
+	// say. The response is then sealed to it and no key is generated:
+	// the result's Pending.RecipientKey is nil, for the caller to set
+	// to that key before VerifyResponse.
+	RecipientKey *ecdh.PublicKey
 }
 
 // DocumentRequest is one document a request asks for: its type and
@@ -127,7 +133,9 @@ type RequestData struct {
 // Pending is what VerifyResponse needs from BuildRequest, kept by the
 // Verifier — never sent to the page. RecipientKey decrypts the
 // response: keep it as secret as any private key, and only as long as
-// the request.
+// the request. BuildRequest's is an *ecdh.PrivateKey, unless the
+// request was built for a key held elsewhere
+// (RequestParams.RecipientKey).
 //
 // A request is answered once: take its Pending out of wherever it's
 // kept — atomically, so that two responses arriving together can't
@@ -153,8 +161,11 @@ type Pending struct {
 	Documents []DocumentRequest
 	// EncryptionInfo is the request's, as sent.
 	EncryptionInfo string
-	// RecipientKey is the private key the response is sealed to.
-	RecipientKey *ecdh.PrivateKey
+	// RecipientKey is the private key the response is sealed to: an
+	// *ecdh.PrivateKey, or a P-256 key held outside this process, which
+	// is asked only for its key agreement with the response's
+	// encapsulated key.
+	RecipientKey ecdh.KeyExchanger
 	// ExpiresAt is when the request stops being answerable:
 	// VerifyResponse refuses a response after it, or a Pending without
 	// one.
@@ -208,11 +219,21 @@ func BuildRequest(p RequestParams) (Request, error) {
 		lifetime = DefaultLifetime
 	}
 
-	recipient, err := ecdh.P256().GenerateKey(random)
-	if err != nil {
-		return Request{}, fmt.Errorf("mdocdcapi: generate response encryption key: %w", err)
+	// recipient stays nil for a key held elsewhere: assigned, a nil
+	// *ecdh.PrivateKey would make Pending.RecipientKey a non-nil
+	// interface.
+	var recipient ecdh.KeyExchanger
+	sealedTo := p.RecipientKey
+	if sealedTo == nil {
+		generated, err := ecdh.P256().GenerateKey(random)
+		if err != nil {
+			return Request{}, fmt.Errorf("mdocdcapi: generate response encryption key: %w", err)
+		}
+		recipient, sealedTo = generated, generated.PublicKey()
+	} else if sealedTo.Curve() != ecdh.P256() {
+		return Request{}, errors.New("mdocdcapi: RecipientKey isn't a P-256 key")
 	}
-	encryptionInfo, err := buildEncryptionInfo(random, recipient.PublicKey())
+	encryptionInfo, err := buildEncryptionInfo(random, sealedTo)
 	if err != nil {
 		return Request{}, err
 	}

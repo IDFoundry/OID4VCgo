@@ -87,13 +87,62 @@ type ParsedResponse struct {
 // too, at the first, an id that isn't one of the request's query's;
 // call it directly only for flows Transactions doesn't cover.
 func (v *Verifier) ParseDirectPostJWTResponse(responseJWE string, decryptionKey *ecdh.PrivateKey) (ParsedResponse, error) {
+	if decryptionKey == nil {
+		return ParsedResponse{}, errors.New("verifier: parse direct_post.jwt response: a decryption key is required")
+	}
 	return v.parseDirectPostJWTResponse(responseJWE, decryptionKey, nil)
+}
+
+// ParseDirectPostJWTResponseWithKey is ParseDirectPostJWTResponse for a
+// request built for a key held outside this process
+// (BuildAuthorizationRequestRequest.ResponseEncryptionKey): key is
+// that key as the standard library takes an opaque one, an
+// ecdh.KeyExchanger, which is asked only for its key agreement with
+// the response's ephemeral key. An error of its ECDH is returned as
+// it is, wrapped, and not as an *Error: it is the key's failure, not
+// the response's.
+//
+// Transactions does this for each answer when
+// TransactionsConfig.ResponseKeys holds its requests' keys.
+func (v *Verifier) ParseDirectPostJWTResponseWithKey(responseJWE string, key ecdh.KeyExchanger) (ParsedResponse, error) {
+	if key == nil {
+		return ParsedResponse{}, errors.New("verifier: parse direct_post.jwt response: a decryption key is required")
+	}
+	if private, ok := key.(*ecdh.PrivateKey); ok {
+		return v.ParseDirectPostJWTResponse(responseJWE, private)
+	}
+	agreement := &reportingKey{KeyExchanger: key}
+	parsed, err := v.parseDirectPostJWTResponse(responseJWE, agreement, nil)
+	if agreement.failure != nil {
+		return ParsedResponse{}, fmt.Errorf("verifier: parse direct_post.jwt response: key agreement: %w", agreement.failure)
+	}
+	return parsed, err
+}
+
+// reportingKey is a key held elsewhere that keeps why its ECDH failed:
+// the key's failure, which a decryption reports as its input's.
+type reportingKey struct {
+	ecdh.KeyExchanger
+	failure error
+}
+
+func (k *reportingKey) ECDH(remote *ecdh.PublicKey) ([]byte, error) {
+	z, err := k.KeyExchanger.ECDH(remote)
+	if err == nil && len(z) != 32 {
+		err = fmt.Errorf("a P-256 agreement is 32 bytes, got %d", len(z))
+	}
+	if err != nil {
+		k.failure = err
+		return nil, err
+	}
+	return z, nil
 }
 
 // parseDirectPostJWTResponse is ParseDirectPostJWTResponse, refusing,
 // when query isn't nil, a vp_token member whose id isn't one of its
-// Credential Queries'.
-func (v *Verifier) parseDirectPostJWTResponse(responseJWE string, decryptionKey *ecdh.PrivateKey, query *dcql.Query) (ParsedResponse, error) {
+// Credential Queries'. decryptionKey is the request's own key or one
+// held elsewhere, never a nil pointer in a non-nil interface.
+func (v *Verifier) parseDirectPostJWTResponse(responseJWE string, decryptionKey ecdh.KeyExchanger, query *dcql.Query) (ParsedResponse, error) {
 	// A compressed response is refused before decryption: this Verifier
 	// never offers compression, and anyone who sees the Request Object
 	// can encrypt to its response key, so inflating one would let an
@@ -120,7 +169,7 @@ func (v *Verifier) parseDirectPostJWTResponse(responseJWE string, decryptionKey 
 	if enc, _ := header["enc"].(string); !slices.Contains(v.cfg.EncValuesSupported, oid4vci.JWEEnc(enc)) {
 		return ParsedResponse{}, newError(ReasonMalformed, "parse direct_post.jwt response: its enc isn't one this Verifier offered", nil)
 	}
-	plaintext, err := jwe.DecryptWith(decryptionKey, responseJWE)
+	plaintext, err := jwe.DecryptWithKey(decryptionKey, responseJWE)
 	if err != nil {
 		return ParsedResponse{}, newError(ReasonMalformed, "parse direct_post.jwt response: decrypt", err)
 	}

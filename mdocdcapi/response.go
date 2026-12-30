@@ -320,7 +320,7 @@ func openResponse(p VerifyParams) (transcript, deviceResponse []byte, err error)
 	if p.MaxClockSkew < 0 || p.MaxClockSkew > verifier.MaxAllowedClockSkew {
 		return nil, nil, fmt.Errorf("mdocdcapi: MaxClockSkew %s is outside 0..%s", p.MaxClockSkew, verifier.MaxAllowedClockSkew)
 	}
-	if p.Pending.RecipientKey == nil || p.Pending.EncryptionInfo == "" || p.Pending.ExpiresAt.IsZero() {
+	if noRecipientKey(p.Pending.RecipientKey) || p.Pending.EncryptionInfo == "" || p.Pending.ExpiresAt.IsZero() {
 		return nil, nil, errors.New("mdocdcapi: Pending is incomplete")
 	}
 	if !clocks.Now(p.Clock).Before(p.Pending.ExpiresAt) {
@@ -412,9 +412,16 @@ func checkAllowed(origin string, allowed []string, allowLoopbackHTTP bool) error
 	return nil
 }
 
+// noRecipientKey reports whether key is no key: nil, or the nil
+// *ecdh.PrivateKey of a Pending that never had one.
+func noRecipientKey(key ecdh.KeyExchanger) bool {
+	private, ok := key.(*ecdh.PrivateKey)
+	return key == nil || ok && private == nil
+}
+
 // decrypt opens response's EncryptedResponse (Annex C.4) with key,
 // returning the CBOR DeviceResponse.
-func decrypt(response string, key *ecdh.PrivateKey, transcript []byte) ([]byte, error) {
+func decrypt(response string, key ecdh.KeyExchanger, transcript []byte) ([]byte, error) {
 	if len(response) > MaxResponseBytes {
 		return nil, fmt.Errorf("mdocdcapi: response is %d bytes, more than %d", len(response), MaxResponseBytes)
 	}

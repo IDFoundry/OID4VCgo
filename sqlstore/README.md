@@ -212,7 +212,9 @@ binding its records to additional data of its own. Sweep each. See
   Wallet Provider record is sealed, bound to its table and key. Keys, Owners, hashes and expiry
   times stay readable, for lookups and sweeping. A verifier transaction
   isn't sealed whole: its `TransactionCodec`, with its own Sealer or the
-  DB's, seals only the response decryption key and the verified claims,
+  DB's, seals only the response decryption key (or the secret of a
+  request whose key `verifier.TransactionsConfig.ResponseKeys` holds
+  elsewhere) and the verified claims,
   bound to the owner, same-device flag, browser binding hash, origin and
   query, and (`TransactionCodec` version 2) its status, expiry, nonce,
   state and kid, which stay readable. Its response_code hash and last

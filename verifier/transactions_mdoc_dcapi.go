@@ -152,6 +152,11 @@ type MdocDCAPIBuild struct {
 	// its own (TransactionsConfig.Verify.Clock, else
 	// Dependencies.Clock); nil means the system clock.
 	Clock oid4vci.Clock
+	// RecipientKey, if set, is the P-256 key to seal the response to:
+	// the public half of one TransactionsConfig.ResponseKeys holds. The
+	// request is built for it, with no key generated, and
+	// MdocDCAPIBuilt.RecipientKey left nil.
+	RecipientKey *ecdh.PublicKey
 }
 
 // MdocDCAPIBuilt is MdocDCAPIProtocol.BuildMdocDCAPIRequest's result.
@@ -162,7 +167,8 @@ type MdocDCAPIBuilt struct {
 	Data MdocDCAPIRequestData
 	// RecipientKey is the P-256 key the response is sealed to:
 	// Transactions keeps it as the transaction's ResponseDecryptionKey,
-	// sealed where the store seals.
+	// sealed where the store seals. nil for a request built for
+	// MdocDCAPIBuild.RecipientKey.
 	RecipientKey *ecdh.PrivateKey
 }
 
@@ -176,8 +182,11 @@ type MdocDCAPIVerify struct {
 	DocType        string
 	Elements       map[string]map[string]bool
 	EncryptionInfo string
-	RecipientKey   *ecdh.PrivateKey
-	ExpiresAt      time.Time
+	// RecipientKey is the key the response is sealed to: the
+	// transaction's own, or one TransactionsConfig.ResponseKeys holds,
+	// which is asked only for its key agreement.
+	RecipientKey ecdh.KeyExchanger
+	ExpiresAt    time.Time
 
 	// Response is the credential's data.response: the base64url
 	// EncryptedResponse (Annex C.3).
@@ -250,13 +259,22 @@ func (t *Transactions) BeginMdocDCAPI(ctx context.Context, request MdocDCAPIRequ
 	if err != nil {
 		return BegunMdocDCAPI{}, err
 	}
+	expiresAt, retainUntil := t.expiry()
+	held, err := t.newHeldKey(ctx, expiresAt)
+	if err != nil {
+		return BegunMdocDCAPI{}, err
+	}
 	built, err := t.cfg.MdocDCAPI.BuildMdocDCAPIRequest(MdocDCAPIBuild{
 		Origin: origin, DocType: request.DocType, Elements: request.Elements, Random: t.v.deps.Random, Clock: t.clock(),
+		RecipientKey: held.publicKey(),
 	})
 	if err != nil {
 		return BegunMdocDCAPI{}, fmt.Errorf("verifier: transactions: %w", err)
 	}
-	if built.RecipientKey == nil || built.RecipientKey.Curve() != ecdh.P256() {
+	switch {
+	case held != nil && built.RecipientKey != nil:
+		return BegunMdocDCAPI{}, errors.New("verifier: transactions: the org-iso-mdoc request was built with a key of its own, not for the one TransactionsConfig.ResponseKeys holds")
+	case held == nil && (built.RecipientKey == nil || built.RecipientKey.Curve() != ecdh.P256()):
 		return BegunMdocDCAPI{}, errors.New("verifier: transactions: the org-iso-mdoc request's response encryption key isn't a P-256 key")
 	}
 	if built.Data.EncryptionInfo == "" || built.Data.DeviceRequest == "" {
@@ -265,8 +283,11 @@ func (t *Transactions) BeginMdocDCAPI(ctx context.Context, request MdocDCAPIRequ
 	tx := Transaction{
 		ID: id, Query: query, ResponseDecryptionKey: built.RecipientKey, MdocEncryptionInfo: built.Data.EncryptionInfo,
 		MdocAllowWithheld: request.AllowWithheld, Origin: origin, Status: TransactionPending, Owner: t.owner,
+		ExpiresAt: expiresAt, RetainUntil: retainUntil,
 	}
-	tx.ExpiresAt, tx.RetainUntil = t.expiry()
+	if err := held.hold(t, &tx); err != nil {
+		return BegunMdocDCAPI{}, err
+	}
 	sum := sha256.Sum256([]byte(browserBinding))
 	tx.BrowserBindingHash = sum[:]
 	if err := t.create(ctx, tx); err != nil {
@@ -328,6 +349,11 @@ func (t *Transactions) handlePageAnswer(ctx context.Context, id, browserBinding 
 	}
 	result, err := verify(tx)
 	if err != nil {
+		if errors.As(err, new(*responseKeysFault)) {
+			// The Verifier's failure, not the answer's: nothing is
+			// recorded against the request, which stays open.
+			return TransactionView{}, err
+		}
 		t.recordFailure(ctx, id, err)
 		return TransactionView{}, err
 	}
@@ -337,6 +363,7 @@ func (t *Transactions) handlePageAnswer(ctx context.Context, id, browserBinding 
 			return err
 		}
 		cur.Result, cur.LastError, cur.Status = &result, "", TransactionDone
+		returnKeyCall(cur)
 		view = t.release(cur)
 		return nil
 	})
@@ -367,15 +394,22 @@ func (t *Transactions) verifyMdocDCAPI(ctx context.Context, tx Transaction, data
 		// Begin wrote the query: a store that changed it.
 		return VerifyResponseResult{}, &serverFault{fmt.Errorf("verifier: transactions: %w", err)}
 	}
+	key, held, err := t.responseKey(ctx, tx)
+	if err != nil {
+		return VerifyResponseResult{}, err
+	}
 	verify := t.cfg.Verify
 	vc, err := t.cfg.MdocDCAPI.VerifyMdocDCAPIResponse(ctx, MdocDCAPIVerify{
 		Origin: tx.Origin, DocType: docType, Elements: elements, EncryptionInfo: tx.MdocEncryptionInfo,
-		RecipientKey: tx.ResponseDecryptionKey, ExpiresAt: tx.ExpiresAt, Response: answer.Response,
+		RecipientKey: key, ExpiresAt: tx.ExpiresAt, Response: answer.Response,
 		IssuerKeys: verify.MdocIssuerKeys, Clock: t.clock(), MaxClockSkew: verify.MaxClockSkew,
 		IssuerAuthorized: verify.IssuerAuthorized, AnyIssuerForAnyType: verify.AnyIssuerForAnyType,
 		CredentialQueryID: cq,
 		Assurance:         t.v.cfg.Assurance, AllowClockOffset: t.v.cfg.AllowClockOffset, Origins: t.cfg.Origins,
 	})
+	if failure := held.failure(); failure != nil {
+		return VerifyResponseResult{}, failure
+	}
 	if err != nil {
 		var verr *Error
 		if errors.As(err, &verr) {

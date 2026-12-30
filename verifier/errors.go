@@ -69,6 +69,11 @@ const (
 	// signature, its validity, or what it disclosed — when the cause
 	// carries no Reason of its own.
 	ReasonMdocDCAPIResponse Reason = "mdoc_dcapi_response"
+	// ReasonTooManyAnswers: an answer to a request that has been sent
+	// more answers than TransactionsConfig.ResponseKeyCalls allows to
+	// be decrypted with a key TransactionsConfig.ResponseKeys holds. It
+	// wasn't decrypted: it says nothing about the answer itself.
+	ReasonTooManyAnswers Reason = "too_many_answers"
 )
 
 // description is a fixed description of r, for a display that mustn't
@@ -101,6 +106,8 @@ func (r Reason) description() string {
 		return "a credential discloses claims the request didn't ask for (unrequested_claims)"
 	case ReasonMdocDCAPIResponse:
 		return "the org-iso-mdoc response didn't decrypt or verify (mdoc_dcapi_response)"
+	case ReasonTooManyAnswers:
+		return "the request was sent more answers than are decrypted for one: begin a new request (too_many_answers)"
 	}
 	return "it failed verification"
 }

@@ -1584,6 +1584,32 @@ changes whether *every* bullet below is `(done)`.
   the store is trusted only for its response_code hash, last error and
   retain_until, and not to put back an older copy whole;
   `ForgetResultOnRead` drops a result once it's been read.
+  `TransactionsConfig.ResponseKeys` moves each request's response
+  decryption key out of the process and the store, into an HSM or a key
+  management service: the provider creates a P-256 key per request
+  (HAIP 1.0 §5) and performs the key agreement for each answer, with the
+  method `keys.ECDHAgreer` has, as `issuer.NewRequestDecryptionKey`'s
+  provider does, while `verifier` keeps the key derivation and content
+  decryption. Such a transaction records the provider's ID for the key
+  and its public half, both bound into the sealing, and a sealed random
+  secret in the key's place, which the record is bound through and a
+  same-device request's error response codes derive from. The request
+  still names its key by the public key's thumbprint. A provider's
+  failure is the Verifier's (a `server_error`), for a completed request
+  as for a pending one, and never recorded as the answer's refusal.
+  Since an answer must be decrypted before anything about it is known,
+  and anyone who has seen a request can send one, `ResponseKeyCalls`
+  bounds the provider calls one request can cost: counted down in the
+  transaction (`ResponseKeyCallsLeft`, bound into the sealing),
+  atomically and before each call, whether or not the call then
+  succeeds, so the bound holds across instances and through an outage,
+  and past it an answer is refused (`ReasonTooManyAnswers`) with no
+  call and no write. The answer that completes a request gives its call
+  back, so that the calls a request has left, which its senders can
+  count, don't tell a completed request from a pending one. The direct
+  builders take such a key's public half (`ResponseEncryptionKey`), and
+  `ParseDirectPostJWTResponseWithKey` and
+  `mdocdcapi.Pending.RecipientKey` the key as an `ecdh.KeyExchanger`.
   `Begin`, `BeginDCAPI` and `BeginMdocDCAPI` read a created transaction back and refuse a
   store that lost a field, since losing `SameDevice` or `Owner` fails
   open. `verifiertest` holds contract tests for a caller's own

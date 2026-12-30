@@ -65,7 +65,15 @@ import (
 // is checked before a result is stored, and a result read without them
 // is held to the stricter rule if it's checked again
 // (verifier.StatusPolicy.ReferenceOptionalWithin).
-const corpusLevel = 2
+//
+// Level 3 adds a verifier transaction's ResponseKeyRef,
+// ResponseEncryptionKey, Secret and ResponseKeyCallsLeft, and the
+// transaction that has them:
+// one of a request whose response decryption key is held elsewhere. A
+// release from before them refuses such a record, and none is written
+// unless verifier.TransactionsConfig.ResponseKeys is set, which that
+// release doesn't have.
+const corpusLevel = 3
 
 // corpusFile is expected.json.
 type corpusFile struct {
@@ -469,6 +477,11 @@ func fieldsOf(v reflect.Value) any {
 		case []byte:
 			return hex.EncodeToString(x)
 		case *ecdh.PrivateKey:
+			if x == nil {
+				return nil
+			}
+			return hex.EncodeToString(x.Bytes())
+		case *ecdh.PublicKey:
 			if x == nil {
 				return nil
 			}

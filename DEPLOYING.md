@@ -120,6 +120,9 @@ keep a signer directly certified by the old IACA for its outstanding documents.
 - [ ] **Seal records at rest.** Configure `Options.Sealer` for issuer,
   walletflow and Wallet Provider payloads. The verifier's
   `TransactionCodec` seals its response decryption key and verified claims.
+  To keep that key out of the process and the store altogether, set
+  `TransactionsConfig.ResponseKeys` to an HSM or key service adapter
+  (see [Verifier response keys in a key service](#verifier-response-keys-in-a-key-service)).
   Routing and lifecycle fields stay readable. The response-code hash and
   last error are unprotected, so keep personal data out of refusal messages.
   See [SQL record protection](sqlstore/README.md)
@@ -1092,6 +1095,71 @@ from a refusal by the application's `Accept` policy. For unavailable status,
 Its `Retryable()` method identifies temporary failures. Apply a bounded
 retry while the request is pending. A malformed or untrusted signed list
 provides no status decision. The wallet receives the same generic refusal.
+
+### Verifier response keys in a key service
+
+By default `verifier.Transactions` generates the P-256 key each request's
+answer is encrypted to and keeps it in the request's transaction, sealed
+where the store seals. `TransactionsConfig.ResponseKeys` has an HSM or a
+key management service create and hold those keys instead, so that no
+response decryption key is ever in the Verifier's memory or its store.
+
+- **One key per request.** HAIP 1.0 §5 has a Verifier supply a key
+  specific to each Authorization Request, so the provider is asked for a
+  new key each time a request begins. A service that only offers
+  long-lived keys, or bills each key by the month, doesn't fit: use an
+  HSM's session keys or a service with keys it can create and delete
+  freely.
+- **The provider deletes its keys.** `NewResponseKey` is told when the
+  request stops being answerable (`TransactionsConfig.Lifetime` after it
+  began). Delete the key then, not when the request is answered: answers
+  sent to a completed request are still decrypted until it expires, so
+  the response endpoint doesn't reveal that the holder has presented.
+- **One call per answer, and a bound per request.** Each answer costs
+  one `AgreeSharedSecret` call before anything about it is verified, and
+  anyone who has seen a request can send one. `Transactions` therefore
+  makes at most `TransactionsConfig.ResponseKeyCalls` calls for one
+  request (16 by default) and refuses further answers without a call
+  (`ReasonTooManyAnswers`). The calls are counted in the request's
+  transaction, so the bound holds across every instance sharing the
+  store, and each counted call costs one store write (and one seal).
+  The answer that completes a request isn't counted against it: anyone
+  who has seen a request can count the calls it has left, by sending
+  answers until one is refused, and the count mustn't tell them that
+  the holder has presented. What a Verifier can be made to spend is
+  then one call more than that number for each request begun, so limit
+  what begins requests. The bound has a price: someone who has seen a
+  holder's request can use its calls up, and the holder then needs a
+  new request. If the store can't count a call, the call isn't made
+  and the sender gets `server_error`.
+  Give the provider's client a short timeout too: the handler's context
+  is passed to it. A limit on the provider's total call rate, if its
+  quota is shared, belongs in the adapter.
+- **A provider outage isn't a refusal, but its calls count.** The
+  sender gets `server_error` and `TransactionsConfig.OnError` gets the
+  provider's error, for a completed request as for a pending one, and
+  no refusal is recorded against the request. The failed call is still
+  one of the request's calls, so that a failing or throttling provider
+  is asked no more than a working one. The same answer therefore
+  succeeds once the provider is back while the request has calls left;
+  a request whose answers were resent through an outage until its
+  calls were used up has to be begun again.
+- **Turn it on everywhere at once.** A request begun with `ResponseKeys`
+  is answered only by an instance that has it, running a release that
+  reads such a transaction. Upgrade every instance sharing the store
+  first, then set it on all of them. Requests begun before are still
+  answered with the keys their transactions hold.
+- **Check the adapter.** `verifiertest.TestResponseKeysContract` checks
+  what an implementation returns; `verifiertest.MemoryResponseKeys` holds
+  keys in memory for tests.
+
+The transaction store still needs sealing: it holds the holder's
+disclosed claims, and the request's secret that stands in the key's
+place. `TransactionCodec` seals that secret and binds the record to the
+key's ID, its public half and the calls the request has left. A store
+that seals by its own means must do the same (`verifier.SealingStore`):
+whoever can write to it could otherwise point a request at another of
+the provider's keys, or give it more calls.
 
 ## Wallet Provider
 

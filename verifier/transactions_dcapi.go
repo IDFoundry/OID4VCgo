@@ -87,7 +87,11 @@ func (t *Transactions) BeginDCAPI(ctx context.Context, query dcql.Query, browser
 		return BegunDCAPI{}, err
 	}
 	expiresAt, retainUntil := t.expiry()
-	built, err := t.v.buildDCAPIAuthorizationRequest(BuildDCAPIAuthorizationRequestRequest{Query: query, ExpectedOrigins: []string{origin}}, t.requestObjectTimes(expiresAt))
+	held, err := t.newHeldKey(ctx, expiresAt)
+	if err != nil {
+		return BegunDCAPI{}, err
+	}
+	built, err := t.v.buildDCAPIAuthorizationRequest(BuildDCAPIAuthorizationRequestRequest{Query: query, ExpectedOrigins: []string{origin}, ResponseEncryptionKey: held.publicKey()}, t.requestObjectTimes(expiresAt))
 	if err != nil {
 		return BegunDCAPI{}, fmt.Errorf("verifier: transactions: %w", err)
 	}
@@ -98,6 +102,9 @@ func (t *Transactions) BeginDCAPI(ctx context.Context, query dcql.Query, browser
 		ID: id, Nonce: built.Nonce, Query: query, ResponseDecryptionKey: built.ResponseDecryptionKey,
 		Origin: origin, Status: TransactionPending, Owner: t.owner,
 		ExpiresAt: expiresAt, RetainUntil: retainUntil,
+	}
+	if err := held.hold(t, &tx); err != nil {
+		return BegunDCAPI{}, err
 	}
 	sum := sha256.Sum256([]byte(browserBinding))
 	tx.BrowserBindingHash = sum[:]
@@ -169,7 +176,14 @@ func (t *Transactions) verifyDCAPI(ctx context.Context, tx Transaction, data []b
 	case answer.Response == "":
 		return VerifyResponseResult{}, newError(ReasonMalformed, `the Digital Credentials API response has neither "response" nor "error"`, nil)
 	}
-	parsed, err := t.v.parseDirectPostJWTResponse(answer.Response, tx.ResponseDecryptionKey, &tx.Query)
+	key, held, err := t.responseKey(ctx, tx)
+	if err != nil {
+		return VerifyResponseResult{}, err
+	}
+	parsed, err := t.v.parseDirectPostJWTResponse(answer.Response, key, &tx.Query)
+	if failure := held.failure(); failure != nil {
+		return VerifyResponseResult{}, failure
+	}
 	if err != nil {
 		// An encrypted error is this request's: only its key decrypts it.
 		return VerifyResponseResult{}, err
