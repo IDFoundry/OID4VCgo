@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.1](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.36.0...sqlstore/v0.36.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **sqlstore:** require the released root v0.113.0 ([699cc19](https://gitlab.com/idfoundry/oid4vcgo/-/commit/699cc19c60880d8cce4465b5b8631de64025952c))
+
 ## [0.36.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/sqlstore/v0.35.1...sqlstore/v0.36.0) (2026-12-30)
 
 

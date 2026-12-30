@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.114.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.113.0...v0.114.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **verifier:** mdocdcapi.Pending.RecipientKey and verifier.MdocDCAPIVerify.RecipientKey are now an ecdh.KeyExchanger, which *ecdh.PrivateKey implements, so code that reads the key back from a Pending asserts its type, and a TransactionStore that copies verifier.Transaction fields one by one must keep the new ResponseKeyRef, ResponseEncryptionKey, Secret and ResponseKeyCallsLeft, which are set only with TransactionsConfig.ResponseKeys. See UPGRADING.md, A Verifier's response keys can be held in a key service after v0.113.0.
+
+
+### Features
+
+* **verifier:** hold response decryption keys in an HSM or key service ([9f393ba](https://gitlab.com/idfoundry/oid4vcgo/-/commit/9f393ba7e1b0ce24ba34c052d583f3dd505c6b8b))
+
+
+### Bug Fixes
+
+* **sqlstore:** require the released root v0.113.0 ([699cc19](https://gitlab.com/idfoundry/oid4vcgo/-/commit/699cc19c60880d8cce4465b5b8631de64025952c))
+
 ## [0.113.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.112.1...v0.113.0) (2026-12-30)
 
 
