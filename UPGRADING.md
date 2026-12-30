@@ -10,10 +10,13 @@ until release preparation names their release. Entries start at
 v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
 sections.
 
-## Unreleased
+## v0.112.1 → v0.113.0
 
 One of these changes what a Wallet sends:
 [A key-attested proof names its key in jwk after v0.112.1](#a-key-attested-proof-names-its-key-in-jwk-after-v01121).
+One concerns a Verifier that asks an mDL or a Photo ID for an
+`age_over_NN`, which must look the answer up through `AgeAnswers`:
+[An mDL or a Photo ID can answer an age question with another threshold after v0.112.1](#an-mdl-or-a-photo-id-can-answer-an-age-question-with-another-threshold-after-v01121).
 Two concern a Verifier that sets `MinimizeResult`, and change nothing
 that is sent. Three concern a Credential Issuer, which now refuses a
 request sent with the wrong `Content-Type`, accepts a key attestation
