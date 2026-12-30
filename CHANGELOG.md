@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.115.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.114.0...v0.115.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** FAPIgo v0.106.0 is required. Its Server.RevokeListedGrant no longer cleans up the subject's other revoked grants, which RevokeSubjectGrants still does, and a storage.GrantRegistry of your own must answer a ListGrants with Key set with the whole entry, its Record included. UPGRADING.md has the steps.
+
+
+### Features
+
+* **mobile:** expose each credential's credential_identifier ([c503b0c](https://gitlab.com/idfoundry/oid4vcgo/-/commit/c503b0c877561c1b8fb360a1ad34ffd39b0c5fa5))
+
+
+### Bug Fixes
+
+* **sqlstore:** require the released root v0.114.0 ([fd9d481](https://gitlab.com/idfoundry/oid4vcgo/-/commit/fd9d481339917c3f4235e2575a7275c9be9f3b94))
+* **deps:** pin FAPIgo v0.106.0 ([5ec4c4d](https://gitlab.com/idfoundry/oid4vcgo/-/commit/5ec4c4d4833c3387ad79dc92c231db2a5fccbbea))
+
 ## [0.114.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.113.0...v0.114.0) (2026-12-30)
 
 
