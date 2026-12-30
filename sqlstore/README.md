@@ -328,7 +328,7 @@ Installing sqlstore v0.36.0 alone selects root v0.112.0, as listed
 below, with the FAPIgo v0.105.0 and FAPIgo SQL v0.19.0 that sqlstore
 requires. Use the paired command above for the v0.113.0 root and its
 changes ([upgrade guide](../UPGRADING.md)). The SQL module on `main`
-requires root v0.112.0.
+requires root v0.113.0.
 
 ```sh
 go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.36.0
