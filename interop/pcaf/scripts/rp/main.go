@@ -7,7 +7,7 @@
 // presentation comes back to.
 //
 //	rp -make-tls DIR
-//	rp -listen 127.0.0.1:PORT -tls DIR -page 127.0.0.1:PORT
+//	rp -listen 127.0.0.1:PORT -tls DIR -page http://127.0.0.1:PORT
 //
 // Development assurance, for loopback addresses only: a test tool, never
 // a deployment.
@@ -22,6 +22,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"sync"
 	"time"
@@ -324,7 +325,7 @@ func reply(w http.ResponseWriter, status int, body any) error {
 func main() {
 	makeTLS := flag.String("make-tls", "", "write a CA and a certificate for 127.0.0.1 to this directory, and exit")
 	listen := flag.String("listen", "", "loopback address of the HTTPS listener")
-	page := flag.String("page", "", "loopback address of the plain HTTP listener, the Digital Credentials API page's origin")
+	page := flag.String("page", "", "the Digital Credentials API page's origin, a plain HTTP one at a loopback address, which it listens at")
 	tlsDir := flag.String("tls", "", "the -make-tls directory")
 	flag.Parse()
 	if *makeTLS != "" {
@@ -336,12 +337,16 @@ func main() {
 	if *listen == "" || *page == "" || *tlsDir == "" {
 		log.Fatal("rp: -listen, -page and -tls are required")
 	}
-	handler := newRelyingParty("https://"+*listen, "http://"+*page).handler()
+	origin, err := url.Parse(*page)
+	if err != nil || origin.Host == "" || origin.String() != origin.Scheme+"://"+origin.Host {
+		log.Fatalf("rp: -page %q isn't an origin", *page)
+	}
+	handler := newRelyingParty("https://"+*listen, *page).handler()
 	serve := func(addr string) *http.Server {
 		return &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	}
 	failed := make(chan error, 2)
-	go func() { failed <- serve(*page).ListenAndServe() }()
+	go func() { failed <- serve(origin.Host).ListenAndServe() }()
 	go func() {
 		failed <- serve(*listen).ListenAndServeTLS(filepath.Join(*tlsDir, "server.pem"), filepath.Join(*tlsDir, "server.key"))
 	}()
