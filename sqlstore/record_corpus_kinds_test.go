@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
 	"time"
 
 	fapi "go.idfoundry.dev/fapigo"
@@ -255,11 +254,9 @@ var corpusKinds = []corpusKind{
 				RequestObject: "request.object.jws.3", Owner: corpusOwner,
 				BrowserBindingHash: []byte("browser-binding-hash-3"),
 				ExpiresAt:          corpusExpiry, RetainUntil: corpusExpiry.Add(time.Hour), Status: verifier.TransactionPending,
+				ResponseKeyRef: "held-key-3", ResponseEncryptionKey: key.PublicKey(),
+				Secret: []byte("a secret of the request, 32 long"), ResponseKeyCallsLeft: 16,
 			}
-			setIfKnown(&held, "ResponseKeyRef", "held-key-3")
-			setIfKnown(&held, "ResponseEncryptionKey", key.PublicKey())
-			setIfKnown(&held, "Secret", []byte("a secret of the request, 32 long"))
-			setIfKnown(&held, "ResponseKeyCallsLeft", 16)
 			return []string{held.ID}, d.Transactions(verifier.TransactionCodec{}).Create(ctx, held)
 		},
 		read: readTransactions,
@@ -570,15 +567,4 @@ var corpusKinds = []corpusKind{
 			})
 		},
 	},
-}
-
-// setIfKnown sets the field of the struct record points to, when it has
-// that field. These tests also compile against the oid4vcgo release
-// go.mod requires, which may be from before a field was added
-// (.github/scripts/test-sqlstore-consumer.sh). Once go.mod requires a
-// release that has the field, set it in the record's literal instead.
-func setIfKnown(record any, field string, value any) {
-	if f := reflect.ValueOf(record).Elem().FieldByName(field); f.IsValid() {
-		f.Set(reflect.ValueOf(value))
-	}
 }
