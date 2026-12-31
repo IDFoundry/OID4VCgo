@@ -83,17 +83,29 @@ func TestGroupedConfigMapping(t *testing.T) {
 		Development: true, AllowClockOffset: true, UnsealedStores: true,
 		TLSPins: TLSPins{"issuer.example": {"key"}}, AllowedPrivateHosts: []string{"issuer.internal"},
 	}
-	got, expected := reflect.ValueOf(g.config()), reflect.ValueOf(want)
-	for i := range expected.NumField() {
-		a, b := got.Field(i), expected.Field(i)
-		if a.Kind() == reflect.Func {
-			if a.Pointer() != b.Pointer() {
-				t.Errorf("Config.%s callback differs", got.Type().Field(i).Name)
-			}
-		} else if !reflect.DeepEqual(a.Interface(), b.Interface()) {
-			t.Errorf("Config.%s differs", got.Type().Field(i).Name)
-		}
+	first := g.config()
+	for _, name := range configDifferences(first, want) {
+		t.Errorf("Config.%s differs", name)
 	}
+
+	// The comparison above passes a setting that only one form has: left
+	// at zero here, it is equal on both sides whether or not it is
+	// mapped. So each setting of the grouped form has a value above, and
+	// clearing it changes the Config.
+	groupedSettings(reflect.ValueOf(&g).Elem(), "", func(path string, setting reflect.Value) {
+		if setting.IsZero() {
+			t.Errorf("GroupedConfig.%s has no value in this test: give it one, and the Config field it maps to one in want", path)
+			return
+		}
+		value := reflect.New(setting.Type()).Elem()
+		value.Set(setting)
+		setting.SetZero()
+		if len(configDifferences(g.config(), first)) == 0 {
+			t.Errorf("clearing GroupedConfig.%s changes nothing in the Config: config doesn't map it", path)
+		}
+		setting.Set(value)
+	})
+
 	g.Status.Age, g.IssuerMetadata.Age = AnyAge(), MaxAge(time.Hour)
 	g.Issuance.Issuers = AnyIssuer()
 	cfg := g.config()
@@ -101,6 +113,69 @@ func TestGroupedConfigMapping(t *testing.T) {
 		len(cfg.CredentialIssuers) != 0 || !cfg.AllowAnyCredentialIssuer {
 		t.Fatal("replacing a policy retained the prior choice")
 	}
+
+	// And each Config field has a value in one of the two mappings, so
+	// one that the grouped form can't set doesn't pass unnoticed.
+	one, other := reflect.ValueOf(first), reflect.ValueOf(cfg)
+	for i := range one.NumField() {
+		if one.Field(i).IsZero() && other.Field(i).IsZero() {
+			t.Errorf("Config.%s has no value in this test, so nothing shows that GroupedConfig can set it: set it through the grouped form above", one.Type().Field(i).Name)
+		}
+	}
+}
+
+// configDifferences names the fields a and b differ in. Callbacks
+// compare by identity: reflect.DeepEqual never finds two non-nil
+// functions equal.
+func configDifferences(a, b Config) []string {
+	var names []string
+	x, y := reflect.ValueOf(a), reflect.ValueOf(b)
+	for i := range x.NumField() {
+		same := reflect.DeepEqual(x.Field(i).Interface(), y.Field(i).Interface())
+		if x.Field(i).Kind() == reflect.Func {
+			same = x.Field(i).Pointer() == y.Field(i).Pointer()
+		}
+		if !same {
+			names = append(names, x.Type().Field(i).Name)
+		}
+	}
+	return names
+}
+
+// groupedSettings calls visit for each setting under group, a
+// GroupedConfig or one of its groups: each field that isn't a group
+// itself.
+func groupedSettings(group reflect.Value, path string, visit func(path string, setting reflect.Value)) {
+	for i := range group.NumField() {
+		field, name := group.Field(i), path+group.Type().Field(i).Name
+		if isSettingsGroup(field.Type()) {
+			groupedSettings(field, name+".", visit)
+			continue
+		}
+		visit(name, field)
+	}
+}
+
+// isSettingsGroup reports whether t is a struct of settings that
+// GroupedConfig.config maps one by one. A struct isn't one if Config
+// takes it whole, as it does RoleSeparation, or if it keeps its fields
+// to itself, as IssuerAcceptance does.
+func isSettingsGroup(t reflect.Type) bool {
+	if t.Kind() != reflect.Struct || t.NumField() == 0 {
+		return false
+	}
+	for i := range t.NumField() {
+		if !t.Field(i).IsExported() {
+			return false
+		}
+	}
+	whole := reflect.TypeFor[Config]()
+	for i := range whole.NumField() {
+		if whole.Field(i).Type == t {
+			return false
+		}
+	}
+	return true
 }
 
 func TestGroupedConfigConstructsWallet(t *testing.T) {
