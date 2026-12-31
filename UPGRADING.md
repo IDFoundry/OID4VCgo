@@ -30,8 +30,8 @@ section where that policy promises one:
   relies on.
 - **A change to something experimental.** That is `proximity`,
   `proximity/nfcapdu`, `mdocdcapi`, `identifierlist`, the declarations
-  of `walletflow` and `verifier` whose documentation says so, and the
-  packages for tests.
+  of `walletflow` and `verifier` whose documentation says so
+  (`verifier.ResponseKeys` among them), and the packages for tests.
 
 `sqlstore` and `svglogo` stay v0, with versions of their own, and so do
 the Swift and Kotlin libraries. A release of one of them that changes

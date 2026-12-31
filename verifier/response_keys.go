@@ -49,6 +49,9 @@ const responseSecretLength = 32
 // begins requests for the rest.
 //
 // verifiertest.TestResponseKeysContract checks an implementation.
+//
+// Experimental: this interface is new, and its methods may change in a
+// minor release. See COMPATIBILITY.md.
 type ResponseKeys interface {
 	// NewResponseKey creates a P-256 key for one request and returns its
 	// public half (an *ecdh.PublicKey or *ecdsa.PublicKey) with the ID

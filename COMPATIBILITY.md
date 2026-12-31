@@ -62,6 +62,11 @@ more fixes.
     in person or through the `org-iso-mdoc` protocol. Each one's
     documentation says that it is experimental, and covers its fields and
     methods too.
+  - `verifier.ResponseKeys`, the interface a key service implements to
+    hold a Verifier's response decryption keys. It is new, and its
+    methods may change once more providers have been written against
+    it. What uses it, such as `TransactionsConfig.ResponseKeys`, is
+    covered.
   - The packages for tests: `issuer/issuertest`, `sealing/sealingtest`,
     `statuslist/statuslisttest`, `verifier/verifiertest`,
     `walletflow/storetest`, `walletflow/walletflowtest` and
