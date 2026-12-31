@@ -1974,14 +1974,16 @@ polaris-mdoc-vectors:
 
 # polaris-id's own OID4VCgo lab (lab/interop/oid4vcgo/run.sh): the pinned
 # commit, polaris-id's main weekly. On a merge request it builds the
-# merge request's code (OID4VCGO_SRC); otherwise the latest release.
+# merge request's code (OID4VCGO_SRC); otherwise the latest release,
+# which the lab reads from the module proxy at go.idfoundry.dev/oid4vcgo.
 interop-polaris:
   extends: .interop
   timeout: 30m
   variables:
-    POLARIS_PIN: 6afe4e032687f653b9fdf3d4ee404c34ec788ebc
-    # The lab's pages (the wallet's answers); its config.json holds keys.
-    INTEROP_KEEP: "*.log *.html"
+    POLARIS_PIN: ef0550b805c4b54d964a629c2ac92a0d72830212
+    # The lab's pages (the wallet's answers), the verifier's verdicts and
+    # its reasons (.err); its config.json holds keys.
+    INTEROP_KEEP: "*.log *.err *.result.json *.html"
   script:
     - |
       ref="${POLARIS_REF:-$POLARIS_PIN}"
