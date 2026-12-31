@@ -330,7 +330,7 @@ Installing sqlstore v0.37.1 alone selects root v0.115.0, as listed
 below, with the FAPIgo v1.0.0 and FAPIgo SQL v0.19.0 that sqlstore
 requires. Use the paired command above for the v0.115.1 root, which
 requires FAPIgo v1.0.0 itself and changes nothing else. Neither needs a
-migration. The SQL module on `main` requires root v0.115.0.
+migration. The SQL module on `main` requires root v0.115.1.
 
 ```sh
 go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.37.1
