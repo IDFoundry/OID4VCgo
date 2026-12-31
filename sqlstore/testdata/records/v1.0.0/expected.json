@@ -1,0 +1,1924 @@
+{
+  "level": 3,
+  "records": {
+    "bound": {
+      "credential offers": {
+        "offer-reference-1": {
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "Offer": {
+            "CredentialConfigurationIDs": [
+              "pid-sd-jwt",
+              "mdl-mdoc"
+            ],
+            "CredentialIssuer": "https://issuer.example",
+            "Grants": {
+              "AuthorizationCode": {
+                "AuthorizationServer": "https://as.example",
+                "IssuerState": "issuer-state-1"
+              },
+              "PreAuthorizedCode": {
+                "AuthorizationServer": "https://as.example",
+                "PreAuthorizedCode": "pre-authorized-code-1",
+                "TxCode": {
+                  "Description": "The PIN we sent you",
+                  "InputMode": "numeric",
+                  "Length": "6"
+                }
+              }
+            }
+          },
+          "Reference": "offer-reference-1"
+        }
+      },
+      "deferred transactions": {
+        "transaction-1": {
+          "AuthorizationServer": "https://as.example",
+          "BindingKeys": [
+            "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\",\"y\":\"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\"}"
+          ],
+          "ClientID": "wallet-1",
+          "CredentialConfigurationID": "pid-sd-jwt",
+          "CredentialIdentifier": "pid-1",
+          "Credentials": [
+            {
+              "Credential": "credential-1"
+            },
+            {
+              "Credential": "credential-2"
+            }
+          ],
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "KeyAttestationProofType": "attestation",
+          "KeyAttestations": [
+            "key-attestation-1"
+          ],
+          "LastPolledAt": "2026-12-28T09:31:00Z",
+          "NotificationID": "notification-1",
+          "Owner": "corpus-owner",
+          "ProofKeyHeaders": [
+            "{\"alg\":\"ES256\",\"kid\":\"key-1\"}"
+          ],
+          "Reference": "offer-reference-1",
+          "RequestedByConfigurationID": true,
+          "Status": "1",
+          "Subject": "subject-1"
+        }
+      },
+      "nonces": {
+        "nonce-1": {
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "Owner": "corpus-owner"
+        }
+      },
+      "notifications": {
+        "notification-1": {
+          "AuthorizationServer": "https://as.example",
+          "ClientID": "wallet-1",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "Owner": "corpus-owner",
+          "Reference": "offer-reference-1",
+          "Subject": "subject-1"
+        }
+      },
+      "pre-authorized codes": {
+        "code-hash-1": {
+          "AuthorizationServer": "https://as.example",
+          "CredentialConfigurationIDs": [
+            "pid-sd-jwt",
+            "mdl-mdoc"
+          ],
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "Owner": "corpus-owner",
+          "Scopes": [
+            "pid",
+            "mdl"
+          ],
+          "Subject": "subject-1",
+          "TxCodeHash": "tx-code-hash-1"
+        }
+      },
+      "seal budgets": {
+        "sealing-key-1": {
+          "Reserved": "1000"
+        }
+      },
+      "status indices": {
+        "https://issuer.example/status/1": {
+          "Reserved": "3",
+          "StatusOfIndex5": "1",
+          "Statuses": [
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "0",
+            "0",
+            "2",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0"
+          ]
+        }
+      },
+      "status list tokens": {
+        "cwt": {
+          "Head": {
+            "Stored": true,
+            "Token": {
+              "Bytes": "",
+              "Exp": "2099-01-01T00:00:00Z",
+              "SignedAt": "2026-12-28T09:30:00Z",
+              "Signer": "0acd5395c3e003e6c43f961b35468dff181643807a64a855b10d7a99b1ea9b5e",
+              "Version": "3"
+            },
+            "Version": "2"
+          },
+          "Token": {
+            "Bytes": "7374617475732d6c6973742d637774",
+            "Exp": "2099-01-01T00:00:00Z",
+            "SignedAt": "2026-12-28T09:30:00Z",
+            "Signer": "0acd5395c3e003e6c43f961b35468dff181643807a64a855b10d7a99b1ea9b5e",
+            "Version": "3"
+          }
+        },
+        "jwt": {
+          "Head": {
+            "Stored": true,
+            "Token": {
+              "Bytes": "",
+              "Exp": "2099-01-01T00:00:00Z",
+              "SignedAt": "2026-12-28T09:30:00Z",
+              "Signer": "f5e4e716110143e0934c02c26cf0f4191163a47f8293fa7089ad34fa22015ff4",
+              "Version": "3"
+            },
+            "Version": "2"
+          },
+          "Token": {
+            "Bytes": "7374617475732e6c6973742e6a7774",
+            "Exp": "2099-01-01T00:00:00Z",
+            "SignedAt": "2026-12-28T09:30:00Z",
+            "Signer": "f5e4e716110143e0934c02c26cf0f4191163a47f8293fa7089ad34fa22015ff4",
+            "Version": "3"
+          }
+        }
+      },
+      "verifier transactions": {
+        "transaction-1": {
+          "BrowserBindingHash": "62726f777365722d62696e64696e672d68617368",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "ID": "transaction-1",
+          "KeyID": "key-id-1",
+          "LastError": "",
+          "MdocAllowWithheld": false,
+          "MdocEncryptionInfo": "",
+          "Nonce": "nonce-1",
+          "Origin": "",
+          "Owner": "corpus-owner",
+          "Query": {
+            "CredentialSets": [],
+            "Credentials": [
+              {
+                "ClaimSets": [],
+                "Claims": [
+                  {
+                    "ID": "name",
+                    "IntentToRetain": true,
+                    "Path": [
+                      {}
+                    ],
+                    "Values": [
+                      "Jean"
+                    ]
+                  }
+                ],
+                "Format": "dc+sd-jwt",
+                "ID": "pid",
+                "Meta": "{\"vct_values\":[\"urn:example:pid\"]}",
+                "Multiple": false,
+                "RequireCryptographicHolderBinding": null,
+                "TrustedAuthorities": []
+              },
+              {
+                "ClaimSets": [],
+                "Claims": [
+                  {
+                    "ID": "",
+                    "IntentToRetain": null,
+                    "Path": [
+                      {},
+                      {}
+                    ],
+                    "Values": []
+                  }
+                ],
+                "Format": "mso_mdoc",
+                "ID": "mdl",
+                "Meta": "{\"doctype_value\":\"org.iso.18013.5.1.mDL\"}",
+                "Multiple": false,
+                "RequireCryptographicHolderBinding": null,
+                "TrustedAuthorities": []
+              }
+            ]
+          },
+          "RequestObject": "request.object.jws",
+          "ResponseCodeHash": "",
+          "ResponseDecryptionKey": "1c29a9bbeb03e7e65e437eb2b7a70abb2e4cfbe3078084f81f282c746eb1779f",
+          "ResponseEncryptionKey": null,
+          "ResponseKeyCallsLeft": "0",
+          "ResponseKeyRef": "",
+          "Result": null,
+          "RetainUntil": "2099-01-01T01:00:00Z",
+          "SameDevice": true,
+          "Secret": "",
+          "State": "state-1",
+          "Status": "1"
+        },
+        "transaction-2": {
+          "BrowserBindingHash": "62726f777365722d62696e64696e672d686173682d32",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "ID": "transaction-2",
+          "KeyID": "key-id-2",
+          "LastError": "an earlier refusal",
+          "MdocAllowWithheld": true,
+          "MdocEncryptionInfo": "encryption-info-2",
+          "Nonce": "nonce-2",
+          "Origin": "https://verifier.example",
+          "Owner": "corpus-owner",
+          "Query": {
+            "CredentialSets": [],
+            "Credentials": [
+              {
+                "ClaimSets": [],
+                "Claims": [
+                  {
+                    "ID": "name",
+                    "IntentToRetain": true,
+                    "Path": [
+                      {}
+                    ],
+                    "Values": [
+                      "Jean"
+                    ]
+                  }
+                ],
+                "Format": "dc+sd-jwt",
+                "ID": "pid",
+                "Meta": "{\"vct_values\":[\"urn:example:pid\"]}",
+                "Multiple": false,
+                "RequireCryptographicHolderBinding": null,
+                "TrustedAuthorities": []
+              },
+              {
+                "ClaimSets": [],
+                "Claims": [
+                  {
+                    "ID": "",
+                    "IntentToRetain": null,
+                    "Path": [
+                      {},
+                      {}
+                    ],
+                    "Values": []
+                  }
+                ],
+                "Format": "mso_mdoc",
+                "ID": "mdl",
+                "Meta": "{\"doctype_value\":\"org.iso.18013.5.1.mDL\"}",
+                "Multiple": false,
+                "RequireCryptographicHolderBinding": null,
+                "TrustedAuthorities": []
+              }
+            ]
+          },
+          "RequestObject": "request.object.jws.2",
+          "ResponseCodeHash": "response-code-hash-2",
+          "ResponseDecryptionKey": "2c8266ade4ab6d5c22f1d49d36f08e7f367f64cac9b102d60da1bbca19573e6c",
+          "ResponseEncryptionKey": null,
+          "ResponseKeyCallsLeft": "0",
+          "ResponseKeyRef": "",
+          "Result": {
+            "Credentials": [
+              {
+                "AgeAnswers": {},
+                "Claims": {
+                  "address": {
+                    "country": "FR",
+                    "number": "1.5"
+                  },
+                  "age": "42",
+                  "given_name": "Jean",
+                  "middle_name": null,
+                  "nationalities": [
+                    "FR",
+                    "DE"
+                  ],
+                  "over_18": true,
+                  "vct": "urn:example:pid"
+                },
+                "CredentialQueryID": "pid",
+                "Format": "dc+sd-jwt",
+                "IssuerAnchor": "616e63686f72",
+                "IssuerChain": [
+                  "6c656166",
+                  "696e7465726d656469617465"
+                ],
+                "MdocStatus": null,
+                "ValidFrom": "",
+                "ValidUntil": "",
+                "Withheld": {}
+              },
+              {
+                "AgeAnswers": {
+                  "age_over_17": "age_over_18"
+                },
+                "Claims": {
+                  "org.iso.18013.5.1": {
+                    "age_in_years": "42",
+                    "driving_privileges": [
+                      {
+                        "vehicle_category_code": "B"
+                      }
+                    ],
+                    "given_name": "Alice",
+                    "offset": "-1",
+                    "portrait": "ffd8"
+                  }
+                },
+                "CredentialQueryID": "mdl",
+                "Format": "mso_mdoc",
+                "IssuerAnchor": "",
+                "IssuerChain": [
+                  "646f63756d656e742d7369676e6572"
+                ],
+                "MdocStatus": {
+                  "IdentifierList": null,
+                  "StatusList": {
+                    "Certificate": "",
+                    "Idx": "7",
+                    "URI": "https://issuer.example/status/1"
+                  }
+                },
+                "ValidFrom": "2098-12-31T00:00:00Z",
+                "ValidUntil": "2099-01-01T00:00:00Z",
+                "Withheld": {
+                  "org.iso.18013.5.1": [
+                    "family_name",
+                    "portrait"
+                  ]
+                }
+              }
+            ],
+            "Discarded": [
+              {
+                "Code": "",
+                "CredentialQueryID": "pid",
+                "Err": null,
+                "Reason": "holder binding failed"
+              }
+            ]
+          },
+          "RetainUntil": "2099-01-01T01:00:00Z",
+          "SameDevice": true,
+          "Secret": "",
+          "State": "state-2",
+          "Status": "2"
+        }
+      },
+      "verifier transactions with held keys": {
+        "transaction-3": {
+          "BrowserBindingHash": "62726f777365722d62696e64696e672d686173682d33",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "ID": "transaction-3",
+          "KeyID": "key-id-3",
+          "LastError": "",
+          "MdocAllowWithheld": false,
+          "MdocEncryptionInfo": "",
+          "Nonce": "nonce-3",
+          "Origin": "",
+          "Owner": "corpus-owner",
+          "Query": {
+            "CredentialSets": [],
+            "Credentials": [
+              {
+                "ClaimSets": [],
+                "Claims": [],
+                "Format": "dc+sd-jwt",
+                "ID": "pid",
+                "Meta": "{\"vct_values\":[\"urn:example:pid\"]}",
+                "Multiple": false,
+                "RequireCryptographicHolderBinding": null,
+                "TrustedAuthorities": []
+              }
+            ]
+          },
+          "RequestObject": "request.object.jws.3",
+          "ResponseCodeHash": "",
+          "ResponseDecryptionKey": null,
+          "ResponseEncryptionKey": "0421718d6c3383202b9f75aba880482110f3ee68ae5c313b9db70107e1281c89ad216f07be95458644ea7b0ce045d7b6978cc33a5d98e2a8f7bb4f653d49c9c875",
+          "ResponseKeyCallsLeft": "16",
+          "ResponseKeyRef": "held-key-3",
+          "Result": null,
+          "RetainUntil": "2099-01-01T01:00:00Z",
+          "SameDevice": false,
+          "Secret": "6120736563726574206f662074686520726571756573742c203332206c6f6e67",
+          "State": "state-3",
+          "Status": "1"
+        }
+      },
+      "wallet authorizations": {
+        "state-1": {
+          "AuthorizationServer": "https://as.example",
+          "CreatedAt": "2026-12-28T09:30:00Z",
+          "DPoPKeyID": "dpop-key-1",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "InstanceKeyID": "instance-key-1",
+          "Offer": {
+            "CredentialConfigurationIDs": [
+              "pid-sd-jwt"
+            ],
+            "CredentialIssuer": "https://issuer.example",
+            "Grants": null
+          },
+          "OfferedTypes": [
+            {
+              "ConfigurationID": "pid-sd-jwt",
+              "DocType": "",
+              "Format": "dc+sd-jwt",
+              "VCT": "urn:example:pid"
+            }
+          ],
+          "Session": "{\"code_verifier\":\"verifier-1\",\"nonce\":\"n-1\"}",
+          "State": "state-1"
+        }
+      },
+      "wallet credentials": {
+        "credential-1": {
+          "Claims": {
+            "address": {
+              "locality": "Paris"
+            },
+            "age": "42",
+            "given_name": "Jean"
+          },
+          "ConfigurationID": "pid-sd-jwt",
+          "Copies": [
+            {
+              "Credential": "a.copy~disclosure~",
+              "HolderKeyID": "holder-key-2",
+              "IssuerUntrusted": true,
+              "Presented": true,
+              "Reservation": "reservation-1",
+              "Revoked": true,
+              "ShownTo": [
+                "https://verifier.example"
+              ],
+              "StatusList": {
+                "Idx": "5",
+                "URI": "https://issuer.example/status/1"
+              },
+              "ValidUntil": "2099-01-01T00:00:00Z"
+            }
+          ],
+          "CopiesCorrelated": true,
+          "Credential": "the.credential~disclosure~",
+          "CredentialIdentifier": "pid-1",
+          "CredentialIssuer": "https://issuer.example",
+          "Display": {
+            "BackgroundColor": "#12107c",
+            "Description": "A person identification",
+            "IssuerLogo": null,
+            "IssuerName": "Example Issuer",
+            "Logo": null,
+            "Name": "Person ID",
+            "TextColor": "#ffffff"
+          },
+          "DocType": "org.example.pid.1",
+          "Format": "dc+sd-jwt",
+          "GrantID": "grant-1",
+          "HolderKeyID": "holder-key-1",
+          "ID": "credential-1",
+          "ReceivedAt": "2026-12-28T09:30:00Z",
+          "Status": {
+            "CheckedAt": "",
+            "Reason": "",
+            "Value": ""
+          },
+          "StatusList": {
+            "Idx": "3",
+            "URI": "https://issuer.example/status/1"
+          },
+          "StatusListCWT": true,
+          "VCT": "urn:example:pid",
+          "ValidUntil": "2099-01-01T00:00:00Z"
+        }
+      },
+      "wallet deferred credentials": {
+        "deferred-1": {
+          "AccessToken": "access-token-1",
+          "AccessTokenExpiresAt": "2099-01-01T00:00:00Z",
+          "ConfigurationID": "pid-sd-jwt",
+          "CredentialIdentifier": "pid-1",
+          "CredentialIssuer": "https://issuer.example",
+          "DPoPKeyID": "dpop-key-1",
+          "DeferredAt": "2026-12-28T09:30:00Z",
+          "DocType": "org.example.pid.1",
+          "Format": "dc+sd-jwt",
+          "GrantID": "grant-1",
+          "HolderKeyIDs": [
+            "holder-key-1",
+            "holder-key-2"
+          ],
+          "ID": "deferred-1",
+          "Interval": "5s",
+          "Replaces": "credential-0",
+          "TokenType": "DPoP",
+          "TransactionID": "transaction-1",
+          "VCT": "urn:example:pid"
+        }
+      },
+      "wallet grants": {
+        "grant-1": {
+          "AuthorizationServer": "https://as.example",
+          "ClientAuth": "none",
+          "ConfigurationID": "pid-sd-jwt",
+          "CreatedAt": "2026-12-28T09:30:00Z",
+          "CredentialIssuer": "https://issuer.example",
+          "DPoPKeyID": "dpop-key-1",
+          "ID": "grant-1",
+          "InstanceKeyID": "instance-key-1",
+          "Redemption": "redemption-1",
+          "RedemptionExpiresAt": "2099-01-01T00:00:00Z",
+          "RefreshToken": "refresh-token-1",
+          "TokenType": "DPoP"
+        }
+      },
+      "wallet keys": {
+        "9usGO4F04n6zQmtM5nmMOA": {
+          "ID": "9usGO4F04n6zQmtM5nmMOA",
+          "Public": "0474432a4fa0d87407abffeeb3eb21cc36958a08199c41cda989132bff55226e5769c63767e52ff254f7e2c752dd17bff1ed6bf591d435aff0f7724572d97d9eb2"
+        },
+        "M9B4woXKPdGYZBqKuUJhlw": {
+          "ID": "M9B4woXKPdGYZBqKuUJhlw",
+          "Public": "043bd88bb4dea411c21ad560242a620de00cbed6241091b927f6e5e5a2f76d50eae53ce0103b4b50318ee1ee0d5de848d97a2d346513803c9f808632faab8c0060"
+        },
+        "OD4W3nDFbfMSGxIjhmHP1w": {
+          "ID": "OD4W3nDFbfMSGxIjhmHP1w",
+          "Public": "041dbb632f16b527a66d6063f588abef09cca2b8eb01ad637bc9be082c1969e30332542432965c07543a6afe4d1f702286d4d1f9bb79d128fd6f8e6050b392d103"
+        }
+      },
+      "wallet provider challenges": {
+        "challenge-1": {
+          "CreatedAt": "2026-12-28T09:30:00Z",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "Purpose": "holder",
+          "Value": "challenge-1"
+        }
+      },
+      "wallet provider instance keys": {
+        "holder-thumbprint-1": {
+          "Binding": "attested",
+          "CreatedAt": "2026-12-28T09:30:00Z",
+          "EvidenceFacts": "7b22636572746966696361746573223a5b7b2273657269616c223a226431227d5d7d",
+          "InstanceID": "instance-1",
+          "Key": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\",\"y\":\"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\"}",
+          "PreviousStatus": {
+            "Idx": "77",
+            "URI": "https://provider.example/status/1761696000/3"
+          },
+          "RetainUntil": "2099-01-01T00:00:00Z",
+          "Revision": "1",
+          "SecurityLevel": "strongbox",
+          "Status": {
+            "Idx": "1234",
+            "URI": "https://provider.example/status/1762300800/0"
+          },
+          "Thumbprint": "holder-thumbprint-1"
+        }
+      },
+      "wallet provider instances": {
+        "instance-1": {
+          "AttestationExpiryBound": "2099-01-01T00:00:00Z",
+          "Counter": "7",
+          "CreatedAt": "2026-12-28T09:30:00Z",
+          "Credential": "010203",
+          "CredentialID": "credential-id-1",
+          "Evidence": {
+            "AppID": "com.example.wallet",
+            "AppVersion": "42",
+            "Binding": "attested",
+            "BootState": "verified",
+            "DeviceLocked": true,
+            "Kind": "android-key",
+            "Platform": "android",
+            "SecurityLevel": "strongbox"
+          },
+          "EvidenceFacts": "7b22636572746966696361746573223a5b7b2273657269616c223a226339227d5d7d",
+          "ID": "instance-1",
+          "IndexPeriodStart": "1762300800",
+          "IndicesInPeriod": "9",
+          "Key": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\",\"y\":\"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\"}",
+          "KeyAttestations": "5",
+          "KeyRetentionBound": "2099-01-01T01:00:00Z",
+          "KeyStatusesFor": "active",
+          "KeyThumbprint": "registration-thumbprint-1",
+          "LastSeenAt": "2026-12-28T10:30:00Z",
+          "Reason": "lost device",
+          "Revision": "1",
+          "State": "suspended",
+          "WalletAttestations": "3"
+        }
+      },
+      "wallet provider revocation rules": {
+        "https://provider.example": {
+          "RefusesVersion41": true,
+          "RefusesVersion42": false
+        }
+      },
+      "wallet provider status periods": {
+        "https://provider.example/status": {
+          "BoundToAWeek": true,
+          "RefusesADay": true
+        }
+      }
+    },
+    "plain": {
+      "credential offers": {
+        "offer-reference-1": {
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "Offer": {
+            "CredentialConfigurationIDs": [
+              "pid-sd-jwt",
+              "mdl-mdoc"
+            ],
+            "CredentialIssuer": "https://issuer.example",
+            "Grants": {
+              "AuthorizationCode": {
+                "AuthorizationServer": "https://as.example",
+                "IssuerState": "issuer-state-1"
+              },
+              "PreAuthorizedCode": {
+                "AuthorizationServer": "https://as.example",
+                "PreAuthorizedCode": "pre-authorized-code-1",
+                "TxCode": {
+                  "Description": "The PIN we sent you",
+                  "InputMode": "numeric",
+                  "Length": "6"
+                }
+              }
+            }
+          },
+          "Reference": "offer-reference-1"
+        }
+      },
+      "deferred transactions": {
+        "transaction-1": {
+          "AuthorizationServer": "https://as.example",
+          "BindingKeys": [
+            "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\",\"y\":\"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\"}"
+          ],
+          "ClientID": "wallet-1",
+          "CredentialConfigurationID": "pid-sd-jwt",
+          "CredentialIdentifier": "pid-1",
+          "Credentials": [
+            {
+              "Credential": "credential-1"
+            },
+            {
+              "Credential": "credential-2"
+            }
+          ],
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "KeyAttestationProofType": "attestation",
+          "KeyAttestations": [
+            "key-attestation-1"
+          ],
+          "LastPolledAt": "2026-12-28T09:31:00Z",
+          "NotificationID": "notification-1",
+          "Owner": "corpus-owner",
+          "ProofKeyHeaders": [
+            "{\"alg\":\"ES256\",\"kid\":\"key-1\"}"
+          ],
+          "Reference": "offer-reference-1",
+          "RequestedByConfigurationID": true,
+          "Status": "1",
+          "Subject": "subject-1"
+        }
+      },
+      "nonces": {
+        "nonce-1": {
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "Owner": "corpus-owner"
+        }
+      },
+      "notifications": {
+        "notification-1": {
+          "AuthorizationServer": "https://as.example",
+          "ClientID": "wallet-1",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "Owner": "corpus-owner",
+          "Reference": "offer-reference-1",
+          "Subject": "subject-1"
+        }
+      },
+      "pre-authorized codes": {
+        "code-hash-1": {
+          "AuthorizationServer": "https://as.example",
+          "CredentialConfigurationIDs": [
+            "pid-sd-jwt",
+            "mdl-mdoc"
+          ],
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "Owner": "corpus-owner",
+          "Scopes": [
+            "pid",
+            "mdl"
+          ],
+          "Subject": "subject-1",
+          "TxCodeHash": "tx-code-hash-1"
+        }
+      },
+      "status indices": {
+        "https://issuer.example/status/1": {
+          "Reserved": "3",
+          "StatusOfIndex5": "1",
+          "Statuses": [
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "0",
+            "0",
+            "2",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0"
+          ]
+        }
+      },
+      "status list tokens": {
+        "cwt": {
+          "Head": {
+            "Stored": true,
+            "Token": {
+              "Bytes": "",
+              "Exp": "2099-01-01T00:00:00Z",
+              "SignedAt": "2026-12-28T09:30:00Z",
+              "Signer": "0acd5395c3e003e6c43f961b35468dff181643807a64a855b10d7a99b1ea9b5e",
+              "Version": "3"
+            },
+            "Version": "2"
+          },
+          "Token": {
+            "Bytes": "7374617475732d6c6973742d637774",
+            "Exp": "2099-01-01T00:00:00Z",
+            "SignedAt": "2026-12-28T09:30:00Z",
+            "Signer": "0acd5395c3e003e6c43f961b35468dff181643807a64a855b10d7a99b1ea9b5e",
+            "Version": "3"
+          }
+        },
+        "jwt": {
+          "Head": {
+            "Stored": true,
+            "Token": {
+              "Bytes": "",
+              "Exp": "2099-01-01T00:00:00Z",
+              "SignedAt": "2026-12-28T09:30:00Z",
+              "Signer": "f5e4e716110143e0934c02c26cf0f4191163a47f8293fa7089ad34fa22015ff4",
+              "Version": "3"
+            },
+            "Version": "2"
+          },
+          "Token": {
+            "Bytes": "7374617475732e6c6973742e6a7774",
+            "Exp": "2099-01-01T00:00:00Z",
+            "SignedAt": "2026-12-28T09:30:00Z",
+            "Signer": "f5e4e716110143e0934c02c26cf0f4191163a47f8293fa7089ad34fa22015ff4",
+            "Version": "3"
+          }
+        }
+      },
+      "verifier transactions": {
+        "transaction-1": {
+          "BrowserBindingHash": "62726f777365722d62696e64696e672d68617368",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "ID": "transaction-1",
+          "KeyID": "key-id-1",
+          "LastError": "",
+          "MdocAllowWithheld": false,
+          "MdocEncryptionInfo": "",
+          "Nonce": "nonce-1",
+          "Origin": "",
+          "Owner": "corpus-owner",
+          "Query": {
+            "CredentialSets": [],
+            "Credentials": [
+              {
+                "ClaimSets": [],
+                "Claims": [
+                  {
+                    "ID": "name",
+                    "IntentToRetain": true,
+                    "Path": [
+                      {}
+                    ],
+                    "Values": [
+                      "Jean"
+                    ]
+                  }
+                ],
+                "Format": "dc+sd-jwt",
+                "ID": "pid",
+                "Meta": "{\"vct_values\":[\"urn:example:pid\"]}",
+                "Multiple": false,
+                "RequireCryptographicHolderBinding": null,
+                "TrustedAuthorities": []
+              },
+              {
+                "ClaimSets": [],
+                "Claims": [
+                  {
+                    "ID": "",
+                    "IntentToRetain": null,
+                    "Path": [
+                      {},
+                      {}
+                    ],
+                    "Values": []
+                  }
+                ],
+                "Format": "mso_mdoc",
+                "ID": "mdl",
+                "Meta": "{\"doctype_value\":\"org.iso.18013.5.1.mDL\"}",
+                "Multiple": false,
+                "RequireCryptographicHolderBinding": null,
+                "TrustedAuthorities": []
+              }
+            ]
+          },
+          "RequestObject": "request.object.jws",
+          "ResponseCodeHash": "",
+          "ResponseDecryptionKey": "6dad783f93af7ec3032053f971b85bc005b77323e6ec342ff180a1259606914d",
+          "ResponseEncryptionKey": null,
+          "ResponseKeyCallsLeft": "0",
+          "ResponseKeyRef": "",
+          "Result": null,
+          "RetainUntil": "2099-01-01T01:00:00Z",
+          "SameDevice": true,
+          "Secret": "",
+          "State": "state-1",
+          "Status": "1"
+        },
+        "transaction-2": {
+          "BrowserBindingHash": "62726f777365722d62696e64696e672d686173682d32",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "ID": "transaction-2",
+          "KeyID": "key-id-2",
+          "LastError": "an earlier refusal",
+          "MdocAllowWithheld": true,
+          "MdocEncryptionInfo": "encryption-info-2",
+          "Nonce": "nonce-2",
+          "Origin": "https://verifier.example",
+          "Owner": "corpus-owner",
+          "Query": {
+            "CredentialSets": [],
+            "Credentials": [
+              {
+                "ClaimSets": [],
+                "Claims": [
+                  {
+                    "ID": "name",
+                    "IntentToRetain": true,
+                    "Path": [
+                      {}
+                    ],
+                    "Values": [
+                      "Jean"
+                    ]
+                  }
+                ],
+                "Format": "dc+sd-jwt",
+                "ID": "pid",
+                "Meta": "{\"vct_values\":[\"urn:example:pid\"]}",
+                "Multiple": false,
+                "RequireCryptographicHolderBinding": null,
+                "TrustedAuthorities": []
+              },
+              {
+                "ClaimSets": [],
+                "Claims": [
+                  {
+                    "ID": "",
+                    "IntentToRetain": null,
+                    "Path": [
+                      {},
+                      {}
+                    ],
+                    "Values": []
+                  }
+                ],
+                "Format": "mso_mdoc",
+                "ID": "mdl",
+                "Meta": "{\"doctype_value\":\"org.iso.18013.5.1.mDL\"}",
+                "Multiple": false,
+                "RequireCryptographicHolderBinding": null,
+                "TrustedAuthorities": []
+              }
+            ]
+          },
+          "RequestObject": "request.object.jws.2",
+          "ResponseCodeHash": "response-code-hash-2",
+          "ResponseDecryptionKey": "468998e60d6978de3357e2e0d268318988d02d9517c4468815977ea5c0139cf8",
+          "ResponseEncryptionKey": null,
+          "ResponseKeyCallsLeft": "0",
+          "ResponseKeyRef": "",
+          "Result": {
+            "Credentials": [
+              {
+                "AgeAnswers": {},
+                "Claims": {
+                  "address": {
+                    "country": "FR",
+                    "number": "1.5"
+                  },
+                  "age": "42",
+                  "given_name": "Jean",
+                  "middle_name": null,
+                  "nationalities": [
+                    "FR",
+                    "DE"
+                  ],
+                  "over_18": true,
+                  "vct": "urn:example:pid"
+                },
+                "CredentialQueryID": "pid",
+                "Format": "dc+sd-jwt",
+                "IssuerAnchor": "616e63686f72",
+                "IssuerChain": [
+                  "6c656166",
+                  "696e7465726d656469617465"
+                ],
+                "MdocStatus": null,
+                "ValidFrom": "",
+                "ValidUntil": "",
+                "Withheld": {}
+              },
+              {
+                "AgeAnswers": {
+                  "age_over_17": "age_over_18"
+                },
+                "Claims": {
+                  "org.iso.18013.5.1": {
+                    "age_in_years": "42",
+                    "driving_privileges": [
+                      {
+                        "vehicle_category_code": "B"
+                      }
+                    ],
+                    "given_name": "Alice",
+                    "offset": "-1",
+                    "portrait": "ffd8"
+                  }
+                },
+                "CredentialQueryID": "mdl",
+                "Format": "mso_mdoc",
+                "IssuerAnchor": "",
+                "IssuerChain": [
+                  "646f63756d656e742d7369676e6572"
+                ],
+                "MdocStatus": {
+                  "IdentifierList": null,
+                  "StatusList": {
+                    "Certificate": "",
+                    "Idx": "7",
+                    "URI": "https://issuer.example/status/1"
+                  }
+                },
+                "ValidFrom": "2098-12-31T00:00:00Z",
+                "ValidUntil": "2099-01-01T00:00:00Z",
+                "Withheld": {
+                  "org.iso.18013.5.1": [
+                    "family_name",
+                    "portrait"
+                  ]
+                }
+              }
+            ],
+            "Discarded": [
+              {
+                "Code": "",
+                "CredentialQueryID": "pid",
+                "Err": null,
+                "Reason": "holder binding failed"
+              }
+            ]
+          },
+          "RetainUntil": "2099-01-01T01:00:00Z",
+          "SameDevice": true,
+          "Secret": "",
+          "State": "state-2",
+          "Status": "2"
+        }
+      },
+      "verifier transactions with held keys": {
+        "transaction-3": {
+          "BrowserBindingHash": "62726f777365722d62696e64696e672d686173682d33",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "ID": "transaction-3",
+          "KeyID": "key-id-3",
+          "LastError": "",
+          "MdocAllowWithheld": false,
+          "MdocEncryptionInfo": "",
+          "Nonce": "nonce-3",
+          "Origin": "",
+          "Owner": "corpus-owner",
+          "Query": {
+            "CredentialSets": [],
+            "Credentials": [
+              {
+                "ClaimSets": [],
+                "Claims": [],
+                "Format": "dc+sd-jwt",
+                "ID": "pid",
+                "Meta": "{\"vct_values\":[\"urn:example:pid\"]}",
+                "Multiple": false,
+                "RequireCryptographicHolderBinding": null,
+                "TrustedAuthorities": []
+              }
+            ]
+          },
+          "RequestObject": "request.object.jws.3",
+          "ResponseCodeHash": "",
+          "ResponseDecryptionKey": null,
+          "ResponseEncryptionKey": "041d7a6075f74b0d58d6453285b6a95d22c6ddf3a8eb04465a0d659225b0170996e715e326a0dbb9e5a1adcc84dc8d685837dd291464cf84e6eead6e6089471f2b",
+          "ResponseKeyCallsLeft": "16",
+          "ResponseKeyRef": "held-key-3",
+          "Result": null,
+          "RetainUntil": "2099-01-01T01:00:00Z",
+          "SameDevice": false,
+          "Secret": "6120736563726574206f662074686520726571756573742c203332206c6f6e67",
+          "State": "state-3",
+          "Status": "1"
+        }
+      },
+      "wallet authorizations": {
+        "state-1": {
+          "AuthorizationServer": "https://as.example",
+          "CreatedAt": "2026-12-28T09:30:00Z",
+          "DPoPKeyID": "dpop-key-1",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "InstanceKeyID": "instance-key-1",
+          "Offer": {
+            "CredentialConfigurationIDs": [
+              "pid-sd-jwt"
+            ],
+            "CredentialIssuer": "https://issuer.example",
+            "Grants": null
+          },
+          "OfferedTypes": [
+            {
+              "ConfigurationID": "pid-sd-jwt",
+              "DocType": "",
+              "Format": "dc+sd-jwt",
+              "VCT": "urn:example:pid"
+            }
+          ],
+          "Session": "{\"code_verifier\":\"verifier-1\",\"nonce\":\"n-1\"}",
+          "State": "state-1"
+        }
+      },
+      "wallet credentials": {
+        "credential-1": {
+          "Claims": {
+            "address": {
+              "locality": "Paris"
+            },
+            "age": "42",
+            "given_name": "Jean"
+          },
+          "ConfigurationID": "pid-sd-jwt",
+          "Copies": [
+            {
+              "Credential": "a.copy~disclosure~",
+              "HolderKeyID": "holder-key-2",
+              "IssuerUntrusted": true,
+              "Presented": true,
+              "Reservation": "reservation-1",
+              "Revoked": true,
+              "ShownTo": [
+                "https://verifier.example"
+              ],
+              "StatusList": {
+                "Idx": "5",
+                "URI": "https://issuer.example/status/1"
+              },
+              "ValidUntil": "2099-01-01T00:00:00Z"
+            }
+          ],
+          "CopiesCorrelated": true,
+          "Credential": "the.credential~disclosure~",
+          "CredentialIdentifier": "pid-1",
+          "CredentialIssuer": "https://issuer.example",
+          "Display": {
+            "BackgroundColor": "#12107c",
+            "Description": "A person identification",
+            "IssuerLogo": null,
+            "IssuerName": "Example Issuer",
+            "Logo": null,
+            "Name": "Person ID",
+            "TextColor": "#ffffff"
+          },
+          "DocType": "org.example.pid.1",
+          "Format": "dc+sd-jwt",
+          "GrantID": "grant-1",
+          "HolderKeyID": "holder-key-1",
+          "ID": "credential-1",
+          "ReceivedAt": "2026-12-28T09:30:00Z",
+          "Status": {
+            "CheckedAt": "",
+            "Reason": "",
+            "Value": ""
+          },
+          "StatusList": {
+            "Idx": "3",
+            "URI": "https://issuer.example/status/1"
+          },
+          "StatusListCWT": true,
+          "VCT": "urn:example:pid",
+          "ValidUntil": "2099-01-01T00:00:00Z"
+        }
+      },
+      "wallet deferred credentials": {
+        "deferred-1": {
+          "AccessToken": "access-token-1",
+          "AccessTokenExpiresAt": "2099-01-01T00:00:00Z",
+          "ConfigurationID": "pid-sd-jwt",
+          "CredentialIdentifier": "pid-1",
+          "CredentialIssuer": "https://issuer.example",
+          "DPoPKeyID": "dpop-key-1",
+          "DeferredAt": "2026-12-28T09:30:00Z",
+          "DocType": "org.example.pid.1",
+          "Format": "dc+sd-jwt",
+          "GrantID": "grant-1",
+          "HolderKeyIDs": [
+            "holder-key-1",
+            "holder-key-2"
+          ],
+          "ID": "deferred-1",
+          "Interval": "5s",
+          "Replaces": "credential-0",
+          "TokenType": "DPoP",
+          "TransactionID": "transaction-1",
+          "VCT": "urn:example:pid"
+        }
+      },
+      "wallet grants": {
+        "grant-1": {
+          "AuthorizationServer": "https://as.example",
+          "ClientAuth": "none",
+          "ConfigurationID": "pid-sd-jwt",
+          "CreatedAt": "2026-12-28T09:30:00Z",
+          "CredentialIssuer": "https://issuer.example",
+          "DPoPKeyID": "dpop-key-1",
+          "ID": "grant-1",
+          "InstanceKeyID": "instance-key-1",
+          "Redemption": "redemption-1",
+          "RedemptionExpiresAt": "2099-01-01T00:00:00Z",
+          "RefreshToken": "refresh-token-1",
+          "TokenType": "DPoP"
+        }
+      },
+      "wallet provider challenges": {
+        "challenge-1": {
+          "CreatedAt": "2026-12-28T09:30:00Z",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "Purpose": "holder",
+          "Value": "challenge-1"
+        }
+      },
+      "wallet provider instance keys": {
+        "holder-thumbprint-1": {
+          "Binding": "attested",
+          "CreatedAt": "2026-12-28T09:30:00Z",
+          "EvidenceFacts": "7b22636572746966696361746573223a5b7b2273657269616c223a226431227d5d7d",
+          "InstanceID": "instance-1",
+          "Key": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\",\"y\":\"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\"}",
+          "PreviousStatus": {
+            "Idx": "77",
+            "URI": "https://provider.example/status/1761696000/3"
+          },
+          "RetainUntil": "2099-01-01T00:00:00Z",
+          "Revision": "1",
+          "SecurityLevel": "strongbox",
+          "Status": {
+            "Idx": "1234",
+            "URI": "https://provider.example/status/1762300800/0"
+          },
+          "Thumbprint": "holder-thumbprint-1"
+        }
+      },
+      "wallet provider instances": {
+        "instance-1": {
+          "AttestationExpiryBound": "2099-01-01T00:00:00Z",
+          "Counter": "7",
+          "CreatedAt": "2026-12-28T09:30:00Z",
+          "Credential": "010203",
+          "CredentialID": "credential-id-1",
+          "Evidence": {
+            "AppID": "com.example.wallet",
+            "AppVersion": "42",
+            "Binding": "attested",
+            "BootState": "verified",
+            "DeviceLocked": true,
+            "Kind": "android-key",
+            "Platform": "android",
+            "SecurityLevel": "strongbox"
+          },
+          "EvidenceFacts": "7b22636572746966696361746573223a5b7b2273657269616c223a226339227d5d7d",
+          "ID": "instance-1",
+          "IndexPeriodStart": "1762300800",
+          "IndicesInPeriod": "9",
+          "Key": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\",\"y\":\"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\"}",
+          "KeyAttestations": "5",
+          "KeyRetentionBound": "2099-01-01T01:00:00Z",
+          "KeyStatusesFor": "active",
+          "KeyThumbprint": "registration-thumbprint-1",
+          "LastSeenAt": "2026-12-28T10:30:00Z",
+          "Reason": "lost device",
+          "Revision": "1",
+          "State": "suspended",
+          "WalletAttestations": "3"
+        }
+      },
+      "wallet provider revocation rules": {
+        "https://provider.example": {
+          "RefusesVersion41": true,
+          "RefusesVersion42": false
+        }
+      },
+      "wallet provider status periods": {
+        "https://provider.example/status": {
+          "BoundToAWeek": true,
+          "RefusesADay": true
+        }
+      }
+    },
+    "sealed": {
+      "credential offers": {
+        "offer-reference-1": {
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "Offer": {
+            "CredentialConfigurationIDs": [
+              "pid-sd-jwt",
+              "mdl-mdoc"
+            ],
+            "CredentialIssuer": "https://issuer.example",
+            "Grants": {
+              "AuthorizationCode": {
+                "AuthorizationServer": "https://as.example",
+                "IssuerState": "issuer-state-1"
+              },
+              "PreAuthorizedCode": {
+                "AuthorizationServer": "https://as.example",
+                "PreAuthorizedCode": "pre-authorized-code-1",
+                "TxCode": {
+                  "Description": "The PIN we sent you",
+                  "InputMode": "numeric",
+                  "Length": "6"
+                }
+              }
+            }
+          },
+          "Reference": "offer-reference-1"
+        }
+      },
+      "deferred transactions": {
+        "transaction-1": {
+          "AuthorizationServer": "https://as.example",
+          "BindingKeys": [
+            "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\",\"y\":\"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\"}"
+          ],
+          "ClientID": "wallet-1",
+          "CredentialConfigurationID": "pid-sd-jwt",
+          "CredentialIdentifier": "pid-1",
+          "Credentials": [
+            {
+              "Credential": "credential-1"
+            },
+            {
+              "Credential": "credential-2"
+            }
+          ],
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "KeyAttestationProofType": "attestation",
+          "KeyAttestations": [
+            "key-attestation-1"
+          ],
+          "LastPolledAt": "2026-12-28T09:31:00Z",
+          "NotificationID": "notification-1",
+          "Owner": "corpus-owner",
+          "ProofKeyHeaders": [
+            "{\"alg\":\"ES256\",\"kid\":\"key-1\"}"
+          ],
+          "Reference": "offer-reference-1",
+          "RequestedByConfigurationID": true,
+          "Status": "1",
+          "Subject": "subject-1"
+        }
+      },
+      "nonces": {
+        "nonce-1": {
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "Owner": "corpus-owner"
+        }
+      },
+      "notifications": {
+        "notification-1": {
+          "AuthorizationServer": "https://as.example",
+          "ClientID": "wallet-1",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "Owner": "corpus-owner",
+          "Reference": "offer-reference-1",
+          "Subject": "subject-1"
+        }
+      },
+      "pre-authorized codes": {
+        "code-hash-1": {
+          "AuthorizationServer": "https://as.example",
+          "CredentialConfigurationIDs": [
+            "pid-sd-jwt",
+            "mdl-mdoc"
+          ],
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "Owner": "corpus-owner",
+          "Scopes": [
+            "pid",
+            "mdl"
+          ],
+          "Subject": "subject-1",
+          "TxCodeHash": "tx-code-hash-1"
+        }
+      },
+      "seal budgets": {
+        "sealing-key-1": {
+          "Reserved": "1000"
+        }
+      },
+      "status indices": {
+        "https://issuer.example/status/1": {
+          "Reserved": "3",
+          "StatusOfIndex5": "1",
+          "Statuses": [
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "1",
+            "0",
+            "0",
+            "2",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0"
+          ]
+        }
+      },
+      "status list tokens": {
+        "cwt": {
+          "Head": {
+            "Stored": true,
+            "Token": {
+              "Bytes": "",
+              "Exp": "2099-01-01T00:00:00Z",
+              "SignedAt": "2026-12-28T09:30:00Z",
+              "Signer": "0acd5395c3e003e6c43f961b35468dff181643807a64a855b10d7a99b1ea9b5e",
+              "Version": "3"
+            },
+            "Version": "2"
+          },
+          "Token": {
+            "Bytes": "7374617475732d6c6973742d637774",
+            "Exp": "2099-01-01T00:00:00Z",
+            "SignedAt": "2026-12-28T09:30:00Z",
+            "Signer": "0acd5395c3e003e6c43f961b35468dff181643807a64a855b10d7a99b1ea9b5e",
+            "Version": "3"
+          }
+        },
+        "jwt": {
+          "Head": {
+            "Stored": true,
+            "Token": {
+              "Bytes": "",
+              "Exp": "2099-01-01T00:00:00Z",
+              "SignedAt": "2026-12-28T09:30:00Z",
+              "Signer": "f5e4e716110143e0934c02c26cf0f4191163a47f8293fa7089ad34fa22015ff4",
+              "Version": "3"
+            },
+            "Version": "2"
+          },
+          "Token": {
+            "Bytes": "7374617475732e6c6973742e6a7774",
+            "Exp": "2099-01-01T00:00:00Z",
+            "SignedAt": "2026-12-28T09:30:00Z",
+            "Signer": "f5e4e716110143e0934c02c26cf0f4191163a47f8293fa7089ad34fa22015ff4",
+            "Version": "3"
+          }
+        }
+      },
+      "verifier transactions": {
+        "transaction-1": {
+          "BrowserBindingHash": "62726f777365722d62696e64696e672d68617368",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "ID": "transaction-1",
+          "KeyID": "key-id-1",
+          "LastError": "",
+          "MdocAllowWithheld": false,
+          "MdocEncryptionInfo": "",
+          "Nonce": "nonce-1",
+          "Origin": "",
+          "Owner": "corpus-owner",
+          "Query": {
+            "CredentialSets": [],
+            "Credentials": [
+              {
+                "ClaimSets": [],
+                "Claims": [
+                  {
+                    "ID": "name",
+                    "IntentToRetain": true,
+                    "Path": [
+                      {}
+                    ],
+                    "Values": [
+                      "Jean"
+                    ]
+                  }
+                ],
+                "Format": "dc+sd-jwt",
+                "ID": "pid",
+                "Meta": "{\"vct_values\":[\"urn:example:pid\"]}",
+                "Multiple": false,
+                "RequireCryptographicHolderBinding": null,
+                "TrustedAuthorities": []
+              },
+              {
+                "ClaimSets": [],
+                "Claims": [
+                  {
+                    "ID": "",
+                    "IntentToRetain": null,
+                    "Path": [
+                      {},
+                      {}
+                    ],
+                    "Values": []
+                  }
+                ],
+                "Format": "mso_mdoc",
+                "ID": "mdl",
+                "Meta": "{\"doctype_value\":\"org.iso.18013.5.1.mDL\"}",
+                "Multiple": false,
+                "RequireCryptographicHolderBinding": null,
+                "TrustedAuthorities": []
+              }
+            ]
+          },
+          "RequestObject": "request.object.jws",
+          "ResponseCodeHash": "",
+          "ResponseDecryptionKey": "8cb4b509766f5f3b56cc4bf50200b19e0fde6934b496ddc8f4c5dd64d412e810",
+          "ResponseEncryptionKey": null,
+          "ResponseKeyCallsLeft": "0",
+          "ResponseKeyRef": "",
+          "Result": null,
+          "RetainUntil": "2099-01-01T01:00:00Z",
+          "SameDevice": true,
+          "Secret": "",
+          "State": "state-1",
+          "Status": "1"
+        },
+        "transaction-2": {
+          "BrowserBindingHash": "62726f777365722d62696e64696e672d686173682d32",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "ID": "transaction-2",
+          "KeyID": "key-id-2",
+          "LastError": "an earlier refusal",
+          "MdocAllowWithheld": true,
+          "MdocEncryptionInfo": "encryption-info-2",
+          "Nonce": "nonce-2",
+          "Origin": "https://verifier.example",
+          "Owner": "corpus-owner",
+          "Query": {
+            "CredentialSets": [],
+            "Credentials": [
+              {
+                "ClaimSets": [],
+                "Claims": [
+                  {
+                    "ID": "name",
+                    "IntentToRetain": true,
+                    "Path": [
+                      {}
+                    ],
+                    "Values": [
+                      "Jean"
+                    ]
+                  }
+                ],
+                "Format": "dc+sd-jwt",
+                "ID": "pid",
+                "Meta": "{\"vct_values\":[\"urn:example:pid\"]}",
+                "Multiple": false,
+                "RequireCryptographicHolderBinding": null,
+                "TrustedAuthorities": []
+              },
+              {
+                "ClaimSets": [],
+                "Claims": [
+                  {
+                    "ID": "",
+                    "IntentToRetain": null,
+                    "Path": [
+                      {},
+                      {}
+                    ],
+                    "Values": []
+                  }
+                ],
+                "Format": "mso_mdoc",
+                "ID": "mdl",
+                "Meta": "{\"doctype_value\":\"org.iso.18013.5.1.mDL\"}",
+                "Multiple": false,
+                "RequireCryptographicHolderBinding": null,
+                "TrustedAuthorities": []
+              }
+            ]
+          },
+          "RequestObject": "request.object.jws.2",
+          "ResponseCodeHash": "response-code-hash-2",
+          "ResponseDecryptionKey": "b6b6e3ceada475e6215ea6e07eda1a20a0b925cbbe7efbd39b26f3ee24dd7913",
+          "ResponseEncryptionKey": null,
+          "ResponseKeyCallsLeft": "0",
+          "ResponseKeyRef": "",
+          "Result": {
+            "Credentials": [
+              {
+                "AgeAnswers": {},
+                "Claims": {
+                  "address": {
+                    "country": "FR",
+                    "number": "1.5"
+                  },
+                  "age": "42",
+                  "given_name": "Jean",
+                  "middle_name": null,
+                  "nationalities": [
+                    "FR",
+                    "DE"
+                  ],
+                  "over_18": true,
+                  "vct": "urn:example:pid"
+                },
+                "CredentialQueryID": "pid",
+                "Format": "dc+sd-jwt",
+                "IssuerAnchor": "616e63686f72",
+                "IssuerChain": [
+                  "6c656166",
+                  "696e7465726d656469617465"
+                ],
+                "MdocStatus": null,
+                "ValidFrom": "",
+                "ValidUntil": "",
+                "Withheld": {}
+              },
+              {
+                "AgeAnswers": {
+                  "age_over_17": "age_over_18"
+                },
+                "Claims": {
+                  "org.iso.18013.5.1": {
+                    "age_in_years": "42",
+                    "driving_privileges": [
+                      {
+                        "vehicle_category_code": "B"
+                      }
+                    ],
+                    "given_name": "Alice",
+                    "offset": "-1",
+                    "portrait": "ffd8"
+                  }
+                },
+                "CredentialQueryID": "mdl",
+                "Format": "mso_mdoc",
+                "IssuerAnchor": "",
+                "IssuerChain": [
+                  "646f63756d656e742d7369676e6572"
+                ],
+                "MdocStatus": {
+                  "IdentifierList": null,
+                  "StatusList": {
+                    "Certificate": "",
+                    "Idx": "7",
+                    "URI": "https://issuer.example/status/1"
+                  }
+                },
+                "ValidFrom": "2098-12-31T00:00:00Z",
+                "ValidUntil": "2099-01-01T00:00:00Z",
+                "Withheld": {
+                  "org.iso.18013.5.1": [
+                    "family_name",
+                    "portrait"
+                  ]
+                }
+              }
+            ],
+            "Discarded": [
+              {
+                "Code": "",
+                "CredentialQueryID": "pid",
+                "Err": null,
+                "Reason": "holder binding failed"
+              }
+            ]
+          },
+          "RetainUntil": "2099-01-01T01:00:00Z",
+          "SameDevice": true,
+          "Secret": "",
+          "State": "state-2",
+          "Status": "2"
+        }
+      },
+      "verifier transactions with held keys": {
+        "transaction-3": {
+          "BrowserBindingHash": "62726f777365722d62696e64696e672d686173682d33",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "ID": "transaction-3",
+          "KeyID": "key-id-3",
+          "LastError": "",
+          "MdocAllowWithheld": false,
+          "MdocEncryptionInfo": "",
+          "Nonce": "nonce-3",
+          "Origin": "",
+          "Owner": "corpus-owner",
+          "Query": {
+            "CredentialSets": [],
+            "Credentials": [
+              {
+                "ClaimSets": [],
+                "Claims": [],
+                "Format": "dc+sd-jwt",
+                "ID": "pid",
+                "Meta": "{\"vct_values\":[\"urn:example:pid\"]}",
+                "Multiple": false,
+                "RequireCryptographicHolderBinding": null,
+                "TrustedAuthorities": []
+              }
+            ]
+          },
+          "RequestObject": "request.object.jws.3",
+          "ResponseCodeHash": "",
+          "ResponseDecryptionKey": null,
+          "ResponseEncryptionKey": "04ed89458a8f62f30de989a5cf211bf34e4393b9c641a8197ed922d80f11dfe82bb5a907b4b391f4ccdd56b01c3ef36f6cc718fa0cca55cc3110f0abc1adb4e1d8",
+          "ResponseKeyCallsLeft": "16",
+          "ResponseKeyRef": "held-key-3",
+          "Result": null,
+          "RetainUntil": "2099-01-01T01:00:00Z",
+          "SameDevice": false,
+          "Secret": "6120736563726574206f662074686520726571756573742c203332206c6f6e67",
+          "State": "state-3",
+          "Status": "1"
+        }
+      },
+      "wallet authorizations": {
+        "state-1": {
+          "AuthorizationServer": "https://as.example",
+          "CreatedAt": "2026-12-28T09:30:00Z",
+          "DPoPKeyID": "dpop-key-1",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "InstanceKeyID": "instance-key-1",
+          "Offer": {
+            "CredentialConfigurationIDs": [
+              "pid-sd-jwt"
+            ],
+            "CredentialIssuer": "https://issuer.example",
+            "Grants": null
+          },
+          "OfferedTypes": [
+            {
+              "ConfigurationID": "pid-sd-jwt",
+              "DocType": "",
+              "Format": "dc+sd-jwt",
+              "VCT": "urn:example:pid"
+            }
+          ],
+          "Session": "{\"code_verifier\":\"verifier-1\",\"nonce\":\"n-1\"}",
+          "State": "state-1"
+        }
+      },
+      "wallet credentials": {
+        "credential-1": {
+          "Claims": {
+            "address": {
+              "locality": "Paris"
+            },
+            "age": "42",
+            "given_name": "Jean"
+          },
+          "ConfigurationID": "pid-sd-jwt",
+          "Copies": [
+            {
+              "Credential": "a.copy~disclosure~",
+              "HolderKeyID": "holder-key-2",
+              "IssuerUntrusted": true,
+              "Presented": true,
+              "Reservation": "reservation-1",
+              "Revoked": true,
+              "ShownTo": [
+                "https://verifier.example"
+              ],
+              "StatusList": {
+                "Idx": "5",
+                "URI": "https://issuer.example/status/1"
+              },
+              "ValidUntil": "2099-01-01T00:00:00Z"
+            }
+          ],
+          "CopiesCorrelated": true,
+          "Credential": "the.credential~disclosure~",
+          "CredentialIdentifier": "pid-1",
+          "CredentialIssuer": "https://issuer.example",
+          "Display": {
+            "BackgroundColor": "#12107c",
+            "Description": "A person identification",
+            "IssuerLogo": null,
+            "IssuerName": "Example Issuer",
+            "Logo": null,
+            "Name": "Person ID",
+            "TextColor": "#ffffff"
+          },
+          "DocType": "org.example.pid.1",
+          "Format": "dc+sd-jwt",
+          "GrantID": "grant-1",
+          "HolderKeyID": "holder-key-1",
+          "ID": "credential-1",
+          "ReceivedAt": "2026-12-28T09:30:00Z",
+          "Status": {
+            "CheckedAt": "",
+            "Reason": "",
+            "Value": ""
+          },
+          "StatusList": {
+            "Idx": "3",
+            "URI": "https://issuer.example/status/1"
+          },
+          "StatusListCWT": true,
+          "VCT": "urn:example:pid",
+          "ValidUntil": "2099-01-01T00:00:00Z"
+        }
+      },
+      "wallet deferred credentials": {
+        "deferred-1": {
+          "AccessToken": "access-token-1",
+          "AccessTokenExpiresAt": "2099-01-01T00:00:00Z",
+          "ConfigurationID": "pid-sd-jwt",
+          "CredentialIdentifier": "pid-1",
+          "CredentialIssuer": "https://issuer.example",
+          "DPoPKeyID": "dpop-key-1",
+          "DeferredAt": "2026-12-28T09:30:00Z",
+          "DocType": "org.example.pid.1",
+          "Format": "dc+sd-jwt",
+          "GrantID": "grant-1",
+          "HolderKeyIDs": [
+            "holder-key-1",
+            "holder-key-2"
+          ],
+          "ID": "deferred-1",
+          "Interval": "5s",
+          "Replaces": "credential-0",
+          "TokenType": "DPoP",
+          "TransactionID": "transaction-1",
+          "VCT": "urn:example:pid"
+        }
+      },
+      "wallet grants": {
+        "grant-1": {
+          "AuthorizationServer": "https://as.example",
+          "ClientAuth": "none",
+          "ConfigurationID": "pid-sd-jwt",
+          "CreatedAt": "2026-12-28T09:30:00Z",
+          "CredentialIssuer": "https://issuer.example",
+          "DPoPKeyID": "dpop-key-1",
+          "ID": "grant-1",
+          "InstanceKeyID": "instance-key-1",
+          "Redemption": "redemption-1",
+          "RedemptionExpiresAt": "2099-01-01T00:00:00Z",
+          "RefreshToken": "refresh-token-1",
+          "TokenType": "DPoP"
+        }
+      },
+      "wallet keys": {
+        "fiHAocjdUh5MJ7afP3kbwg": {
+          "ID": "fiHAocjdUh5MJ7afP3kbwg",
+          "Public": "04622afde4f4806b892f723c7d6d7519d9b1382420334b8f092fc9ca34a6d874779ab257da8ec83ee5d651fa5bec14256ee756ed245e56ff817fd5236321c553cf"
+        },
+        "lgUz0z-xTqU-hKOwu7kLRw": {
+          "ID": "lgUz0z-xTqU-hKOwu7kLRw",
+          "Public": "048e69245f7ec6aced2cdb0216c5b1b72f61e15f778f9ed0b0cf20550fcbfd26007622c3f75cdbce156f4a55fab389831b86ea8d1929eb86d2684d4e81af93f8c7"
+        },
+        "rzDyhBPvH3s7mmOSPM9bNw": {
+          "ID": "rzDyhBPvH3s7mmOSPM9bNw",
+          "Public": "04ca13ce823b3c394a2ab8eb9830d57d7dc1c3cd348237bf68225b680f24d81cf476392b834a3b01280db7cc83e770419ed6edd01b15cea808a865932bf569b7f8"
+        }
+      },
+      "wallet provider challenges": {
+        "challenge-1": {
+          "CreatedAt": "2026-12-28T09:30:00Z",
+          "ExpiresAt": "2099-01-01T00:00:00Z",
+          "Purpose": "holder",
+          "Value": "challenge-1"
+        }
+      },
+      "wallet provider instance keys": {
+        "holder-thumbprint-1": {
+          "Binding": "attested",
+          "CreatedAt": "2026-12-28T09:30:00Z",
+          "EvidenceFacts": "7b22636572746966696361746573223a5b7b2273657269616c223a226431227d5d7d",
+          "InstanceID": "instance-1",
+          "Key": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\",\"y\":\"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\"}",
+          "PreviousStatus": {
+            "Idx": "77",
+            "URI": "https://provider.example/status/1761696000/3"
+          },
+          "RetainUntil": "2099-01-01T00:00:00Z",
+          "Revision": "1",
+          "SecurityLevel": "strongbox",
+          "Status": {
+            "Idx": "1234",
+            "URI": "https://provider.example/status/1762300800/0"
+          },
+          "Thumbprint": "holder-thumbprint-1"
+        }
+      },
+      "wallet provider instances": {
+        "instance-1": {
+          "AttestationExpiryBound": "2099-01-01T00:00:00Z",
+          "Counter": "7",
+          "CreatedAt": "2026-12-28T09:30:00Z",
+          "Credential": "010203",
+          "CredentialID": "credential-id-1",
+          "Evidence": {
+            "AppID": "com.example.wallet",
+            "AppVersion": "42",
+            "Binding": "attested",
+            "BootState": "verified",
+            "DeviceLocked": true,
+            "Kind": "android-key",
+            "Platform": "android",
+            "SecurityLevel": "strongbox"
+          },
+          "EvidenceFacts": "7b22636572746966696361746573223a5b7b2273657269616c223a226339227d5d7d",
+          "ID": "instance-1",
+          "IndexPeriodStart": "1762300800",
+          "IndicesInPeriod": "9",
+          "Key": "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\",\"y\":\"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\"}",
+          "KeyAttestations": "5",
+          "KeyRetentionBound": "2099-01-01T01:00:00Z",
+          "KeyStatusesFor": "active",
+          "KeyThumbprint": "registration-thumbprint-1",
+          "LastSeenAt": "2026-12-28T10:30:00Z",
+          "Reason": "lost device",
+          "Revision": "1",
+          "State": "suspended",
+          "WalletAttestations": "3"
+        }
+      },
+      "wallet provider revocation rules": {
+        "https://provider.example": {
+          "RefusesVersion41": true,
+          "RefusesVersion42": false
+        }
+      },
+      "wallet provider status periods": {
+        "https://provider.example/status": {
+          "BoundToAWeek": true,
+          "RefusesADay": true
+        }
+      }
+    }
+  }
+}
