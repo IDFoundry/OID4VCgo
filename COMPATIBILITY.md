@@ -39,7 +39,7 @@ something a v1 release accepted follows this rule:
 - **Any other new check is opt-in,** as a configuration field, say. It can
   become the default in the next major version.
 
-FAPIgo will follow the same rule from its own v1, so adopting one of its
+FAPIgo follows the same rule from its v1.0.0, so adopting one of its
 releases won't get around this.
 
 ## Security fixes
@@ -98,7 +98,9 @@ the Verifier, the other as the wallet, and the reverse.
 OID4VCgo's API uses some of [FAPIgo](https://gitlab.com/idfoundry/fapigo)'s
 types, such as `fapi.URL`, `server.Config` and `resource.Verifier`. A
 breaking change to one of them would break OID4VCgo's API too, so
-OID4VCgo v1.0.0 will require a FAPIgo v1 release.
+OID4VCgo requires a FAPIgo v1 release: FAPIgo's own
+[compatibility policy](https://gitlab.com/idfoundry/fapigo/-/blob/main/COMPATIBILITY.md)
+keeps its Go API from v1.0.0 on.
 
 ## Other modules
 
