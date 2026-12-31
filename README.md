@@ -67,7 +67,11 @@ overrides of FAPI 2.0.
 > [conformance/README.md#oidf-certification](conformance/README.md#oidf-certification)
 > for every certified profile.
 
-> **⚠ Pre-1.0, APIs may still change.** Every package — `issuer`,
+> **Stable from v1.0.0.** [COMPATIBILITY.md](COMPATIBILITY.md) says what
+> every v1 release keeps: the Go API, what is sent and what is stored.
+> It also names the packages that are still experimental, and the
+> modules with versions of their own: `sqlstore`, `svglogo` and the
+> Swift and Kotlin libraries. Every package — `issuer`,
 > `wallet`, `verifier`, `walletflow`, `credential/sdjwtvc`,
 > `credential/mdoc`, `statuslist`, `identifierlist`, `certrevocation`, `attestation`,
 > `dcql`, `oid4vpmdoc`, `mdocdcapi`, `proximity`, `registration`,
@@ -106,7 +110,8 @@ overrides of FAPI 2.0.
 >
 > See [ARCHITECTURE.md](ARCHITECTURE.md) for the full package-by-package
 > status and what, if anything, remains, and
-> [COMPATIBILITY.md](COMPATIBILITY.md) for what v1 will keep stable.
+> [COMPATIBILITY.md](COMPATIBILITY.md) for what every v1 release keeps
+> stable.
 
 See [SPECIFICATIONS.md](SPECIFICATIONS.md) for the exact specification and
 Internet-Draft versions this project targets — every one of them was
@@ -271,8 +276,8 @@ Internet-Drafts.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the conformance-first
 development philosophy and pre-PR checklist, and
 [SECURITY.md](SECURITY.md) to report a vulnerability.
-[UPGRADING.md](UPGRADING.md) says what to change for each release's
-breaking changes.
+[UPGRADING.md](UPGRADING.md) says what to change when upgrading, release
+by release.
 
 ## License
 

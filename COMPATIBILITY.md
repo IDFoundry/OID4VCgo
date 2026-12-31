@@ -1,8 +1,9 @@
 # Compatibility
 
-This is what OID4VCgo will keep stable from v1.0.0. It isn't in force
-yet: until then a `v0.x.0` release may change anything, and
-[UPGRADING.md](UPGRADING.md) says what to do about each change.
+This is what every v1 release of OID4VCgo keeps stable. The releases
+before v1.0.0 changed what they needed to, and
+[UPGRADING.md](UPGRADING.md) says what to do about each of those
+changes.
 
 It covers the root module, `go.idfoundry.dev/oid4vcgo`. The modules with
 versions of their own are [below](#other-modules).
@@ -30,8 +31,8 @@ method is added to an interface you may implement.
 ## Stricter production checks
 
 `AssuranceProduction` refuses configurations, credentials and requests
-that aren't safe to accept. Once v1 is out, a change that refuses
-something a v1 release accepted follows this rule:
+that aren't safe to accept. A change that refuses something an earlier
+v1 release accepted follows this rule:
 
 - **It ships in a minor or patch release only if it fixes a vulnerability
   or a violation of a specification.** UPGRADING.md has an entry saying
@@ -44,7 +45,7 @@ releases won't get around this.
 
 ## Security fixes
 
-Security fixes go into the latest release only, as they do now
+Security fixes go into the latest release only
 ([SECURITY.md](SECURITY.md)). Earlier releases aren't patched. Within v1
 the latest release is a compatible upgrade from any other, so taking a
 fix means updating the version you require. Once a v2 is out, v1 gets no
@@ -61,6 +62,11 @@ more fixes.
     in person or through the `org-iso-mdoc` protocol. Each one's
     documentation says that it is experimental, and covers its fields and
     methods too.
+  - `verifier.ResponseKeys`, the interface a key service implements to
+    hold a Verifier's response decryption keys. It is new, and its
+    methods may change once more providers have been written against
+    it. What uses it, such as `TransactionsConfig.ResponseKeys`, is
+    covered.
   - The packages for tests: `issuer/issuertest`, `sealing/sealingtest`,
     `statuslist/statuslisttest`, `verifier/verifiertest`,
     `walletflow/storetest`, `walletflow/walletflowtest` and
@@ -79,7 +85,7 @@ more fixes.
 
 ## How it is checked
 
-From v1.0.0, each merge request is compared with the latest release. One
+Each merge request is compared with the latest release. One
 that changes the Go API incompatibly fails, unless the change is to a
 package or declaration that release documented as experimental. A release
 that would need a new major version can't be prepared or tagged from
@@ -104,10 +110,13 @@ keeps its Go API from v1.0.0 on.
 
 ## Other modules
 
-- **`go.idfoundry.dev/oid4vcgo/sqlstore`** has versions of its own. Its
+- **`go.idfoundry.dev/oid4vcgo/sqlstore`** has versions of its own, and
+  stays at v0 while the root module is v1: a release may change its API
+  or its tables, and UPGRADING.md says what to do about it. Its
   [README](sqlstore/README.md) says which root release each one needs and
   how to upgrade its tables.
-- **`go.idfoundry.dev/oid4vcgo/svglogo`** has versions of its own. It
+- **`go.idfoundry.dev/oid4vcgo/svglogo`** has versions of its own, and
+  is v0 too. It
   draws SVG logos for `walletflow`, with two libraries that haven't
   reached v1 themselves. Which SVGs it draws, and how the result looks,
   may change in any of its releases.

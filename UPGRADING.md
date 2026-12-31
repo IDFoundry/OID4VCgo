@@ -1,14 +1,41 @@
 # Upgrading
 
 What to change when upgrading OID4VCgo, release by release. Each entry
-covers the breaking changes a caller has to act on; CHANGELOG.md lists
-everything else. A release that pins a new FAPIgo release passes on
-that release's own breaking changes: see FAPIgo's UPGRADING.md for
-them. Sections are grouped by release, newest first, a subsection per
-change; changes merged since the last release sit under "Unreleased"
-until release preparation names their release. Entries start at
-v0.55.0; for earlier releases see CHANGELOG.md's BREAKING CHANGES
-sections.
+covers a change a caller has to act on; CHANGELOG.md lists everything
+else. From v1.0.0 the library keeps what
+[COMPATIBILITY.md](COMPATIBILITY.md) says, so the entries from there on
+are the ones that policy promises; the releases before it changed what
+they needed to. A release that pins a new FAPIgo release passes on what
+that release changes: see FAPIgo's UPGRADING.md for it. Sections are
+grouped by release, newest first, a subsection per change; changes
+merged since the last release sit under "Unreleased" until release
+preparation names their release. Entries start at v0.55.0; for earlier
+releases see CHANGELOG.md's BREAKING CHANGES sections.
+
+## Unreleased
+
+### The library is stable from v1.0.0
+
+v1.0.0 changes no code. What builds against v0.115.1 builds against
+v1.0.0, and what it sends and stores is the same. Coming from an
+earlier release, follow the sections below first.
+
+What changes is what later releases may do. From v1.0.0
+[COMPATIBILITY.md](COMPATIBILITY.md) applies: every v1 release keeps the
+Go API, what is sent and what is stored. This guide still gains a
+section where that policy promises one:
+
+- **A stricter production check.** A fix for a vulnerability, or for a
+  violation of a specification, may refuse something a deployment
+  relies on.
+- **A change to something experimental.** That is `proximity`,
+  `proximity/nfcapdu`, `mdocdcapi`, `identifierlist`, the declarations
+  of `walletflow` and `verifier` whose documentation says so
+  (`verifier.ResponseKeys` among them), and the packages for tests.
+
+`sqlstore` and `svglogo` stay v0, with versions of their own, and so do
+the Swift and Kotlin libraries. A release of one of them that changes
+something a caller has to act on still gets its section here.
 
 ## v0.114.0 → v0.115.0
 

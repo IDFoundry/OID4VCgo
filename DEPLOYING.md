@@ -1103,6 +1103,9 @@ answer is encrypted to and keeps it in the request's transaction, sealed
 where the store seals. `TransactionsConfig.ResponseKeys` has an HSM or a
 key management service create and hold those keys instead, so that no
 response decryption key is ever in the Verifier's memory or its store.
+The interface a provider implements, `verifier.ResponseKeys`, is
+experimental: a minor release may change its methods, with an entry in
+UPGRADING.md ([COMPATIBILITY.md](COMPATIBILITY.md#what-isnt-covered)).
 
 - **One key per request.** HAIP 1.0 §5 has a Verifier supply a key
   specific to each Authorization Request, so the provider is asked for a

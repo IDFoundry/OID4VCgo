@@ -26,14 +26,19 @@ report, logs and affected versions.
 
 ## Supported versions
 
-OID4VCgo is under early active development and pre-1.0 (APIs may still
-change) — see the [GitLab releases](https://gitlab.com/idfoundry/oid4vcgo/-/releases)
-for the current tag. We support the current root release line and accept
-reports against its latest tag and `main`. We expedite urgent fixes on that
-line under the response targets below. Adopters on earlier lines should
-upgrade to the current line for security fixes.
+Security fixes go into the latest release of the library only: see the
+[GitLab releases](https://gitlab.com/idfoundry/oid4vcgo/-/releases)
+for the current tag. Earlier releases aren't patched. Within v1 the
+latest release is a compatible upgrade from any other
+([COMPATIBILITY.md](COMPATIBILITY.md)), so taking a fix means updating
+the version you require. We accept reports against the latest tag and
+`main`, and expedite urgent fixes under the response targets below.
+Adopters on a release before v1.0.0 should upgrade to the latest
+release for security fixes; [UPGRADING.md](UPGRADING.md) says what each
+release on the way changed.
 This reporting channel also covers the sqlstore module
-and the Swift and Kotlin OID4VCWallet releases. Include the package version
+and the Swift and Kotlin OID4VCWallet releases, which have versions of
+their own. Include the package version
 and the mobile release's source commit when applicable.
 
 ## Release governance
