@@ -331,7 +331,7 @@ below, with the FAPIgo v1.0.0 and FAPIgo SQL v0.19.0 that sqlstore
 requires. Use the paired command above for the v1.0.0 root, the first
 stable release of the library, which changes no code
 ([upgrade guide](../UPGRADING.md)). Neither needs a migration. The SQL
-module is still v0, and on `main` it requires root v0.115.1.
+module is still v0, and on `main` it requires root v1.0.0.
 
 ```sh
 go get go.idfoundry.dev/oid4vcgo/sqlstore@v0.37.2
