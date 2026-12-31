@@ -12,7 +12,7 @@ merged since the last release sit under "Unreleased" until release
 preparation names their release. Entries start at v0.55.0; for earlier
 releases see CHANGELOG.md's BREAKING CHANGES sections.
 
-## Unreleased
+## v0.115.1 → v1.0.0
 
 ### The library is stable from v1.0.0
 

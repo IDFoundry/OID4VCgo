@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.115.1...v1.0.0) (2026-12-31)
+
+No changes to the library's code since v0.115.1: it is released as 1.0.0. `verifier.ResponseKeys` is now documented as experimental.
+
+OID4VCgo is stable from this release. [COMPATIBILITY.md](https://gitlab.com/idfoundry/oid4vcgo/-/blob/v1.0.0/COMPATIBILITY.md) says what every v1 release keeps: the Go API, what is sent and what is stored. It also names what is still experimental. `sqlstore` and `svglogo` have versions of their own and are still v0.
+
+
+### Bug Fixes
+
+* **sqlstore:** require the released root v0.115.1 ([465f844](https://gitlab.com/idfoundry/oid4vcgo/-/commit/465f84497654e3f992b801f0c0bfb67a69798e69))
+
 ## [0.115.1](https://gitlab.com/idfoundry/oid4vcgo/-/compare/v0.115.0...v0.115.1) (2026-12-31)
 
 
