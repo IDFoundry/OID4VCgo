@@ -6,8 +6,8 @@
 # from polaris-id's source, so it runs here, on a disposable runner with
 # a read-only token and no secrets, pinned to a reviewed commit. A pull
 # request's wallet is built from its own checkout (OID4VCGO_SRC), so a
-# regression shows before it's released; the schedule and each release
-# test published versions. The weekly run tests polaris-id's main
+# regression shows before it's released, and a release's from its tag;
+# the schedule tests the newest published version. The weekly run tests polaris-id's main
 # instead of the pin, to show a break before the pin moves: unreviewed
 # source, on the same disposable runner, read-only token and no
 # secrets.
@@ -28,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: OID4VCgo release to test (vX.Y.Z, or latest)
+        description: OID4VCgo release to test (latest, or one polaris-id's script lists)
         default: latest
       polaris_ref:
         description: Commit or tag from polaris-id’s default branch (empty for the reviewed pin)
@@ -54,13 +54,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: EgorKhaklin/polaris-id
-          # polaris-oid4vp 1.2.0, reviewed 2026-11-19 (from 6f2b890a,
-          # v1.0.0: serve binds 127.0.0.1 by default and run.sh passes
-          # --bind 0.0.0.0; x5c leaf critical extensions and name
-          # constraints checked; a newer digest-pinned golang:1.26; no
-          # outbound calls or subprocesses added). Move it only after
-          # reading the change. The weekly run takes main.
-          ref: ${{ inputs.polaris_ref || (github.event.schedule == '0 8 * * 1' && 'main') || '6afe4e032687f653b9fdf3d4ee404c34ec788ebc' }}
+          # polaris-oid4vp 1.5.0, reviewed 2026-12-31 (from 6afe4e03,
+          # 1.2.0: run.sh reads latest at go.idfoundry.dev/oid4vcgo,
+          # refuses any other version it doesn't list, and gives the
+          # wallet's container two read-only files; the verifier's new
+          # status list fetch is off unless serve is given a --status-*
+          # or --mdoc-status option, which run.sh doesn't; no
+          # subprocesses added). Move it only after reading the change.
+          # The weekly run takes main.
+          ref: ${{ inputs.polaris_ref || (github.event.schedule == '0 8 * * 1' && 'main') || 'ef0550b805c4b54d964a629c2ac92a0d72830212' }}
           # A manual override needs the default branch's history for the check below.
           fetch-depth: ${{ inputs.polaris_ref != '' && '0' || '1' }}
           path: polaris-id
@@ -76,8 +78,9 @@ jobs:
             exit 1
           fi
 
-      - name: Check out the pull request's wallet
-        if: github.event_name == 'pull_request'
+      # A release's too: the script takes no version it doesn't list.
+      - name: Check out the pull request's or the release's wallet
+        if: github.event_name == 'pull_request' || github.event_name == 'release'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: oid4vcgo
@@ -86,8 +89,8 @@ jobs:
       - name: Run the interop script
         working-directory: polaris-id
         env:
-          OID4VCGO_VERSION: ${{ github.event.release.tag_name || inputs.version || 'latest' }}
-          OID4VCGO_SRC: ${{ github.event_name == 'pull_request' && format('{0}/oid4vcgo', github.workspace) || '' }}
+          OID4VCGO_VERSION: ${{ inputs.version || 'latest' }}
+          OID4VCGO_SRC: ${{ (github.event_name == 'pull_request' || github.event_name == 'release') && format('{0}/oid4vcgo', github.workspace) || '' }}
         run: |
           set -o pipefail
           echo "polaris-id $(git rev-parse HEAD)"
@@ -102,8 +105,10 @@ jobs:
           name: polaris-interop
           path: |
             ${{ runner.temp }}/polaris-interop.log
-            ${{ runner.temp }}/polaris-work/*.log
-            ${{ runner.temp }}/polaris-work/*.html
+            ${{ runner.temp }}/polaris-work/*/*.log
+            ${{ runner.temp }}/polaris-work/*/*.err
+            ${{ runner.temp }}/polaris-work/*/*.result.json
+            ${{ runner.temp }}/polaris-work/*/*.html
           retention-days: 14
 
   # Report each scheduled (or dispatched) default-branch run on an
