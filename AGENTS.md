@@ -19,6 +19,11 @@ This file adds agent-specific process notes.
   `chore:`/`test:`/`refactor:`/`ci:` for anything that shouldn't bump the
   version) — see CONTRIBUTING.md's "Commit messages" section. Don't invent
   non-standard types.
+- The library is v1, and [COMPATIBILITY.md](COMPATIBILITY.md) is in
+  force: every v1 release keeps the Go API, what is sent and what is
+  stored. A change that breaks one of those can't be released in v1,
+  so raise it before making it. `sqlstore` and `svglogo` are still v0,
+  where a breaking change is released as before.
 - Once a component is at v1.0.0, no commit to it is marked breaking and
   none changes its Go API incompatibly: CI's `api-compat` job fails
   either (CONTRIBUTING.md's "Commit messages", COMPATIBILITY.md).
@@ -28,9 +33,11 @@ This file adds agent-specific process notes.
   CONTRIBUTING.md's "Releasing" section.
 - Write PR descriptions (and commit messages) as a focused summary of what
   changed and why — never narrate the conversation that produced it.
-- Pinning a FAPIgo release that makes breaking or security changes passes
-  them on to OID4VCgo's own users, so it's a `fix(deps)!:` with a
-  `BREAKING CHANGE:` migration note — not a `chore`.
+- Pinning a FAPIgo release that tightens a production check or fixes a
+  vulnerability passes that on to OID4VCgo's own users, so it's a
+  `fix(deps):` with an UPGRADING.md entry, not a `chore`. FAPIgo is v1
+  too, so a pin can't break the Go API, and it is never marked
+  breaking.
 - Fix a release's wording by editing its `CHANGELOG.md` section in the
   release merge request before merging it: that section becomes the
   GitLab release's notes.

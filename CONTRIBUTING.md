@@ -60,13 +60,14 @@ standard type (`docs:`, `chore:`, `test:`, `refactor:`, `ci:`) for anything
 that shouldn't bump the version at all. The release tooling reads these to compute the next version and
 `CHANGELOG.md` entry (see "Releasing" below). Only `feat`, `fix`, `perf`
 and `revert` commits, and any breaking change, release anything or
-appear in the changelog. OID4VCgo is pre-1.0, so a breaking `feat!:`/`fix!:` bumps `0.x.0`,
-not straight to `1.0.0` — that jump is a deliberate, manual decision, not
-something a commit message alone should trigger.
-[COMPATIBILITY.md](COMPATIBILITY.md) says what counts as breaking from
-v1.0.0 on. Design a change to fit it now: a new production check that
-fixes neither a vulnerability nor a violation of a specification is
-opt-in, for example.
+appear in the changelog. The library is v1:
+[COMPATIBILITY.md](COMPATIBILITY.md) says what every v1 release keeps,
+and so what counts as breaking. Design a change to fit it: a new
+production check that fixes neither a vulnerability nor a violation of
+a specification is opt-in, for example. `sqlstore` and `svglogo` are
+still 0.x, where a breaking `feat!:`/`fix!:` bumps `0.x.0`, not straight
+to `1.0.0`: that jump is a deliberate, manual decision, as the library's
+was, not something a commit message alone should trigger.
 
 Once a component is at v1.0.0, don't mark a commit to it as breaking.
 The version such a commit computes is the next major one, and a Go
@@ -82,8 +83,10 @@ its documentation, in a paragraph that starts with `Experimental:` (as
 `Deprecated:` starts one). The release tooling reads those paragraphs,
 and leaves what the release before marked out of its API comparison.
 
-A breaking change also gets an entry in [UPGRADING.md](UPGRADING.md):
-what a caller has to change, grouped by role. The guide is grouped by
+A change a caller has to act on also gets an entry in
+[UPGRADING.md](UPGRADING.md): what to change, grouped by role. In the
+library that is a stricter check or a change to something experimental;
+in `sqlstore` and `svglogo`, any breaking change. The guide is grouped by
 release, newest first, one `## vA → vB` section per library release
 with a `### <Topic>` subsection per change; a change merged before its
 release is named goes under `## Unreleased` at the top (create the
@@ -191,10 +194,10 @@ Releases go through a merge request like any other change:
    `CHANGELOG.md`, records the version in `.release-manifest.json`, and
    commits that on a `release/` branch. The script fetches a pinned
    git-cliff itself. A component the manifest has at `0.0.0` has no
-   release yet, and its first is `0.1.0`. `--release-as oid4vcgo=1.0.0` names a component's
-   version by hand: for v1.0.0, which no commit message computes, and
-   for a commit marked as breaking whose change COMPATIBILITY.md allows
-   in a minor release.
+   release yet, and its first is `0.1.0`. `--release-as sqlstore=1.0.0` names a component's
+   version by hand: for a 1.0.0, which no commit message computes (the
+   library's was made this way), and for a commit marked as breaking
+   whose change COMPATIBILITY.md allows in a minor release.
 2. Review each component's compatibility report in the merge request
    description. Release preparation uses a pinned Go `apidiff` to compare
    importable packages under the host platform's default build tags. Each

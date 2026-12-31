@@ -13,7 +13,7 @@
 #
 # Exit status: 0 when both pairings pass; 1 when one fails and the
 # release is v1.0.0 or later; 3 when one fails and the release is before
-# v1.0.0, where COMPATIBILITY.md isn't in force yet (CI shows that as a
+# v1.0.0, where COMPATIBILITY.md isn't in force (CI shows that as a
 # warning).
 #
 # Usage: .gitlab/scripts/cross-version.sh
