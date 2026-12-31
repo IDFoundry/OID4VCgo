@@ -1,5 +1,5 @@
 {
-  "oid4vcgo": "0.115.1",
-  "sqlstore": "0.37.1",
+  "oid4vcgo": "1.0.0",
+  "sqlstore": "0.37.2",
   "svglogo": "0.1.0"
 }
