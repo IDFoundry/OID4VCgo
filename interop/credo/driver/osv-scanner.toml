@@ -1,0 +1,9 @@
+# Advisories against this directory's lock that no version change
+# clears. OSV-Scanner reads this file, and through it the OpenSSF
+# Scorecard's Vulnerabilities check. An entry lapses on its date, so
+# that it is looked at again: renew it only if the reason still holds.
+
+[[IgnoredVulns]]
+id = "GHSA-f9j6-8p6x-r9j6"
+effectiveUntil = 2027-07-01
+reason = "@sd-jwt/decode is a dependency of Credo, the implementation this driver runs in the interop tests. Every release of the package is affected, so there is none to move to. The driver is a test program, and the run's own control for a changed disclosure shows Credo refusing it."
