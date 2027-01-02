@@ -121,7 +121,20 @@ pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal()
 dependencyResolutionManagement { repositories { google(); mavenCentral() } }
 include(":app")
 EOF
+# The build tools' dependencies at the versions this build gives them
+# (gradle/build-tool-versions.txt, copied with gradle/ above): the app
+# shows that the library builds into one, not what the Android plugin
+# brings by default.
 cat > "$APP/build.gradle.kts" <<EOF
+buildscript {
+    dependencies {
+        constraints {
+            rootDir.resolve("gradle/build-tool-versions.txt").readLines()
+                .filter { it.isNotBlank() && !it.startsWith("#") }
+                .forEach { classpath(it) }
+        }
+    }
+}
 plugins { id("com.android.application") version "$AGP" apply false }
 EOF
 cat > "$APP/app/build.gradle.kts" <<EOF
