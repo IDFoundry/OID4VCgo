@@ -27,6 +27,18 @@ kotlin {
     jvmToolchain(17)
 }
 
+// Guava, as in ../DemoWallet: this module resolves the demo wallet's
+// dependencies a second time (debugTestedApks), where that build
+// script's rule doesn't reach. Remove it with that one.
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "com.google.guava" && requested.name == "guava") {
+            useVersion("33.7.2-android")
+            because("GHSA-xxph-c9ww-hj94")
+        }
+    }
+}
+
 dependencies {
     implementation(libs.androidx.test.runner)
     implementation(libs.androidx.test.junit)
