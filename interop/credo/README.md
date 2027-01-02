@@ -322,6 +322,19 @@ the driver to need changes with it, and read again whether findings 1,
 6 and 7 still hold: once Credo finds a key without its `kid`, drop
 [`driver/src/keylookup.ts`](driver/src/keylookup.ts).
 
+`driver/package.json` overrides one dependency, `tar`, to a release
+without known advisories. Only
+`@openwallet-foundation/askar-shared`'s installer loads `tar`, and
+that installer never runs here: `run.sh` fetches Askar's library
+itself. askar-shared still asks for `tar` 7, so drop the override once
+it requires `tar` 8 itself.
+
+One advisory stays open against the lock: GHSA-f9j6-8p6x-r9j6, which
+covers every release of `@sd-jwt/decode`, a library Credo uses, so
+there is no release to move to. It is about altered disclosures being
+dropped instead of refused; the run's own control for a changed
+disclosure shows Credo refusing it (see the table above).
+
 The weekly run tests Credo's newest release (`CREDO_VERSION=latest`)
 with the pinned driver and the rest of the lock, and opens an
 `interop-credo-latest` issue when it fails: a new release, or one the
