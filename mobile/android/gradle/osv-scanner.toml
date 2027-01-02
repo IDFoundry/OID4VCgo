@@ -1,0 +1,10 @@
+# Advisories against this directory's verification metadata that no
+# version change clears. OSV-Scanner reads this file, and through it
+# the OpenSSF Scorecard's Vulnerabilities check. An entry lapses on its
+# date, so that it is looked at again: renew it only if the reason
+# still holds.
+
+[[IgnoredVulns]]
+id = "GHSA-r937-wjx7-w2jp"
+effectiveUntil = 2027-07-01
+reason = "kotlin-gradle-plugin 2.2.10 is the Kotlin the Android plugin brings. The consumer app that package-kotlin-release.sh builds uses it on purpose, to show that the library works for an app on that Kotlin, and it runs nowhere else: the library and the apps build with Kotlin 2.4.20, which has the fix."

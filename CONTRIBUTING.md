@@ -123,6 +123,14 @@ full import path if two packages share a name.
   standard-library finding is fixed by raising the `go` directive in all
   five `go.mod` files to a Go release that has the fix; a finding in a
   dependency, by upgrading that dependency.
+- The npm and Gradle files under `interop/` and `mobile/android` pin
+  test drivers' and build tools' dependencies, which govulncheck doesn't
+  read but the OSV database covers (the OpenSSF Scorecard reports what
+  it finds there). Clear an advisory against one by raising the
+  version: an `overrides` entry in the driver's `package.json`, or a
+  line in `mobile/android/gradle/build-tool-versions.txt`. Only where no
+  version clears it, record it in an `osv-scanner.toml` beside the
+  pinning file, with the reason and a date on which it lapses.
 - `mobile` is its own Go module too. Run `go vet ./...`,
   `go test -race ./...` and `go test -race -tags mobiletest ./...` there,
   and `golangci-lint run --build-tags mobiletest ./...` (CI's `mobile`
